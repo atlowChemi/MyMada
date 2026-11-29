@@ -55,7 +55,11 @@ for kind in native rn saved; do
     [[ $uid =~ ^[0-9]+$ ]]
     adb shell mkdir -p "/data/user/0/$package/shared_prefs"
     adb push "$scratch/Settings.xml" "/data/user/0/$package/shared_prefs/Settings.xml"
-    adb shell "chown -R $uid:$uid /data/user/0/$package/shared_prefs; restorecon -R /data/user/0/$package/shared_prefs"
+    label=$(adb shell ls -Zd "/data/user/0/$package" | awk '{print $1}')
+    [[ $label == u:object_r:app_data_file:s0* ]]
+    adb shell "chown -R $uid:$uid /data/user/0/$package/shared_prefs; chcon -R $label /data/user/0/$package/shared_prefs"
+    [[ $(adb shell ls -Zd "/data/user/0/$package/shared_prefs/Settings.xml" | awk '{print $1}') == "$label" ]]
+    adb shell ls -lZd "/data/user/0/$package" "/data/user/0/$package/shared_prefs/Settings.xml" > "$out/$kind-$initial-labels.txt"
     exercise "$kind-$initial-first"
     if [[ $initial == comparison ]]; then
       timeout --signal=TERM --kill-after=5 300 adb install --no-streaming -r "$scratch/baseline.apk"
