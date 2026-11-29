@@ -93,7 +93,14 @@ for listener in NotificationService recieversAndServices.NotificationService; do
     -n atlow.mymadaadmin/.Source --ei id "$id" --es text "release-fixture-$id"
   wait_dump "call-$listener" "android.bigText.*release-fixture-$id" dumpsys notification --noredact
   wait_dump "overlay-$listener" 'ServiceRecord.*FloatingWidgetService' dumpsys activity services "$package"
-  adb shell am stopservice -n "$package/.recieversAndServices.FloatingWidgetService"
+  # API37 ActivityManagerShellCommand.runStopService returns -1 even for
+  # result==1 ("Service stopped"). Require that message AND observed teardown.
+  stop_status=0
+  adb shell am stopservice -n "$package/.recieversAndServices.FloatingWidgetService" \
+    > "$out/stop-overlay-$listener.txt" 2>&1 || stop_status=$?
+  [[ $stop_status == 0 || $stop_status == 255 ]]
+  grep -q '^Service stopped' "$out/stop-overlay-$listener.txt"
+  wait_dump "overlay-stopped-$listener" '\(nothing\)' dumpsys activity services "$package/.recieversAndServices.FloatingWidgetService"
   # Grant the other identity before revoking this one so detection remains enabled.
   if [[ $listener == NotificationService ]]; then
     other="$package/atlow.chemi.mymada.recieversAndServices.NotificationService"

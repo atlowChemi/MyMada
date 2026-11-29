@@ -81,6 +81,10 @@ SDKs and PDFs are prepared on hosted runners, not downloaded locally.
 These are black-box release smoke checks alongside the richer existing debug
 regression suite; they do not simulate successful remote Firebase writes or
 establish Play-signed upgrade compatibility.
+On API37, `am stopservice` returns 255 even when it prints `Service stopped`
+(`ActivityManagerShellCommand.runStopService` returns -1 for result 1).
+The overlay check accepts that specific CLI result only with the success message
+and a subsequent service dump proving teardown; other failures still stop the run.
 
 `Android release baseline` measures `perf/` PRs and supports manual dispatch.
 It uses the same pinned JDK/SDK and Gradle cache as CI, but builds the unchanged
