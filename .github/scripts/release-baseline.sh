@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 out="$PWD/release-baseline"
+tool="$RUNNER_TEMP/bundletool-1.18.3.jar"
+key="$RUNNER_TEMP/baseline-only.p12"
+trap 'rm -f "$key" "$tool" "$RUNNER_TEMP/baseline.apks"; rm -rf "$RUNNER_TEMP"/baseline-api24-armv7 "$RUNNER_TEMP"/baseline-api37-arm64 "$RUNNER_TEMP"/baseline-api37-x86_64' EXIT
 mkdir -p "$out"
 {
   git rev-parse HEAD
@@ -26,14 +29,11 @@ ruby .github/scripts/release-size.rb "$out/app-release-unsigned.apk" "$out/app-r
 apkanalyzer dex packages --defined-only "$out/app-release-unsigned.apk" > "$out/dex-packages.txt"
 apkanalyzer dex references "$out/app-release-unsigned.apk" > "$out/dex-references.txt"
 
-tool="$RUNNER_TEMP/bundletool-1.18.3.jar"
 curl --fail --location --retry 3 -o "$tool" \
   https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
 echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $tool" | sha256sum -c -
 java -jar "$tool" version > "$out/bundletool-version.txt"
 # A disposable key enables comparable split packaging; it is not a release identity.
-key="$RUNNER_TEMP/baseline-only.p12"
-trap 'rm -f "$key"' EXIT
 keytool -genkeypair -keystore "$key" -storepass baseline-only -keypass baseline-only \
   -alias baseline -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=CI size measurement only'
 java -jar "$tool" build-apks --bundle="$out/app-release.aab" --output="$RUNNER_TEMP/baseline.apks" \

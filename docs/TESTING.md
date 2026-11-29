@@ -23,6 +23,25 @@ are reported separately from download estimates; neither is total installed
 storage including ART/cache/user data. This size report does not claim startup
 or navigation improvements; repeated runtime measurements are a separate #78 gate.
 
+The workflow also measures the same unsigned APK with disposable signing on
+offline API24 and API37/16-KB emulators. It seeds accepted onboarding state,
+English/portrait/1.0 font and disabled detection, then records one excluded warm-up
+pair and five Home/Settings pairs. Home is a force-stopped process launch with
+retained data and warm filesystem cache; Settings is an explicit activity
+transition from resumed Home, not a timed tap. `am start -W` TotalTime measures
+launch/display, not full interactivity. Each destination must actually be resumed.
+API26+ uses `speed` compilation, while API24 uses install-default; compare only
+the same API, image and compilation mode before/after. Hosted-runner variance is
+reported as individual samples, median, range, mean and population standard
+deviation, without a brittle timing threshold.
+
+`release-startup-api<api>-<sha>` retains timings, fixture conditions, device/APK
+identity and logs for 30 days. Temporary signing keys, signed APKs, extracted
+split packages and downloaded bundletool are removed after use; SDKs/emulators
+exist only on disposable hosted runners. No production identity or backend access
+is needed. Parser/statistics checks run with
+`ruby .github/scripts/release-timings.rb --self-test` without an Android SDK.
+
 Post-merge run `45517793016` passed 57/58 jobs. API37 `AboutMemoryTest`
 failed because `ActivityScenario.state` throws during `RESTARTED`. Its three
 return waits now read the lifecycle monitor on main, retaining the ten-second
