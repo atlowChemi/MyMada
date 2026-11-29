@@ -60,13 +60,14 @@ adb shell "chown -R $uid:$uid /data/user/0/$package/shared_prefs; restorecon -R 
   sha256sum baseline/app-release-unsigned.apk "$RUNNER_TEMP/startup.apk"
   cat baseline/toolchain.txt
   adb shell getprop ro.build.fingerprint
-  adb shell getconf PAGE_SIZE
+  adb shell 'getconf PAGE_SIZE || echo PAGE_SIZE_UNAVAILABLE'
   adb shell dumpsys package "$package"
 } > "$out/provenance.txt"
 # Fix compilation mode where supported; API24 has no equivalent cmd package compile.
 api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 if (( api >= 26 )); then
-  adb shell cmd package compile -f -m speed "$package" > "$out/compilation.txt"
+  # Compiling the full release DEX is setup work, not a timed launch/short query.
+  timeout --signal=TERM --kill-after=5 300 adb shell cmd package compile -f -m speed "$package" > "$out/compilation.txt"
   grep -q Success "$out/compilation.txt"
 else
   echo 'API24 install-default compilation; no cross-API timing comparison' > "$out/compilation.txt"
