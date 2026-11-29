@@ -45,6 +45,11 @@ these are planned experimental blocks, never retries after failure. A failed
 block stops the comparison. All four reports, signed/unsigned hashes, device
 identity and host CPU metadata are retained. Compare both baseline blocks before
 attributing differences to R8; this still does not establish physical-device speed.
+Root-injected fixtures copy the freshly installed app directory's SELinux label,
+including its per-UID categories, and verify it before launch. `restorecon` alone
+retained an earlier install's categories on API37 during the first ABBA runs.
+Those runs cannot establish a controlled comparison: the app could not read the
+fixture. Preserve their diagnostics but replace their timing evidence.
 
 `Android release baseline` measures `perf/` PRs and supports manual dispatch.
 It uses the same pinned JDK/SDK and Gradle cache as CI, but builds the unchanged

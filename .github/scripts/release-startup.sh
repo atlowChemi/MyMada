@@ -56,7 +56,13 @@ uid=$(adb shell stat -c %u "/data/user/0/$package" | tr -d '\r')
 [[ $uid =~ ^[0-9]+$ ]]
 adb shell mkdir -p "/data/user/0/$package/shared_prefs"
 adb push "$prefs/." "/data/user/0/$package/shared_prefs/"
-adb shell "chown -R $uid:$uid /data/user/0/$package/shared_prefs; restorecon -R /data/user/0/$package/shared_prefs"
+label=$(adb shell ls -Zd "/data/user/0/$package" | awk '{print $1}')
+[[ $label == u:object_r:app_data_file:s0* ]]
+# restorecon can retain a previous install's cached per-UID categories on API37.
+# Use the freshly installed package directory's label, without relaxing SELinux.
+adb shell "chown -R $uid:$uid /data/user/0/$package/shared_prefs; chcon -R $label /data/user/0/$package/shared_prefs"
+[[ $(adb shell ls -Zd "/data/user/0/$package/shared_prefs/Settings.xml" | awk '{print $1}') == "$label" ]]
+adb shell ls -lZd "/data/user/0/$package" "/data/user/0/$package/shared_prefs" "/data/user/0/$package/shared_prefs/Settings.xml" > "$out/fixture-labels.txt"
 {
   git rev-parse HEAD
   sha256sum "$input/app-release-unsigned.apk" "$RUNNER_TEMP/startup.apk"
