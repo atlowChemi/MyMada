@@ -1,5 +1,28 @@
 # Build and verify locally
 
+## Release size baseline (#78)
+
+`Android release baseline` measures `perf/` PRs and supports manual dispatch.
+It uses the same pinned JDK/SDK and Gradle cache as CI, but builds the unchanged
+minified/resource-shrunk release APK and AAB, plus release JVM tests and lint.
+It requires no production signing credentials. Only the Crashlytics mapping-upload
+task is excluded; R8 configuration and outputs are retained.
+
+On an existing Android build environment, run
+`bash .github/scripts/release-baseline.sh` with `RUNNER_TEMP` set to a scratch
+directory. `ruby .github/scripts/release-size.rb --self-test` checks archive
+accounting without an SDK. The workflow retains `release-baseline-<sha>` for
+30 days: source/app-tree hashes, toolchain/build command, artifact hashes and
+bytes, ZIP category/top-entry contributions, DEX package/reference reports,
+resolved release dependencies, R8 outputs and bundletool device specs/results.
+
+Compare like-for-like outputs: unsigned universal APK with unsigned universal APK,
+and each device's split/download estimate with the same recorded spec. Split
+packaging uses a disposable key. Package-file bytes and uncompressed payload
+are reported separately from download estimates; neither is total installed
+storage including ART/cache/user data. This size report does not claim startup
+or navigation improvements; repeated runtime measurements are a separate #78 gate.
+
 Post-merge run `45517793016` passed 57/58 jobs. API37 `AboutMemoryTest`
 failed because `ActivityScenario.state` throws during `RESTARTED`. Its three
 return waits now read the lifecycle monitor on main, retaining the ten-second
