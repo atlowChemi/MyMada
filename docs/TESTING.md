@@ -1,5 +1,15 @@
 # Build and verify locally
 
+API37 CI investigation (master `46269776284`, #213 `46272307538`):
+Chat's keyboard assertion now reads live Compose bounds and host/window geometry
+in one UI-thread turn and waits for the Compose root to match its resized host.
+The full Send-height and above-IME/header assertions remain unchanged.
+The drawer failure has OS evidence of `triggerBack=true` with the drawer still
+open. Debug-only `ShellBack` logs identify whether the shell callback receives
+that committed gesture and whether its close coroutine completes; this is
+diagnostic instrumentation, not a claimed fix. Existing gesture assertions and
+timeouts are unchanged.
+
 ## Release size baseline (#78)
 
 `Android release baseline` measures `perf/` PRs and supports manual dispatch.

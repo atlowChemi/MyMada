@@ -77,6 +77,7 @@ class ChatIntegrationTest {
                     instrumentation.uiAutomation.waitForIdle(500, 5000)
                     onView(androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(EditText::class.java)).perform(click())
                     compose.waitUntil(5000) {
+                        val root = compose.onRoot().fetchSemanticsNode()
                         var visible = false
                         scenario.onActivity { activity ->
                             val content = activity.findViewById<android.view.View>(R.id.chat_content)
@@ -88,15 +89,20 @@ class ChatIntegrationTest {
                             visible = androidx.core.view.ViewCompat.getRootWindowInsets(activity.window.decorView)
                                 ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true &&
                                 !content.isLayoutRequested && content.height > 0 &&
+                                root.size.height == content.height &&
                                 location[1] + content.height <= frame.bottom
                         }
                         visible
                     }
                     compose.waitForIdle()
-                    val send = compose.onNodeWithTag("chat-send").fetchSemanticsNode().boundsInRoot
-                    val name = compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.changeName))
-                        .fetchSemanticsNode().boundsInRoot
+                    val sendNode = compose.onNodeWithTag("chat-send").fetchSemanticsNode()
+                    val nameNode = compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.changeName))
+                        .fetchSemanticsNode()
                     scenario.onActivity { activity ->
+                        // Bounds are live layout queries. Read Compose and host geometry in
+                        // one UI-thread turn, not on opposite sides of an IME resize.
+                        val send = sendNode.boundsInRoot
+                        val name = nameNode.boundsInRoot
                         assertTrue("Send must retain its full minimum height, not a clipped semantics sliver",
                             send.height >= 60 * activity.resources.displayMetrics.density - 1)
                         val frame = android.graphics.Rect()
@@ -104,7 +110,8 @@ class ChatIntegrationTest {
                         val location = IntArray(2)
                         activity.findViewById<android.view.View>(R.id.chat_content).getLocationOnScreen(location)
                         for (bounds in listOf(send, name)) {
-                            assertTrue("Whole control must remain above IME: $bounds / $frame", bounds.bottom + location[1] <= frame.bottom)
+                            assertTrue("Whole control must remain above IME: $bounds / $frame; hostY=${location[1]} hostHeight=${activity.findViewById<android.view.View>(R.id.chat_content).height}",
+                                bounds.bottom + location[1] <= frame.bottom)
                             assertTrue("Header must not pan above visible frame", bounds.top + location[1] >= frame.top)
                             assertTrue(bounds.width > 0 && bounds.height > 0)
                         }

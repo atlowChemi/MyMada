@@ -122,7 +122,18 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
                     dimensionResource(androidx.appcompat.R.dimen.abc_text_size_title_material_toolbar).toSp()
                 }
                 val titleFont = remember { FontFamily(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)) }
-                BackHandler(!locked && drawer.isOpen) { scope.launch { drawer.close() } }
+                BackHandler(!locked && drawer.isOpen) {
+                    if (atlow.chemi.mymada.BuildConfig.DEBUG) android.util.Log.d("ShellBack",
+                        "drawer back received current=${drawer.currentValue} target=${drawer.targetValue}")
+                    scope.launch {
+                        try {
+                            drawer.close()
+                        } finally {
+                            if (atlow.chemi.mymada.BuildConfig.DEBUG) android.util.Log.d("ShellBack",
+                                "drawer back completed current=${drawer.currentValue} target=${drawer.targetValue}")
+                        }
+                    }
+                }
                 BackHandler(searchExpanded && !drawer.isOpen) { collapseSearch() }
                 Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
                     Row(Modifier.fillMaxWidth().zIndex(1f).shadow(4.dp).background(colorResource(R.color.ColorPrimary))
