@@ -10,5 +10,9 @@
 # Its reader uses explicit JSON keys; obfuscating writer fields would break it.
 -keep class atlow.chemi.mymada.classes.Contraction { <fields>; }
 
+# Room 2.2.5's consumer rule retains database classes but not the constructor
+# invoked by Room.getGeneratedImplementation. WorkManager initializes it at boot.
+-keep class androidx.work.impl.WorkDatabase_Impl { public <init>(); }
+
 # Framework/XML entry points, SDK reflection and Gson adapters are covered by
 # proguard-android-optimize.txt, AAPT-generated rules and dependency consumer rules.

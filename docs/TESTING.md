@@ -23,6 +23,12 @@ Removed rules for PDF `com.shockwave`, Gson example models and the absent app
 Global `-ignorewarnings` and historical warning suppressions are removed so the
 release build must expose missing dependencies rather than silently accept them.
 
+The first optimized candidate failed startup on the Room-backed WorkManager
+initialization path: `WorkDatabase_Impl` survived, but its public constructor
+appeared in R8's removal report. Room 2.2.5's class-only consumer rule is
+supplemented with an explicit constructor keep for that generated implementation.
+The API24/API37 release launch checks cover this before collecting timing samples.
+
 Candidate acceptance requires optimized-release persistence/native-RN upgrade,
 integration, call/listener/overlay, widget/tile/metronome, document and navigation
 checks on API24/current-target/16-KB, with installed APK hashes and before/after
