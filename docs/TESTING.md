@@ -2,6 +2,33 @@
 
 ## Release size baseline (#78)
 
+### R8 candidate audit (#79)
+
+The first narrowing candidate replaces global retention with four persisted Gson
+types: `ContractionStore.Saved`, `ContractionEntry`, `ContractionAway`, and the
+legacy `classes.Contraction`. Their unannotated field names are installed JSON
+contracts; the saved list also requires its generic signature. Keep the classes
+and fields for reflective construction/serialization, rather than the whole app.
+`ContractionHistory` reads legacy native/RN JSON using explicit keys; its native
+writer still reflects `Contraction`. Do not remove that writer's rule.
+
+The #78 resolved `r8/configuration.txt` includes Gson 2.15 consumer rules for
+adapters/annotations/TypeToken, Firebase component registrar constructors,
+Android default XML onClick/native-method rules, and generated manifest/XML
+entry-point rules. Activation/chat/vitals/dictionary use maps, scalar values and
+explicit keys, not reflected app POJOs. No app-owned JNI, reflected class lookup
+or custom Parcelable/Serializable model was found in the main source audit.
+Removed rules for PDF `com.shockwave`, Gson example models and the absent app
+`models` package have no current implementation/dependency to protect.
+Global `-ignorewarnings` and historical warning suppressions are removed so the
+release build must expose missing dependencies rather than silently accept them.
+
+Candidate acceptance requires optimized-release persistence/native-RN upgrade,
+integration, call/listener/overlay, widget/tile/metronome, document and navigation
+checks on API24/current-target/16-KB, with installed APK hashes and before/after
+delivery measurements. Debug instrumentation and release JVM tests alone do not
+exercise optimized DEX and cannot satisfy this gate.
+
 `Android release baseline` measures `perf/` PRs and supports manual dispatch.
 It uses the same pinned JDK/SDK and Gradle cache as CI, but builds the unchanged
 minified/resource-shrunk release APK and AAB, plus release JVM tests and lint.
