@@ -9,6 +9,11 @@ open. Debug-only `ShellBack` logs identify whether the shell callback receives
 that committed gesture and whether its close coroutine completes; this is
 diagnostic instrumentation, not a claimed fix. Existing gesture assertions and
 timeouts are unchanged.
+The edge-back test now performs five mandatory open/gesture/close cycles, with
+activity recreation between cycles, before asserting that Back exits the closed
+drawer host. It fails on the first unsuccessful cycle. `ShellBack` records the
+cycle, callback receipt and completion to distinguish OS delivery from a
+cancelled/stalled close; a green run alone is not a root-cause diagnosis.
 
 ## Release size baseline (#78)
 
