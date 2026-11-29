@@ -77,6 +77,7 @@ for kind in native rn saved; do
         adb shell uiautomator dump /data/local/tmp/release-persistence.xml
         adb pull /data/local/tmp/release-persistence.xml "$out/entry-$activity-ui.xml"
       done
+      bash .github/scripts/release-features.sh
     fi
     adb uninstall "$package"
   done

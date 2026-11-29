@@ -16,6 +16,8 @@ on:
       - '.github/scripts/release-timings.rb'
       - '.github/scripts/release-persistence.rb'
       - '.github/scripts/release-persistence.sh'
+      - '.github/scripts/release-features.sh'
+      - '.github/scripts/release-ui.rb'
       - 'app/**'
       - 'build.gradle'
       - 'gradle.properties'
@@ -66,6 +68,19 @@ jobs:
             app/build/test-results/testReleaseUnitTest/
           if-no-files-found: error
           retention-days: 30
+      - name: Prepare offline release feature fixtures
+        run: |
+          bash .github/scripts/download-test-fixtures.sh
+          ./gradlew -p app/src/androidTest/fixtures/call-source assembleDebug --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx2g'
+          mkdir -p release-fixtures/documents
+          cp app/src/androidTest/fixtures/call-source/build/outputs/apk/debug/*.apk release-fixtures/call-source.apk
+          cp app/src/androidTest/assets/ci-fixtures/*.pdf release-fixtures/documents/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-fixtures-${{ github.sha }}
+          path: release-fixtures/
+          if-no-files-found: error
+          retention-days: 2
       - name: Check out accepted comparison source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -123,6 +138,10 @@ jobs:
         with:
           name: comparison-baseline-${{ github.sha }}
           path: comparison-artifact
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-fixtures-${{ github.sha }}
+          path: release-fixtures
       - name: Prepare measurement and emulator
         run: |
           mkdir baseline
@@ -135,6 +154,7 @@ jobs:
           rm -rf comparison-artifact
           ruby .github/scripts/release-timings.rb --self-test
           ruby .github/scripts/release-persistence.rb --self-test
+          ruby .github/scripts/release-ui.rb --self-test
           sudo rm -rf "${ANDROID_HOME:?}/ndk" /usr/share/dotnet
           test -x "$ANDROID_HOME/cmdline-tools/16111833/bin/avdmanager"
           rm -rf "${ANDROID_HOME:?}/cmdline-tools/latest"
@@ -175,6 +195,7 @@ jobs:
           path: |
             release-startup/
             release-persistence/
+            release-features/
             emulator-evidence/
           if-no-files-found: error
           retention-days: 30
@@ -184,3 +205,4 @@ jobs:
           rm -rf baseline baseline-artifact comparison comparison-artifact "$RUNNER_TEMP/startup-preferences"
           rm -f "$RUNNER_TEMP/startup-only.p12" "$RUNNER_TEMP/startup.apk" "$RUNNER_TEMP/startup.apk.idsig"
           rm -rf "$RUNNER_TEMP/release-persistence"
+          rm -rf release-fixtures
