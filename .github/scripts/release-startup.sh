@@ -2,7 +2,8 @@
 set -euo pipefail
 export ANDROID_SERIAL=emulator-5554
 adb() { timeout --signal=TERM --kill-after=5 20 adb "$@"; }
-out="$PWD/release-startup"
+input=${1:-baseline}
+out=${2:-"$PWD/release-startup"}
 mkdir -p "$out"
 package=atlow.chemi.mymada
 cleanup() {
@@ -35,7 +36,7 @@ keytool -genkeypair -keystore "$RUNNER_TEMP/startup-only.p12" -storepass startup
   -keypass startup-only -alias startup -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Disposable startup measurement'
 "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign --ks "$RUNNER_TEMP/startup-only.p12" \
   --ks-pass pass:startup-only --key-pass pass:startup-only \
-  --out "$RUNNER_TEMP/startup.apk" baseline/app-release-unsigned.apk
+  --out "$RUNNER_TEMP/startup.apk" "$input/app-release-unsigned.apk"
 # Package installation can compile DEX on API24; it is not a short ADB query.
 timeout --signal=TERM --kill-after=5 300 adb install --no-streaming "$RUNNER_TEMP/startup.apk"
 adb shell appops set "$package" SYSTEM_ALERT_WINDOW allow
@@ -58,8 +59,8 @@ adb push "$prefs/." "/data/user/0/$package/shared_prefs/"
 adb shell "chown -R $uid:$uid /data/user/0/$package/shared_prefs; restorecon -R /data/user/0/$package/shared_prefs"
 {
   git rev-parse HEAD
-  sha256sum baseline/app-release-unsigned.apk "$RUNNER_TEMP/startup.apk"
-  cat baseline/toolchain.txt
+  sha256sum "$input/app-release-unsigned.apk" "$RUNNER_TEMP/startup.apk"
+  cat "$input/toolchain.txt"
   adb shell getprop ro.build.fingerprint
   adb shell 'getconf PAGE_SIZE || echo PAGE_SIZE_UNAVAILABLE'
   adb shell dumpsys package "$package"
