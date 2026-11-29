@@ -36,7 +36,8 @@ keytool -genkeypair -keystore "$RUNNER_TEMP/startup-only.p12" -storepass startup
 "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign --ks "$RUNNER_TEMP/startup-only.p12" \
   --ks-pass pass:startup-only --key-pass pass:startup-only \
   --out "$RUNNER_TEMP/startup.apk" baseline/app-release-unsigned.apk
-adb install --no-streaming "$RUNNER_TEMP/startup.apk"
+# Package installation can compile DEX on API24; it is not a short ADB query.
+timeout --signal=TERM --kill-after=5 300 adb install --no-streaming "$RUNNER_TEMP/startup.apk"
 adb shell appops set "$package" SYSTEM_ALERT_WINDOW allow
 # Seed accepted onboarding state without shipping hooks or making release debuggable.
 # This root-only fixture is confined to the disposable, firewalled emulator.
