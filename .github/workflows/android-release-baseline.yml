@@ -7,6 +7,8 @@ on:
       - '.github/workflows/android-release-baseline.yml'
       - '.github/scripts/release-baseline.sh'
       - '.github/scripts/release-size.rb'
+      - '.github/scripts/release-startup.sh'
+      - '.github/scripts/release-timings.rb'
       - 'app/**'
       - 'build.gradle'
       - 'gradle.properties'
@@ -57,3 +59,81 @@ jobs:
             app/build/test-results/testReleaseUnitTest/
           if-no-files-found: error
           retention-days: 30
+  startup:
+    needs: measure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {api: 24, image: '24', target: google_apis, page-size: ''}
+          - {api: 37, image: '37.0', target: google_apis_ps16k, page-size: '16384'}
+    env:
+      EXPECT_PAGE_SIZE: ${{ matrix.page-size }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '17.0.17+10'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          cmdline-tools-version: '16111833'
+          accept-android-sdk-licenses: false
+          packages: ''
+      - run: bash .github/scripts/install-sdk.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-baseline-${{ github.sha }}
+          path: baseline-artifact
+      - name: Prepare measurement and emulator
+        run: |
+          mkdir baseline
+          mv baseline-artifact/release-baseline/app-release-unsigned.apk baseline/
+          mv baseline-artifact/release-baseline/toolchain.txt baseline/
+          rm -rf baseline-artifact
+          ruby .github/scripts/release-timings.rb --self-test
+          sudo rm -rf "${ANDROID_HOME:?}/ndk" /usr/share/dotnet
+          test -x "$ANDROID_HOME/cmdline-tools/16111833/bin/avdmanager"
+          rm -rf "${ANDROID_HOME:?}/cmdline-tools/latest"
+          ln -s 16111833 "$ANDROID_HOME/cmdline-tools/latest"
+          sudo chmod 666 /dev/kvm
+          if [[ '${{ matrix.api }}' == 24 ]]; then
+            mkdir -p "$HOME/.android"
+            echo 'GLDMA = off' >> "$HOME/.android/advancedFeatures.ini"
+          fi
+      - name: Measure isolated optimized-release launches
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: '37.0'
+          system-image-api-level: ${{ matrix.image }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: pixel_2
+          ram-size: 2048M
+          cores: ${{ matrix.api == 37 && 4 || 2 }}
+          disk-size: 2G
+          emulator-options: -no-window -accel on -gpu ${{ matrix.api == 24 && 'swangle' || 'swiftshader' }} -no-snapshot -noaudio -no-boot-anim -no-metrics
+          disable-animations: true
+          disable-spellchecker: true
+          pre-emulator-launch-script: bash .github/scripts/emulator-smoke.sh isolate
+          script: bash .github/scripts/release-startup.sh
+      - name: Retain samples and diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-startup-api${{ matrix.api }}-${{ github.sha }}
+          path: |
+            release-startup/
+            emulator-evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove disposable measurement files
+        if: ${{ always() }}
+        run: |
+          rm -rf baseline baseline-artifact "$RUNNER_TEMP/startup-preferences"
+          rm -f "$RUNNER_TEMP/startup-only.p12" "$RUNNER_TEMP/startup.apk" "$RUNNER_TEMP/startup.apk.idsig"

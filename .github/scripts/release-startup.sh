@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export ANDROID_SERIAL=emulator-5554
+adb() { timeout --signal=TERM --kill-after=5 20 adb "$@"; }
+out="$PWD/release-startup"
+mkdir -p "$out"
+package=atlow.chemi.mymada
+cleanup() {
+  status=$?
+  trap - EXIT
+  set +e
+  adb logcat -b all -d -v threadtime > "$out/logcat.txt"
+  adb shell dumpsys window > "$out/windows.txt"
+  if (( status != 0 )); then adb exec-out screencap -p > "$out/failure.png"; fi
+  adb uninstall "$package" > "$out/uninstall.txt" 2>&1
+  rm -f "$RUNNER_TEMP/startup-only.p12" "$RUNNER_TEMP/startup.apk" "$RUNNER_TEMP/startup.apk.idsig"
+  rm -rf "$RUNNER_TEMP/startup-preferences"
+  exit "$status"
+}
+trap cleanup EXIT
+[[ -f "$RUNNER_TEMP/mymada-isolation-ready" ]]
+adb root || true
+timeout 60 adb wait-for-device
+[[ $(adb shell id -u | tr -d '\r') == 0 ]]
+adb shell 'iptables -w -I OUTPUT ! -o lo -j REJECT && ip6tables -w -I OUTPUT ! -o lo -j REJECT'
+adb shell 'iptables -w -C OUTPUT ! -o lo -j REJECT && ip6tables -w -C OUTPUT ! -o lo -j REJECT'
+if [[ -n ${EXPECT_PAGE_SIZE:-} ]]; then
+  [[ $(adb shell getconf PAGE_SIZE | tr -d '\r') == "$EXPECT_PAGE_SIZE" ]]
+fi
+bash .github/scripts/emulator-health.sh preflight "$out/health"
+adb shell settings put system font_scale 1.0
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 0
+keytool -genkeypair -keystore "$RUNNER_TEMP/startup-only.p12" -storepass startup-only \
+  -keypass startup-only -alias startup -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Disposable startup measurement'
+"$ANDROID_HOME/build-tools/37.0.0/apksigner" sign --ks "$RUNNER_TEMP/startup-only.p12" \
+  --ks-pass pass:startup-only --key-pass pass:startup-only \
+  --out "$RUNNER_TEMP/startup.apk" baseline/app-release-unsigned.apk
+adb install --no-streaming "$RUNNER_TEMP/startup.apk"
+adb shell appops set "$package" SYSTEM_ALERT_WINDOW allow
+# Seed accepted onboarding state without shipping hooks or making release debuggable.
+# This root-only fixture is confined to the disposable, firewalled emulator.
+prefs="$RUNNER_TEMP/startup-preferences"
+mkdir -p "$prefs"
+cat > "$prefs/Settings.xml" <<'XML'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map><boolean name="oldU" value="true"/><boolean name="privacy" value="true"/><boolean name="Mapp" value="false"/><string name="lng">en</string></map>
+XML
+cat > "$prefs/rate_app.xml" <<'XML'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map><boolean name="dontshowagain" value="true"/></map>
+XML
+uid=$(adb shell stat -c %u "/data/user/0/$package" | tr -d '\r')
+[[ $uid =~ ^[0-9]+$ ]]
+adb shell mkdir -p "/data/user/0/$package/shared_prefs"
+adb push "$prefs/." "/data/user/0/$package/shared_prefs/"
+adb shell "chown -R $uid:$uid /data/user/0/$package/shared_prefs; restorecon -R /data/user/0/$package/shared_prefs"
+{
+  git rev-parse HEAD
+  sha256sum baseline/app-release-unsigned.apk "$RUNNER_TEMP/startup.apk"
+  cat baseline/toolchain.txt
+  adb shell getprop ro.build.fingerprint
+  adb shell getconf PAGE_SIZE
+  adb shell dumpsys package "$package"
+} > "$out/provenance.txt"
+# Fix compilation mode where supported; API24 has no equivalent cmd package compile.
+api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+if (( api >= 26 )); then
+  adb shell cmd package compile -f -m speed "$package" > "$out/compilation.txt"
+  grep -q Success "$out/compilation.txt"
+else
+  echo 'API24 install-default compilation; no cross-API timing comparison' > "$out/compilation.txt"
+fi
+for i in 0 1 2 3 4 5; do
+  # First pair warms disk/code paths and is retained but excluded from statistics.
+  adb shell am start -W -S -n "$package/.HomePage" > "$out/home-$i.txt"
+  adb shell dumpsys activity activities > "$out/home-$i-activities.txt"
+  grep -E '(mResumedActivity|topResumedActivity).*atlow.chemi.mymada/.*HomePage' "$out/home-$i-activities.txt"
+  adb shell am start -W -n "$package/.SettingsPage" > "$out/settings-$i.txt"
+  adb shell dumpsys activity activities > "$out/settings-$i-activities.txt"
+  grep -E '(mResumedActivity|topResumedActivity).*atlow.chemi.mymada/.*SettingsPage' "$out/settings-$i-activities.txt"
+done
+bash .github/scripts/emulator-health.sh postflight "$out/health"
+ruby .github/scripts/release-timings.rb "$out" > "$out/timings.json"
+cat > "$out/README.txt" <<'NOTES'
+Five measured pairs after one excluded warm-up pair, in fixed order.
+Home: force-stopped process, retained fixture data, warm filesystem cache.
+Settings: explicit Activity launch from resumed Home in the same process, not a timed drawer gesture.
+ActivityManager TotalTime is launch/display timing, not fully interactive or backend-ready time.
+English, portrait, 1.0 font, animations disabled, offline, disposable signed release APK.
+API26+ uses speed compilation; API24 uses install-default. Compare same API/image/mode only.
+Hosted software-rendered emulator measurements include host noise; no speed claim or pass/fail threshold.
+Artifacts record all samples, median, range and population standard deviation.
+NOTES
+if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+  { echo '## Release launch timings (ms)'; echo '```json'; cat "$out/timings.json"; echo '```'; cat "$out/README.txt"; } >> "$GITHUB_STEP_SUMMARY"
+fi
