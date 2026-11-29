@@ -51,6 +51,24 @@ retained an earlier install's categories on API37 during the first ABBA runs.
 Those runs cannot establish a controlled comparison: the app could not read the
 fixture. Preserve their diagnostics but replace their timing evidence.
 
+The release workflow also runs black-box contraction persistence checks using
+the actual unsigned build outputs, signed together with one disposable key.
+Rooted offline emulators seed native legacy JSON, RN legacy JSON and modern
+`session.v1` fixtures. Each is exercised on the old release, upgraded in place
+with `adb install -r` to the narrowed release, and cold-launched again; fresh
+candidate imports are checked separately. The real recovery dialog must appear,
+and a real pause must persist the original rows/origin plus all departure-anchor
+fields. Legacy source and backup must match. This uses no debug app, app test
+hooks or instrumentation-driven keep rules.
+
+Artifacts include fixture results, exact installed APK hashes, preference
+snapshots and UI dumps. SDK-free parser checks:
+`ruby .github/scripts/release-persistence.rb --self-test`.
+Offline activity entry checks cover Home, Settings, About, Privacy, Chat and
+activation screens. Successful backend operations, call/listener/overlay,
+widget/tile/metronome and document interactions remain separate acceptance work;
+screen entry alone does not satisfy them.
+
 `Android release baseline` measures `perf/` PRs and supports manual dispatch.
 It uses the same pinned JDK/SDK and Gradle cache as CI, but builds the unchanged
 minified/resource-shrunk release APK and AAB, plus release JVM tests and lint.
