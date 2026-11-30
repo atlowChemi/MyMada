@@ -15,7 +15,16 @@ cleanup() {
   adb shell dumpsys window > "$out/windows.txt"
   adb exec-out screencap -p > "$out/final-screen.png"
   adb shell cmd statusbar remove-tile "$package/.recieversAndServices.MyTileService"
-  adb shell settings delete secure enabled_notification_listeners
+  # Modern grants live in NotificationManager, not just the legacy secure setting.
+  # Revoke and observe unbinding before force-stop/uninstall can trigger a rebind.
+  if (( ${api:-0} >= 27 )); then
+    for listener in NotificationService recieversAndServices.NotificationService; do
+      adb shell cmd notification disallow_listener "$package/atlow.chemi.mymada.$listener" || status=1
+      wait_dump "listener-stopped-$listener" '\(nothing\)' dumpsys activity services "$package/$package.$listener" || status=1
+    done
+  else
+    adb shell settings delete secure enabled_notification_listeners
+  fi
   adb shell am force-stop "$package"
   adb uninstall atlow.mymadaadmin
   adb shell rm -f /data/local/tmp/release-features.xml

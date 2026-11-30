@@ -58,6 +58,12 @@ resource table). SDK consumer rules remain intact; obfuscated package names
 alone cannot identify the largest originating dependencies. No further savings
 or compatibility claim is established until the release checks pass.
 
+Release feature teardown revokes modern notification-listener grants through
+`cmd notification disallow_listener` and verifies unbinding before uninstall.
+Deleting only the legacy secure setting left an API37 listener authorized to
+restart during package removal, causing an `Unknown package` startup crash.
+The final crash-buffer assertion remains mandatory, including teardown.
+
 For this comparison, the workflow builds accepted first-pass R8 commit
 `11c20c6c69f9891f9d3c96bfe99dd238946f38a2` with the same build host/toolchain
 (`comparison_ref` can override it on manual dispatch). Each API then measures
