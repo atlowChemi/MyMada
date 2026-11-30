@@ -2,6 +2,11 @@ name: Android release baseline
 
 on:
   workflow_dispatch:
+    inputs:
+      comparison_ref:
+        description: Accepted baseline commit to compare on the same emulator
+        default: a09e8841d1b9fdafd783ea2f6ad7f8ba797f35d8
+        type: string
   pull_request:
     paths:
       - '.github/workflows/android-release-baseline.yml'
@@ -59,10 +64,32 @@ jobs:
             app/build/test-results/testReleaseUnitTest/
           if-no-files-found: error
           retention-days: 30
+      - name: Check out accepted comparison source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.comparison_ref || 'a09e8841d1b9fdafd783ea2f6ad7f8ba797f35d8' }}
+          path: comparison-source
+          persist-credentials: false
+      - name: Build baseline with the same host and toolchain
+        working-directory: comparison-source
+        run: bash .github/scripts/release-baseline.sh
+      - name: Preserve comparison build
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: comparison-baseline-${{ github.sha }}
+          path: comparison-source/release-baseline/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove comparison build intermediates
+        if: ${{ always() }}
+        run: |
+          rm -rf comparison-source "$RUNNER_TEMP"/baseline-api24-armv7 "$RUNNER_TEMP"/baseline-api37-arm64 "$RUNNER_TEMP"/baseline-api37-x86_64
+          rm -f "$RUNNER_TEMP/baseline.apks" "$RUNNER_TEMP/baseline-only.p12" "$RUNNER_TEMP/bundletool-1.18.3.jar"
   startup:
     needs: measure
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -90,12 +117,20 @@ jobs:
         with:
           name: release-baseline-${{ github.sha }}
           path: baseline-artifact
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: comparison-baseline-${{ github.sha }}
+          path: comparison-artifact
       - name: Prepare measurement and emulator
         run: |
           mkdir baseline
           mv baseline-artifact/release-baseline/app-release-unsigned.apk baseline/
           mv baseline-artifact/release-baseline/toolchain.txt baseline/
           rm -rf baseline-artifact
+          mkdir comparison
+          mv comparison-artifact/app-release-unsigned.apk comparison/
+          mv comparison-artifact/toolchain.txt comparison/
+          rm -rf comparison-artifact
           ruby .github/scripts/release-timings.rb --self-test
           sudo rm -rf "${ANDROID_HOME:?}/ndk" /usr/share/dotnet
           test -x "$ANDROID_HOME/cmdline-tools/16111833/bin/avdmanager"
@@ -121,7 +156,13 @@ jobs:
           disable-animations: true
           disable-spellchecker: true
           pre-emulator-launch-script: bash .github/scripts/emulator-smoke.sh isolate
-          script: bash .github/scripts/release-startup.sh
+          script: |
+            mkdir -p release-startup
+            lscpu > release-startup/host.txt
+            bash .github/scripts/release-startup.sh comparison "$PWD/release-startup/baseline-first"
+            bash .github/scripts/release-startup.sh baseline "$PWD/release-startup/candidate-first"
+            bash .github/scripts/release-startup.sh baseline "$PWD/release-startup/candidate-second"
+            bash .github/scripts/release-startup.sh comparison "$PWD/release-startup/baseline-second"
       - name: Retain samples and diagnostics
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -135,5 +176,5 @@ jobs:
       - name: Remove disposable measurement files
         if: ${{ always() }}
         run: |
-          rm -rf baseline baseline-artifact "$RUNNER_TEMP/startup-preferences"
+          rm -rf baseline baseline-artifact comparison comparison-artifact "$RUNNER_TEMP/startup-preferences"
           rm -f "$RUNNER_TEMP/startup-only.p12" "$RUNNER_TEMP/startup.apk" "$RUNNER_TEMP/startup.apk.idsig"
