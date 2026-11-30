@@ -5,7 +5,7 @@ on:
     inputs:
       comparison_ref:
         description: Accepted baseline commit to compare on the same emulator
-        default: a09e8841d1b9fdafd783ea2f6ad7f8ba797f35d8
+        default: 11c20c6c69f9891f9d3c96bfe99dd238946f38a2
         type: string
   pull_request:
     paths:
@@ -84,7 +84,7 @@ jobs:
       - name: Check out accepted comparison source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.comparison_ref || 'a09e8841d1b9fdafd783ea2f6ad7f8ba797f35d8' }}
+          ref: ${{ inputs.comparison_ref || '11c20c6c69f9891f9d3c96bfe99dd238946f38a2' }}
           path: comparison-source
           persist-credentials: false
       - name: Build baseline with the same host and toolchain

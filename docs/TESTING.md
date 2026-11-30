@@ -50,8 +50,16 @@ checks on API24/current-target/16-KB, with installed APK hashes and before/after
 delivery measurements. Debug instrumentation and release JVM tests alone do not
 exercise optimized DEX and cannot satisfy this gate.
 
-For the #79 timing investigation, the workflow builds accepted #78 commit
-`a09e8841d1b9fdafd783ea2f6ad7f8ba797f35d8` with the same build host/toolchain
+The second #79 experiment enables non-final resource IDs, compile-time R classes
+and optimized resource shrinking after Kotlin migration removed Java resource-ID
+switches. The accepted first-pass APK is 8,585,685 bytes: compressed DEX is
+5,343,747 bytes and resources are 2,582,554 bytes (including a 1,730,508-byte
+resource table). SDK consumer rules remain intact; obfuscated package names
+alone cannot identify the largest originating dependencies. No further savings
+or compatibility claim is established until the release checks pass.
+
+For this comparison, the workflow builds accepted first-pass R8 commit
+`11c20c6c69f9891f9d3c96bfe99dd238946f38a2` with the same build host/toolchain
 (`comparison_ref` can override it on manual dispatch). Each API then measures
 baseline/candidate/candidate/baseline on one emulator/runner. Each block is a
 fresh install with the same fixture and compilation mode, one excluded warm-up
