@@ -131,8 +131,8 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      # Limit simultaneous SDK/Maven downloads on cold runners.
-      max-parallel: 4
+      # Bound cold-runner downloads while reducing full-matrix queue time.
+      max-parallel: 6
       matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
     env:
       FONT_SCALE: ${{ matrix.font }}
