@@ -1,0 +1,29 @@
+#!/usr/bin/env ruby
+require 'rexml/document'
+
+def node_for(xml, attribute, text)
+  REXML::Document.new(xml).get_elements('//node').find do |node|
+    node.attributes[attribute].to_s.include?(text) && node.attributes['enabled'] != 'false'
+  end
+end
+
+def center(node)
+  bounds = node.attributes['bounds'].to_s.match(/\A\[(\d+),(\d+)\]\[(\d+),(\d+)\]\z/)
+  raise 'Missing bounds' unless bounds
+  left, top, right, bottom = bounds.captures.map(&:to_i)
+  raise 'Empty control bounds' unless right > left && bottom > top
+  [(left + right) / 2, (top + bottom) / 2]
+end
+
+if ARGV == ['--self-test']
+  xml = '<hierarchy><node text="Zoom in" enabled="true" bounds="[10,20][30,60]"/></hierarchy>'
+  raise 'Wrong control center' unless center(node_for(xml, 'text', 'Zoom')) == [20, 40]
+  raise 'Missing control accepted' if node_for(xml, 'text', 'missing')
+  puts 'Accessibility node selection and coordinates passed'
+else
+  mode, file, attribute, text = ARGV
+  abort 'Usage: release-ui.rb --has|--tap XML ATTRIBUTE TEXT' unless %w[--has --tap].include?(mode) && text && !text.empty?
+  node = node_for(File.read(file), attribute, text)
+  exit 1 unless node
+  puts center(node).join(' ') if mode == '--tap'
+end

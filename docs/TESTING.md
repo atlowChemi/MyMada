@@ -69,6 +69,23 @@ activation screens. Successful backend operations, call/listener/overlay,
 widget/tile/metronome and document interactions remain separate acceptance work;
 screen entry alone does not satisfy them.
 
+The feature-check layer uses the same installed candidate to exercise both
+OS-bound native/RN listener components with the existing offline call-source APK,
+call notification payloads, overlay-service dispatch, popup/RN alias extras,
+legacy widget start/notification-action stop, and SystemUI tile start/stop.
+It seeds the existing hash-verified PDFs into the candidate's private cache and
+opens BLS/ALS/pamphlet through the real drawer, requiring an accessible rendered
+first page before exercising zoom controls and preserving screenshots.
+Readiness polling never repeats an action after failure. Source-fixture APKs,
+SDKs and PDFs are prepared on hosted runners, not downloaded locally.
+These are black-box release smoke checks alongside the richer existing debug
+regression suite; they do not simulate successful remote Firebase writes or
+establish Play-signed upgrade compatibility.
+On API37, `am stopservice` returns 255 even when it prints `Service stopped`
+(`ActivityManagerShellCommand.runStopService` returns -1 for result 1).
+The overlay check accepts that specific CLI result only with the success message
+and a subsequent service dump proving teardown; other failures still stop the run.
+
 `Android release baseline` measures `perf/` PRs and supports manual dispatch.
 It uses the same pinned JDK/SDK and Gradle cache as CI, but builds the unchanged
 minified/resource-shrunk release APK and AAB, plus release JVM tests and lint.

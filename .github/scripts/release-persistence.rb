@@ -12,7 +12,14 @@ def fixture(kind)
     root.add_element('boolean', {'name' => key, 'value' => value.to_s})
   end
   root.add_element('string', {'name' => 'lng'}).text = 'en'
-  root.add_element('set', {'name' => 'Tools'}).add_element('string').text = 'contrac'
+  root.add_element('set', {'name' => 'Tools'}).add_element('string').text = kind == 'features' ? 'prot' : 'contrac'
+  if kind == 'features'
+    root.get_elements('boolean').find { |e| e.attributes['name'] == 'Mapp' }.attributes['value'] = 'true'
+    {'realM' => true, 'win' => false, 'not' => true, 'Nsou' => false, 'Nvib' => false}.each do |key, value|
+      root.add_element('boolean', {'name' => key, 'value' => value.to_s})
+    end
+    return xml.to_s
+  end
   if kind == 'saved'
     saved = {'entries' => [ROW], 'reactNative' => false,
              'away' => {'wall' => (Time.now.to_f * 1000).to_i, 'elapsed' => 1, 'boot' => -1}}
@@ -46,7 +53,7 @@ end
 case ARGV.first
 when '--fixture'
   kind = ARGV.fetch(1)
-  abort 'Unknown fixture' unless %w[native rn saved].include?(kind)
+  abort 'Unknown fixture' unless %w[native rn saved features].include?(kind)
   puts fixture(kind)
 when '--check'
   puts JSON.pretty_generate(check(File.read(ARGV.fetch(1)), ARGV.fetch(2)))
