@@ -176,15 +176,27 @@ class ToolsBackNavigationTest {
                     }
                     ready
                 }
-                open()
-                compose.waitForShellDrawer(open = true)
                 val metrics = context.resources.displayMetrics
                 val x = metrics.widthPixels - 1
                 val y = metrics.heightPixels / 2
-                shell("input swipe $x $y ${x - 300} $y 400")
-                compose.waitForShellDrawer(open = false)
-                scenario.onActivity { assertFalse(it.isFinishing) }
-                destination(R.id.oxygenCalc).assertIsNotDisplayed()
+                // Exercise fresh callback registration after recreation, not just the
+                // first successful gesture. Fail at the first broken cycle; no retries.
+                repeat(5) { cycle ->
+                    android.util.Log.d("ShellBack", "edge-back cycle=$cycle")
+                    if (cycle > 0) scenario.recreate()
+                    compose.waitForShellCondition("edge-back-cycle-$cycle-ready") {
+                        var ready = false
+                        scenario.onActivity { ready = it.hasWindowFocus() }
+                        ready && compose.onAllNodes(isRoot()).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() &&
+                            compose.onNodeWithTag("shell-navigation").isDisplayed()
+                    }
+                    open()
+                    compose.waitForShellDrawer(open = true)
+                    shell("input swipe $x $y ${x - 300} $y 400")
+                    compose.waitForShellDrawer(open = false)
+                    scenario.onActivity { assertFalse(it.isFinishing) }
+                    destination(R.id.oxygenCalc).assertIsNotDisplayed()
+                }
                 shell("input swipe $x $y ${x - 300} $y 400")
                 compose.waitUntil(5000) { scenario.state == Lifecycle.State.CREATED || scenario.state == Lifecycle.State.DESTROYED }
             }
