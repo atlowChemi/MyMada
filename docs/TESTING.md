@@ -408,7 +408,7 @@ merge ref; default-branch caches are also readable by every PR. After merging ca
 changes, seed that shared cache without emulators using
 `gh workflow run android-build.yml --ref master -f cache_only=true`.
 This still compiles the APKs and runs JVM tests/lint; it is not instrumentation
-acceptance. Emulator concurrency is capped at four per workflow (not globally
+acceptance. Emulator concurrency is capped at six per workflow (not globally
 across PRs), so validate stack updates in batches rather than starting nine full
 matrices together. SDK/image downloads are separate from Gradle's cache and may
 still fail independently. Gradle uses the runner's available CPU count
