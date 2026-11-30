@@ -14,6 +14,8 @@ on:
       - '.github/scripts/release-size.rb'
       - '.github/scripts/release-startup.sh'
       - '.github/scripts/release-timings.rb'
+      - '.github/scripts/release-persistence.rb'
+      - '.github/scripts/release-persistence.sh'
       - 'app/**'
       - 'build.gradle'
       - 'gradle.properties'
@@ -132,6 +134,7 @@ jobs:
           mv comparison-artifact/toolchain.txt comparison/
           rm -rf comparison-artifact
           ruby .github/scripts/release-timings.rb --self-test
+          ruby .github/scripts/release-persistence.rb --self-test
           sudo rm -rf "${ANDROID_HOME:?}/ndk" /usr/share/dotnet
           test -x "$ANDROID_HOME/cmdline-tools/16111833/bin/avdmanager"
           rm -rf "${ANDROID_HOME:?}/cmdline-tools/latest"
@@ -163,6 +166,7 @@ jobs:
             bash .github/scripts/release-startup.sh baseline "$PWD/release-startup/candidate-first"
             bash .github/scripts/release-startup.sh baseline "$PWD/release-startup/candidate-second"
             bash .github/scripts/release-startup.sh comparison "$PWD/release-startup/baseline-second"
+            bash .github/scripts/release-persistence.sh
       - name: Retain samples and diagnostics
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -170,6 +174,7 @@ jobs:
           name: release-startup-api${{ matrix.api }}-${{ github.sha }}
           path: |
             release-startup/
+            release-persistence/
             emulator-evidence/
           if-no-files-found: error
           retention-days: 30
@@ -178,3 +183,4 @@ jobs:
         run: |
           rm -rf baseline baseline-artifact comparison comparison-artifact "$RUNNER_TEMP/startup-preferences"
           rm -f "$RUNNER_TEMP/startup-only.p12" "$RUNNER_TEMP/startup.apk" "$RUNNER_TEMP/startup.apk.idsig"
+          rm -rf "$RUNNER_TEMP/release-persistence"
