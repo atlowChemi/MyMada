@@ -16,3 +16,17 @@
 
 # Framework/XML entry points, SDK reflection and Gson adapters are covered by
 # proguard-android-optimize.txt, AAPT-generated rules and dependency consumer rules.
+
+# Diagnostic-only audit branch: print retention paths, without changing keep rules.
+-whyareyoukeeping class com.google.re2j.UnicodeTables
+-whyareyoukeeping class com.google.android.gms.measurement.internal.zzof
+-whyareyoukeeping class com.google.android.gms.internal.ads.zzbjr
+-whyareyoukeeping class com.google.android.gms.internal.ads.zziil
+-whyareyoukeeping class com.google.android.gms.internal.ads.zzmc
+-whyareyoukeeping class com.google.protobuf.MessageSchema
+-whyareyoukeeping class androidx.datastore.preferences.protobuf.MessageSchema
+-whyareyoukeeping class androidx.compose.ui.platform.AndroidComposeView
+-whyareyoukeeping class com.google.android.material.textfield.TextInputLayout
+-whyareyoukeeping class com.google.firebase.crashlytics.internal.common.CommonUtils
+-whyareyoukeeping class com.google.internal.firebase.inappmessaging.v1.sdkserving.InAppMessagingSdkServingGrpc
+-whyareyoukeeping class androidx.work.impl.constraints.trackers.Trackers
