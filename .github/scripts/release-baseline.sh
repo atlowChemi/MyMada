@@ -27,6 +27,8 @@ cp app/build/outputs/bundle/release/app-release.aab "$out/"
 cp -R app/build/outputs/mapping/release "$out/r8"
 ruby .github/scripts/release-size.rb "$out/app-release-unsigned.apk" "$out/app-release.aab" > "$out/size.json"
 apkanalyzer dex packages --defined-only "$out/app-release-unsigned.apk" > "$out/dex-packages.txt"
+apkanalyzer dex packages --defined-only --proguard-mappings "$out/r8/mapping.txt" \
+  "$out/app-release-unsigned.apk" > "$out/dex-packages-original-names.txt"
 apkanalyzer dex references "$out/app-release-unsigned.apk" > "$out/dex-references.txt"
 
 curl --fail --location --retry 3 -o "$tool" \
