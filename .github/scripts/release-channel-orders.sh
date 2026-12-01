@@ -81,6 +81,12 @@ for order in 'home detection metro' 'detection home metro' 'metro detection home
       if (( SECONDS >= deadline )); then echo "Missing $first/$entry channel or notification" >&2; exit 1; fi
       sleep 0.2
     done
+    channel=$(grep "NotificationChannel{mId='runInBg'" "$out/$first-$entry-notifications.txt" | tail -n 1)
+    [[ $channel == *'mImportance=2,'* && $channel == *'mSound=null,'* &&
+       $channel == *'mDescription=hasDescription '* && $channel == *'mVibrationEnabled=false,'* ]] || {
+      echo "Inconsistent background defaults after $first/$entry: $channel" >&2
+      exit 1
+    }
     adb shell dumpsys activity services "$package" > "$out/$first-$entry-services.txt"
   done
   remove_fixture

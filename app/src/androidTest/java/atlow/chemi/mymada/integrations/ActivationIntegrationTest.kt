@@ -154,10 +154,19 @@ class ActivationIntegrationTest {
         val manager = context.getSystemService(NotificationManager::class.java)
         atlow.chemi.mymada.permissions.NotificationChannels.calls(manager)
         atlow.chemi.mymada.permissions.NotificationChannels.push(manager)
-        val before = listOf("notWithWin", "Push").associateWith { manager.getNotificationChannel(it) }
+        // Preserve an already-installed background channel's OS-owned settings too.
+        val backgroundBefore = manager.getNotificationChannel("runInBg")
+        atlow.chemi.mymada.permissions.NotificationChannels.background(manager)
+        if (backgroundBefore != null) {
+            val background = manager.getNotificationChannel("runInBg")
+            assertEquals(backgroundBefore.sound, background.sound)
+            assertEquals(backgroundBefore.shouldVibrate(), background.shouldVibrate())
+        }
+        val before = listOf("notWithWin", "Push", "runInBg").associateWith { manager.getNotificationChannel(it) }
         // Both registration orders must preserve the settings already stored by Android.
         atlow.chemi.mymada.permissions.NotificationChannels.push(manager)
         atlow.chemi.mymada.permissions.NotificationChannels.calls(manager)
+        atlow.chemi.mymada.permissions.NotificationChannels.background(manager)
         for ((id, original) in before) {
             val current = manager.getNotificationChannel(id)
             assertEquals(original.importance, current.importance)
@@ -174,6 +183,7 @@ class ActivationIntegrationTest {
         assertEquals("הודעות פוש", push.name.toString())
         assertEquals("התראות להודעות פוש שישלחו כגון בקשות קוד וכדו'", push.description)
         assertEquals("grpOthers", push.group)
+        assertEquals("חיוני כדי לאפשר זיהוי מקרים", manager.getNotificationChannel("runInBg").description)
     }
 
     @Test fun coldApprovalHasValidatedIntentAndCannotGrantFromPayloadAlone() {
