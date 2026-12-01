@@ -53,6 +53,7 @@ import androidx.core.view.iterator
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.settings.DetectionStateEffect
+import atlow.chemi.mymada.ui.DetectionActions
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.hypot
@@ -155,12 +156,10 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
                         Text(title, Modifier.weight(1f).padding(start = 16.dp), style = nativeTextMetrics, color = Color.White, fontSize = titleSize,
                             fontFamily = titleFont, letterSpacing = 0.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (tools) {
-                            IconButton(onClick = { onSelect(menu.findItem(R.id.one)) }, modifier = Modifier.testTag("shell-detection").semantics {
-                                toggleableState = if (detecting) ToggleableState.On else ToggleableState.Off
-                            }) { Icon(painterResource(if (detecting) R.drawable.ic_detect_on else R.drawable.ic_detect_off), stringResource(R.string.pref_title_enable), tint = Color.White) }
-                            IconButton(onClick = { onSelect(menu.findItem(R.id.action_settings)) }) {
-                                Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.action_settings), tint = Color.White)
-                            }
+                            DetectionActions(detecting,
+                                { onSelect(menu.findItem(R.id.one)) },
+                                { onSelect(menu.findItem(R.id.action_settings)) },
+                                detectionModifier = Modifier.testTag("shell-detection"))
                         }
                         featureMenu?.let { actions ->
                             for (item in actions) if (item.isVisible) IconButton(onClick = {

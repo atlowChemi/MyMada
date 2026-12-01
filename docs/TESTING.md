@@ -42,7 +42,11 @@ up their current menu field on each update; menu creation still renders the
 current preference. `NativeDetectionAssertions` covers Stop while resumed,
 menu invalidation, activity recreation and changes while paused. The two
 integration tests retain their screen-specific launch and offline setup.
-Shared toolbar action rendering remains a follow-up before closing #81.
+`DetectionActions` shares the on/off icon semantics and adjacent Settings action
+across Home, the information toolbar, Tools and Dispatch. Hosts retain their
+toolbar geometry and callbacks; Settings retains its drawer row. Existing
+per-host semantics, navigation, bilingual geometry and lifecycle tests remain
+the acceptance checks; all eight hosts must pass before closing #81.
 
 ## Release size baseline (#78)
 

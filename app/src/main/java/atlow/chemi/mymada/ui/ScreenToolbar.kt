@@ -47,14 +47,21 @@ internal fun ScreenToolbar(title: String, detecting: Boolean, onBack: () -> Unit
             style = TextStyle(fontSize = 20.sp, fontFamily = titleFont,
                 platformStyle = PlatformTextStyle(includeFontPadding = true)),
             maxLines = 1, overflow = TextOverflow.Ellipsis)
-        IconButton(onClick = onDetection, modifier = Modifier.semantics {
-            toggleableState = if (detecting) ToggleableState.On else ToggleableState.Off
-        }) {
-            Icon(painterResource(if (detecting) R.drawable.ic_detect_on else R.drawable.ic_detect_off),
-                stringResource(R.string.pref_title_enable), tint = Color.White)
-        }
-        IconButton(onClick = onSettings) {
-            Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.action_settings), tint = Color.White)
-        }
+        DetectionActions(detecting, onDetection, onSettings)
+    }
+}
+
+/** Shared actions only: each host retains its toolbar geometry and navigation. */
+@Composable
+internal fun DetectionActions(detecting: Boolean, onDetection: () -> Unit, onSettings: () -> Unit,
+    detectionModifier: Modifier = Modifier, settingsModifier: Modifier = Modifier) {
+    IconButton(onClick = onDetection, modifier = detectionModifier.semantics {
+        toggleableState = if (detecting) ToggleableState.On else ToggleableState.Off
+    }) {
+        Icon(painterResource(if (detecting) R.drawable.ic_detect_on else R.drawable.ic_detect_off),
+            stringResource(R.string.pref_title_enable), tint = Color.White)
+    }
+    IconButton(onClick = onSettings, modifier = settingsModifier) {
+        Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.action_settings), tint = Color.White)
     }
 }
