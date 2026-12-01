@@ -17,7 +17,7 @@ cancelled/stalled close; a green run alone is not a root-cause diagnosis.
 
 ## Shared detection state (#80/#81)
 
-Home, About, Privacy, Tools, Settings and Dispatch use `DetectionStateEffect` to
+Home, About, Privacy, Tools, Settings, Dispatch, Chat and Code Request use `DetectionStateEffect` to
 observe `Mapp` only while resumed. Native menu rendering through
 `DetectionControls` is optional for the Compose-only drawer/shell. Dispatch
 exposes the same on/off accessibility state as the other detection buttons.
@@ -33,8 +33,16 @@ the other callers. Existing permission-route, visual and memory tests remain
 required; preference writes alone do not establish OS permission behavior.
 `ToolsBackNavigationTest` covers Tools and the open Settings drawer across
 paused preference changes; `DispatchIntegrationTest` covers live updates,
-pause/resume and recreation. Chat and Code Request native menus remain a
-separate follow-up; this slice does not complete #81.
+pause/resume and recreation.
+
+Chat and Code Request's real AppCompat menus failed the external Stop regression
+on API24 and API37 at `2b400d31` in run `46681340064`: persisted `Mapp` was false
+while the menu remained checked. Both now use the same resumed effect, looking
+up their current menu field on each update; menu creation still renders the
+current preference. `NativeDetectionAssertions` covers Stop while resumed,
+menu invalidation, activity recreation and changes while paused. The two
+integration tests retain their screen-specific launch and offline setup.
+Shared toolbar action rendering remains a follow-up before closing #81.
 
 ## Release size baseline (#78)
 

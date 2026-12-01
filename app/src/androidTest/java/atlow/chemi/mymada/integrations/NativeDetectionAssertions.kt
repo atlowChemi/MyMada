@@ -39,4 +39,10 @@ internal fun <A : AppCompatActivity> assertNativeDetectionUpdates(scenario: Acti
     checked(true)
     scenario.onActivity { ActionReceiver().onReceive(it, Intent().putExtra("action", "runInBG")) }
     checked(false)
+    scenario.moveToState(Lifecycle.State.CREATED)
+    scenario.onActivity { it.getSharedPreferences("Settings", 0).edit().putBoolean("Mapp", true).commit() }
+    scenario.moveToState(Lifecycle.State.RESUMED)
+    checked(true)
+    scenario.onActivity { ActionReceiver().onReceive(it, Intent().putExtra("action", "runInBG")) }
+    checked(false)
 }

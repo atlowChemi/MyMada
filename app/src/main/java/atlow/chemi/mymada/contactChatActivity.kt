@@ -13,6 +13,7 @@ import androidx.lifecycle.ViewModelProvider
 import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.integrations.ChatModel
 import atlow.chemi.mymada.settings.DetectionControls
+import atlow.chemi.mymada.settings.DetectionStateEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,9 @@ class contactChatActivity : AppCompatActivity() {
         model = ViewModelProvider(this)[ChatModel::class.java]
         val ui = androidx.compose.runtime.mutableStateOf(model.state.value!!)
         findViewById<androidx.compose.ui.platform.ComposeView>(R.id.chat_content).setContent {
+            DetectionStateEffect(getSharedPreferences("Settings", 0)) { enabled ->
+                detection?.let { DetectionControls.render(it, enabled) }
+            }
             atlow.chemi.mymada.integrations.IntegrationTheme {
                 var emptyMessage by rememberSaveable { mutableStateOf(false) }
                 atlow.chemi.mymada.integrations.ChatScreen(ui.value, model.name, { askForName(true) }) { text ->
@@ -65,10 +69,6 @@ class contactChatActivity : AppCompatActivity() {
         if (supportFragmentManager.findFragmentByTag("chat-name") != null) return
         ChatDialog().apply { arguments = Bundle().apply { putBoolean("name", true); putBoolean("cancelable", cancelable) } }
             .show(supportFragmentManager, "chat-name")
-    }
-    override fun onResume() {
-        super.onResume()
-        detection?.let { DetectionControls.render(it, getSharedPreferences("Settings", 0).getBoolean("Mapp", false)) }
     }
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.popup_menu, menu)
