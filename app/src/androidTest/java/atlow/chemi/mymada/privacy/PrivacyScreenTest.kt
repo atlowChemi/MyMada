@@ -118,6 +118,29 @@ class PrivacyScreenTest {
     @Test fun englishPolicyNavigationAndState() = verifyScreen("en", "Privacy policy", "unable to connect")
     @Test fun hebrewPolicyNavigationAndState() = verifyScreen("he", "מדיניות פרטיות", "לא ניתן להתחבר")
 
+    @Test fun detectionTracksPreferenceChangesWhileResumedAndAfterRecreation() {
+        preferences.edit().putBoolean("Mapp", false).commit()
+        try {
+            withPrivacyActivity {
+                var label = ""
+                onPrivacyActivity { label = it.getString(R.string.pref_title_enable) }
+                val detection = compose.onNodeWithContentDescription(label)
+                detection.assertIsOff()
+                // Model asynchronous completion without a click or resume refreshing the toolbar.
+                onPrivacyActivity { preferences.edit().putBoolean("Mapp", true).apply() }
+                detection.assertIsOn()
+                onPrivacyActivity { preferences.edit().putBoolean("Mapp", false).apply() }
+                detection.assertIsOff()
+                recreatePrivacy()
+                detection.assertIsOff()
+                onPrivacyActivity { preferences.edit().putBoolean("Mapp", true).apply() }
+                detection.assertIsOn()
+            }
+        } finally {
+            preferences.edit().putBoolean("Mapp", false).commit()
+        }
+    }
+
     @Test fun retainedAuthenticPoliciesRenderAndScrollInBothLocales() {
         for ((language, hash) in mapOf(
             "en" to "9efca8dbd6eb632fc6f0027ca1da03f113b41130bad9f9dbbcdcb636b901e9ac",
