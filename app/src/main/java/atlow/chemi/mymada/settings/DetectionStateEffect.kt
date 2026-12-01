@@ -11,14 +11,14 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 @Composable
 internal fun DetectionStateEffect(
     preferences: SharedPreferences,
-    item: MenuItem,
+    item: MenuItem? = null,
     onChange: (Boolean) -> Unit,
 ) {
     val update by rememberUpdatedState(onChange)
     LifecycleResumeEffect(preferences, item) {
         fun refresh() {
             val enabled = preferences.getBoolean("Mapp", false)
-            DetectionControls.render(item, enabled)
+            item?.let { DetectionControls.render(it, enabled) }
             update(enabled)
         }
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
