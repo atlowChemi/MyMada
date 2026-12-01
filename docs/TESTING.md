@@ -48,6 +48,16 @@ toolbar geometry and callbacks; Settings retains its drawer row. Existing
 per-host semantics, navigation, bilingual geometry and lifecycle tests remain
 the acceptance checks; all eight hosts must pass before closing #81.
 
+### Visual starting-window diagnostics
+
+`MetronomeCallVisualTest` logs layout/frame readiness, dump duration and sample
+count under `VisualWindowEvidence`. On a starting-window assertion failure it
+logs the exact rejected window dump before the activity closes. The original
+15-second deadline and both splash/animation predicates remain unchanged.
+This diagnoses run `46704631979` job `142851337673`, whose lane-end dump could
+not establish why the call-en-portrait assertion failed; a later pass alone
+does not prove the original cause.
+
 ## Notification channel reuse (#82)
 
 `NotificationChannels` registers the matching `Push` and `notWithWin` definitions
