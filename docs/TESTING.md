@@ -73,6 +73,17 @@ Fresh entry-order and OS-user-customization evidence is required before choosing
 a common background definition. Repeated registration tests alone do not prove
 user-locked settings or fresh-install behavior.
 
+Dispatch `android-release-baseline.yml` with `channel_order_evidence=true` to
+run `release-channel-orders.sh` on the existing API37 release emulator after
+persistence checks. Each Home/detection/metronome-first sequence gets a real
+uninstall/install, verified UID ownership, accepted offline onboarding state
+and OS notification permission. The script checks that `runInBg` is absent
+before entry, invokes the actual activity/listener/foreground-service entry
+points, and retains full notification/service dumps after each step. It fails
+on missing channels, notifications, listener unbinding or application crashes.
+API24 records a skip because it has no channels. This is opt-in evidence, not
+a new matrix lane or a test of user-customized channel settings.
+
 ## Release size baseline (#78)
 
 Before seeding root-owned fixtures, startup, persistence and feature scripts
