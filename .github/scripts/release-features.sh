@@ -74,7 +74,8 @@ launch() {
 # Reconfigure only the isolated fixture, preserving real application startup.
 adb shell am force-stop "$package"
 ruby .github/scripts/release-persistence.rb --fixture features > "$out/Settings.xml"
-uid=$(adb shell stat -c %u "/data/user/0/$package" | tr -d '\r')
+source .github/scripts/release-fixture-uid.sh
+uid=$(release_fixture_uid "$package" "$out/fixture-identity")
 label=$(adb shell ls -Zd "/data/user/0/$package" | awk '{print $1}')
 [[ $uid =~ ^[0-9]+$ && $label == u:object_r:app_data_file:s0* ]]
 adb push "$out/Settings.xml" "/data/user/0/$package/shared_prefs/Settings.xml"

@@ -52,8 +52,8 @@ cat > "$prefs/rate_app.xml" <<'XML'
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map><boolean name="dontshowagain" value="true"/></map>
 XML
-uid=$(adb shell stat -c %u "/data/user/0/$package" | tr -d '\r')
-[[ $uid =~ ^[0-9]+$ ]]
+source .github/scripts/release-fixture-uid.sh
+uid=$(release_fixture_uid "$package" "$out/fixture-identity")
 adb shell mkdir -p "/data/user/0/$package/shared_prefs"
 adb push "$prefs/." "/data/user/0/$package/shared_prefs/"
 label=$(adb shell ls -Zd "/data/user/0/$package" | awk '{print $1}')
