@@ -51,7 +51,8 @@ class MetronomeCallVisualTest(private val screen: String, private val language: 
         ActivityScenario.launch<android.app.Activity>(intent).use { scenario ->
             scenario.onActivity { it.requestedOrientation = if (landscape)
                 ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
-            val deadline = SystemClock.elapsedRealtime() + 15000
+            val started = SystemClock.elapsedRealtime()
+            val deadline = started + 15000
             var ready = false
             while (!ready && SystemClock.elapsedRealtime() < deadline) {
                 scenario.onActivity {
@@ -62,19 +63,39 @@ class MetronomeCallVisualTest(private val screen: String, private val language: 
                 if (!ready) Thread.sleep(50)
             }
             assertTrue("Focused, laid-out content in requested orientation", ready)
+            val layoutReady = SystemClock.elapsedRealtime()
             val drawn = CountDownLatch(1)
             scenario.onActivity { activity -> activity.window.decorView.postOnAnimation {
                 activity.window.decorView.postOnAnimation { drawn.countDown() }
             } }
             assertTrue(drawn.await(5, TimeUnit.SECONDS))
+            val framesReady = SystemClock.elapsedRealtime()
             var settled = false
+            var windows = ""
+            var samples = 0
+            var lastSampleStarted = 0L
+            var lastSampleFinished = 0L
             while (!settled && SystemClock.elapsedRealtime() < deadline) {
-                val windows = ParcelFileDescriptor.AutoCloseInputStream(
+                lastSampleStarted = SystemClock.elapsedRealtime()
+                windows = ParcelFileDescriptor.AutoCloseInputStream(
                     instrumentation.uiAutomation.executeShellCommand("dumpsys window windows"))
                     .bufferedReader().use { it.readText() }
+                lastSampleFinished = SystemClock.elapsedRealtime()
+                samples++
                 settled = "Splash Screen ${context.packageName}" !in windows &&
                     "mAnimationType=starting_reveal" !in windows
                 if (!settled) Thread.sleep(50)
+            }
+            android.util.Log.i("VisualWindowEvidence",
+                "$screen-$language-$landscape layoutMs=${layoutReady - started} framesMs=${framesReady - started} " +
+                    "elapsedMs=${SystemClock.elapsedRealtime() - started} samples=$samples " +
+                    "lastDumpMs=${lastSampleFinished - lastSampleStarted} settled=$settled")
+            if (!settled) {
+                // Keep the exact rejected snapshot before ActivityScenario closes the window.
+                // Logcat is retained by CI; a lane-end window dump is too late.
+                windows.lineSequence().forEach { line ->
+                    line.chunked(3000).forEach { android.util.Log.e("VisualWindowEvidence", it) }
+                }
             }
             assertTrue("Starting window removed before capturing system icons", settled)
             val image = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
