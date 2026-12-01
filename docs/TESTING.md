@@ -48,6 +48,21 @@ toolbar geometry and callbacks; Settings retains its drawer row. Existing
 per-host semantics, navigation, bilingual geometry and lifecycle tests remain
 the acceptance checks; all eight hosts must pass before closing #81.
 
+## Notification channel reuse (#82)
+
+`NotificationChannels` registers the matching `Push` and `notWithWin` definitions
+for Home and cold FCM/call entry points. The call receiver still skips an existing
+channel; FCM and Home retain registration on entry. Installed IDs, Hebrew names,
+groups and defaults are unchanged. `ActivationIntegrationTest` checks repeat
+registration in reverse order, stored settings and literal channel metadata;
+its cold-approval test still exercises the actual FCM publisher.
+
+This is a partial #82 slice. `runInBg` remains under investigation: Home and
+detection request MIN, while the metronome requests LOW and null sound.
+Fresh entry-order and OS-user-customization evidence is required before choosing
+a common background definition. Repeated registration tests alone do not prove
+user-locked settings or fresh-install behavior.
+
 ## Release size baseline (#78)
 
 ### R8 candidate audit (#79)
