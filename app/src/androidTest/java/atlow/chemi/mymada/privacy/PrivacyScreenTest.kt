@@ -131,10 +131,27 @@ class PrivacyScreenTest {
                 detection.assertIsOn()
                 onPrivacyActivity { preferences.edit().putBoolean("Mapp", false).apply() }
                 detection.assertIsOff()
+                val monitor = instrumentation.addMonitor(SettingsPage::class.java.name, null, false)
+                try {
+                    onPrivacyActivity {
+                        it.startActivity(android.content.Intent(it, SettingsPage::class.java))
+                    }
+                    val settings = instrumentation.waitForMonitorWithTimeout(monitor, 5_000)
+                    assertNotNull(settings)
+                    compose.waitUntil(10_000) {
+                        privacyStage() == Stage.PAUSED || privacyStage() == Stage.STOPPED
+                    }
+                    preferences.edit().putBoolean("Mapp", true).commit()
+                    instrumentation.runOnMainSync { settings!!.finish() }
+                    compose.waitUntil(10_000) { privacyStage() == Stage.RESUMED }
+                    detection.assertIsOn()
+                } finally {
+                    instrumentation.removeMonitor(monitor)
+                }
                 recreatePrivacy()
-                detection.assertIsOff()
-                onPrivacyActivity { preferences.edit().putBoolean("Mapp", true).apply() }
                 detection.assertIsOn()
+                onPrivacyActivity { preferences.edit().putBoolean("Mapp", false).apply() }
+                detection.assertIsOff()
             }
         } finally {
             preferences.edit().putBoolean("Mapp", false).commit()
