@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -44,15 +42,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -62,6 +57,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import atlow.chemi.mymada.HomePage
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.settings.DetectionStateEffect
+import atlow.chemi.mymada.ui.DetectionActions
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
@@ -136,15 +132,7 @@ internal fun HomeScreen(
                 }, update = { it.text = appTitle },
                     modifier = Modifier.weight(1f).heightIn(min = 56.dp).padding(start = 16.dp)
                         .semantics { text = AnnotatedString(appTitle) })
-                IconButton(onClick = onDetection, modifier = Modifier.semantics {
-                    toggleableState = if (detecting) ToggleableState.On else ToggleableState.Off
-                }) {
-                    Icon(painterResource(if (detecting) R.drawable.ic_detect_on else R.drawable.ic_detect_off),
-                        stringResource(R.string.pref_title_enable), tint = Color.White)
-                }
-                IconButton(onClick = onSettings) {
-                    Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.action_settings), tint = Color.White)
-                }
+                DetectionActions(detecting, onDetection, onSettings)
             }
         }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {

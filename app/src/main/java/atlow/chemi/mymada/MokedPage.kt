@@ -17,9 +17,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -34,6 +31,7 @@ import atlow.chemi.mymada.fragments.MainActivity3
 import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.settings.DetectionControls
 import atlow.chemi.mymada.settings.DetectionStateEffect
+import atlow.chemi.mymada.ui.DetectionActions
 
 class MokedPage : AppCompatActivity() {
     private var selected by mutableIntStateOf(1)
@@ -90,14 +88,11 @@ class MokedPage : AppCompatActivity() {
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         IconButton(onClick = { finish() }) { Icon(painterResource(R.drawable.ic_back), contentDescription = getString(androidx.appcompat.R.string.abc_action_bar_up_description), tint = foreground) }
                         Text(title.toString(), color = foreground, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, modifier = Modifier.weight(1f).padding(start = 24.dp))
-                        IconButton(onClick = { DetectionControls.toggle(this@MokedPage, detection) }, modifier = Modifier.testTag("dispatch-detection").semantics {
-                            toggleableState = if (detecting) ToggleableState.On else ToggleableState.Off
-                        }) {
-                            Icon(painterResource(if (detecting) R.drawable.ic_detect_on else R.drawable.ic_detect_off), contentDescription = detection.title.toString(), tint = foreground)
-                        }
-                        IconButton(onClick = { startActivity(Intent(this@MokedPage, SettingsPage::class.java)) }, modifier = Modifier.testTag("dispatch-settings")) {
-                            Icon(painterResource(R.drawable.ic_settings), contentDescription = menu.findItem(R.id.action_settings).title.toString(), tint = foreground)
-                        }
+                        DetectionActions(detecting,
+                            { DetectionControls.toggle(this@MokedPage, detection) },
+                            { startActivity(Intent(this@MokedPage, SettingsPage::class.java)) },
+                            detectionModifier = Modifier.testTag("dispatch-detection"),
+                            settingsModifier = Modifier.testTag("dispatch-settings"))
                     }
                     @Suppress("DEPRECATION")
                     TabRow(selectedTabIndex = selected, containerColor = background, contentColor = foreground,
