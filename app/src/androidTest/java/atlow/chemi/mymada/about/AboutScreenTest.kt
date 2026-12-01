@@ -43,6 +43,31 @@ class AboutScreenTest {
     @Test fun englishAboutNavigationAndState() = verifyScreen("en", "Info")
     @Test fun hebrewAboutNavigationAndState() = verifyScreen("he", "אודות")
 
+    @Test fun detectionTracksChangesAcrossPauseAndRecreation() {
+        preferences.edit().putBoolean("Mapp", false).commit()
+        try {
+            ActivityScenario.launch(InfoActivityKt::class.java).use { scenario ->
+                var label = ""
+                scenario.onActivity { label = it.getString(R.string.pref_title_enable) }
+                val detection = compose.onNodeWithContentDescription(label)
+                detection.assertIsOff()
+                scenario.onActivity { preferences.edit().putBoolean("Mapp", true).apply() }
+                detection.assertIsOn()
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                preferences.edit().putBoolean("Mapp", false).commit()
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                detection.assertIsOff()
+                scenario.recreate()
+                scenario.onActivity { preferences.edit().putBoolean("Mapp", true).apply() }
+                detection.assertIsOn()
+                scenario.onActivity { preferences.edit().putBoolean("Mapp", false).apply() }
+                detection.assertIsOff()
+            }
+        } finally {
+            preferences.edit().putBoolean("Mapp", false).commit()
+        }
+    }
+
     private fun verifyScreen(language: String, title: String) {
         preferences.edit().putString("lng", language).putBoolean("privacy", true)
             .putBoolean("oldU", true).putBoolean("Mapp", true).commit()

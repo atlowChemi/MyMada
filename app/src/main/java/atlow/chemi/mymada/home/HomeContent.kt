@@ -1,6 +1,5 @@
 package atlow.chemi.mymada.home
 
-import android.content.SharedPreferences
 import android.view.View
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -62,6 +61,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import atlow.chemi.mymada.HomePage
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.settings.DetectionStateEffect
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
@@ -89,19 +89,10 @@ object HomeContent {
                 }
             }
             DisposableEffect(banner) { onDispose { banner.destroy() } }
+            DetectionStateEffect(preferences, detection) { detecting = it }
             LifecycleResumeEffect(Unit) {
-                fun refresh() {
-                    detecting = preferences.getBoolean("Mapp", false)
-                    detection.isChecked = detecting
-                }
-                val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                    if (key == "Mapp") refresh()
-                }
-                preferences.registerOnSharedPreferenceChangeListener(listener)
-                refresh()
                 banner.resume()
                 onPauseOrDispose {
-                    preferences.unregisterOnSharedPreferenceChangeListener(listener)
                     banner.pause()
                 }
             }

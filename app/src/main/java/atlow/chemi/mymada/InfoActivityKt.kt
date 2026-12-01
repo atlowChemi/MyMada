@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
-import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.appcompat.app.AppCompatActivity
@@ -18,7 +17,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.LifecycleResumeEffect
+import atlow.chemi.mymada.settings.DetectionControls
+import atlow.chemi.mymada.settings.DetectionStateEffect
 import atlow.chemi.mymada.about.AboutScreen
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
@@ -45,20 +45,9 @@ class InfoActivityKt : AppCompatActivity() {
         // Keep detection/service behavior in its existing handler until #24.
         val menu = PopupMenu(this, View(this)).menu
         onCreateOptionsMenu(menu)
+        val preferences = getSharedPreferences("Settings", 0)
         setContent {
-            LifecycleResumeEffect(Unit) {
-                val preferences = getSharedPreferences("Settings", 0)
-                fun refresh() {
-                    detecting = preferences.getBoolean("Mapp", false)
-                    atlow.chemi.mymada.settings.DetectionControls.render(detect, detecting)
-                }
-                val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                    if (key == "Mapp") refresh()
-                }
-                preferences.registerOnSharedPreferenceChangeListener(listener)
-                refresh()
-                onPauseOrDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
-            }
+            DetectionStateEffect(preferences, detect) { detecting = it }
             MaterialTheme {
                 AboutScreen(detecting, ::finish, {
                     onOptionsItemSelected(detect)
@@ -118,16 +107,15 @@ class InfoActivityKt : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         val sp = getSharedPreferences("Settings", 0)
-        val icon = if (sp.getBoolean("Mapp", false)) R.drawable.ic_detect_on else R.drawable.ic_detect_off
         if(::detect.isInitialized)
-            detect.setIcon(icon)
+            DetectionControls.render(detect, sp.getBoolean("Mapp", false))
     }
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         val sp = getSharedPreferences("Settings", 0)
         menuInflater.inflate(R.menu.popup_menu, menu)
-        val icon = if (sp.getBoolean("Mapp", false)) R.drawable.ic_detect_on else R.drawable.ic_detect_off
         detect = menu.findItem(R.id.one)
-        menu.findItem(R.id.one).setCheckable(true).setChecked(sp.getBoolean("Mapp", false)).setIcon(icon)
+        detect.isCheckable = true
+        DetectionControls.render(detect, sp.getBoolean("Mapp", false))
         return true
     }
     override fun onOptionsItemSelected(item: MenuItem): Boolean {

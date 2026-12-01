@@ -29,6 +29,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.settings.DetectionStateEffect
 import atlow.chemi.mymada.ui.ScreenToolbar
 
 internal fun policyUrl(language: String): String {
@@ -52,9 +53,8 @@ open class PrivacyActivity : PrivacyDetectionActivity() {
         onCreateOptionsMenu(menu)
         val detection = menu.findItem(R.id.one)
         setContent {
+            DetectionStateEffect(preferences, detection) { detecting = it }
             LifecycleResumeEffect(Unit) {
-                detecting = preferences.getBoolean("Mapp", false)
-                detection.isChecked = detecting
                 webView?.onResume()
                 onPauseOrDispose { webView?.onPause() }
             }
