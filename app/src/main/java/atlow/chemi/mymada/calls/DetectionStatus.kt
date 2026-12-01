@@ -1,21 +1,19 @@
 package atlow.chemi.mymada.calls
 
-import android.app.NotificationChannel
 import android.app.Activity
 import android.app.Application
-import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.os.Build
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.PendingIntentCompat
 import atlow.chemi.mymada.HomePage
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.permissions.NotificationPermission
+import atlow.chemi.mymada.permissions.NotificationChannels
 import atlow.chemi.mymada.recieversAndServices.ActionReceiver
 import atlow.chemi.mymada.recieversAndServices.SMSMonitorService
 
@@ -36,13 +34,7 @@ object DetectionStatus : Application.ActivityLifecycleCallbacks {
             return@with
         }
         val manager = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannelGroup(NotificationChannelGroup("grpOthers", "התראות שונות"))
-            manager.createNotificationChannel(NotificationChannel("runInBg", "פעילות ברקע", NotificationManager.IMPORTANCE_MIN).apply {
-                enableVibration(false); enableLights(false); setShowBadge(false)
-                group = "grpOthers"
-            })
-        }
+        NotificationChannels.background(manager)
         val home = PendingIntentCompat.getActivity(this, 1, Intent(this, HomePage::class.java)
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK), 0, false)
         val stop = PendingIntentCompat.getBroadcast(this, 13, Intent(this, ActionReceiver::class.java)
@@ -53,7 +45,7 @@ object DetectionStatus : Application.ActivityLifecycleCallbacks {
             .setContentIntent(home).setGroup("BG").setPriority(NotificationCompat.PRIORITY_MIN)
             .addAction(R.drawable.ic_close, getString(R.string.MetroStop), stop)
             .setShowWhen(false).setColor(Color.argb(50, 76, 119, 247))
-            .setSound(null).setVibrate(null).setOngoing(true).build())
+            .setSilent(true).setSound(null).setVibrate(null).setOngoing(true).build())
     }
 
     @JvmStatic fun stop(context: Context) {

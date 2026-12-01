@@ -1,11 +1,8 @@
 package atlow.chemi.mymada
 
-import android.app.NotificationChannel
-import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Menu
@@ -49,12 +46,6 @@ class HomePage : AppCompatActivity() {
             !preferences.getBoolean("privacy", false) -> HomePrompt.show(this, R.string.privacyMsg, 0,
                 R.string.title_activity_privacy, Intent(this, PrivacyActivity::class.java), false, 0)
         }
-        if (preferences.getBoolean("Mapp", false) && Build.VERSION.SDK_INT >= 26 &&
-            getSystemService(NotificationManager::class.java)?.getNotificationChannel("runInBg")?.importance != NotificationManager.IMPORTANCE_MIN) {
-            val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, "runInBg")
-            HomePrompt.show(this, R.string.importanceMsg, 0, R.string.importance, intent, false, 0)
-        }
     }
 
     override fun onResume() {
@@ -97,14 +88,8 @@ class HomePage : AppCompatActivity() {
     }
 
     private fun createChannels() {
-        if (Build.VERSION.SDK_INT < 26) return
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        manager.createNotificationChannelGroup(NotificationChannelGroup("grpOthers", "התראות שונות"))
-        manager.createNotificationChannel(
-            NotificationChannel("runInBg", "פעילות ברקע", NotificationManager.IMPORTANCE_MIN).apply {
-                enableVibration(false); enableLights(false); setShowBadge(false)
-                description = "חיוני כדי לאפשר זיהוי מקרים"; group = "grpOthers"
-            })
+        NotificationChannels.background(manager)
         NotificationChannels.push(manager)
         NotificationChannels.calls(manager)
     }
