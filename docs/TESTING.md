@@ -94,7 +94,13 @@ on missing channels, notifications, listener unbinding or application crashes,
 and now requires LOW, null sound, no vibration and a description after every
 entry in every fresh-install order.
 API24 records a skip because it has no channels. This is opt-in evidence, not
-a new matrix lane or a test of user-customized channel settings.
+a new matrix lane. After the metronome-first sequence, it opens the actual
+Android channel settings, turns off its sole enabled switch, and requires
+blocked importance plus nonzero user-locked fields. It then opens Home and
+restarts the metronome, observes foreground entry, and verifies registration
+preserves that user choice. Missing or ambiguous switches fail rather than
+clicking an arbitrary control. The Settings XML and notification/service dumps
+are retained.
 
 ## Release size baseline (#78)
 
