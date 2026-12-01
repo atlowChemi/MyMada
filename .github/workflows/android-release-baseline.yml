@@ -3,6 +3,10 @@ name: Android release baseline
 on:
   workflow_dispatch:
     inputs:
+      channel_order_evidence:
+        description: Record fresh-install background channel entry orders on the existing emulator
+        type: boolean
+        default: false
       comparison_ref:
         description: Accepted baseline commit to compare on the same emulator
         default: 11c20c6c69f9891f9d3c96bfe99dd238946f38a2
@@ -186,7 +190,7 @@ jobs:
             bash .github/scripts/release-startup.sh baseline "$PWD/release-startup/candidate-first"
             bash .github/scripts/release-startup.sh baseline "$PWD/release-startup/candidate-second"
             bash .github/scripts/release-startup.sh comparison "$PWD/release-startup/baseline-second"
-            bash .github/scripts/release-persistence.sh
+            CHANNEL_ORDER_EVIDENCE=${{ inputs.channel_order_evidence || false }} bash .github/scripts/release-persistence.sh
       - name: Retain samples and diagnostics
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -196,6 +200,7 @@ jobs:
             release-startup/
             release-persistence/
             release-features/
+            release-channel-orders/
             emulator-evidence/
           if-no-files-found: error
           retention-days: 30

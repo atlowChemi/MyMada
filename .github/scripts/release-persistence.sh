@@ -82,6 +82,9 @@ for kind in native rn saved; do
     adb uninstall "$package"
   done
 done
+if [[ ${CHANNEL_ORDER_EVIDENCE:-false} == true ]]; then
+  bash .github/scripts/release-channel-orders.sh "$scratch/baseline.apk"
+fi
 adb shell rm -f /data/local/tmp/release-persistence.xml
 adb logcat -b crash -d -v brief > "$out/crashes.txt"
 if grep -F 'Process: atlow.chemi.mymada,' "$out/crashes.txt"; then
