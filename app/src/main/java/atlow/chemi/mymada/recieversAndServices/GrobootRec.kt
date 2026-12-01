@@ -1,15 +1,12 @@
 package atlow.chemi.mymada.recieversAndServices
 
 import android.annotation.SuppressLint
-import android.app.NotificationChannel
-import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.media.AudioManager
 import android.os.Build
 import android.provider.Settings
@@ -25,6 +22,7 @@ import atlow.chemi.mymada.calls.CallAlerts
 import atlow.chemi.mymada.calls.CallEvent
 import atlow.chemi.mymada.calls.CallRecovery
 import atlow.chemi.mymada.permissions.NotificationPermission
+import atlow.chemi.mymada.permissions.NotificationChannels
 import java.util.Calendar
 
 /** Installed receiver identity. Every callback carries its own payload and source action. */
@@ -113,12 +111,7 @@ class GrobootRec : BroadcastReceiver() {
     private fun ensureChannel(manager: NotificationManager) {
         if (Build.VERSION.SDK_INT < 26 || manager.getNotificationChannel("notWithWin") != null) return
         // Same native Home defaults; background delivery must not depend on opening Home first.
-        manager.createNotificationChannelGroup(NotificationChannelGroup("grpTog", "התראות מקרים"))
-        manager.createNotificationChannel(NotificationChannel("notWithWin", "זיהוי הודעות", NotificationManager.IMPORTANCE_LOW).apply {
-            enableVibration(false); setBypassDnd(false); enableLights(false); setShowBadge(true)
-            description = "התראות עבור הודעות כאשר מוגדר להקפיץ גם חלון"
-            lightColor = Color.RED; group = "grpTog"
-        })
+        NotificationChannels.calls(manager)
     }
     companion object { private var nextNotificationId = 5000 }
 }
