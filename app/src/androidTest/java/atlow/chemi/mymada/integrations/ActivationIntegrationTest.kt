@@ -193,6 +193,19 @@ class ActivationIntegrationTest {
         assertEquals("second-delivery-token", preferences.getString("fcm", ""))
     }
 
+    @Test fun requestDetectionTracksExternalStopAndMenuRecreation() {
+        prepare()
+        preferences.edit().putBoolean("Mapp", true).commit()
+        try {
+            ActivityScenario.launch(codeRequest::class.java).use { scenario ->
+                compose.onNodeWithTag("activation-request-confirm").performClick()
+                assertNativeDetectionUpdates(scenario)
+            }
+        } finally {
+            preferences.edit().putBoolean("Mapp", false).commit()
+        }
+    }
+
     @Test fun requestValidationAndConfirmationSurviveRecreationWithoutSending() {
         prepare()
         val language = InstrumentationRegistry.getArguments().getString("captureLanguage", "en")
