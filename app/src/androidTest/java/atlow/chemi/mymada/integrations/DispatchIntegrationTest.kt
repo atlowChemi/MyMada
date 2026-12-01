@@ -34,6 +34,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import java.io.File
@@ -43,6 +45,30 @@ class DispatchIntegrationTest {
     @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
+    @Test fun detectionTracksResumedPausedAndRecreatedState() {
+        val preferences = context.getSharedPreferences("Settings", 0)
+        preferences.edit().putBoolean("pickedMoked", true).putBoolean("realM", true)
+            .putBoolean("Mapp", false).commit()
+        try {
+            ActivityScenario.launch(MokedPage::class.java).use { scenario ->
+                val detection = compose.onNodeWithTag("dispatch-detection")
+                detection.assertIsOff()
+                scenario.onActivity { preferences.edit().putBoolean("Mapp", true).apply() }
+                detection.assertIsOn()
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                preferences.edit().putBoolean("Mapp", false).commit()
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                detection.assertIsOff()
+                scenario.recreate()
+                detection.assertIsOff()
+                scenario.onActivity { preferences.edit().putBoolean("Mapp", true).apply() }
+                detection.assertIsOn()
+            }
+        } finally {
+            preferences.edit().putBoolean("Mapp", false).commit()
+        }
+    }
+
     @Test fun previewUsesEachParagraphDirectionWithoutChangingPayload() {
         val language = InstrumentationRegistry.getArguments().getString("captureLanguage", "en")
         context.getSharedPreferences("Settings", 0).edit().putBoolean("pickedMoked", true)

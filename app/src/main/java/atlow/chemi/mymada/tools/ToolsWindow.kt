@@ -1,6 +1,5 @@
 package atlow.chemi.mymada.tools
 
-import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.util.DisplayMetrics
 import android.view.Menu
@@ -53,6 +52,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.iterator
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.helpers.LocalHelper
+import atlow.chemi.mymada.settings.DetectionStateEffect
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.hypot
@@ -106,13 +106,7 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
         )
         activity.setContent {
             var detecting by remember { mutableStateOf(preferences.getBoolean("Mapp", false)) }
-            DisposableEffect(preferences) {
-                val listener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
-                    if (key == "Mapp") detecting = prefs.getBoolean("Mapp", false)
-                }
-                preferences.registerOnSharedPreferenceChangeListener(listener)
-                onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
-            }
+            DetectionStateEffect(preferences) { detecting = it }
             MaterialTheme {
                 val drawer = rememberDrawerState(DrawerValue.Closed)
                 val openingOrOpen = drawer.targetValue == DrawerValue.Open
