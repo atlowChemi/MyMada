@@ -75,6 +75,21 @@ user-locked settings or fresh-install behavior.
 
 ## Release size baseline (#78)
 
+Before seeding root-owned fixtures, startup, persistence and feature scripts
+compare PackageManager's installed UID with the app-data directory owner using
+`release-fixture-uid.sh`. A mismatch fails before writing data or launching;
+package and directory evidence is retained. Run
+`bash .github/scripts/release-fixture-uid.sh --self-test` for matching, stale and
+missing UID cases.
+
+Run `46681340303`, API24 artifact `15510325008`, showed why this is required:
+PackageManager reported failure creating app data for UID10087, while the
+fixture's directory belonged to UID10086. The subsequent app process ran as
+UID10087 and Firebase Sessions crashed with EACCES; `am start -W` then timed
+out. This is an invalid installation fixture, not evidence against R8 or
+the native-menu fix. The guard does not repair directories, retry installs
+or suppress application crash assertions.
+
 ### R8 candidate audit (#79)
 
 The first narrowing candidate replaces global retention with four persisted Gson
