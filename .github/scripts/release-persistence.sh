@@ -2,6 +2,7 @@
 set -euo pipefail
 export ANDROID_SERIAL=emulator-5554
 adb() { timeout --signal=TERM --kill-after=5 30 adb "$@"; }
+source .github/scripts/release-fixture-uid.sh
 out="$PWD/release-persistence"
 scratch="$RUNNER_TEMP/release-persistence"
 package=atlow.chemi.mymada
@@ -51,8 +52,7 @@ for kind in native rn saved; do
     timeout --signal=TERM --kill-after=5 300 adb install --no-streaming "$scratch/$initial.apk"
     adb shell appops set "$package" SYSTEM_ALERT_WINDOW allow
     ruby .github/scripts/release-persistence.rb --fixture "$kind" > "$scratch/Settings.xml"
-    uid=$(adb shell stat -c %u "/data/user/0/$package" | tr -d '\r')
-    [[ $uid =~ ^[0-9]+$ ]]
+    uid=$(release_fixture_uid "$package" "$out/$kind-$initial-identity")
     adb shell mkdir -p "/data/user/0/$package/shared_prefs"
     adb push "$scratch/Settings.xml" "/data/user/0/$package/shared_prefs/Settings.xml"
     label=$(adb shell ls -Zd "/data/user/0/$package" | awk '{print $1}')
