@@ -53,6 +53,14 @@ class MonitorLifecycleTest {
                 preferences.edit().putBoolean("Mapp", true).commit()
                 scenario.onActivity { DetectionStatus.refresh(it); DetectionStatus.refresh(it) }
                 await { manager.activeNotifications.count { it.id == 78 } == 1 }
+                val notification = manager.activeNotifications.single { it.id == 78 }.notification
+                assertNull("Detection status must not request sound", notification.sound)
+                assertNull("Detection status must not request vibration", notification.vibrate)
+                assertEquals(0, notification.defaults and (android.app.Notification.DEFAULT_SOUND or android.app.Notification.DEFAULT_VIBRATE))
+                if (Build.VERSION.SDK_INT >= 26) {
+                    assertEquals("חיוני כדי לאפשר זיהוי מקרים", manager.getNotificationChannel("runInBg").description)
+                    assertEquals(android.app.Notification.GROUP_ALERT_SUMMARY, notification.groupAlertBehavior)
+                }
                 assertEquals(0, manager.activeNotifications.single { it.id == 78 }.notification.flags and android.app.Notification.FLAG_FOREGROUND_SERVICE)
                 manager.cancel(78)
                 await { manager.activeNotifications.none { it.id == 78 } }

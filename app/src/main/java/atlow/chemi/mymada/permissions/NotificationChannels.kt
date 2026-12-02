@@ -8,6 +8,17 @@ import android.os.Build
 
 /** Installed IDs and defaults shared by Home and cold background entry points. */
 internal object NotificationChannels {
+    fun background(manager: NotificationManager) {
+        if (Build.VERSION.SDK_INT < 26) return
+        manager.createNotificationChannelGroup(NotificationChannelGroup("grpOthers", "התראות שונות"))
+        manager.createNotificationChannel(NotificationChannel("runInBg", "פעילות ברקע", NotificationManager.IMPORTANCE_LOW).apply {
+            group = "grpOthers"
+            description = "חיוני כדי לאפשר זיהוי מקרים"
+            enableVibration(false); enableLights(false); setShowBadge(false)
+            setSound(null, null)
+        })
+    }
+
     fun push(manager: NotificationManager) {
         if (Build.VERSION.SDK_INT < 26) return
         manager.createNotificationChannelGroup(NotificationChannelGroup("grpOthers", "התראות שונות"))

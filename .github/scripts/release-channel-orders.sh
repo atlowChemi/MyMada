@@ -81,8 +81,58 @@ for order in 'home detection metro' 'detection home metro' 'metro detection home
       if (( SECONDS >= deadline )); then echo "Missing $first/$entry channel or notification" >&2; exit 1; fi
       sleep 0.2
     done
+    channel=$(grep "NotificationChannel{mId='runInBg'" "$out/$first-$entry-notifications.txt" | tail -n 1)
+    [[ $channel == *'mImportance=2,'* && $channel == *'mSound=null,'* &&
+       $channel == *'mDescription=hasDescription '* && $channel == *'mVibrationEnabled=false,'* ]] || {
+      echo "Inconsistent background defaults after $first/$entry: $channel" >&2
+      exit 1
+    }
     adb shell dumpsys activity services "$package" > "$out/$first-$entry-services.txt"
   done
+  if [[ $first == metro ]]; then
+    # A real Settings UI change marks importance as user-owned, unlike app registration.
+    adb shell am start -W -a android.settings.CHANNEL_NOTIFICATION_SETTINGS \
+      --es android.provider.extra.APP_PACKAGE "$package" \
+      --es android.provider.extra.CHANNEL_ID runInBg > "$out/user-settings-launch.txt"
+    grep -q '^Status: ok' "$out/user-settings-launch.txt"
+    adb shell uiautomator dump /data/local/tmp/channel-settings.xml
+    adb pull /data/local/tmp/channel-settings.xml "$out/user-settings-before.xml"
+    coordinates=$(ruby .github/scripts/release-ui.rb --single-checked-switch "$out/user-settings-before.xml")
+    read -r x y <<< "$coordinates"
+    adb shell input tap "$x" "$y"
+    deadline=$((SECONDS + 15))
+    while :; do
+      adb shell dumpsys notification --noredact > "$out/user-blocked-notifications.txt"
+      channel=$(grep "NotificationChannel{mId='runInBg'" "$out/user-blocked-notifications.txt" | tail -n 1)
+      if [[ $channel == *'mImportance=0,'* ]] && [[ $channel =~ mUserLockedFields=([1-9][0-9]*), ]]; then break; fi
+      if (( SECONDS >= deadline )); then echo 'Settings did not establish a user-blocked channel' >&2; exit 1; fi
+      sleep 0.2
+    done
+    adb shell am start -W -n "$package/.HomePage" > "$out/user-blocked-home-launch.txt"
+    grep -q '^Status: ok' "$out/user-blocked-home-launch.txt"
+    # Observe a new foreground start so the final snapshot cannot precede registration.
+    adb shell am startservice -n "$package/.recieversAndServices.MetroService" \
+      -a metronome.stop > "$out/user-blocked-metro-stop-request.txt"
+    deadline=$((SECONDS + 15))
+    while :; do
+      adb shell dumpsys activity services "$package/$package.recieversAndServices.MetroService" > "$out/user-blocked-metro-stopped.txt"
+      grep -q '(nothing)' "$out/user-blocked-metro-stopped.txt" && break
+      if (( SECONDS >= deadline )); then echo 'Metronome did not stop' >&2; exit 1; fi
+      sleep 0.2
+    done
+    adb shell am start-foreground-service -n "$package/.recieversAndServices.MetroService" > "$out/user-blocked-metro-launch.txt"
+    deadline=$((SECONDS + 15))
+    while :; do
+      adb shell dumpsys activity services "$package/$package.recieversAndServices.MetroService" > "$out/user-blocked-metro-started.txt"
+      grep -q 'isForeground=true' "$out/user-blocked-metro-started.txt" && break
+      if (( SECONDS >= deadline )); then echo 'Metronome did not enter foreground' >&2; exit 1; fi
+      sleep 0.2
+    done
+    adb shell dumpsys notification --noredact > "$out/user-blocked-after-registration.txt"
+    channel=$(grep "NotificationChannel{mId='runInBg'" "$out/user-blocked-after-registration.txt" | tail -n 1)
+    [[ $channel == *'mImportance=0,'* && $channel =~ mUserLockedFields=([1-9][0-9]*), ]]
+    adb shell rm -f /data/local/tmp/channel-settings.xml
+  fi
   remove_fixture
 done
 adb logcat -b crash -d > "$out/crashes.txt"
