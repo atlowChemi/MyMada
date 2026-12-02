@@ -109,6 +109,11 @@ and Advanced. Each screen still supplies its existing observed snapshot,
 persisted defaults, labels and top spacing; rendering remains `SettingsRow`.
 The volume dialog keeps draft state and commits only on OK. Grouped sound,
 ringtone and permission callbacks remain with their existing owner.
+`settingsSwitch` shares native CKS switch construction between `SettingsRow`
+and Tools settings. Both callers retain their existing layout parameters,
+padding and checked-state updates; the Compose row owns interaction and
+accessibility. Tools label sizing/accessibility and 59dp row geometry remain
+separate until parity evidence establishes equivalence with `SettingsText`.
 
 `NotificationSettingsTest` covers all defaults, writes, bilingual descriptions,
 recreation and an external preference change followed by a click.

@@ -1,6 +1,7 @@
 package atlow.chemi.mymada.settings
 
 import android.content.SharedPreferences
+import android.content.Context
 import android.os.Build
 import android.text.BoringLayout
 import android.util.TypedValue
@@ -114,6 +115,13 @@ internal fun DialogFragment.settingsDialog(id: Int, title: String? = null, theme
     }
 }
 
+/** Decorative native switch; the enclosing Compose row owns clicks and accessibility. */
+internal fun settingsSwitch(context: Context) = SwitchCompat(ContextThemeWrapper(context, R.style.CKS)).apply {
+    isClickable = false
+    isFocusable = false
+    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+}
+
 @Composable internal fun SettingsRow(tag: String, title: Int, description: String? = null,
     checked: Boolean? = null, enabled: Boolean = true, top: Int = 3, minLines: Int = 1,
     divider: Boolean = true, onClick: () -> Unit) {
@@ -132,10 +140,8 @@ internal fun DialogFragment.settingsDialog(id: Int, title: String? = null, theme
             }
             if (checked != null) {
                 // Published CKS thumb/track/shadow; Compose owns the row and switch semantics.
-                AndroidView(factory = { SwitchCompat(ContextThemeWrapper(it, R.style.CKS)).apply {
-                    isClickable = false; isFocusable = false
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                } }, update = { it.isChecked = checked }, modifier = Modifier.padding(end = 8.dp, top = 8.dp, bottom = 8.dp))
+                AndroidView(factory = { settingsSwitch(it) }, update = { it.isChecked = checked },
+                    modifier = Modifier.padding(end = 8.dp, top = 8.dp, bottom = 8.dp))
             }
         }
         if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(colorResource(R.color.ColorBlueAlpha)))
