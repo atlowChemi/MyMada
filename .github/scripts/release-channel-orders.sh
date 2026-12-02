@@ -111,7 +111,8 @@ for order in 'home detection metro' 'detection home metro' 'metro detection home
     adb shell am start -W -n "$package/.HomePage" > "$out/user-blocked-home-launch.txt"
     grep -q '^Status: ok' "$out/user-blocked-home-launch.txt"
     # Observe a new foreground start so the final snapshot cannot precede registration.
-    adb shell am stopservice -n "$package/.recieversAndServices.MetroService"
+    adb shell am startservice -n "$package/.recieversAndServices.MetroService" \
+      -a metronome.stop > "$out/user-blocked-metro-stop-request.txt"
     deadline=$((SECONDS + 15))
     while :; do
       adb shell dumpsys activity services "$package/$package.recieversAndServices.MetroService" > "$out/user-blocked-metro-stopped.txt"
