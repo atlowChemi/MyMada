@@ -35,19 +35,13 @@ class SettingsAdvanced : Fragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?) = settingsContent(R.id.compose_advanced) {
         val preferences = requireContext().getSharedPreferences("Settings", 0)
         val values = preferences.observeSettings()
-        @Composable fun toggle(key: String, title: Int, default: Boolean, on: Int, off: Int, top: Int = 3) {
-            val checked = values[key] as? Boolean ?: default
-            SettingsRow(key, title, stringResource(if (checked) on else off), checked, top = top, minLines = 2) {
-                preferences.edit().putBoolean(key, !checked).apply()
-            }
-        }
         SettingsList {
             SettingsHeading(R.string.title_notif)
-            toggle("not", R.string.pref_title_not, true, R.string.pref_description_not_on, R.string.pref_description_not_off, 8)
-            toggle("win", R.string.pref_title_newWin, true, R.string.pref_description_newWin_on, R.string.pref_description_newWin_off)
-            toggle("ride", R.string.pref_title_ride, false, R.string.pref_description_ride_on, R.string.pref_description_ride_off)
-            toggle("loop", R.string.pref_title_loop, false, R.string.pref_description_loop_on, R.string.pref_description_loop_off)
-            toggle("killS", R.string.pref_title_shabat, false, R.string.pref_description_shabat_on, R.string.pref_description_shabat_off)
+            SettingsToggle(preferences, values, "not", R.string.pref_title_not, true, R.string.pref_description_not_on, R.string.pref_description_not_off, 8)
+            SettingsToggle(preferences, values, "win", R.string.pref_title_newWin, true, R.string.pref_description_newWin_on, R.string.pref_description_newWin_off)
+            SettingsToggle(preferences, values, "ride", R.string.pref_title_ride, false, R.string.pref_description_ride_on, R.string.pref_description_ride_off)
+            SettingsToggle(preferences, values, "loop", R.string.pref_title_loop, false, R.string.pref_description_loop_on, R.string.pref_description_loop_off)
+            SettingsToggle(preferences, values, "killS", R.string.pref_title_shabat, false, R.string.pref_description_shabat_on, R.string.pref_description_shabat_off)
             SettingsRow("timeK", R.string.pref_title_shabatT, enabled = values["killS"] as? Boolean ?: false) { DelayDialog().show(childFragmentManager, "delay") }
             SettingsRow("volume", R.string.pref_title_volume, divider = false) { VolumeDialog().show(childFragmentManager, "volume") }
             SettingsHeading(R.string.pref_header_more)
