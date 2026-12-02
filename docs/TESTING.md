@@ -641,6 +641,9 @@ It describes selection, not test success; use the linked run for results.
 Later commits update the same comment rather than adding another. Check its
 commit SHA: superseded runs cannot replace a newer head's selection report.
 
+All lanes use the existing `leaveApksInstalledAfterRun` Gradle option so
+post-test uninstall does not erase screenshots before collection. The hosted
+emulator is disposable; staged upgrade lanes retain their replace-install flow.
 Successful and failed lanes retain test-written internal and external app files
 under `emulator-evidence/app-files/` and `app-external-files/`. Settings tests
 write PNGs to internal files; other visual tests use external files. Inspect
