@@ -99,6 +99,12 @@ cleanup() {
   adb shell dumpsys window windows > "$out/windows.txt"
   { free -m; cat /proc/pressure/cpu /proc/pressure/memory; ps -eo pid,comm,pcpu,rss --sort=-rss | head -20; } > "$out/host-after-tests.txt"
   adb shell dumpsys package atlow.chemi.mymada.debug > "$out/package.txt"
+  # Tests write visual evidence to both Context.filesDir and getExternalFilesDir.
+  # Retain it on successful lanes too; preflight failures may have no app files.
+  adb pull /data/user/0/atlow.chemi.mymada.debug/files "$out/app-files" > "$out/app-files-pull.log" 2>&1 ||
+    echo 'Internal app evidence unavailable; see app-files-pull.log' >> "$out/capture.log"
+  adb pull /sdcard/Android/data/atlow.chemi.mymada.debug/files "$out/app-external-files" > "$out/app-external-files-pull.log" 2>&1 ||
+    echo 'External app evidence unavailable; see app-external-files-pull.log' >> "$out/capture.log"
   { sudo iptables -nvL OUTPUT; sudo ip6tables -nvL OUTPUT; } > "$out/host-firewall.txt"
   if (( status != 0 )); then
     adb shell dumpsys activity lastanr > "$out/last-anr.txt"
@@ -209,10 +215,9 @@ fi
 phases=(default)
 if [[ ${TEST_CLASSES:-} == atlow.chemi.mymada.settings.StartupUpgradeTest ]]; then
   phases=(seed verify)
-  test_args+=('-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true')
 elif [[ ${TEST_CLASSES:-} == atlow.chemi.mymada.MetronomeWidgetUpgradeTest ]]; then
   phases=(createFixture verifyFixture)
-  test_args=('-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true')
+  test_args=()
 fi
 if (( ${#phases[@]} > 1 )); then
   install_options+=,-r
@@ -220,7 +225,9 @@ if (( ${#phases[@]} > 1 )); then
   test_args+=('-Pandroid.experimental.androidTest.builtin_test_platform=true')
 fi
 # Installer hangs also occur before non-staged tests start; retain their diagnostics.
-test_args+=('--info')
+# Keep app files until EXIT collection; the hosted emulator is disposable.
+test_args+=('--info' '-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true'
+  '-Pandroid.testInstrumentationRunnerArguments.capture=true')
 for phase in "${phases[@]}"; do
   phase_args=()
   if [[ $phase == seed || $phase == verify ]]; then
