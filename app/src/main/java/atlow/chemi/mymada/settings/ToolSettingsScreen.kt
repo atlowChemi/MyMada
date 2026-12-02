@@ -3,9 +3,7 @@ package atlow.chemi.mymada.settings
 import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
-import androidx.appcompat.view.ContextThemeWrapper
 import androidx.appcompat.widget.AppCompatTextView
-import androidx.appcompat.widget.SwitchCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,11 +51,8 @@ internal fun ToolSettingsScreen(selected: Set<String>, onToggle: (String) -> Uni
                         Modifier.weight(1f).padding(start = 8.dp, end = 8.dp, top = 2.dp), accessible = false)
                     // Keep the published thumb/track shape, tint and shadow; Compose owns toggle semantics.
                     AndroidView(factory = { context ->
-                        SwitchCompat(ContextThemeWrapper(context, R.style.CKS)).apply {
+                        settingsSwitch(context).apply {
                             layoutParams = ViewGroup.LayoutParams(-2, -2)
-                            isClickable = false
-                            isFocusable = false
-                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                         }
                     }, update = { it.isChecked = key in selected },
                         modifier = Modifier.padding(end = 8.dp, top = 8.dp, bottom = 8.dp))
