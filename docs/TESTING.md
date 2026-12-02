@@ -122,6 +122,21 @@ checks; `SettingsTextGeometryTest` covers normal/large-font geometry. This is
 the first #83 slice, not a claim that obsolete XML or other styles were cleaned
 up, and removed source duplication is not a measured APK saving.
 
+## Shared score controls (#84)
+
+Apgar and Glasgow use `ScoreChoice` for the identical native spinner bridge
+and `ScoreInfoCard` for their matching card decoration. Each screen supplies
+its existing spinner theme/tag, options, saved choice state and score callback.
+The adapter context and dropdown layout remain the same; `rememberUpdatedState`
+keeps callbacks current. Card text and scrolling remain caller-owned.
+
+Text bridges intentionally remain separate: Apgar uses float SP while Glasgow
+rounds to native whole pixels. Score math, RGB/HSV animations, landscape and
+large-font layout are feature-local. Existing Apgar/Glasgow instrumentation
+tests select every localized option and verify recreation; additional
+post-recreation selections check callbacks preserve the other restored fields.
+EN/HE normal/large-font and landscape parity checks remain acceptance evidence.
+
 ## Release size baseline (#78)
 
 Before seeding root-owned fixtures, startup, persistence and feature scripts
