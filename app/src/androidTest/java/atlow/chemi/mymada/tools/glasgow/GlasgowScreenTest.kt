@@ -81,6 +81,13 @@ class GlasgowScreenTest {
                     if (error != null) throw error
                     assertEquals(restoredChoices[field], (view as Spinner).selectedItemPosition)
                 }
+                // Recreated choices must update without resetting the other restored fields.
+                for ((choice, score) in listOf(0 to 7, 2 to 9)) {
+                    compose.onNodeWithTag("glasgow-choice-0").performScrollTo()
+                    onView(withTagValue(`is`("glasgow-choice-0"))).perform(click())
+                    onData(equalTo(labels[0][choice])).perform(click())
+                    assertScore(score)
+                }
                 compose.onNodeWithTag("shell-navigation").performClick()
                 pressBack()
                 compose.onNodeWithTag("shell-destination-${R.id.glazgowCalc}").assertIsNotDisplayed()
