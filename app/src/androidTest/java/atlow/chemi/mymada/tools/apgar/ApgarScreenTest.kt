@@ -70,6 +70,13 @@ class ApgarScreenTest {
                     if (error != null) throw error
                     assertEquals(restoredChoices[field], (view as Spinner).selectedItemPosition)
                 }
+                // A recreated spinner must use the latest callback and preserve other fields.
+                for ((choice, score) in listOf(0 to 4, 2 to 6)) {
+                    compose.onNodeWithTag("apgar-choice-0").performScrollTo()
+                    onView(withTagValue(`is`("apgar-choice-0"))).perform(click())
+                    onData(equalTo(labels[0][choice])).perform(click())
+                    assertScore(format, score)
+                }
                 // Toolbar drawer back dismisses only the drawer, preserving all choices.
                 compose.onNodeWithTag("shell-navigation").performClick()
                 pressBack()
