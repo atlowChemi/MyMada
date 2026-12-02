@@ -220,7 +220,8 @@ if (( ${#phases[@]} > 1 )); then
 fi
 # Installer hangs also occur before non-staged tests start; retain their diagnostics.
 # Keep app files until EXIT collection; the hosted emulator is disposable.
-test_args+=('--info' '-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true')
+test_args+=('--info' '-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true'
+  '-Pandroid.testInstrumentationRunnerArguments.capture=true')
 for phase in "${phases[@]}"; do
   phase_args=()
   if [[ $phase == seed || $phase == verify ]]; then
