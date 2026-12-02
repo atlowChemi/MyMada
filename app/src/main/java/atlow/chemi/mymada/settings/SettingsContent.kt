@@ -105,6 +105,15 @@ internal fun DialogFragment.settingsDialog(id: Int, title: String? = null, theme
     SettingsText(stringResource(title), 14, Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 7.dp), colorResource(R.color.Ocean))
 }
 
+/** Immediate-save rows only; dialogs keep their draft state and commit on OK. */
+@Composable internal fun SettingsToggle(preferences: SharedPreferences, values: Map<String, *>,
+    key: String, title: Int, default: Boolean, on: Int, off: Int, top: Int = 3) {
+    val checked = values[key] as? Boolean ?: default
+    SettingsRow(key, title, stringResource(if (checked) on else off), checked, top = top, minLines = 2) {
+        preferences.edit().putBoolean(key, !checked).apply()
+    }
+}
+
 @Composable internal fun SettingsRow(tag: String, title: Int, description: String? = null,
     checked: Boolean? = null, enabled: Boolean = true, top: Int = 3, minLines: Int = 1,
     divider: Boolean = true, onClick: () -> Unit) {
