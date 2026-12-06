@@ -5,15 +5,9 @@ import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
-import android.widget.Spinner
-import androidx.appcompat.view.ContextThemeWrapper
-import androidx.appcompat.widget.AppCompatSpinner
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -23,16 +17,16 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.tools.ScoreChoice
+import atlow.chemi.mymada.tools.ScoreInfoCard
 import atlow.chemi.mymada.classes.AnimatedColor
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -62,7 +56,7 @@ internal fun GlasgowScreen() {
                 val title = stringResource(label)
                 GlasgowText(title, 21f, Modifier.fillMaxWidth().padding(top = if (index == 1) 4.dp else 0.dp),
                     bold = true, centered = true, color = R.color.ColorAqua)
-                GlasgowChoice(index, title, stringArrayResource(array), choices[index]) { value ->
+                ScoreChoice("glasgow-choice-$index", R.style.GlasgowSpinnerTheme, title, stringArrayResource(array), choices[index]) { value ->
                     choices = choices.copyOf().also { it[index] = value }
                 }
             }
@@ -108,35 +102,8 @@ internal fun GlasgowScreen() {
 }
 
 @Composable
-private fun GlasgowChoice(index: Int, title: String, options: Array<String>, selected: Int, onSelect: (Int) -> Unit) {
-    val selection by rememberUpdatedState(onSelect)
-    AndroidView(factory = { context ->
-        AppCompatSpinner(ContextThemeWrapper(context, R.style.GlasgowSpinnerTheme), null,
-            androidx.appcompat.R.attr.spinnerStyle, Spinner.MODE_DROPDOWN).apply {
-            tag = "glasgow-choice-$index"
-            contentDescription = title
-            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, options).apply {
-                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-            }
-            setSelection(selected)
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = selection(position)
-                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-            }
-        }
-    }, update = { if (it.selectedItemPosition != selected) it.setSelection(selected) },
-        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("glasgow-choice-$index"))
-}
-
-@Composable
 private fun GlasgowInfo(modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(15.dp))
-        .padding(start = 7.dp, end = 14.dp, top = 14.dp, bottom = 14.dp).height(IntrinsicSize.Min)) {
-        Image(painterResource(R.drawable.ic_info), contentDescription = null,
-            colorFilter = ColorFilter.tint(Color.Black),
-            modifier = Modifier.padding(horizontal = 2.dp).size(24.dp))
-        Box(Modifier.width(1.dp).fillMaxHeight().background(Color.Black))
-        Spacer(Modifier.width(10.dp))
+    ScoreInfoCard(modifier) {
         GlasgowText(stringResource(R.string.GlasgowInfo), 16f, Modifier.weight(1f).verticalScroll(rememberScrollState()))
     }
 }

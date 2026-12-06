@@ -122,6 +122,41 @@ checks; `SettingsTextGeometryTest` covers normal/large-font geometry. This is
 the first #83 slice, not a claim that obsolete XML or other styles were cleaned
 up, and removed source duplication is not a measured APK saving.
 
+## Shared score controls (#84)
+
+Apgar and Glasgow use `ScoreChoice` for the identical native spinner bridge
+and `ScoreInfoCard` for their matching card decoration. Each screen supplies
+its existing spinner theme/tag, options, saved choice state and score callback.
+The adapter context and dropdown layout remain the same; `rememberUpdatedState`
+keeps callbacks current. Card text and scrolling remain caller-owned.
+
+Text bridges intentionally remain separate: Apgar uses float SP while Glasgow
+rounds to native whole pixels. Score math, RGB/HSV animations, landscape and
+large-font layout are feature-local. Existing Apgar/Glasgow instrumentation
+tests select every localized option and verify recreation; additional
+post-recreation selections check callbacks preserve the other restored fields.
+EN/HE normal/large-font and landscape parity checks remain acceptance evidence.
+
+The selector maps `ScoreControls.kt`, both score packages and their fragment
+entry points to `tools-and-dictionary` and `navigation-and-compatibility`,
+plus the platform baseline: **six API24/API37 lanes** for score-only edits.
+The tools lane includes both score screens and Pulse's tool-switching tests;
+navigation tests also open Apgar and verify its restored spinner selection.
+Selector self-tests verify those owners, both shared-symbol call sites and
+unknown-file fallback. A PR that also changes the selector itself still selects
+all 58 lanes under the global CI-file fallback.
+
+The original #233 API24 call-regressions failure is separate from these
+calculator consumers. In run `46844066761`, artifact `15592207332`, the popup
+was created at `10:04:00.668`, requested finish at `10:04:01.668` and paused at
+`10:04:01.765`. System-server logs report 3.002 seconds of ActivityManager lock
+contention in `activityPaused`; launcher resume followed at `10:04:04.767`.
+The test's three-second destruction deadline expired during that interval.
+Destruction at `10:04:05.207` followed test cleanup and is not proof of natural
+completion. The lock holder's underlying delay is unresolved; later passing
+targeted tests do not explain it. #233 changes neither the popup timer nor the
+call tests, and its shared score controls are not called by the popup.
+
 ## Release size baseline (#78)
 
 Before seeding root-owned fixtures, startup, persistence and feature scripts

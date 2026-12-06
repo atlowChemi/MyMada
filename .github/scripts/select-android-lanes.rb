@@ -16,6 +16,8 @@ end
 BASELINE = %w[platform-alone].freeze
 DOMAIN_LANES = {
   'oxygen' => /\A(tools-and-dictionary|oxygen-hebrew)\z/,
+  # ScoreChoice/ScoreInfoCard serve Apgar and Glasgow; navigation also opens Apgar.
+  'scores' => /\A(tools-and-dictionary|navigation-and-compatibility)\z/,
   # MedicalLocalAcceptanceTest also consumes DictionaryModel and VitalsScreen.
   'tools' => /\A(tools-and-dictionary|vitals-.*|home-and-integrations|integrations-hebrew|settings-and-history)\z/,
   'documents' => /\Adocument-policy-fixtures\z/,
@@ -78,6 +80,7 @@ def domain(path)
   return nil unless source
   case source
   when %r{\A(?:oxygen/|fragments/OxyCalc\.kt\z)} then 'oxygen'
+  when %r{\A(?:tools/(?:ScoreControls\.kt\z|apgar/|glasgow/)|fragments/(?:ApgarCalc|GlazgoCalc)\.kt\z)} then 'scores'
   when %r{\A(?:dictionary/|contractions/|tools/(?:apgar|glasgow|pulse|vitals)/|fragments/(?:ApgarCalc|GlazgoCalc|PulseCalc|VitalsChecker|DictionaryAdmin|ContracTimer)\.kt\z)} then 'tools'
   when %r{\A(?:documents/|privacy/|PrivacyActivity\.kt\z)} then 'documents'
   when %r{\Aabout/} then 'home'
@@ -147,6 +150,21 @@ def self_test(lanes)
   check = ->(condition, label) { raise label unless condition }
   main = 'app/src/main/java/atlow/chemi/mymada/'
   android_test = 'app/src/androidTest/java/atlow/chemi/mymada/'
+  score_paths = %w[tools/ScoreControls.kt tools/apgar/ApgarScreen.kt tools/glasgow/GlasgowScreen.kt]
+  scores, = select_lanes(lanes, score_paths.map { |path| main + path } +
+    %w[tools/apgar/ApgarScreenTest.kt tools/glasgow/GlasgowScreenTest.kt].map { |path| android_test + path })
+  expected_scores = lanes.select { |lane| %w[tools-and-dictionary navigation-and-compatibility platform-alone].include?(lane['case']) }
+  check.call(scores == expected_scores, 'Score slice must retain both APIs, calculator and navigation coverage')
+  score_paths.each do |path|
+    check.call(select_lanes(lanes, [main + path]).first == expected_scores, "Missing score consumer mapping: #{path}")
+  end
+  %w[tools.apgar.ApgarScreenTest tools.glasgow.GlasgowScreenTest tools.pulse.PulseScreenTest ToolsBackNavigationTest].each do |test|
+    owners = test_lanes(lanes, "atlow.chemi.mymada.#{test}")
+    check.call(!owners.empty? && (owners - scores).empty?, "Score consumer lost: #{test}")
+  end
+  check.call(select_lanes(lanes, [main + 'tools/UnknownControls.kt']).first == lanes, 'Unknown shared controls must retain full fallback')
+  check.call(select_lanes(lanes, [main + 'tools/ScoreControls.kt', '.github/scripts/select-android-lanes.rb']).first == lanes,
+    'Mapping edits themselves must retain global coverage')
   # Real diffs from #221/#222/#224/#225, independent of those branches existing.
   slices = {
     221 => %w[InfoActivityKt.kt home/HomeContent.kt privacy/PrivacyActivity.kt settings/DetectionStateEffect.kt],
@@ -211,7 +229,9 @@ def self_test(lanes)
         tools/ToolsWindow.kt contactChatActivity.kt codeRequest.kt]],
     'DetectionActions' => ['ui/ScreenToolbar.kt', %w[home/HomeContent.kt tools/ToolsWindow.kt MokedPage.kt]],
     'ScreenToolbar' => ['ui/ScreenToolbar.kt', %w[about/AboutScreen.kt privacy/PrivacyActivity.kt]],
-    'ToolsWindow' => ['tools/ToolsWindow.kt', %w[SettingsPage.kt UtillitiesAndTools.kt]]
+    'ToolsWindow' => ['tools/ToolsWindow.kt', %w[SettingsPage.kt UtillitiesAndTools.kt]],
+    'ScoreChoice' => ['tools/ScoreControls.kt', %w[tools/apgar/ApgarScreen.kt tools/glasgow/GlasgowScreen.kt]],
+    'ScoreInfoCard' => ['tools/ScoreControls.kt', %w[tools/apgar/ApgarScreen.kt tools/glasgow/GlasgowScreen.kt]]
   }.each do |symbol, (definition, callers)|
     Dir.glob("#{main}**/*.kt").each do |file|
       relative = file.delete_prefix(main)
