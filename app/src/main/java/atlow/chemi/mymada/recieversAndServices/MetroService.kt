@@ -19,6 +19,7 @@ import atlow.chemi.mymada.UtillitiesAndTools
 import atlow.chemi.mymada.classes.Metronome
 import atlow.chemi.mymada.helpers.Event
 import atlow.chemi.mymada.helpers.MetronomeEventCallback
+import atlow.chemi.mymada.permissions.NotificationChannels
 
 class MetroService : Service() {
     val MetronomeStartEvent = Event<MetronomeEventCallback>()
@@ -44,7 +45,7 @@ class MetroService : Service() {
             return START_NOT_STICKY
         }
         try {
-            ensureChannel(this)
+            NotificationChannels.background(getSystemService(NotificationManager::class.java))
             val content = PendingIntentCompat.getActivity(this, 7,
                 Intent(this, UtillitiesAndTools::class.java).putExtra("running", true),
                 PendingIntent.FLAG_UPDATE_CURRENT, false)
@@ -145,18 +146,6 @@ class MetroService : Service() {
         @JvmStatic fun stop(context: Context) {
             if (running) context.startService(Intent(context, MetroService::class.java).setAction(STOP))
             else context.stopService(Intent(context, MetroService::class.java))
-        }
-        private fun ensureChannel(context: Context) {
-            if (Build.VERSION.SDK_INT < 26) return
-            val manager = context.getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannelGroup(NotificationChannelGroup("grpOthers", "התראות שונות"))
-            manager.createNotificationChannel(NotificationChannel("runInBg", "פעילות ברקע",
-                NotificationManager.IMPORTANCE_LOW).apply {
-                group = "grpOthers"
-                enableVibration(false)
-                setSound(null, null)
-                setShowBadge(false)
-            })
         }
     }
 }

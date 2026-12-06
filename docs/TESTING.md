@@ -67,11 +67,21 @@ groups and defaults are unchanged. `ActivationIntegrationTest` checks repeat
 registration in reverse order, stored settings and literal channel metadata;
 its cold-approval test still exercises the actual FCM publisher.
 
-This is a partial #82 slice. `runInBg` remains under investigation: Home and
-detection request MIN, while the metronome requests LOW and null sound.
-Fresh entry-order and OS-user-customization evidence is required before choosing
-a common background definition. Repeated registration tests alone do not prove
-user-locked settings or fresh-install behavior.
+Run `46732477772` (API37 artifact `15536541282`) confirmed the old `runInBg`
+entry-order drift: Home/detection created MIN with default sound metadata,
+metronome created LOW with null sound, later detection could lower importance,
+and registration cleared Home's description. The maintainer approved one
+consistent silent channel. Home, detection and metronome now share LOW defaults,
+null sound, no vibration/lights/badge and the retained description. Home no
+longer prompts to force MIN. Both notifications explicitly request silence;
+call alerts and the metronome audio engine are independent.
+
+Existing channel IDs are not deleted/recreated, and Android retains existing
+sound/user choices. Notification-level silence also covers older installed
+channels. `MonitorLifecycleTest` checks the detection notification's silent
+configuration alongside its real Stop action. Full #82 acceptance still needs
+the new entry-order run and OS-user-customization verification; repeated
+registration alone does not prove user-locked settings.
 
 Dispatch `android-release-baseline.yml` with `channel_order_evidence=true` to
 run `release-channel-orders.sh` on the existing API37 release emulator after
@@ -80,9 +90,17 @@ uninstall/install, verified UID ownership, accepted offline onboarding state
 and OS notification permission. The script checks that `runInBg` is absent
 before entry, invokes the actual activity/listener/foreground-service entry
 points, and retains full notification/service dumps after each step. It fails
-on missing channels, notifications, listener unbinding or application crashes.
+on missing channels, notifications, listener unbinding or application crashes,
+and now requires LOW, null sound, no vibration and a description after every
+entry in every fresh-install order.
 API24 records a skip because it has no channels. This is opt-in evidence, not
-a new matrix lane or a test of user-customized channel settings.
+a new matrix lane. After the metronome-first sequence, it opens the actual
+Android channel settings, turns off its sole enabled switch, and requires
+blocked importance plus nonzero user-locked fields. It then opens Home and
+restarts the metronome, observes foreground entry, and verifies registration
+preserves that user choice. Missing or ambiguous switches fail rather than
+clicking an arbitrary control. The Settings XML and notification/service dumps
+are retained.
 
 ## Release size baseline (#78)
 
