@@ -176,9 +176,44 @@ def changed_paths(base, head, directory = '.')
   paths.split("\0")
 end
 
+def requested_lanes(lanes, request, event:, cache_only:, source_sha:)
+  raise 'Targeted selection requires workflow_dispatch' unless event == 'workflow_dispatch'
+  raise 'Targeted selection cannot be cache-only' if cache_only == 'true'
+  unless source_sha.empty? || source_sha.match?(/\A[0-9a-f]{40}\z/)
+    raise 'source_sha must be a full 40-character commit SHA'
+  end
+  names = request.split(',', -1).map(&:strip)
+  raise 'Specify unique, nonempty lane names' if names.empty? || names.any?(&:empty?) || names.uniq != names
+  selected = names.map do |name|
+    lanes.find { |lane| "api#{lane.fetch('api')}/#{lane.fetch('case')}" == name } ||
+      raise("Unknown canonical lane: #{name}")
+  end
+  selected
+end
+
 def self_test(lanes)
   require 'tmpdir'
   check = ->(condition, label) { raise label unless condition }
+  request = 'api24/settings-and-history,api37/metronome-call-visuals'
+  options = {event: 'workflow_dispatch', cache_only: 'false', source_sha: 'a' * 40}
+  chosen = requested_lanes(lanes, request, **options)
+  check.call(chosen.size == 2 && chosen.map { |lane| lane['api'] } == [24, 37], 'Exact targeted selection')
+  [
+    [request, options.merge(event: 'pull_request')],
+    [request, options.merge(cache_only: 'true')],
+    [request, options.merge(source_sha: 'master')],
+    ['', options], ['api24/missing', options],
+    ['api24/settings-and-history,', options],
+    ['api24/settings-and-history,api24/settings-and-history', options]
+  ].each do |value, settings|
+    rejected = false
+    begin
+      requested_lanes(lanes, value, **settings)
+    rescue RuntimeError
+      rejected = true
+    end
+    check.call(rejected, "Invalid targeted selection accepted: #{value}, #{settings}")
+  end
   main = 'app/src/main/java/atlow/chemi/mymada/'
   android_test = 'app/src/androidTest/java/atlow/chemi/mymada/'
   score_paths = %w[tools/ScoreControls.kt tools/apgar/ApgarScreen.kt tools/glasgow/GlasgowScreen.kt]
@@ -456,6 +491,14 @@ if $PROGRAM_NAME == __FILE__
   if ENV['GITHUB_EVENT_NAME'] == 'workflow_dispatch' && ENV['CACHE_ONLY'] == 'true'
     selected = []
     reason = 'Explicit cache-only dispatch: not an instrumentation acceptance run'
+  end
+  request = ENV.fetch('TARGET_LANES', '')
+  source_sha = ENV.fetch('SOURCE_SHA', '')
+  if !request.empty? || !source_sha.empty?
+    selected = requested_lanes(lanes, request, event: ENV['GITHUB_EVENT_NAME'],
+      cache_only: ENV['CACHE_ONLY'], source_sha: source_sha)
+    head = source_sha.empty? ? ENV['GITHUB_SHA'] : source_sha
+    reason = 'Explicit targeted validation: omitted lanes are not passes; not the Android CI acceptance gate'
   end
   names = ->(items) { items.map { |lane| "api#{lane.fetch('api')}/#{lane.fetch('case')}" } }
   report = {base: base, head: head, reason: reason, paths: paths, selected: names.call(selected), omitted: names.call(lanes - selected)}
