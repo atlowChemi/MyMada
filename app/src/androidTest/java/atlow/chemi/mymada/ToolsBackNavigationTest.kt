@@ -104,6 +104,12 @@ class ToolsBackNavigationTest {
             destination(R.id.detect).assertIsOn()
             instrumentation.runOnMainSync { prefs.edit().putBoolean("Mapp", false).apply() }
             destination(R.id.detect).assertIsOff()
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            prefs.edit().putBoolean("Mapp", true).commit()
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            destination(R.id.detect).assertIsOn()
+            instrumentation.runOnMainSync { prefs.edit().putBoolean("Mapp", false).apply() }
+            destination(R.id.detect).assertIsOff()
             capture("settings-en-async-detection")
         }
     }
@@ -112,6 +118,13 @@ class ToolsBackNavigationTest {
         prefs.edit().putBoolean("Mapp", false).putStringSet("Tools", setOf("oxy")).commit()
         ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
             compose.onNodeWithTag("shell-detection").assertIsOff()
+            instrumentation.runOnMainSync { prefs.edit().putBoolean("Mapp", true).apply() }
+            compose.onNodeWithTag("shell-detection").assertIsOn()
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            prefs.edit().putBoolean("Mapp", false).commit()
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            compose.onNodeWithTag("shell-detection").assertIsOff()
+            scenario.recreate()
             instrumentation.runOnMainSync { prefs.edit().putBoolean("Mapp", true).apply() }
             compose.onNodeWithTag("shell-detection").assertIsOn()
             instrumentation.runOnMainSync { prefs.edit().putBoolean("Mapp", false).apply() }

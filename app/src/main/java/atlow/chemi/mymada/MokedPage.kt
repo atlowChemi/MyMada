@@ -2,7 +2,6 @@ package atlow.chemi.mymada
 
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -18,6 +17,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -31,10 +33,10 @@ import atlow.chemi.mymada.fragments.MainActivity2
 import atlow.chemi.mymada.fragments.MainActivity3
 import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.settings.DetectionControls
+import atlow.chemi.mymada.settings.DetectionStateEffect
 
 class MokedPage : AppCompatActivity() {
     private var selected by mutableIntStateOf(1)
-    private var detecting by mutableStateOf(false)
     private var prompt by mutableStateOf(false)
     private lateinit var detection: MenuItem
     private fun page(index: Int) = if (SettingsPage.isRTL()) 2 - index else index
@@ -44,9 +46,6 @@ class MokedPage : AppCompatActivity() {
     }
     val currentPage: Int get() = selected
     private val preferences by lazy { getSharedPreferences("Settings", 0) }
-    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "Mapp") detecting = preferences.getBoolean("Mapp", false)
-    }
     override fun attachBaseContext(base: Context) = super.attachBaseContext(LocalHelper.onAttach(base))
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,8 +63,6 @@ class MokedPage : AppCompatActivity() {
         val menu = PopupMenu(this, View(this)).menu
         menuInflater.inflate(R.menu.popup_menu, menu)
         detection = menu.findItem(R.id.one).apply { isCheckable = true }
-        detecting = preferences.getBoolean("Mapp", false)
-        preferences.registerOnSharedPreferenceChangeListener(preferenceListener)
         prompt = savedInstanceState?.getBoolean("dispatch-region-prompt") ?: !preferences.getBoolean("pickedMoked", false)
         val pager = findViewById<ViewPager>(R.id.viewpager)
         // Native pager is the fragment-state/swipe bridge. Host bars and prompt are Compose.
@@ -84,6 +81,8 @@ class MokedPage : AppCompatActivity() {
             override fun onPageSelected(position: Int) { selected = page(position) }
         })
         findViewById<ComposeView>(R.id.dispatch_header).setContent {
+            var detecting by remember { mutableStateOf(preferences.getBoolean("Mapp", false)) }
+            DetectionStateEffect(preferences, detection) { detecting = it }
             atlow.chemi.mymada.integrations.IntegrationTheme {
                 val background = colorResource(R.color.ColorPrimary)
                 val foreground = colorResource(R.color.White)
@@ -91,7 +90,9 @@ class MokedPage : AppCompatActivity() {
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         IconButton(onClick = { finish() }) { Icon(painterResource(R.drawable.ic_back), contentDescription = getString(androidx.appcompat.R.string.abc_action_bar_up_description), tint = foreground) }
                         Text(title.toString(), color = foreground, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, modifier = Modifier.weight(1f).padding(start = 24.dp))
-                        IconButton(onClick = { DetectionControls.toggle(this@MokedPage, detection) }, modifier = Modifier.testTag("dispatch-detection")) {
+                        IconButton(onClick = { DetectionControls.toggle(this@MokedPage, detection) }, modifier = Modifier.testTag("dispatch-detection").semantics {
+                            toggleableState = if (detecting) ToggleableState.On else ToggleableState.Off
+                        }) {
                             Icon(painterResource(if (detecting) R.drawable.ic_detect_on else R.drawable.ic_detect_off), contentDescription = detection.title.toString(), tint = foreground)
                         }
                         IconButton(onClick = { startActivity(Intent(this@MokedPage, SettingsPage::class.java)) }, modifier = Modifier.testTag("dispatch-settings")) {
@@ -132,9 +133,5 @@ class MokedPage : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("dispatch-region-prompt", prompt)
         super.onSaveInstanceState(outState)
-    }
-    override fun onDestroy() {
-        preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener)
-        super.onDestroy()
     }
 }
