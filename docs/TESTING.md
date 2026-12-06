@@ -468,6 +468,49 @@ for lint. Lint is not converted to JUnit. No live backend or emulator is used he
 
 ### Affected emulator lanes
 
+#### Verified shared UI consumers (#226)
+
+`select-android-lanes.rb` maps known UI source files to activity consumers and
+then to canonical lane cases. Every API, font and image variant of a selected
+case is retained. The mapping includes tests that use an activity as a host,
+not only tests named after that screen:
+
+- `DetectionStateEffect`: Home, About, Privacy, Tools, Settings, Dispatch,
+  Chat and Code Request (including the pending native-menu slice).
+- `ScreenToolbar`/`DetectionActions`: About/Privacy plus Home, Tools/Settings
+  and Dispatch; `ToolsWindow` serves both Tools and Settings.
+- `NativeDetectionAssertions`: `ChatIntegrationTest` and
+  `ActivationIntegrationTest`, including English and Hebrew package lanes.
+- Root activity files use their own consumer mapping. Native Chat also retains
+  the isolated chat-theme lane; navigation and API24/API37 platform smoke remain.
+
+Replaying the actual changed-file lists gives these selections:
+
+| Slice | Before | After |
+| --- | ---: | ---: |
+| #221 shared observer | 58 | 52 |
+| #222 Tools/Settings/Dispatch observer | 58 | 52 |
+| #224 native menus and assertion helper | 58 | 9 |
+| #225 shared toolbar actions | 58 | 51 |
+| Native-menu assertion helper alone | 58 | 6 |
+
+The observer/action mappings remain deliberately broad: their hosts are used
+by lifecycle, notification/listener permissions, overlays, navigation, widgets,
+settings, documents and calculator tests. This is not a claim that those lanes
+can be omitted just because the edit is small.
+
+Run `ruby .github/scripts/select-android-lanes.rb --self-test` to check the four
+representative diffs, mixed changes, both helper consumers, all current
+activity-referencing test owners and known shared-symbol call sites. New
+consumers outside the reviewed mapping fail this check and require a mapping
+review. Unknown files/helpers, missing consumers, global resources/build/CI
+changes, unavailable diffs and unknown lanes still select full coverage.
+
+The existing stack-parent merge-base comparison, required gate, manual/weekly
+full runs and single updating Mermaid comment are unchanged. Per-file causes
+now name verified consumers; omitted lanes are never test passes. This selector
+change itself remains a global CI change and therefore selects all lanes.
+
 Every emulator lane checks boot health before instrumentation: completed boot,
 running System UI/system_server, launcher focus, and no recorded crash/ANR in
 those processes or the launcher. Readiness is bounded; an unhealthy boot fails
