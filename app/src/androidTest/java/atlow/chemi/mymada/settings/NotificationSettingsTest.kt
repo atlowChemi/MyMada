@@ -54,6 +54,9 @@ class NotificationSettingsTest {
                         row.assertTextContains(expected)
                         assertEquals(index < 3, preferences.getBoolean(keys[index], index >= 3))
                     }
+                    scenario.onActivity { preferences.edit().putBoolean("cut", false).apply() }
+                    compose.onNodeWithTag("cut").assertIsOff().performScrollTo().performClick().assertIsOn()
+                    assertTrue(preferences.getBoolean("cut", false))
                     scenario.recreate()
                     for (index in keys.indices) {
                         val row = compose.onNodeWithTag(keys[index])

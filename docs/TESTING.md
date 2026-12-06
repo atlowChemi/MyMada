@@ -102,6 +102,26 @@ preserves that user choice. Missing or ambiguous switches fail rather than
 clicking an arbitrary control. The Settings XML and notification/service dumps
 are retained.
 
+## Shared Settings bindings (#83)
+
+`SettingsToggle` shares the ten immediate-save Boolean rows in Notifications
+and Advanced. Each screen still supplies its existing observed snapshot,
+persisted defaults, labels and top spacing; rendering remains `SettingsRow`.
+The volume dialog keeps draft state and commits only on OK. Grouped sound,
+ringtone and permission callbacks remain with their existing owner.
+`settingsSwitch` shares native CKS switch construction between `SettingsRow`
+and Tools settings. Both callers retain their existing layout parameters,
+padding and checked-state updates; the Compose row owns interaction and
+accessibility. Tools label sizing/accessibility and 59dp row geometry remain
+separate until parity evidence establishes equivalence with `SettingsText`.
+
+`NotificationSettingsTest` covers all defaults, writes, bilingual descriptions,
+recreation and an external preference change followed by a click.
+`AdvancedSettingsTest` retains dependent-row and dialog Cancel/recreation
+checks; `SettingsTextGeometryTest` covers normal/large-font geometry. This is
+the first #83 slice, not a claim that obsolete XML or other styles were cleaned
+up, and removed source duplication is not a measured APK saving.
+
 ## Release size baseline (#78)
 
 Before seeding root-owned fixtures, startup, persistence and feature scripts

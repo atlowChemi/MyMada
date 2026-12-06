@@ -1,6 +1,7 @@
 package atlow.chemi.mymada.settings
 
 import android.content.SharedPreferences
+import android.content.Context
 import android.os.Build
 import android.text.BoringLayout
 import android.util.TypedValue
@@ -105,6 +106,22 @@ internal fun DialogFragment.settingsDialog(id: Int, title: String? = null, theme
     SettingsText(stringResource(title), 14, Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 7.dp), colorResource(R.color.Ocean))
 }
 
+/** Immediate-save rows only; dialogs keep their draft state and commit on OK. */
+@Composable internal fun SettingsToggle(preferences: SharedPreferences, values: Map<String, *>,
+    key: String, title: Int, default: Boolean, on: Int, off: Int, top: Int = 3) {
+    val checked = values[key] as? Boolean ?: default
+    SettingsRow(key, title, stringResource(if (checked) on else off), checked, top = top, minLines = 2) {
+        preferences.edit().putBoolean(key, !checked).apply()
+    }
+}
+
+/** Decorative native switch; the enclosing Compose row owns clicks and accessibility. */
+internal fun settingsSwitch(context: Context) = SwitchCompat(ContextThemeWrapper(context, R.style.CKS)).apply {
+    isClickable = false
+    isFocusable = false
+    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+}
+
 @Composable internal fun SettingsRow(tag: String, title: Int, description: String? = null,
     checked: Boolean? = null, enabled: Boolean = true, top: Int = 3, minLines: Int = 1,
     divider: Boolean = true, onClick: () -> Unit) {
@@ -123,10 +140,8 @@ internal fun DialogFragment.settingsDialog(id: Int, title: String? = null, theme
             }
             if (checked != null) {
                 // Published CKS thumb/track/shadow; Compose owns the row and switch semantics.
-                AndroidView(factory = { SwitchCompat(ContextThemeWrapper(it, R.style.CKS)).apply {
-                    isClickable = false; isFocusable = false
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                } }, update = { it.isChecked = checked }, modifier = Modifier.padding(end = 8.dp, top = 8.dp, bottom = 8.dp))
+                AndroidView(factory = { settingsSwitch(it) }, update = { it.isChecked = checked },
+                    modifier = Modifier.padding(end = 8.dp, top = 8.dp, bottom = 8.dp))
             }
         }
         if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(colorResource(R.color.ColorBlueAlpha)))
