@@ -70,6 +70,21 @@ variants << [root + 'oxygen.OxygenTest#editsTankAndRecreation', 37, {'language' 
 variants << [root + 'tools.vitals.VitalsScreenTest#captionAndTintMetrics', 24, {}]
 variants << [root + 'helpers.SharedHelpersTest#xmlConstructorsStaticBridgesAndLockedDrawerRetainBehavior', 24, {}]
 variants << [root + 'tools.pulse.PulseScreenTest#timerAndSingleBeepSurviveSwitchingToolsAndRecreatingTheOtherTool', 24, {}]
+%w[
+  settings.AdvancedSettingsTest#delayFieldRetainsNativeGeometryInBothLanguages
+  settings.DayNightSettingsTest#modeTitleRetainsNativeMetricsInBothLanguages
+  settings.ContractionRecoveryTest#recoveryDeleteAndEmptyDeleteUseNativeAlertWidth
+  ToolsBackNavigationTest#lockedLandscapeDrawerLeavesOnBack
+  integrations.ActivationIntegrationTest#coldApprovalHasValidatedIntentAndCannotGrantFromPayloadAlone
+  integrations.ActivationIntegrationTest#requestDetectionTracksExternalStopAndMenuRecreation
+  integrations.ChatIntegrationTest#chatDetectionTracksExternalStopAndMenuRecreation
+].each { |test| [24, 37].each { |api| variants << [root + test, api, {}] } }
+%w[
+  integrations.ChatIntegrationTest#keyboardKeepsHeaderAndWholeSendVisibleWithoutWrites
+  integrations.ChatIntegrationTest#recreationRetainsPendingSendAndPublishedChatLayout
+  integrations.DispatchIntegrationTest#hostTabsFollowPagerAndRetainSelectionAfterRecreation
+  integrations.ActivationIntegrationTest#requestValidationAndConfirmationSurviveRecreationWithoutSending
+].each { |test| variants << [root + test, 37, {'language' => 'he'}] }
 variants.each do |test, api, fields|
   unless jobs.any? { |job| job['api'] == api && assigned?(job, test) && fields.all? { |key, value| job[key] == value } }
     errors << "Missing variant: api#{api} #{test} #{fields}"

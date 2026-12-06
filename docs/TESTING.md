@@ -705,7 +705,7 @@ Oxygen formula/input boundaries now run as Kotlin JVM tests in `app/src/test`.
 Their assertions are retained; instrumentation keeps Android UI and lifecycle
 checks. A JVM-test-only diff needs build/unit/lint checks, not an emulator.
 
-This slice has **61 canonical entries** versus 58 previously: smaller independently
+These slices have **70 canonical entries** versus 58 previously: smaller independently
 reported batches can increase the number of jobs while reducing individual test
 durations and duplicate assertions. A full run is not claimed cheaper until
 setup/runner timings are measured. Known-path changes select only affected
@@ -723,10 +723,35 @@ Their emulator-action steps took 20m59s, 21m31s, 11m29s and 11m26s respectively.
 These step times include image/boot/setup and collection, not only instrumentation;
 new-batch runtime and queue/runner-minute comparisons still require hosted evidence.
 
-Settings, integration, document and broader navigation packages are subsequent
-slices: extract their platform-specific contracts before narrowing legacy
-coverage. Intermediate-API probes, batching measured from runtimes and diagnostic
-cadence are still open under #236. This first slice is not issue completion.
+#### Settings, integrations and navigation follow-up
+
+API37 Settings UI, history/store/navigation, and recovery now report independently
+(`settings-and-history`, `settings-history`, `settings-recovery`). API24
+`legacy-settings` selects native text/choice metrics, delay-field and error-caption
+geometry, slider styling, day/night title metrics, and recovery/delete alert width.
+The two extracted EN/HE geometry methods reuse the original assertions; the full
+primary behavior tests still call those assertions.
+
+Primary integrations are split into activation, chat and dispatch, with separate
+Hebrew UI batches. Home and About/memory checks also report separately. API24
+retains native input/IME/focus/accessibility checks, cold notification approval,
+activation acknowledgement/recreation, and detection-menu lifecycle checks.
+Home/About retain asynchronous detection, native prompt sizing and insets checks.
+SDK/business flows and exhaustive localized functional tests have API37 owners.
+
+Legacy navigation explicitly selects native spinner/fragment restoration,
+locale recreation, landscape/back, theme/insets, installed entry points and
+native bridges. The API29+ edge-gesture method stays on API37: its early return
+on API24 is not compatibility evidence.
+
+Host-consumer mappings and regression checks follow the relocated tests, including
+Medical integration's Dictionary/Vitals consumers. Assignment checks pin the
+extracted legacy metrics, lifecycle routes and representative Hebrew UI variants.
+These changes have local inventory/selector validation; Android compilation and
+runtime validation remain required before acceptance.
+
+Document coverage, intermediate-API probes, batching measured from runtimes and
+diagnostic cadence remain open under #236. These slices are not issue completion.
 
 Weekly Monday runs and manual dispatch run the full inventory:
 

@@ -29,6 +29,43 @@ import java.io.File
 class AdvancedSettingsTest {
     @get:Rule val compose = createEmptyComposeRule()
     private fun clickRow(tag: String) = compose.onNodeWithTag(tag).performScrollTo().performClick()
+    @Test fun delayFieldRetainsNativeGeometryInBothLanguages() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        for (language in listOf("en", "he")) {
+            instrumentation.runOnMainSync { LocalHelper.setLocale(context, language) }
+            context.getSharedPreferences("Settings", 0).edit()
+                .putBoolean("Mapp", false).putBoolean("killS", true).putString("timeK", "6").commit()
+            ActivityScenario.launch(SettingsPage::class.java).use { scenario ->
+                scenario.onActivity { it.displayFragment(SettingsAdvanced(), R.id.advanced) }
+                clickRow("timeK")
+                compose.onNodeWithTag("dialog-cancel").assertIsDisplayed()
+                assertDelayGeometry(scenario, language)
+                capture("delay-native-geometry-$language")
+                clickRow("dialog-cancel")
+            }
+        }
+    }
+
+    private fun assertDelayGeometry(scenario: ActivityScenario<SettingsPage>, language: String) {
+        scenario.onActivity {
+            val parent = it.supportFragmentManager.findFragmentById(R.id.frame) as SettingsAdvanced
+            val dialog = (parent.childFragmentManager.findFragmentByTag("delay") as SettingsAdvanced.DelayDialog).requireDialog()
+            val field = dialog.findViewById<EditText>(R.id.shabatT)
+            val layout = dialog.findViewById<TextInputLayout>(R.id.shabatTil)
+            // Native shabat_t is inflated with the activity theme, not AlertDialogStyle.
+            assertEquals(Gravity.START or Gravity.TOP, field.gravity)
+            assertEquals(ContextCompat.getColor(it, R.color.ColorAqua), layout.defaultHintTextColor!!.defaultColor)
+            if (it.resources.displayMetrics.density == 2.625f && it.resources.configuration.fontScale == 1f) {
+                // Measured native12822 EN/HE on the owned API24/API37 references.
+                if (android.os.Build.VERSION.SDK_INT == 24) assertEquals(108, field.height)
+                if (android.os.Build.VERSION.SDK_INT == 37) assertEquals(113, field.height)
+            }
+            val metrics = field.paint.fontMetricsInt
+            Log.i("SettingsDelayGeometry", "$language focused=${field.hasFocus()} fieldHeight=${field.height} layoutHeight=${layout.height} textSize=${field.textSize} top=${metrics.top} ascent=${metrics.ascent} descent=${metrics.descent} bottom=${metrics.bottom} padding=${field.paddingTop},${field.paddingBottom}")
+        }
+    }
+
     @Test fun invalidDelayCaptionRetainsNativeSpacingAndCancel() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val preferences = context.getSharedPreferences("Settings", 0)
@@ -106,22 +143,7 @@ class AdvancedSettingsTest {
                 scenario.recreate()
                 clickRow("timeK")
                 compose.onNodeWithTag("dialog-cancel").assertIsDisplayed()
-                scenario.onActivity {
-                    val parent = it.supportFragmentManager.findFragmentById(R.id.frame) as SettingsAdvanced
-                    val dialog = (parent.childFragmentManager.findFragmentByTag("delay") as SettingsAdvanced.DelayDialog).requireDialog()
-                    val field = dialog.findViewById<EditText>(R.id.shabatT)
-                    val layout = dialog.findViewById<TextInputLayout>(R.id.shabatTil)
-                    // Native shabat_t is inflated with the activity theme, not AlertDialogStyle.
-                    assertEquals(Gravity.START or Gravity.TOP, field.gravity)
-                    assertEquals(ContextCompat.getColor(it, R.color.ColorAqua), layout.defaultHintTextColor!!.defaultColor)
-                    if (it.resources.displayMetrics.density == 2.625f && it.resources.configuration.fontScale == 1f) {
-                        // Measured native12822 EN/HE on the owned API24/API37 references.
-                        if (android.os.Build.VERSION.SDK_INT == 24) assertEquals(108, field.height)
-                        if (android.os.Build.VERSION.SDK_INT == 37) assertEquals(113, field.height)
-                    }
-                    val metrics = field.paint.fontMetricsInt
-                    Log.i("SettingsDelayGeometry", "$language focused=${field.hasFocus()} fieldHeight=${field.height} layoutHeight=${layout.height} textSize=${field.textSize} top=${metrics.top} ascent=${metrics.ascent} descent=${metrics.descent} bottom=${metrics.bottom} padding=${field.paddingTop},${field.paddingBottom}")
-                }
+                assertDelayGeometry(scenario, language)
                 capture("advanced-delay-$language")
                 onView(withId(R.id.shabatT)).inRoot(isDialog()).perform(replaceText("999999999999"), closeSoftKeyboard())
                 clickRow("dialog-confirm")

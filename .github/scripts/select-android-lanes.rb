@@ -19,37 +19,41 @@ DOMAIN_LANES = {
   # ScoreChoice/ScoreInfoCard serve Apgar and Glasgow; navigation also opens Apgar.
   'scores' => /\A(scores-ui|pulse-ui|pulse-audio-compatibility|navigation-and-compatibility)\z/,
   'pulse' => /\A(pulse-ui|pulse-audio-compatibility|navigation-and-compatibility)\z/,
-  'vitals' => /\A(legacy-ui|vitals-.*|home-and-integrations|integrations-hebrew)\z/,
-  'dictionary' => /\A(dictionary-and-helpers|legacy-ui|home-and-integrations|integrations-hebrew|settings-and-history|navigation-and-compatibility)\z/,
+  'vitals' => /\A(legacy-ui|vitals-.*|integrations-dispatch)\z/,
+  'dictionary' => /\A(dictionary-and-helpers|legacy-ui|integrations-dispatch|settings-and-history|navigation-and-compatibility)\z/,
   # MedicalLocalAcceptanceTest also consumes DictionaryModel and VitalsScreen.
-  'tools' => /\A(legacy-ui|scores-ui|pulse-ui|pulse-audio-compatibility|dictionary-and-helpers|vitals-.*|home-and-integrations|integrations-hebrew|settings-and-history)\z/,
+  'tools' => /\A(legacy-ui|legacy-settings|scores-ui|pulse-ui|pulse-audio-compatibility|dictionary-and-helpers|vitals-.*|home-.*|integrations-dispatch|settings-.*)\z/,
   'documents' => /\Adocument-policy-fixtures\z/,
-  'home' => /\A(home-and-integrations|integrations-hebrew|chat-theme-alone|document-policy-fixtures)\z/,
+  'home' => /\A(home-.*|integrations-activation|chat-theme-alone|document-policy-fixtures)\z/,
   # Call delivery and audio share settings, permissions, overlays and entry points.
-  'calls' => /\A(call-|listener-|monitor-|overlay-|notification-|detection-|metronome-|audio-|sound-|external-|platform-after-|home-|integrations-|chat-|widget-|startup-|settings-and-history|navigation-and-compatibility)/
+  'calls' => /\A(call-|listener-|monitor-|overlay-|notification-|detection-|metronome-|audio-|sound-|external-|platform-after-|home-|integrations-|chat-|widget-|startup-|settings-|legacy-settings|navigation-and-compatibility)/
 }.freeze
 
 # Verified activity consumers, including tests which use an activity as a host.
 # Case names select every canonical API/font/image variant, never just one job.
 HOST_LANES = {
   'HomePage' => %w[metronome-notifications-granted metronome-notifications-denied
-    integrations-hebrew settings-and-history navigation-and-compatibility home-and-integrations
+    settings-history home-about integrations-platform integrations-activation
+    integrations-hebrew settings-and-history legacy-settings navigation-and-compatibility home-and-integrations
     platform-alone platform-after-metronome],
   'InfoActivityKt' => %w[integrations-hebrew listener-native listener-rn listener-both
+    home-about integrations-activation
     monitor-lifecycle overlay-allowed overlay-denied notification-grant notification-deny
     notification-dismiss notification-settings listener-settings-route detection-permission-cancel
     home-and-integrations],
-  'PrivacyActivity' => %w[integrations-hebrew home-and-integrations document-policy-fixtures],
+  'PrivacyActivity' => %w[integrations-hebrew home-and-integrations home-about integrations-activation document-policy-fixtures],
   'UtillitiesAndTools' => %w[metronome-call-visuals metronome-notifications-granted
+    home-about integrations-activation
     metronome-notifications-denied integrations-hebrew oxygen-hebrew metronome-permission-grant
-    metronome-permission-deny settings-and-history navigation-and-compatibility legacy-ui scores-ui oxygen-ui pulse-ui pulse-audio-compatibility dictionary-and-helpers
+    metronome-permission-deny settings-and-history legacy-settings settings-history settings-recovery navigation-and-compatibility legacy-ui scores-ui oxygen-ui pulse-ui pulse-audio-compatibility dictionary-and-helpers
     home-and-integrations document-policy-fixtures platform-alone platform-after-metronome
     audio-and-notification vitals-alone vitals-aosp vitals-google-4k widget-reinstall],
-  'SettingsPage' => %w[integrations-hebrew settings-and-history navigation-and-compatibility
+  'SettingsPage' => %w[integrations-hebrew settings-and-history legacy-settings settings-history settings-recovery navigation-and-compatibility
+    home-about integrations-dispatch-hebrew integrations-dispatch integrations-activation
     sound-settings home-and-integrations document-policy-fixtures platform-alone platform-after-metronome],
-  'MokedPage' => %w[integrations-hebrew navigation-and-compatibility call-regressions home-and-integrations],
-  'contactChatActivity' => %w[integrations-hebrew navigation-and-compatibility home-and-integrations chat-theme-alone],
-  'codeRequest' => %w[integrations-hebrew home-and-integrations]
+  'MokedPage' => %w[integrations-dispatch-hebrew integrations-dispatch integrations-activation navigation-and-compatibility call-regressions],
+  'contactChatActivity' => %w[integrations-activation integrations-legacy-input integrations-platform integrations-chat-hebrew integrations-chat navigation-and-compatibility home-and-integrations chat-theme-alone],
+  'codeRequest' => %w[integrations-platform integrations-hebrew integrations-activation integrations-dispatch-hebrew integrations-dispatch]
 }.freeze
 SOURCE_HOSTS = {
   'HomePage.kt' => %w[HomePage],
@@ -188,6 +192,22 @@ def self_test(lanes)
     check.call(!owners.empty? && (owners - scores).empty?, "Score consumer lost: #{test}")
   end
   check.call(select_lanes(lanes, [main + 'tools/UnknownControls.kt']).first == lanes, 'Unknown shared controls must retain full fallback')
+  %w[legacy-settings integrations-legacy-input integrations-platform home-and-integrations navigation-and-compatibility].each do |name|
+    lane = lanes.find { |job| job['api'] == 24 && job['case'] == name }
+    check.call(lane && !lane.key?('packages'), "#{name} must use reviewed legacy contracts, not whole packages")
+  end
+  navigation = lanes.find { |job| job['api'] == 24 && job['case'] == 'navigation-and-compatibility' }
+  check.call(!assigned?(navigation, 'atlow.chemi.mymada.ToolsBackNavigationTest#systemEdgeGestureClosesDrawerBeforeLeaving'),
+    'API24 must not claim the API29+ edge-gesture early return as coverage')
+  %w[settings.ContractionHistoryTest settings.ContractionStoreTest settings.ContractionNavigationTest settings.ContractionRecoveryTest].each do |test|
+    primary = test_lanes(lanes, "atlow.chemi.mymada.#{test}").select { |job| job['api'] == 37 }
+    check.call(primary.length == 1 && %w[settings-history settings-recovery].include?(primary.first['case']),
+      "History/recovery must have one separate primary batch: #{test}")
+  end
+  %w[tools/vitals/VitalsScreen.kt dictionary/DictionaryModel.kt].each do |path|
+    check.call(select_lanes(lanes, [main + path]).first.any? { |job| job['case'] == 'integrations-dispatch' },
+      "Medical integration consumer lost after batch split: #{path}")
+  end
   check.call(select_lanes(lanes, [main + 'tools/ScoreControls.kt', '.github/scripts/select-android-lanes.rb']).first == lanes,
     'Mapping edits themselves must retain global coverage')
   # Real diffs from #221/#222/#224/#225, independent of those branches existing.
@@ -211,7 +231,7 @@ def self_test(lanes)
     [number, chosen]
   end
   check.call(selections[224].map { |lane| lane['case'] }.uniq.sort ==
-    %w[chat-theme-alone home-and-integrations integrations-hebrew navigation-and-compatibility platform-alone].sort,
+    %w[chat-theme-alone home-and-integrations integrations-hebrew integrations-activation integrations-legacy-input integrations-platform integrations-chat-hebrew integrations-chat integrations-dispatch-hebrew integrations-dispatch navigation-and-compatibility platform-alone].sort,
     'Native menus must cover EN/HE, navigation, theme and compatibility without unrelated emulators')
   %w[monitor-lifecycle listener-settings-route detection-permission-cancel notification-grant
     notification-deny notification-dismiss notification-settings settings-and-history
@@ -224,7 +244,7 @@ def self_test(lanes)
   helper = android_test + 'integrations/NativeDetectionAssertions.kt'
   helper_lanes, helper_reason = select_lanes(lanes, [helper])
   check.call(helper_lanes.map { |lane| lane['case'] }.uniq.sort ==
-    %w[home-and-integrations integrations-hebrew platform-alone].sort, 'Shared helper lost either localized consumer')
+    %w[integrations-activation integrations-legacy-input integrations-platform integrations-hebrew integrations-chat-hebrew integrations-chat platform-alone].sort, 'Shared helper lost either localized consumer')
   check.call(helper_reason.include?('ChatIntegrationTest') && helper_reason.include?('ActivationIntegrationTest'),
     'Shared helper causes must name both consumers')
   mixed_shared, = select_lanes(lanes, [helper, main + 'privacy/PrivacyActivity.kt'])
@@ -234,7 +254,7 @@ def self_test(lanes)
     'Known helper must not hide a global change')
   check.call(select_lanes(lanes, [android_test + 'integrations/UnknownAssertions.kt']).first == lanes,
     'Unknown helpers must retain full fallback')
-  without_integrations = lanes.reject { |lane| %w[integrations-hebrew home-and-integrations].include?(lane['case']) }
+  without_integrations = lanes.reject { |lane| lane['case'].start_with?('integrations-') }
   check.call(select_lanes(without_integrations, [helper]).first == without_integrations,
     'Missing helper owners must retain full fallback')
 
@@ -287,7 +307,7 @@ def self_test(lanes)
   %w[vitals-alone vitals-aosp vitals-google-4k].each do |name|
     check.call(vitals.any? { |lane| lane['case'] == name }, "Image variant lost: #{name}")
   end
-  check.call(vitals.any? { |lane| lane['case'] == 'home-and-integrations' }, 'Medical integration consumer lost')
+  check.call(vitals.any? { |lane| lane['case'] == 'integrations-dispatch' }, 'Medical integration consumer lost')
   docs, = select_lanes(lanes, ['docs/TESTING.md', 'README.md'])
   check.call(docs.empty?, 'Docs-only must omit emulators')
   unit = 'app/src/test/java/atlow/chemi/mymada/tools/apgar/ApgarScoreTest.kt'
