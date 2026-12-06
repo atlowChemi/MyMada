@@ -3,6 +3,7 @@ package atlow.chemi.mymada.tools.apgar
 import org.junit.Assert.*
 import org.junit.Test
 
+/** Pure scoring contract: no Android runtime required. */
 class ApgarScoreTest {
     @Test fun all243CombinationsAndInvalidInputs() {
         val counts = IntArray(11)

@@ -138,13 +138,12 @@ post-recreation selections check callbacks preserve the other restored fields.
 EN/HE normal/large-font and landscape parity checks remain acceptance evidence.
 
 The selector maps `ScoreControls.kt`, both score packages and their fragment
-entry points to `tools-and-dictionary` and `navigation-and-compatibility`,
-plus the platform baseline: **six API24/API37 lanes** for score-only edits.
-The tools lane includes both score screens and Pulse's tool-switching tests;
-navigation tests also open Apgar and verify its restored spinner selection.
+entry points to API37 `scores-ui`, Pulse's consuming UI/audio tests, and
+`navigation-and-compatibility`, plus the platform baseline. Pulse's tool-switching
+tests and navigation tests also open Apgar and verify its restored selection.
 Selector self-tests verify those owners, both shared-symbol call sites and
 unknown-file fallback. A PR that also changes the selector itself still selects
-all 58 lanes under the global CI-file fallback.
+all canonical lanes under the global CI-file fallback.
 
 The original #233 API24 call-regressions failure is separate from these
 calculator consumers. In run `46844066761`, artifact `15592207332`, the popup
@@ -620,7 +619,8 @@ not only tests named after that screen:
 - Root activity files use their own consumer mapping. Native Chat also retains
   the isolated chat-theme lane; navigation and API24/API37 platform smoke remain.
 
-Replaying the actual changed-file lists gives these selections:
+At #235, replaying the actual changed-file lists gave these selections
+(historical counts, before #236 changed batch boundaries):
 
 | Slice | Before | After |
 | --- | ---: | ---: |
@@ -657,18 +657,20 @@ On failure the harness saves broadcast/notification dumps; monitor timeouts log
 their preference, notification and broadcast state before test cleanup alters it.
 This classifies unhealthy boots; it does not fix Android 7's System UI wake race.
 
-`.github/android-lanes.yml` is the canonical full inventory. PR builds select
+`.github/android-lanes.yml` is the canonical full inventory. PR and master builds select
 emulator lanes with `.github/scripts/select-android-lanes.rb`, comparing the PR
 head to its merge base with the target branch (including stacked PR targets).
+Master compares the push event's `before` and `after` commits. Missing history,
+new-branch and non-fast-forward pushes conservatively select the full inventory.
 Renames include both paths; deleted files are included. Build, both JVM variants,
 lint and the complete instrumentation-assignment check still run on every PR.
 
 Feature-local Kotlin changes select their domain's lanes and all configured
-API/locale/permission/image variants. Every code change retains only API24 and
+routine API/locale/permission/image variants. Every code change retains API24 and
 API37 `platform-alone` smoke: launch, navigation, preference recreation and a
 deterministic calculator check. Detailed settings/history, compatibility,
 startup-upgrade and widget-reinstall coverage is affected-only.
-Instrumentation-test changes select every lane owning the changed class plus
+Instrumentation-test changes select every routine lane owning the changed class plus
 that baseline. Shared shell, settings, resources, manifest, build/CI files and
 unrecognized paths select **all** lanes. Missing/empty diffs and newly unmapped
 lanes also fall back to full coverage. Documentation-only changes omit emulators.
@@ -676,7 +678,57 @@ lanes also fall back to full coverage. Documentation-only changes omit emulators
 The beta-only `PreferenceMigrationTest` import fixtures were retired by maintainer
 decision; current-version persistence and recovery coverage remains.
 
-Master pushes, weekly Monday runs and manual dispatch run the full inventory:
+#### Short functional batches and focused compatibility (#236, first slice)
+
+Coverage categories are not giant CI jobs. The tools package no longer runs as
+one broad suite on both APIs. Functional UI tests run on API37 in these batches:
+
+| Batch | Contract |
+| --- | --- |
+| `scores-ui` | Apgar/Glasgow choices, recreation, current callbacks and EN/HE layouts |
+| `oxygen-ui`, `oxygen-hebrew` | Oxygen interaction, input/rotation, EN and HE |
+| `pulse-ui` | Pulse UI, timer state, recreation and tool switching |
+| `dictionary-and-helpers` | Dictionary functionality and shared Android helpers |
+| `vitals-alone` | Vitals EN/HE functionality and caption/tint assertions |
+
+API24 `legacy-ui` runs only `VitalsScreenTest#captionAndTintMetrics` and
+`SharedHelpersTest#xmlConstructorsStaticBridgesAndLockedDrawerRetainBehavior`.
+API24 `pulse-audio-compatibility` retains only
+`PulseScreenTest#timerAndSingleBeepSurviveSwitchingToolsAndRecreatingTheOtherTool`.
+The existing navigation suite covers representative restored spinner state on
+both APIs. Vitals AOSP/Google-4KB probes retain only `captionAndTintMetrics`,
+not duplicate EN/HE functional suites. Full sweeps run these same justified
+contracts, not resurrect exhaustive legacy calculator suites.
+
+Apgar/Glasgow scoring, Pulse count/deadline rules, Vitals range validation and
+Oxygen formula/input boundaries now run as Kotlin JVM tests in `app/src/test`.
+Their assertions are retained; instrumentation keeps Android UI and lifecycle
+checks. A JVM-test-only diff needs build/unit/lint checks, not an emulator.
+
+This slice has **61 canonical entries** versus 58 previously: smaller independently
+reported batches can increase the number of jobs while reducing individual test
+durations and duplicate assertions. A full run is not claimed cheaper until
+setup/runner timings are measured. Known-path changes select only affected
+batches plus API24/API37 baseline smoke; global/unknown paths retain all entries.
+
+The initial ceiling remains six concurrent emulator jobs per workflow. Measure
+time to the first relevant result, queue/setup/test times, runner minutes and
+peak memory before tuning it. Aim for roughly 5–10 minutes of instrumentation
+per batch, not an unverified end-to-end promise. Each completed batch publishes
+its own results before the aggregate gate completes.
+
+Baseline run `47645519586` took 22m16s (API24) and 22m49s (API37) for the old
+tools jobs, versus 12m46s for API37 Hebrew Oxygen and 12m34s for isolated Vitals.
+Their emulator-action steps took 20m59s, 21m31s, 11m29s and 11m26s respectively.
+These step times include image/boot/setup and collection, not only instrumentation;
+new-batch runtime and queue/runner-minute comparisons still require hosted evidence.
+
+Settings, integration, document and broader navigation packages are subsequent
+slices: extract their platform-specific contracts before narrowing legacy
+coverage. Intermediate-API probes, batching measured from runtimes and diagnostic
+cadence are still open under #236. This first slice is not issue completion.
+
+Weekly Monday runs and manual dispatch run the full inventory:
 
 ```sh
 gh workflow run android-build.yml --ref <branch> -f cache_only=false

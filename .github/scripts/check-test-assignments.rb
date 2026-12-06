@@ -65,8 +65,11 @@ end
     variants << [test, api, {'overlay' => test.end_with?('#deniedOverlayStopsWithoutWindows') ? 'deny' : 'allow'}]
   end
   tests.grep(/\.MonitorLifecycleTest#/).each { |test| variants << [test, api, {'listeners' => 'native'}] }
-  variants << [root + 'oxygen.OxygenTest#editsTankAndRecreation', api, {'language' => 'he'}]
 end
+variants << [root + 'oxygen.OxygenTest#editsTankAndRecreation', 37, {'language' => 'he'}]
+variants << [root + 'tools.vitals.VitalsScreenTest#captionAndTintMetrics', 24, {}]
+variants << [root + 'helpers.SharedHelpersTest#xmlConstructorsStaticBridgesAndLockedDrawerRetainBehavior', 24, {}]
+variants << [root + 'tools.pulse.PulseScreenTest#timerAndSingleBeepSurviveSwitchingToolsAndRecreatingTheOtherTool', 24, {}]
 variants.each do |test, api, fields|
   unless jobs.any? { |job| job['api'] == api && assigned?(job, test) && fields.all? { |key, value| job[key] == value } }
     errors << "Missing variant: api#{api} #{test} #{fields}"

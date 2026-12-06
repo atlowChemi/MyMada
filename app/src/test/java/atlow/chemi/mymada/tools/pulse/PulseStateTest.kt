@@ -3,6 +3,7 @@ package atlow.chemi.mymada.tools.pulse
 import org.junit.Assert.*
 import org.junit.Test
 
+/** Pure count/deadline contract: no Android runtime required. */
 class PulseStateTest {
     @Test fun nativeCalculationAndDeadlineBoundaries() {
         for (count in 0..99) assertEquals(count * 4, pulsePerMinute(count.toString()))

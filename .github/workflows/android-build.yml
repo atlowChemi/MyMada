@@ -131,7 +131,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      # Bound cold-runner downloads while reducing full-matrix queue time.
+      # Keep short batches parallel; tune with measured queue/setup/test timings.
       max-parallel: 6
       matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
     env:
