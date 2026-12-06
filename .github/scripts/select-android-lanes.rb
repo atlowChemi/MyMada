@@ -24,6 +24,54 @@ DOMAIN_LANES = {
   'calls' => /\A(call-|listener-|monitor-|overlay-|notification-|detection-|metronome-|audio-|sound-|external-|platform-after-|home-|integrations-|chat-|widget-|startup-|settings-and-history|navigation-and-compatibility)/
 }.freeze
 
+# Verified activity consumers, including tests which use an activity as a host.
+# Case names select every canonical API/font/image variant, never just one job.
+HOST_LANES = {
+  'HomePage' => %w[metronome-notifications-granted metronome-notifications-denied
+    integrations-hebrew settings-and-history navigation-and-compatibility home-and-integrations
+    platform-alone platform-after-metronome],
+  'InfoActivityKt' => %w[integrations-hebrew listener-native listener-rn listener-both
+    monitor-lifecycle overlay-allowed overlay-denied notification-grant notification-deny
+    notification-dismiss notification-settings listener-settings-route detection-permission-cancel
+    home-and-integrations],
+  'PrivacyActivity' => %w[integrations-hebrew home-and-integrations document-policy-fixtures],
+  'UtillitiesAndTools' => %w[metronome-call-visuals metronome-notifications-granted
+    metronome-notifications-denied integrations-hebrew oxygen-hebrew metronome-permission-grant
+    metronome-permission-deny settings-and-history navigation-and-compatibility tools-and-dictionary
+    home-and-integrations document-policy-fixtures platform-alone platform-after-metronome
+    audio-and-notification vitals-alone vitals-aosp vitals-google-4k widget-reinstall],
+  'SettingsPage' => %w[integrations-hebrew settings-and-history navigation-and-compatibility
+    sound-settings home-and-integrations document-policy-fixtures platform-alone platform-after-metronome],
+  'MokedPage' => %w[integrations-hebrew navigation-and-compatibility call-regressions home-and-integrations],
+  'contactChatActivity' => %w[integrations-hebrew navigation-and-compatibility home-and-integrations chat-theme-alone],
+  'codeRequest' => %w[integrations-hebrew home-and-integrations]
+}.freeze
+SOURCE_HOSTS = {
+  'HomePage.kt' => %w[HomePage],
+  'home/HomeContent.kt' => %w[HomePage],
+  'InfoActivityKt.kt' => %w[InfoActivityKt],
+  'about/AboutScreen.kt' => %w[InfoActivityKt],
+  'privacy/PrivacyActivity.kt' => %w[PrivacyActivity],
+  'UtillitiesAndTools.kt' => %w[UtillitiesAndTools],
+  'SettingsPage.kt' => %w[SettingsPage],
+  'tools/ToolsWindow.kt' => %w[UtillitiesAndTools SettingsPage],
+  'MokedPage.kt' => %w[MokedPage],
+  'contactChatActivity.kt' => %w[contactChatActivity],
+  'codeRequest.kt' => %w[codeRequest],
+  # Include the native-menu observers and shared actions introduced by #224/#225.
+  'settings/DetectionStateEffect.kt' => HOST_LANES.keys,
+  'ui/ScreenToolbar.kt' => %w[HomePage InfoActivityKt PrivacyActivity UtillitiesAndTools SettingsPage MokedPage]
+}.freeze
+HELPER_TESTS = {
+  'integrations/NativeDetectionAssertions.kt' => %w[integrations.ChatIntegrationTest integrations.ActivationIntegrationTest]
+}.freeze
+
+def test_lanes(lanes, klass)
+  lanes.select do |lane|
+    assigned?(lane, klass) || lane.fetch('tests', '').split(',').any? { |test| test.start_with?(klass + '#') }
+  end
+end
+
 def domain(path)
   return 'docs' if path.match?(%r{\A(?:docs/.*|[^/]+\.md|LICENSE(?:\.[^/]+)?)\z})
   source = path[%r{\Aapp/src/(?:main|test)/java/atlow/chemi/mymada/(.+\.kt)\z}, 1]
@@ -46,17 +94,31 @@ def select_lanes(lanes, paths, full_reason: nil)
   return [lanes, "Unmapped lane #{uncovered.fetch('case')}: full coverage"] if uncovered
   return [lanes, 'Empty or unavailable diff: full coverage'] if paths.nil? || paths.empty?
   selected = []
+  consumers = []
   code_changed = false
   paths.each do |path|
     next if domain(path) == 'docs'
     code_changed = true
     klass = path[%r{\Aapp/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
+    source = path[%r{\Aapp/src/main/java/atlow/chemi/mymada/(.+)\z}, 1]
+    helper = path[%r{\Aapp/src/androidTest/java/atlow/chemi/mymada/(.+)\z}, 1]
     if klass
-      owners = lanes.select do |lane|
-        assigned?(lane, klass) || lane.fetch('tests', '').split(',').any? { |test| test.start_with?(klass + '#') }
-      end
+      owners = test_lanes(lanes, klass)
       return [lanes, "Unassigned test #{path}: full coverage"] if owners.empty?
       selected.concat(owners)
+    elsif (tests = HELPER_TESTS[helper])
+      tests.each do |test|
+        owners = test_lanes(lanes, "atlow.chemi.mymada.#{test}")
+        return [lanes, "Unassigned helper consumer #{test}: full coverage"] if owners.empty?
+        selected.concat(owners)
+      end
+      consumers.concat(tests)
+    elsif (hosts = SOURCE_HOSTS[source])
+      cases = hosts.flat_map { |host| HOST_LANES.fetch(host) }.uniq
+      return [lanes, "Missing mapped consumer lane for #{path}: full coverage"] unless
+        (cases - lanes.map { |lane| lane.fetch('case') }).empty?
+      selected.concat(lanes.select { |lane| cases.include?(lane.fetch('case')) })
+      consumers.concat(hosts)
     elsif (pattern = DOMAIN_LANES[domain(path)])
       selected.concat(lanes.select { |lane| lane.fetch('case').match?(pattern) })
     else
@@ -65,7 +127,9 @@ def select_lanes(lanes, paths, full_reason: nil)
   end
   return [[], 'Documentation-only: emulator lanes omitted; build/JVM/lint still required'] unless code_changed
   selected.concat(lanes.select { |lane| BASELINE.include?(lane.fetch('case')) })
-  [lanes.select { |lane| selected.include?(lane) }, 'Affected features plus API24/API37 platform smoke']
+  reason = 'Affected features plus API24/API37 platform smoke'
+  reason += "; verified consumers: #{consumers.uniq.join(', ')}" unless consumers.empty?
+  [lanes.select { |lane| selected.include?(lane) }, reason]
 end
 
 def changed_paths(base, head, directory = '.')
@@ -82,6 +146,85 @@ def self_test(lanes)
   require 'tmpdir'
   check = ->(condition, label) { raise label unless condition }
   main = 'app/src/main/java/atlow/chemi/mymada/'
+  android_test = 'app/src/androidTest/java/atlow/chemi/mymada/'
+  # Real diffs from #221/#222/#224/#225, independent of those branches existing.
+  slices = {
+    221 => %w[InfoActivityKt.kt home/HomeContent.kt privacy/PrivacyActivity.kt settings/DetectionStateEffect.kt],
+    222 => %w[MokedPage.kt settings/DetectionStateEffect.kt tools/ToolsWindow.kt],
+    224 => %w[codeRequest.kt contactChatActivity.kt],
+    225 => %w[MokedPage.kt home/HomeContent.kt tools/ToolsWindow.kt ui/ScreenToolbar.kt]
+  }
+  selections = slices.to_h do |number, files|
+    paths = files.map { |file| main + file } + ['docs/TESTING.md']
+    if number == 224
+      paths += %w[ActivationIntegrationTest ChatIntegrationTest NativeDetectionAssertions].map do |name|
+        android_test + "integrations/#{name}.kt"
+      end
+    end
+    chosen, = select_lanes(lanes, paths)
+    check.call(chosen.size < lanes.size, "##{number} must not select unrelated lanes")
+    check.call(chosen.select { |lane| lane['case'] == 'platform-alone' }.map { |lane| lane['api'] }.sort == [24, 37],
+      "##{number} lost API24/API37 compatibility baseline")
+    [number, chosen]
+  end
+  check.call(selections[224].map { |lane| lane['case'] }.uniq.sort ==
+    %w[chat-theme-alone home-and-integrations integrations-hebrew navigation-and-compatibility platform-alone].sort,
+    'Native menus must cover EN/HE, navigation, theme and compatibility without unrelated emulators')
+  %w[monitor-lifecycle listener-settings-route detection-permission-cancel notification-grant
+    notification-deny notification-dismiss notification-settings settings-and-history
+    metronome-call-visuals document-policy-fixtures tools-and-dictionary].each do |name|
+    [221, 222, 225].each do |number|
+      check.call(selections[number].include?(lanes.find { |lane| lane['case'] == name }),
+        "##{number} lost lifecycle/permission/host coverage: #{name}")
+    end
+  end
+  helper = android_test + 'integrations/NativeDetectionAssertions.kt'
+  helper_lanes, helper_reason = select_lanes(lanes, [helper])
+  check.call(helper_lanes.map { |lane| lane['case'] }.uniq.sort ==
+    %w[home-and-integrations integrations-hebrew platform-alone].sort, 'Shared helper lost either localized consumer')
+  check.call(helper_reason.include?('ChatIntegrationTest') && helper_reason.include?('ActivationIntegrationTest'),
+    'Shared helper causes must name both consumers')
+  mixed_shared, = select_lanes(lanes, [helper, main + 'privacy/PrivacyActivity.kt'])
+  check.call((helper_lanes - mixed_shared).empty? &&
+    mixed_shared.count { |lane| lane['case'] == 'document-policy-fixtures' } == 2, 'Mixed shared changes must union coverage')
+  check.call(select_lanes(lanes, [helper, 'app/src/main/res/values/styles.xml']).first == lanes,
+    'Known helper must not hide a global change')
+  check.call(select_lanes(lanes, [android_test + 'integrations/UnknownAssertions.kt']).first == lanes,
+    'Unknown helpers must retain full fallback')
+  without_integrations = lanes.reject { |lane| %w[integrations-hebrew home-and-integrations].include?(lane['case']) }
+  check.call(select_lanes(without_integrations, [helper]).first == without_integrations,
+    'Missing helper owners must retain full fallback')
+
+  # Keep the verified mapping honest as callers and instrumentation evolve.
+  HOST_LANES.each do |host, cases|
+    Dir.glob("#{android_test}**/*Test.kt").each do |file|
+      next unless File.read(file).match?(/\b#{Regexp.escape(host)}\b/)
+      klass = file.delete_prefix('app/src/androidTest/java/').delete_suffix('.kt').tr('/', '.')
+      test_lanes(lanes, klass).each do |lane|
+        check.call(cases.include?(lane.fetch('case')), "Unmapped #{host} consumer: #{file} in #{lane['case']}")
+      end
+    end
+  end
+  {
+    'DetectionStateEffect' => ['settings/DetectionStateEffect.kt',
+      %w[InfoActivityKt.kt home/HomeContent.kt privacy/PrivacyActivity.kt MokedPage.kt
+        tools/ToolsWindow.kt contactChatActivity.kt codeRequest.kt]],
+    'DetectionActions' => ['ui/ScreenToolbar.kt', %w[home/HomeContent.kt tools/ToolsWindow.kt MokedPage.kt]],
+    'ScreenToolbar' => ['ui/ScreenToolbar.kt', %w[about/AboutScreen.kt privacy/PrivacyActivity.kt]],
+    'ToolsWindow' => ['tools/ToolsWindow.kt', %w[SettingsPage.kt UtillitiesAndTools.kt]]
+  }.each do |symbol, (definition, callers)|
+    Dir.glob("#{main}**/*.kt").each do |file|
+      relative = file.delete_prefix(main)
+      next if relative == definition || !File.read(file).match?(/\b#{symbol}\s*\(/)
+      check.call(callers.include?(relative), "Unmapped #{symbol} caller: #{relative}")
+    end
+  end
+  Dir.glob("#{android_test}**/*Test.kt").each do |file|
+    next unless File.read(file).include?('assertNativeDetectionUpdates(')
+    consumer = file.delete_prefix(android_test).delete_suffix('.kt').tr('/', '.')
+    check.call(HELPER_TESTS.fetch('integrations/NativeDetectionAssertions.kt').include?(consumer),
+      "Unmapped native-menu helper consumer: #{consumer}")
+  end
   oxygen, = select_lanes(lanes, [main + 'oxygen/OxygenCalculation.kt'])
   check.call(oxygen.size < lanes.size, 'Feature changes must reduce lanes')
   check.call(oxygen.any? { |lane| lane['case'] == 'oxygen-hebrew' }, 'Hebrew variant lost')
