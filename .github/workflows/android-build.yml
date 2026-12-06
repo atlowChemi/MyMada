@@ -7,6 +7,14 @@ on:
         description: Warm build/dependency caches without starting emulators (use master for a shared seed)
         type: boolean
         default: false
+      lanes:
+        description: 'Targeted evidence only: comma-separated canonical lanes (e.g. api37/metronome-call-visuals)'
+        type: string
+        default: ''
+      source_sha:
+        description: 'Optional full source commit SHA for targeted validation; requires lanes'
+        type: string
+        default: ''
   pull_request:
   push:
     branches: [master]
@@ -17,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-build-${{ github.event.pull_request.number || github.ref }}
+  group: android-build-${{ github.event.pull_request.number || github.ref }}${{ inputs.lanes != '' && format('-targeted-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -44,6 +52,8 @@ jobs:
         id: lanes
         env:
           CACHE_ONLY: ${{ inputs.cache_only }}
+          TARGET_LANES: ${{ inputs.lanes }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
         run: ruby .github/scripts/select-android-lanes.rb
       - name: Publish lane selection
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -52,6 +62,22 @@ jobs:
           path: lane-selection.json
           if-no-files-found: error
           retention-days: 7
+      - name: Check out exact validation source
+        if: ${{ inputs.source_sha != '' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify source and canonical lane definitions
+        env:
+          SELECTED_MATRIX: ${{ steps.lanes.outputs.matrix }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          git rev-parse HEAD
+          if [[ -n "$SOURCE_SHA" ]]; then test "$(git rev-parse HEAD)" = "$SOURCE_SHA"; fi
+          ruby -rjson -ryaml -e 'source = YAML.load_file(".github/android-lanes.yml").fetch("include"); JSON.parse(ENV.fetch("SELECTED_MATRIX")).fetch("include").each { |lane| abort "Lane differs from requested source: #{lane}" unless source.include?(lane) }'
+          ruby .github/scripts/check-test-assignments.rb
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: temurin
@@ -150,6 +176,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.source_sha || '' }}
           persist-credentials: false
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
@@ -168,6 +195,9 @@ jobs:
           # shared entries. Gradle still fetches genuinely missing dependencies.
           cache-read-only: true
       - name: Restore verified fixtures from build job
+        # Expired artifacts may miss; the next step downloads and verifies every
+        # missing fixture against pinned hashes before building or starting Android.
+        continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ci-fixtures-${{ github.sha }}
@@ -230,9 +260,9 @@ jobs:
             app/build/outputs/androidTest-results/connected/
             app/build/reports/androidTests/connected/
           if-no-files-found: warn
-          retention-days: 2
+          retention-days: 7
   required:
-    name: Android CI
+    name: ${{ (inputs.lanes != '' || inputs.source_sha != '') && 'Targeted validation (not full acceptance)' || 'Android CI' }}
     if: ${{ always() }}
     needs: [build, emulator]
     runs-on: ubuntu-24.04

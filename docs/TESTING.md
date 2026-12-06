@@ -641,6 +641,29 @@ It describes selection, not test success; use the linked run for results.
 Later commits update the same comment rather than adding another. Check its
 commit SHA: superseded runs cannot replace a newer head's selection report.
 
+### Targeted validation and expired fixtures
+
+Manual `Android build` dispatches can specify `lanes` as comma-separated exact
+canonical names, for example `api37/metronome-call-visuals`. An optional
+`source_sha` must be a full commit SHA and requires explicit lanes. The workflow
+selects lanes using its own revision, then checks out the requested source for
+the build and emulator jobs. Selected lane definitions must match that source's
+inventory; its own application, tests and emulator scripts run unchanged.
+The build logs record the checked-out SHA; `lane-selection.json` records the
+requested source and all omitted lanes.
+
+These dispatches rebuild fixtures, JVM tests and lint once and run only the
+requested emulators. Their final check is `Targeted validation (not full
+acceptance)`, never `Android CI`; they do not replace a failed PR check or count
+omitted lanes as passes. Existing PR/master/scheduled coverage is unchanged.
+Targeted dispatches have separate concurrency groups so they cannot cancel a
+normal acceptance run. No historical failure is erased by this evidence.
+
+For future failed-job retries, a missing fixture artifact falls back to the
+existing public mirror downloader, which verifies pinned hashes before tests.
+This does not retrofit older workflow runs. Emulator artifacts are retained for
+seven days; download required evidence promptly rather than relying on retention.
+
 All lanes use the existing `leaveApksInstalledAfterRun` Gradle option so
 post-test uninstall does not erase screenshots before collection. The hosted
 emulator is disposable; staged upgrade lanes retain their replace-install flow.
