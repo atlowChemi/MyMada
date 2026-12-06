@@ -15,6 +15,20 @@ drawer host. It fails on the first unsuccessful cycle. `ShellBack` records the
 cycle, callback receipt and completion to distinguish OS delivery from a
 cancelled/stalled close; a green run alone is not a root-cause diagnosis.
 
+## Shared detection state (#80/#81)
+
+Home, About and Privacy use `DetectionStateEffect` to observe `Mapp` only while
+resumed and render through `DetectionControls`. Each screen still owns click
+feedback and its ad/WebView lifecycle. The listener unregisters on pause/disposal
+and refreshes on resume, including changes made while paused.
+
+`PrivacyScreenTest.detectionTracksPreferenceChangesWhileResumedAndAfterRecreation`
+failed against the pre-extraction code on both API24 and API37 in run
+`46627292206`: the toggle remained off after a while-resumed change to true.
+Home's existing asynchronous-state test and About's pause/recreation test cover
+the other callers. Existing permission-route, visual and memory tests remain
+required; preference writes alone do not establish OS permission behavior.
+
 ## Release size baseline (#78)
 
 ### R8 candidate audit (#79)

@@ -118,6 +118,46 @@ class PrivacyScreenTest {
     @Test fun englishPolicyNavigationAndState() = verifyScreen("en", "Privacy policy", "unable to connect")
     @Test fun hebrewPolicyNavigationAndState() = verifyScreen("he", "מדיניות פרטיות", "לא ניתן להתחבר")
 
+    @Test fun detectionTracksPreferenceChangesWhileResumedAndAfterRecreation() {
+        preferences.edit().putBoolean("Mapp", false).commit()
+        try {
+            withPrivacyActivity {
+                var label = ""
+                onPrivacyActivity { label = it.getString(R.string.pref_title_enable) }
+                val detection = compose.onNodeWithContentDescription(label)
+                detection.assertIsOff()
+                // Model asynchronous completion without a click or resume refreshing the toolbar.
+                onPrivacyActivity { preferences.edit().putBoolean("Mapp", true).apply() }
+                detection.assertIsOn()
+                onPrivacyActivity { preferences.edit().putBoolean("Mapp", false).apply() }
+                detection.assertIsOff()
+                val monitor = instrumentation.addMonitor(SettingsPage::class.java.name, null, false)
+                try {
+                    onPrivacyActivity {
+                        it.startActivity(android.content.Intent(it, SettingsPage::class.java))
+                    }
+                    val settings = instrumentation.waitForMonitorWithTimeout(monitor, 5_000)
+                    assertNotNull(settings)
+                    compose.waitUntil(10_000) {
+                        privacyStage() == Stage.PAUSED || privacyStage() == Stage.STOPPED
+                    }
+                    preferences.edit().putBoolean("Mapp", true).commit()
+                    instrumentation.runOnMainSync { settings!!.finish() }
+                    compose.waitUntil(10_000) { privacyStage() == Stage.RESUMED }
+                    detection.assertIsOn()
+                } finally {
+                    instrumentation.removeMonitor(monitor)
+                }
+                recreatePrivacy()
+                detection.assertIsOn()
+                onPrivacyActivity { preferences.edit().putBoolean("Mapp", false).apply() }
+                detection.assertIsOff()
+            }
+        } finally {
+            preferences.edit().putBoolean("Mapp", false).commit()
+        }
+    }
+
     @Test fun retainedAuthenticPoliciesRenderAndScrollInBothLocales() {
         for ((language, hash) in mapOf(
             "en" to "9efca8dbd6eb632fc6f0027ca1da03f113b41130bad9f9dbbcdcb636b901e9ac",
