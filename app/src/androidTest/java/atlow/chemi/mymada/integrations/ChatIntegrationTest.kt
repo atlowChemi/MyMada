@@ -50,6 +50,28 @@ class ChatIntegrationTest {
         override fun send(identity: String, name: String, text: String) = write.task.also { assertEquals(this.identity, identity); sends++ }
         override fun name(identity: String, name: String) = rename.task.also { assertEquals(this.identity, identity); renames++ }
     }
+    @Test fun chatDetectionTracksExternalStopAndMenuRecreation() {
+        val backend = Backend()
+        val preferences = context.getSharedPreferences("Settings", 0)
+        preferences.edit().putString("UserName", "Fixture Name").putBoolean("Mapp", true).commit()
+        val callback = ActivityLifecycleCallback { activity, stage ->
+            if (activity is contactChatActivity && stage == Stage.PRE_ON_CREATE)
+                ViewModelProvider(activity)[ChatModel::class.java].backend = backend
+        }
+        main { ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(callback) }
+        try {
+            ActivityScenario.launch(contactChatActivity::class.java).use { scenario ->
+                main { backend.token.setResult("offline-detection-fixture") }
+                compose.onNodeWithTag("chat-dialog-confirm").performClick()
+                assertNativeDetectionUpdates(scenario)
+                assertEquals(0, backend.sends)
+            }
+        } finally {
+            main { ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(callback) }
+            preferences.edit().putBoolean("Mapp", false).commit()
+        }
+    }
+
     @Test fun keyboardKeepsHeaderAndWholeSendVisibleWithoutWrites() {
         val backend = Backend()
         context.getSharedPreferences("Settings", 0).edit().putString("UserName", "Fixture Name").commit()

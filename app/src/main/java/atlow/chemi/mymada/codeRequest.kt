@@ -13,6 +13,7 @@ import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.integrations.ActivationModel
 import atlow.chemi.mymada.integrations.IntegrationErrorDialog
 import atlow.chemi.mymada.settings.DetectionControls
+import atlow.chemi.mymada.settings.DetectionStateEffect
 
 class codeRequest : AppCompatActivity() {
     private lateinit var model: ActivationModel
@@ -27,6 +28,9 @@ class codeRequest : AppCompatActivity() {
         model = ViewModelProvider(this)[ActivationModel::class.java]
         val ui = androidx.compose.runtime.mutableStateOf(model.state.value!!)
         findViewById<androidx.compose.ui.platform.ComposeView>(R.id.activation_request_content).setContent {
+            DetectionStateEffect(getSharedPreferences("Settings", 0)) { enabled ->
+                detection?.let { DetectionControls.render(it, enabled) }
+            }
             atlow.chemi.mymada.integrations.IntegrationTheme {
                 val state = ui.value
                 atlow.chemi.mymada.integrations.ActivationRequestScreen(state.busy) { email, name, reason ->
@@ -48,10 +52,6 @@ class codeRequest : AppCompatActivity() {
         }
         model.state.observe(this) { ui.value = it }
         if (savedInstanceState == null) RequestDialog().show(supportFragmentManager, "request-disclaimer")
-    }
-    override fun onResume() {
-        super.onResume()
-        detection?.let { DetectionControls.render(it, getSharedPreferences("Settings", 0).getBoolean("Mapp", false)) }
     }
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.popup_menu, menu)
