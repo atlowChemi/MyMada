@@ -704,6 +704,19 @@ It describes selection, not test success; use the linked run for results.
 Later commits update the same comment rather than adding another. Check its
 commit SHA: superseded runs cannot replace a newer head's selection report.
 
+All lanes use the existing `leaveApksInstalledAfterRun` Gradle option so
+post-test uninstall does not erase screenshots before collection. The hosted
+emulator is disposable; staged upgrade lanes retain their replace-install flow.
+The existing instrumentation `capture=true` option enables opt-in Settings,
+calculator and dictionary screenshots, including their existing draw/idle waits.
+Successful and failed lanes retain test-written internal and external app files
+under `emulator-evidence/app-files/` and `app-external-files/`. Settings tests
+write PNGs to internal files; other visual tests use external files. Inspect
+the two `*-pull.log` files and `capture.log` if a directory is missing (for
+example, a preflight failure before app installation). Artifact collection
+preserves the original test exit status; a green lane alone does not establish
+that screenshots were retrieved or manually reviewed.
+
 For a failed lane, download its `emulator-api<api>-<case>-<sha>` artifact from
 the run's **Artifacts** section (GitHub sign-in required). Extract it and play
 `emulator-evidence/ci-video/segment-0.mp4`, then subsequent numbered segments.
