@@ -149,6 +149,33 @@ class ActivationIntegrationTest {
         }
     }
 
+    @Test fun sharedCallAndPushRegistrationPreservesExistingChannelSettings() {
+        if (Build.VERSION.SDK_INT < 26) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        atlow.chemi.mymada.permissions.NotificationChannels.calls(manager)
+        atlow.chemi.mymada.permissions.NotificationChannels.push(manager)
+        val before = listOf("notWithWin", "Push").associateWith { manager.getNotificationChannel(it) }
+        // Both registration orders must preserve the settings already stored by Android.
+        atlow.chemi.mymada.permissions.NotificationChannels.push(manager)
+        atlow.chemi.mymada.permissions.NotificationChannels.calls(manager)
+        for ((id, original) in before) {
+            val current = manager.getNotificationChannel(id)
+            assertEquals(original.importance, current.importance)
+            assertEquals(original.sound, current.sound)
+            assertEquals(original.audioAttributes, current.audioAttributes)
+            assertEquals(original.shouldVibrate(), current.shouldVibrate())
+            assertEquals(original.canShowBadge(), current.canShowBadge())
+        }
+        val calls = manager.getNotificationChannel("notWithWin")
+        assertEquals("זיהוי הודעות", calls.name.toString())
+        assertEquals("התראות עבור הודעות כאשר מוגדר להקפיץ גם חלון", calls.description)
+        assertEquals("grpTog", calls.group)
+        val push = manager.getNotificationChannel("Push")
+        assertEquals("הודעות פוש", push.name.toString())
+        assertEquals("התראות להודעות פוש שישלחו כגון בקשות קוד וכדו'", push.description)
+        assertEquals("grpOthers", push.group)
+    }
+
     @Test fun coldApprovalHasValidatedIntentAndCannotGrantFromPayloadAlone() {
         prepare()
         val route = PushRoute.parse(mapOf("type" to "codeApproval", "code" to "0012"))!!

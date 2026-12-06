@@ -1,14 +1,11 @@
 package atlow.chemi.mymada.helpers
 
 import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -16,6 +13,7 @@ import atlow.chemi.mymada.R
 import atlow.chemi.mymada.codeC
 import atlow.chemi.mymada.contactChatActivity
 import atlow.chemi.mymada.integrations.PushRoute
+import atlow.chemi.mymada.permissions.NotificationChannels
 import com.google.android.gms.tasks.Task
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -61,14 +59,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         fun publish(context: Context, route: PushRoute) {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             // FCM can start the process before Home has ever created channels.
-            if (Build.VERSION.SDK_INT >= 26) {
-                manager.createNotificationChannelGroup(NotificationChannelGroup("grpOthers", "התראות שונות"))
-                manager.createNotificationChannel(NotificationChannel("Push", "הודעות פוש", NotificationManager.IMPORTANCE_HIGH).apply {
-                    group = "grpOthers"; enableVibration(true); enableLights(true); setBypassDnd(true); setShowBadge(true)
-                    description = "התראות להודעות פוש שישלחו כגון בקשות קוד וכדו'"
-                    lightColor = Color.RED
-                })
-            }
+            NotificationChannels.push(manager)
             if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context,
                     Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
             val pending = destination(context, route)?.let {

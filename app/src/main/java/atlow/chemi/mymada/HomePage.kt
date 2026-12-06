@@ -5,7 +5,6 @@ import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -18,6 +17,7 @@ import atlow.chemi.mymada.helpers.rateUs
 import atlow.chemi.mymada.home.HomeContent
 import atlow.chemi.mymada.home.HomePrompt
 import atlow.chemi.mymada.settings.DetectionControls
+import atlow.chemi.mymada.permissions.NotificationChannels
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.messaging.FirebaseMessaging
 
@@ -99,23 +99,13 @@ class HomePage : AppCompatActivity() {
     private fun createChannels() {
         if (Build.VERSION.SDK_INT < 26) return
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        manager.createNotificationChannelGroups(listOf(
-            NotificationChannelGroup("grpTog", "התראות מקרים"),
-            NotificationChannelGroup("grpOthers", "התראות שונות")))
-        manager.createNotificationChannels(listOf(
+        manager.createNotificationChannelGroup(NotificationChannelGroup("grpOthers", "התראות שונות"))
+        manager.createNotificationChannel(
             NotificationChannel("runInBg", "פעילות ברקע", NotificationManager.IMPORTANCE_MIN).apply {
                 enableVibration(false); enableLights(false); setShowBadge(false)
                 description = "חיוני כדי לאפשר זיהוי מקרים"; group = "grpOthers"
-            },
-            NotificationChannel("Push", "הודעות פוש", NotificationManager.IMPORTANCE_HIGH).apply {
-                enableVibration(true); setBypassDnd(true); enableLights(true); setShowBadge(true)
-                description = "התראות להודעות פוש שישלחו כגון בקשות קוד וכדו'"
-                lightColor = Color.RED; group = "grpOthers"
-            },
-            NotificationChannel("notWithWin", "זיהוי הודעות", NotificationManager.IMPORTANCE_LOW).apply {
-                enableVibration(false); setBypassDnd(false); enableLights(false); setShowBadge(true)
-                description = "התראות עבור הודעות כאשר מוגדר להקפיץ גם חלון"
-                lightColor = Color.RED; group = "grpTog"
-            }))
+            })
+        NotificationChannels.push(manager)
+        NotificationChannels.calls(manager)
     }
 }
