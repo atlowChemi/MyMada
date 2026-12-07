@@ -70,7 +70,7 @@ SOURCE_HOSTS = {
   'ui/ScreenToolbar.kt' => %w[HomePage InfoActivityKt PrivacyActivity UtillitiesAndTools SettingsPage MokedPage]
 }.freeze
 HELPER_TESTS = {
-  'LocalizedComposeTestActivity.kt' => %w[integrations.IntegrationFieldErrorTest integrations.ChatDialogGeometryTest],
+  'LocalizedComposeTestActivity.kt' => %w[integrations.IntegrationFieldErrorTest integrations.ChatDialogGeometryTest settings.DetectionStateEffectTest],
   'integrations/NativeDetectionAssertions.kt' => %w[integrations.ChatIntegrationTest integrations.ActivationIntegrationTest]
 }.freeze
 
@@ -259,8 +259,8 @@ def self_test(lanes)
   host_path = 'app/src/debug/java/atlow/chemi/mymada/LocalizedComposeTestActivity.kt'
   host_lanes, = select_lanes(lanes, [host_path])
   check.call(host_lanes.map { |lane| lane['case'] }.uniq.sort ==
-    %w[integrations-legacy-input home-and-integrations chat-theme-alone platform-alone].sort,
-    'Localized Compose host must select both verified consumers')
+    %w[integrations-legacy-input home-and-integrations chat-theme-alone platform-alone settings-and-history].sort,
+    'Localized Compose host must select all verified consumers')
   Dir.glob("#{android_test}**/*Test.kt").each do |file|
     next unless File.read(file).include?('LocalizedComposeTestActivity')
     consumer = file.delete_prefix(android_test).delete_suffix('.kt').tr('/', '.')

@@ -1,5 +1,50 @@
 # Build and verify locally
 
+## Optimization acceptance reconciliation (2026-12-07)
+
+Full run `47918167736` at `ab0242cd` completed 52 selected groups and 259
+JUnit cases with no failures/errors/skips. All 181 instrumentation methods ran
+on API37, including the eight parameterized call/metronome visual fixtures.
+This establishes executed coverage, not published-production visual parity.
+
+For #82, the remaining Stop/permission checklist is complete:
+`MonitorLifecycleTest.repeatedStartAndNotificationStopCleanUpOnlyTheMonitor`
+and `MetronomeControlTest.notificationAndWidgetActionsStopWhileUiBound` passed
+on both APIs. API37 `MetronomeNotificationTest.startStopAndNotificationControls`
+passed with notification permission granted and denied. `NotificationPermissionTest`
+passed grant, deny, dismiss and settings routes; the settings route denies first,
+then regrants using the actual Android Settings switch and verifies the returned
+result and OS permission. Both recreated metronome prompt routes also passed.
+Release run `46831694977`, artifact `15581665883`, preserves the nine fresh-entry
+channel snapshots and user-blocked `runInBg` after Home/metronome registration
+(importance 0, user-locked fields 4). #82 is closed with these explicit links.
+
+For #81, the existing eight-host regressions cover resumed and paused updates,
+recreation and native-menu replacement. `DetectionStateEffectTest` adds a direct
+registration-count check for pause/disposal cleanup, refreshed state on resume
+and current callback ownership. Its exact JUnit case passed in full run
+`47928675302`; the shared test host's consumer mapping includes this Settings group.
+
+Release run `47928068088` passed the merged-master optimized-release comparison,
+including channel entry orders and 15 persisted-state checks on each API.
+Current APK/AAB sizes are 7,631,354/14,812,987 bytes; uncompressed DEX is
+10,168,616 bytes. Exact hashes and before/after download estimates are recorded
+in #79. ABBA baseline drift prevents a general startup-speed claim.
+Read-only Play Console inspection found 93% optimization/obfuscation/shrinking
+for existing beta12829; that older bundle is not proven equivalent to current
+master. Current-candidate Console provenance and Play-signed upgrade remain open.
+
+One-off visual run `47929190417` passed all seven groups on one API24 device:
+calculators at 1.0/1.5 fonts in portrait/landscape, Settings at 1.0/1.5/2.0.
+Retained normal-font production pairs confirm both calculators' EN/HE default
+and dropdown geometry, card decoration and wrapping. System chrome and transient
+scrollbars differ; these are not pixel-identical golden tests. Notification
+Settings normal-font EN/HE pairs also match. Advanced Settings screenshots caught
+the transition before the title/content settled, so its initial capture now
+requires displayed content, the correct title, window focus and ended animation.
+Those images require recapture. Matched large-font/landscape production
+references are still required before claiming the complete #83/#84 visual gate.
+
 API37 CI investigation (master `46269776284`, #213 `46272307538`):
 Chat's keyboard assertion now reads live Compose bounds and host/window geometry
 in one UI-thread turn and waits for the Compose root to match its resized host.
