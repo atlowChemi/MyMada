@@ -6,7 +6,7 @@ shard = JSON.parse(ENV.fetch('ANDROID_SHARD'))
 groups = shard.fetch('groups')
 abort 'Empty shard' if groups.empty?
 fields = {
-  'font' => 'FONT_SCALE', 'page-size' => 'EXPECT_PAGE_SIZE',
+  'font' => 'FONT_SCALE', 'page-size' => 'EXPECT_PAGE_SIZE', 'rotation' => 'CAPTURE_ROTATION',
   'tests' => 'TEST_CLASSES', 'packages' => 'TEST_PACKAGES', 'exclude' => 'TEST_EXCLUDE',
   'permission-route' => 'PERMISSION_ROUTE', 'call-source' => 'CALL_SOURCE',
   'listeners' => 'LISTENER_FIXTURE', 'overlay' => 'OVERLAY_FIXTURE',

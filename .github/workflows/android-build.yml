@@ -47,7 +47,7 @@ jobs:
         id: lanes
         env:
           CACHE_ONLY: ${{ inputs.cache_only }}
-        run: ruby .github/scripts/select-android-lanes.rb
+        run: ruby .github/scripts/select-acceptance-visuals.rb
       - name: Publish lane selection
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

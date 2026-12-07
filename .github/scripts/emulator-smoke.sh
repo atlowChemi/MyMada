@@ -32,9 +32,9 @@ WRAPPER
   # Keep software rendering/recording modest on the shared runner.
   sed -i '/^hw\.lcd\.\(width\|height\|density\)=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
   cat >> "$ANDROID_AVD_HOME/test.avd/config.ini" <<'DISPLAY'
-hw.lcd.width=720
-hw.lcd.height=1280
-hw.lcd.density=320
+hw.lcd.width=1080
+hw.lcd.height=1920
+hw.lcd.density=420
 DISPLAY
   exit
 fi
@@ -144,7 +144,7 @@ if [[ ${EXPECT_PAGE_SIZE:-} ]]; then
 fi
 adb shell settings put system font_scale "${FONT_SCALE:-1.0}"
 adb shell settings put system accelerometer_rotation 0
-adb shell settings put system user_rotation 0
+adb shell settings put system user_rotation "${CAPTURE_ROTATION:-0}"
 adb shell settings put secure show_ime_with_hard_keyboard 0
 {
   git rev-parse HEAD
