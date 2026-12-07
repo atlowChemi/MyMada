@@ -138,13 +138,12 @@ post-recreation selections check callbacks preserve the other restored fields.
 EN/HE normal/large-font and landscape parity checks remain acceptance evidence.
 
 The selector maps `ScoreControls.kt`, both score packages and their fragment
-entry points to `tools-and-dictionary` and `navigation-and-compatibility`,
-plus the platform baseline: **six API24/API37 lanes** for score-only edits.
-The tools lane includes both score screens and Pulse's tool-switching tests;
-navigation tests also open Apgar and verify its restored spinner selection.
+entry points to API37 `tools-ui`, Pulse's legacy audio test, and
+`navigation-and-compatibility`, plus the platform baseline. Pulse's tool-switching
+tests and navigation tests also open Apgar and verify its restored selection.
 Selector self-tests verify those owners, both shared-symbol call sites and
 unknown-file fallback. A PR that also changes the selector itself still selects
-all 58 lanes under the global CI-file fallback.
+all canonical lanes under the global CI-file fallback.
 
 The original #233 API24 call-regressions failure is separate from these
 calculator consumers. In run `46844066761`, artifact `15592207332`, the popup
@@ -620,7 +619,8 @@ not only tests named after that screen:
 - Root activity files use their own consumer mapping. Native Chat also retains
   the isolated chat-theme lane; navigation and API24/API37 platform smoke remain.
 
-Replaying the actual changed-file lists gives these selections:
+At #235, replaying the actual changed-file lists gave these selections
+(historical counts, before #236 changed batch boundaries):
 
 | Slice | Before | After |
 | --- | ---: | ---: |
@@ -657,18 +657,20 @@ On failure the harness saves broadcast/notification dumps; monitor timeouts log
 their preference, notification and broadcast state before test cleanup alters it.
 This classifies unhealthy boots; it does not fix Android 7's System UI wake race.
 
-`.github/android-lanes.yml` is the canonical full inventory. PR builds select
+`.github/android-lanes.yml` is the canonical full inventory. PR and master builds select
 emulator lanes with `.github/scripts/select-android-lanes.rb`, comparing the PR
 head to its merge base with the target branch (including stacked PR targets).
+Master compares the push event's `before` and `after` commits. Missing history,
+new-branch and non-fast-forward pushes conservatively select the full inventory.
 Renames include both paths; deleted files are included. Build, both JVM variants,
 lint and the complete instrumentation-assignment check still run on every PR.
 
-Feature-local Kotlin changes select their domain's lanes and all configured
-API/locale/permission/image variants. Every code change retains only API24 and
-API37 `platform-alone` smoke: launch, navigation, preference recreation and a
-deterministic calculator check. Detailed settings/history, compatibility,
+Feature-local Kotlin changes select their domain's test groups and configured
+API/locale/permission variants. Code changes retain primary API37 `platform-alone`
+smoke. API24 is selected only by explicit compatibility consumers or global
+fallback, not automatically for every feature edit. Detailed settings/history, compatibility,
 startup-upgrade and widget-reinstall coverage is affected-only.
-Instrumentation-test changes select every lane owning the changed class plus
+Instrumentation-test changes select every routine lane owning the changed class plus
 that baseline. Shared shell, settings, resources, manifest, build/CI files and
 unrecognized paths select **all** lanes. Missing/empty diffs and newly unmapped
 lanes also fall back to full coverage. Documentation-only changes omit emulators.
@@ -676,7 +678,202 @@ lanes also fall back to full coverage. Documentation-only changes omit emulators
 The beta-only `PreferenceMigrationTest` import fixtures were retired by maintainer
 decision; current-version persistence and recovery coverage remains.
 
-Master pushes, weekly Monday runs and manual dispatch run the full inventory:
+#### Current execution: reusable devices, primary coverage once (#236)
+
+**A test group is not a GitHub job.** The current inventory has 52 selectable
+groups packed into **at most six emulator machines**, not 52 boots. API37 is the
+primary functional platform; every instrumentation method must have an API37
+owner. API24 only retains the compatibility contracts below. Current full-plan
+estimates are two API24 shards at 18 minutes and four API37 shards at 20–22
+minutes, plus boot/tooling. These are packing estimates, not measured acceptance.
+
+`android-shards.rb` deterministically packs by image using longest-estimated-group
+first, targeting 20 minutes per machine with a hard six-machine cap. `seconds`
+in the inventory accounts for measured larger groups plus invocation/reset cost;
+the default is a provisional 120 seconds for focused groups. The 45-minute job
+timeout bounds failures; group timeouts remain unchanged. Update estimates from
+`group-result.json`, not emulator-action duration or queue time.
+
+`run-android-shard.rb` runs each selected group once on the already-booted device.
+Before subsequent groups, `reset-android-group.sh` uninstalls app, test APK and
+call-source fixture (permissions, channels, jobs, data and pending intents),
+removes external fixtures/video, clears listener grants, restores display/font/
+rotation defaults and the observed boot-time navigation mode, then returns to the launcher. Every group has a
+preflight/postflight health check. Core crash history is not cleared, devices
+are not rebooted, and failures stop that shard without retrying or claiming
+unexecuted groups passed. Staged upgrade/reinstall phases remain inside a group,
+with no reset between phases.
+
+Results and timing appear in the job log and summary after each group. JUnit,
+screenshots, app files, thread dumps and video remain in separate
+`emulator-evidence/groups/<group>/` directories; the shard uploads them even on
+failure. The updating Mermaid comment now shows file → group → machine.
+Outside-contributor approval requirements and the required aggregate gate remain.
+
+| Legacy contract | Why another API is needed |
+| --- | --- |
+| Input, native text/dialog geometry, locale and navigation | Pre-28/35 font/insets, legacy locale attachment and pre-29 rotation/back behavior |
+| Notification approval, popup/shade actions, listener binding, recovery | Pre-26 notifications/services and older PendingIntent/listener platform behavior |
+| Allowed/denied overlays and monitor lifecycle | Legacy window type and service lifecycle versus modern foreground restrictions |
+| External audio and sound permission explanation | Legacy storage permission versus API33 media permission |
+| Pulse/metronome audio, notification/widget/tile controls | Real AudioTrack/service ownership and legacy OS entry points |
+| Native DataStore counter, startup/widget reinstall | Old-runtime JNI, locale migration and installed component/state compatibility |
+
+Removed legacy duplicates include full Home/About, document/privacy and visual
+fixture suites, call filtering/rendering scenarios, bilingual sound settings,
+activation acknowledgement/menu logic and the native-only/RN-only listener
+combinations (both components are still exercised together on API24). Functional
+coverage stays on API37. API24's baseline is only the JNI counter; its metronome
+follow-up no longer repeats Home/Settings/calculator functionality. Historical
+AOSP/4KB Vitals diagnostic images are no longer routine/full-RC jobs; 16KB JNI
+runs on API37 and legacy JNI on API24.
+
+Compared with the previous 59-group revision, method selections fall from 298
+to 250, including **API24 91 → 45**. All 181 instrumentation methods retain primary
+coverage. Manual, weekly and unknown-path fallback execute this reduced contract
+inventory on reusable shards, rather than resurrecting duplicate API24 suites.
+
+Local checks:
+```sh
+ruby .github/scripts/android-shards.rb --self-test
+ruby .github/scripts/check-android-shard-runner.rb
+ruby .github/scripts/check-test-assignments.rb
+ruby .github/scripts/select-android-lanes.rb --self-test
+ruby .github/scripts/render-lane-comment.rb --self-test
+shellcheck .github/scripts/reset-android-group.sh .github/scripts/emulator-smoke.sh
+```
+The runner check verifies group ordering, environment isolation, evidence before
+reset, per-group reporting and stop-on-failure. Hosted multi-group reset/state
+validation and full-run timing are required before acceptance.
+
+First reusable-shard run `47912264256`: build/JVM/lint and four shards passed,
+including both API24 shards. API37 overlay failure exposed reset incorrectly
+forcing three-button navigation; its isolated passing reference used gestures.
+Reset now snapshots/restores the actual boot mode, with a fake-device regression.
+The Hebrew chat capture saved a blank Android starting window; logcat recorded
+`SPLASHSCREEN_EXIT_ANIM` timeout. Chat now uses the existing bounded starting-window
+readiness check before screenshots, and saves the image before the unchanged
+status-color assertion. Failed artifacts `16103070561` and `16101957733` are
+retained under `evidence/ci-inspections/reusable-shards-failures`.
+
+#### Historical batch iterations (superseded by reusable shards above)
+
+Coverage categories are not giant CI jobs. The tools package no longer runs as
+one broad suite on both APIs. Functional UI tests run on API37 in these batches:
+
+| Batch | Contract |
+| --- | --- |
+| `tools-ui` | Apgar/Glasgow, Oxygen, Pulse, Dictionary and shared Android helpers |
+| `oxygen-hebrew` | Explicit Hebrew Oxygen interaction and recreation |
+| `vitals-alone` | Vitals EN/HE functionality and caption/tint assertions |
+
+API24 `legacy-ui` runs only `VitalsScreenTest#captionAndTintMetrics` and
+`SharedHelpersTest#xmlConstructorsStaticBridgesAndLockedDrawerRetainBehavior`.
+API24 `pulse-audio-compatibility` retains only
+`PulseScreenTest#timerAndSingleBeepSurviveSwitchingToolsAndRecreatingTheOtherTool`.
+The existing navigation suite covers representative restored spinner state on
+both APIs. Vitals AOSP/Google-4KB probes retain only `captionAndTintMetrics`,
+not duplicate EN/HE functional suites. Full sweeps run these same justified
+contracts, not resurrect exhaustive legacy calculator suites.
+
+Apgar/Glasgow scoring, Pulse count/deadline rules, Vitals range validation and
+Oxygen formula/input boundaries now run as Kotlin JVM tests in `app/src/test`.
+Their assertions are retained; instrumentation keeps Android UI and lifecycle
+checks. A JVM-test-only diff needs build/unit/lint checks, not an emulator.
+
+The revised inventory has **59 canonical entries**, down from the initial 70
+(58 before #236). Measured short primary batches are combined below; focused
+API24 contracts remain. A full run is not claimed cheaper until hosted
+setup/runner timings confirm it. Known-path changes select only affected
+batches plus API24/API37 baseline smoke; global/unknown paths retain all entries.
+
+The initial ceiling remains six concurrent emulator jobs per workflow. Measure
+time to the first relevant result, queue/setup/test times, runner minutes and
+peak memory before tuning it. Aim for roughly 5–10 minutes of instrumentation
+per batch, not an unverified end-to-end promise. Each completed batch publishes
+its own results before the aggregate gate completes.
+
+The first 70-batch run (`47702651178`) used 913.5 allocated emulator-job minutes,
+versus 798.2 in baseline `47645519586` (+14.4%; two new-run failures mean this is
+not a successful equal-coverage comparison). Do not accept the split as a saving.
+The scores job finished Gradle at 22:50:23 and started emulator termination at
+22:50:35, but did not reach artifact upload until 23:07. The watchdog subshell
+was killed while its child `sleep` retained the Actions output pipe. A local
+three-second reproduction confirmed that cancellation still waited three seconds.
+The watchdog now traps termination and kills/reaps its sleeper; the runnable
+`check-emulator-watchdog.rb` verifies both prompt pipe closure and preserved
+timeout diagnostics. Hosted timing verification remains.
+
+JUnit testcase times from that run justify consolidating compatible batches:
+
+| Consolidated batch | Previous batches | Sum of measured testcase time |
+| --- | --- | --- |
+| `tools-ui` | scores, Oxygen, Pulse, dictionary/helpers | 216.1s |
+| `settings-and-history` | Settings UI, history/store/navigation, recovery | 191.9s |
+| `home-and-integrations` API37 | Home, About/memory, activation, chat, dispatch | 347.2s |
+| `integrations-hebrew` | activation, chat, dispatch Hebrew UI | 111.5s |
+
+These sums exclude runner setup and do not guarantee identical combined runtime
+or ordering behavior. All 181 method/API/image/font/language/state contracts were
+compared before and after consolidation; none were removed. Evidence is retained
+under `evidence/ci-inspections/pr237-batch-timings`.
+
+Baseline run `47645519586` took 22m16s (API24) and 22m49s (API37) for the old
+tools jobs, versus 12m46s for API37 Hebrew Oxygen and 12m34s for isolated Vitals.
+Their emulator-action steps took 20m59s, 21m31s, 11m29s and 11m26s respectively.
+These step times include image/boot/setup and collection, not only instrumentation;
+new-batch runtime and queue/runner-minute comparisons still require hosted evidence.
+
+#### Settings, integrations and navigation follow-up
+
+The first API24 `integrations-legacy-input` run (`47702651178`, artifact
+`16010102294`) passed both Hebrew chat tests, then timed out before all three
+field-test bodies. Logs show 2,070 generic `ComponentActivity` creations:
+the global locale observer repeatedly recreated a host without localized context.
+Both generic Compose-rule consumers now use debug-only
+`LocalizedComposeTestActivity`, which attaches `LocalHelper` like production
+activities. Its verified consumers are `IntegrationFieldErrorTest` and
+`ChatDialogGeometryTest`; selector regressions cover both. A retained EN/HE
+recreation test checks the host's actual resource locale on API24/API37.
+This is a test-host fix; the global observer's behavior for non-localized SDK
+activities remains a separate production audit. Hosted fix validation is pending.
+
+API37 Settings UI, history/store/navigation, and recovery share the measured-small
+`settings-and-history` batch. API24
+`legacy-settings` selects native text/choice metrics, delay-field and error-caption
+geometry, slider styling, day/night title metrics, and recovery/delete alert width.
+The two extracted EN/HE geometry methods reuse the original assertions; the full
+primary behavior tests still call those assertions.
+
+The initial API24 `legacy-settings` failure (artifact `16012789821`) was an
+uninitialized fixture: Espresso found Settings' "We need permission!" overlay
+prompt instead of the delay input. `AdvancedSettingsTest` now explicitly grants
+and verifies overlay access before each UI test; the invalid-delay test also
+initializes its `killS` prerequisite. Permission-denial contracts remain in their
+dedicated lanes. Hosted validation of this fixture fix is pending.
+
+Primary integrations and Home/About share `home-and-integrations` on API37;
+localized integration UI shares `integrations-hebrew`. API24
+retains native input/IME/focus/accessibility checks, cold notification approval,
+activation acknowledgement/recreation, and detection-menu lifecycle checks.
+Home/About retain asynchronous detection, native prompt sizing and insets checks.
+SDK/business flows and exhaustive localized functional tests have API37 owners.
+
+Legacy navigation explicitly selects native spinner/fragment restoration,
+locale recreation, landscape/back, theme/insets, installed entry points and
+native bridges. The API29+ edge-gesture method stays on API37: its early return
+on API24 is not compatibility evidence.
+
+Host-consumer mappings and regression checks follow the relocated tests, including
+Medical integration's Dictionary/Vitals consumers. Assignment checks pin the
+extracted legacy metrics, lifecycle routes and representative Hebrew UI variants.
+These changes have local inventory/selector validation; Android compilation and
+runtime validation remain required before acceptance.
+
+Document coverage, intermediate-API probes, batching measured from runtimes and
+diagnostic cadence remain open under #236. These slices are not issue completion.
+
+Weekly Monday runs and manual dispatch run the full inventory:
 
 ```sh
 gh workflow run android-build.yml --ref <branch> -f cache_only=false

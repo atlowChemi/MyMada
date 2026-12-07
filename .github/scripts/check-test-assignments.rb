@@ -38,6 +38,7 @@ end
 tests.each do |test|
   owners = jobs.select { |job| assigned?(job, test) }
   errors << "Unassigned: #{test}" if owners.empty?
+  errors << "No primary API37 owner: #{test}" unless owners.any? { |job| job['api'] == 37 }
   puts "#{test}: #{owners.map { |job| "api#{job['api']}/#{job['case']}" }.join(', ')}"
 end
 
@@ -55,8 +56,8 @@ end
 end
 [24, 37].each do |api|
   variants << [root + 'settings.ExternalAudioDispatchTest#selectedExternalAudioDecodesAndDispatchesOnAlarmStream', api, {'external-audio' => true}]
-  variants << [root + 'MetronomeCallVisualTest#captureProductionFixtures', api, {'language' => nil}]
-  %w[native rn both].each do |listener|
+  variants << [root + 'MetronomeCallVisualTest#captureProductionFixtures', api, {'language' => nil}] if api == 37
+  (api == 24 ? %w[both] : %w[native rn both]).each do |listener|
     %w[calls.ListenerAccessTest#osBoundListenerPreservesRepeatedSourceNotifications calls.SummaryNotificationTest#osSummariesDoNotReplaceCallsButMeaningfulSummariesAndRepeatsStillAlert].each do |test|
       variants << [root + test, api, {'listeners' => listener, 'call-source' => true, 'overlay' => 'allow'}]
     end
@@ -65,8 +66,25 @@ end
     variants << [test, api, {'overlay' => test.end_with?('#deniedOverlayStopsWithoutWindows') ? 'deny' : 'allow'}]
   end
   tests.grep(/\.MonitorLifecycleTest#/).each { |test| variants << [test, api, {'listeners' => 'native'}] }
-  variants << [root + 'oxygen.OxygenTest#editsTankAndRecreation', api, {'language' => 'he'}]
 end
+variants << [root + 'oxygen.OxygenTest#editsTankAndRecreation', 37, {'language' => 'he'}]
+variants << [root + 'tools.vitals.VitalsScreenTest#captionAndTintMetrics', 24, {}]
+variants << [root + 'helpers.SharedHelpersTest#xmlConstructorsStaticBridgesAndLockedDrawerRetainBehavior', 24, {}]
+variants << [root + 'tools.pulse.PulseScreenTest#timerAndSingleBeepSurviveSwitchingToolsAndRecreatingTheOtherTool', 24, {}]
+%w[
+  integrations.IntegrationFieldErrorTest#hostRetainsSelectedLocaleAfterRecreation
+  settings.AdvancedSettingsTest#delayFieldRetainsNativeGeometryInBothLanguages
+  settings.DayNightSettingsTest#modeTitleRetainsNativeMetricsInBothLanguages
+  settings.ContractionRecoveryTest#recoveryDeleteAndEmptyDeleteUseNativeAlertWidth
+  ToolsBackNavigationTest#lockedLandscapeDrawerLeavesOnBack
+  integrations.ActivationIntegrationTest#coldApprovalHasValidatedIntentAndCannotGrantFromPayloadAlone
+].each { |test| [24, 37].each { |api| variants << [root + test, api, {}] } }
+%w[
+  integrations.ChatIntegrationTest#keyboardKeepsHeaderAndWholeSendVisibleWithoutWrites
+  integrations.ChatIntegrationTest#recreationRetainsPendingSendAndPublishedChatLayout
+  integrations.DispatchIntegrationTest#hostTabsFollowPagerAndRetainSelectionAfterRecreation
+  integrations.ActivationIntegrationTest#requestValidationAndConfirmationSurviveRecreationWithoutSending
+].each { |test| variants << [root + test, 37, {'language' => 'he'}] }
 variants.each do |test, api, fields|
   unless jobs.any? { |job| job['api'] == api && assigned?(job, test) && fields.all? { |key, value| job[key] == value } }
     errors << "Missing variant: api#{api} #{test} #{fields}"

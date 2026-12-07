@@ -2,6 +2,7 @@
 require 'json'
 require 'open3'
 require 'yaml'
+require_relative 'android-shards'
 
 # Shared with the full-inventory checker; method-specific exclusions do not
 # exclude the rest of a class.
@@ -15,22 +16,26 @@ end
 
 BASELINE = %w[platform-alone].freeze
 DOMAIN_LANES = {
-  'oxygen' => /\A(tools-and-dictionary|oxygen-hebrew)\z/,
+  'oxygen' => /\A(tools-ui|oxygen-hebrew)\z/,
   # ScoreChoice/ScoreInfoCard serve Apgar and Glasgow; navigation also opens Apgar.
-  'scores' => /\A(tools-and-dictionary|navigation-and-compatibility)\z/,
+  'scores' => /\A(tools-ui|pulse-audio-compatibility|navigation-and-compatibility)\z/,
+  'pulse' => /\A(tools-ui|pulse-audio-compatibility|navigation-and-compatibility)\z/,
+  'vitals' => /\A(legacy-ui|vitals-.*|home-and-integrations)\z/,
+  'dictionary' => /\A(tools-ui|legacy-ui|home-and-integrations|settings-and-history|navigation-and-compatibility)\z/,
   # MedicalLocalAcceptanceTest also consumes DictionaryModel and VitalsScreen.
-  'tools' => /\A(tools-and-dictionary|vitals-.*|home-and-integrations|integrations-hebrew|settings-and-history)\z/,
+  'tools' => /\A(legacy-ui|legacy-settings|tools-ui|pulse-audio-compatibility|vitals-.*|home-and-integrations|settings-and-history)\z/,
   'documents' => /\Adocument-policy-fixtures\z/,
-  'home' => /\A(home-and-integrations|integrations-hebrew|chat-theme-alone|document-policy-fixtures)\z/,
+  'home' => /\A(home-and-integrations|chat-theme-alone|document-policy-fixtures)\z/,
   # Call delivery and audio share settings, permissions, overlays and entry points.
-  'calls' => /\A(call-|listener-|monitor-|overlay-|notification-|detection-|metronome-|audio-|sound-|external-|platform-after-|home-|integrations-|chat-|widget-|startup-|settings-and-history|navigation-and-compatibility)/
+  'calls' => /\A(call-|listener-|monitor-|overlay-|notification-|detection-|metronome-|audio-|sound-|external-|platform-after-|home-|integrations-|chat-|widget-|startup-|settings-|legacy-settings|navigation-and-compatibility)/
 }.freeze
 
 # Verified activity consumers, including tests which use an activity as a host.
 # Case names select every canonical API/font/image variant, never just one job.
 HOST_LANES = {
   'HomePage' => %w[metronome-notifications-granted metronome-notifications-denied
-    integrations-hebrew settings-and-history navigation-and-compatibility home-and-integrations
+    integrations-platform
+    integrations-hebrew settings-and-history legacy-settings navigation-and-compatibility home-and-integrations
     platform-alone platform-after-metronome],
   'InfoActivityKt' => %w[integrations-hebrew listener-native listener-rn listener-both
     monitor-lifecycle overlay-allowed overlay-denied notification-grant notification-deny
@@ -39,14 +44,14 @@ HOST_LANES = {
   'PrivacyActivity' => %w[integrations-hebrew home-and-integrations document-policy-fixtures],
   'UtillitiesAndTools' => %w[metronome-call-visuals metronome-notifications-granted
     metronome-notifications-denied integrations-hebrew oxygen-hebrew metronome-permission-grant
-    metronome-permission-deny settings-and-history navigation-and-compatibility tools-and-dictionary
+    metronome-permission-deny settings-and-history legacy-settings navigation-and-compatibility legacy-ui tools-ui pulse-audio-compatibility
     home-and-integrations document-policy-fixtures platform-alone platform-after-metronome
-    audio-and-notification vitals-alone vitals-aosp vitals-google-4k widget-reinstall],
-  'SettingsPage' => %w[integrations-hebrew settings-and-history navigation-and-compatibility
+    audio-and-notification vitals-alone widget-reinstall],
+  'SettingsPage' => %w[integrations-hebrew settings-and-history legacy-settings navigation-and-compatibility
     sound-settings home-and-integrations document-policy-fixtures platform-alone platform-after-metronome],
-  'MokedPage' => %w[integrations-hebrew navigation-and-compatibility call-regressions home-and-integrations],
-  'contactChatActivity' => %w[integrations-hebrew navigation-and-compatibility home-and-integrations chat-theme-alone],
-  'codeRequest' => %w[integrations-hebrew home-and-integrations]
+  'MokedPage' => %w[integrations-hebrew home-and-integrations navigation-and-compatibility call-regressions],
+  'contactChatActivity' => %w[integrations-legacy-input integrations-platform integrations-hebrew navigation-and-compatibility home-and-integrations chat-theme-alone],
+  'codeRequest' => %w[integrations-platform integrations-hebrew home-and-integrations]
 }.freeze
 SOURCE_HOSTS = {
   'HomePage.kt' => %w[HomePage],
@@ -65,6 +70,7 @@ SOURCE_HOSTS = {
   'ui/ScreenToolbar.kt' => %w[HomePage InfoActivityKt PrivacyActivity UtillitiesAndTools SettingsPage MokedPage]
 }.freeze
 HELPER_TESTS = {
+  'LocalizedComposeTestActivity.kt' => %w[integrations.IntegrationFieldErrorTest integrations.ChatDialogGeometryTest],
   'integrations/NativeDetectionAssertions.kt' => %w[integrations.ChatIntegrationTest integrations.ActivationIntegrationTest]
 }.freeze
 
@@ -76,12 +82,16 @@ end
 
 def domain(path)
   return 'docs' if path.match?(%r{\A(?:docs/.*|[^/]+\.md|LICENSE(?:\.[^/]+)?)\z})
+  return 'jvm-tests' if path.start_with?('app/src/test/')
   source = path[%r{\Aapp/src/(?:main|test)/java/atlow/chemi/mymada/(.+\.kt)\z}, 1]
   return nil unless source
   case source
   when %r{\A(?:oxygen/|fragments/OxyCalc\.kt\z)} then 'oxygen'
   when %r{\A(?:tools/(?:ScoreControls\.kt\z|apgar/|glasgow/)|fragments/(?:ApgarCalc|GlazgoCalc)\.kt\z)} then 'scores'
-  when %r{\A(?:dictionary/|contractions/|tools/(?:apgar|glasgow|pulse|vitals)/|fragments/(?:ApgarCalc|GlazgoCalc|PulseCalc|VitalsChecker|DictionaryAdmin|ContracTimer)\.kt\z)} then 'tools'
+  when %r{\A(?:tools/pulse/|fragments/PulseCalc\.kt\z)} then 'pulse'
+  when %r{\A(?:tools/vitals/|fragments/VitalsChecker\.kt\z)} then 'vitals'
+  when %r{\A(?:dictionary/|fragments/DictionaryAdmin\.kt\z)} then 'dictionary'
+  when %r{\A(?:contractions/|fragments/ContracTimer\.kt\z)} then 'tools'
   when %r{\A(?:documents/|privacy/|PrivacyActivity\.kt\z)} then 'documents'
   when %r{\Aabout/} then 'home'
   when %r{\A(?:home/|integrations/|calls/|permissions/|recieversAndServices/|NotificationService\.kt\z|classes/(?:AudioGenerator|Metronome)\.kt\z|fragments/MetroActivity\.kt\z)} then 'calls'
@@ -100,11 +110,12 @@ def select_lanes(lanes, paths, full_reason: nil)
   consumers = []
   code_changed = false
   paths.each do |path|
-    next if domain(path) == 'docs'
+    next if %w[docs jvm-tests].include?(domain(path))
     code_changed = true
     klass = path[%r{\Aapp/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
     source = path[%r{\Aapp/src/main/java/atlow/chemi/mymada/(.+)\z}, 1]
     helper = path[%r{\Aapp/src/androidTest/java/atlow/chemi/mymada/(.+)\z}, 1]
+    helper ||= 'LocalizedComposeTestActivity.kt' if path == 'app/src/debug/java/atlow/chemi/mymada/LocalizedComposeTestActivity.kt'
     if klass
       owners = test_lanes(lanes, klass)
       return [lanes, "Unassigned test #{path}: full coverage"] if owners.empty?
@@ -128,11 +139,29 @@ def select_lanes(lanes, paths, full_reason: nil)
       return [lanes, "Shared or unrecognized path #{path}: full coverage"]
     end
   end
-  return [[], 'Documentation-only: emulator lanes omitted; build/JVM/lint still required'] unless code_changed
-  selected.concat(lanes.select { |lane| BASELINE.include?(lane.fetch('case')) })
-  reason = 'Affected features plus API24/API37 platform smoke'
+  return [[], 'Documentation/JVM-test-only: emulator lanes omitted; build/JVM/lint still required'] unless code_changed
+  selected.concat(lanes.select { |lane| lane['api'] == 37 && BASELINE.include?(lane.fetch('case')) })
+  reason = 'Affected groups plus primary API37 smoke; legacy only for explicit consumers'
   reason += "; verified consumers: #{consumers.uniq.join(', ')}" unless consumers.empty?
   [lanes.select { |lane| selected.include?(lane) }, reason]
+end
+
+def event_diff(event_name, event, directory = '.')
+  case event_name
+  when 'pull_request'
+    base = event.fetch('pull_request').fetch('base').fetch('sha')
+    head = event.fetch('pull_request').fetch('head').fetch('sha')
+    [base, head, changed_paths(base, head, directory)]
+  when 'push'
+    base, head = event.fetch('before'), event.fetch('after')
+    raise 'Missing or invalid push SHA' unless [base, head].all? { |sha| sha.to_s.match?(/\A[0-9a-f]{40,64}\z/) }
+    # A force-push must not silently ignore changes removed from the old branch.
+    raise 'Non-fast-forward or unavailable push base' unless
+      system('git', '-C', directory, 'merge-base', '--is-ancestor', base, head, out: File::NULL, err: File::NULL)
+    [base, head, changed_paths(base, head, directory)]
+  else
+    raise "Unsupported diff event: #{event_name}"
+  end
 end
 
 def changed_paths(base, head, directory = '.')
@@ -153,7 +182,7 @@ def self_test(lanes)
   score_paths = %w[tools/ScoreControls.kt tools/apgar/ApgarScreen.kt tools/glasgow/GlasgowScreen.kt]
   scores, = select_lanes(lanes, score_paths.map { |path| main + path } +
     %w[tools/apgar/ApgarScreenTest.kt tools/glasgow/GlasgowScreenTest.kt].map { |path| android_test + path })
-  expected_scores = lanes.select { |lane| %w[tools-and-dictionary navigation-and-compatibility platform-alone].include?(lane['case']) }
+  expected_scores = lanes.select { |lane| %w[tools-ui pulse-audio-compatibility navigation-and-compatibility].include?(lane['case']) || (lane['api'] == 37 && lane['case'] == 'platform-alone') }
   check.call(scores == expected_scores, 'Score slice must retain both APIs, calculator and navigation coverage')
   score_paths.each do |path|
     check.call(select_lanes(lanes, [main + path]).first == expected_scores, "Missing score consumer mapping: #{path}")
@@ -163,6 +192,24 @@ def self_test(lanes)
     check.call(!owners.empty? && (owners - scores).empty?, "Score consumer lost: #{test}")
   end
   check.call(select_lanes(lanes, [main + 'tools/UnknownControls.kt']).first == lanes, 'Unknown shared controls must retain full fallback')
+  %w[legacy-settings integrations-legacy-input integrations-platform navigation-and-compatibility].each do |name|
+    lane = lanes.find { |job| job['api'] == 24 && job['case'] == name }
+    check.call(lane && !lane.key?('packages'), "#{name} must use reviewed legacy contracts, not whole packages")
+  end
+  check.call(lanes.none? { |lane| lane['api'] == 24 && %w[home-and-integrations document-policy-fixtures metronome-call-visuals listener-native listener-rn].include?(lane['case']) },
+    'Legacy matrix must not resurrect primary-only functional/state duplicates')
+  navigation = lanes.find { |job| job['api'] == 24 && job['case'] == 'navigation-and-compatibility' }
+  check.call(!assigned?(navigation, 'atlow.chemi.mymada.ToolsBackNavigationTest#systemEdgeGestureClosesDrawerBeforeLeaving'),
+    'API24 must not claim the API29+ edge-gesture early return as coverage')
+  %w[settings.ContractionHistoryTest settings.ContractionStoreTest settings.ContractionNavigationTest settings.ContractionRecoveryTest].each do |test|
+    primary = test_lanes(lanes, "atlow.chemi.mymada.#{test}").select { |job| job['api'] == 37 }
+    check.call(primary.length == 1 && primary.first['case'] == 'settings-and-history',
+      "History/recovery must have one primary batch: #{test}")
+  end
+  %w[tools/vitals/VitalsScreen.kt dictionary/DictionaryModel.kt].each do |path|
+    check.call(select_lanes(lanes, [main + path]).first.any? { |job| job['case'] == 'home-and-integrations' },
+      "Medical integration consumer lost after batch split: #{path}")
+  end
   check.call(select_lanes(lanes, [main + 'tools/ScoreControls.kt', '.github/scripts/select-android-lanes.rb']).first == lanes,
     'Mapping edits themselves must retain global coverage')
   # Real diffs from #221/#222/#224/#225, independent of those branches existing.
@@ -181,16 +228,16 @@ def self_test(lanes)
     end
     chosen, = select_lanes(lanes, paths)
     check.call(chosen.size < lanes.size, "##{number} must not select unrelated lanes")
-    check.call(chosen.select { |lane| lane['case'] == 'platform-alone' }.map { |lane| lane['api'] }.sort == [24, 37],
-      "##{number} lost API24/API37 compatibility baseline")
+    check.call(chosen.any? { |lane| lane['case'] == 'platform-alone' && lane['api'] == 37 },
+      "##{number} lost primary compatibility baseline")
     [number, chosen]
   end
   check.call(selections[224].map { |lane| lane['case'] }.uniq.sort ==
-    %w[chat-theme-alone home-and-integrations integrations-hebrew navigation-and-compatibility platform-alone].sort,
+    %w[chat-theme-alone home-and-integrations integrations-hebrew integrations-legacy-input integrations-platform navigation-and-compatibility platform-alone].sort,
     'Native menus must cover EN/HE, navigation, theme and compatibility without unrelated emulators')
   %w[monitor-lifecycle listener-settings-route detection-permission-cancel notification-grant
     notification-deny notification-dismiss notification-settings settings-and-history
-    metronome-call-visuals document-policy-fixtures tools-and-dictionary].each do |name|
+    metronome-call-visuals document-policy-fixtures tools-ui].each do |name|
     [221, 222, 225].each do |number|
       check.call(selections[number].include?(lanes.find { |lane| lane['case'] == name }),
         "##{number} lost lifecycle/permission/host coverage: #{name}")
@@ -199,17 +246,28 @@ def self_test(lanes)
   helper = android_test + 'integrations/NativeDetectionAssertions.kt'
   helper_lanes, helper_reason = select_lanes(lanes, [helper])
   check.call(helper_lanes.map { |lane| lane['case'] }.uniq.sort ==
-    %w[home-and-integrations integrations-hebrew platform-alone].sort, 'Shared helper lost either localized consumer')
+    %w[home-and-integrations integrations-legacy-input integrations-platform integrations-hebrew platform-alone].sort, 'Shared helper lost either localized consumer')
   check.call(helper_reason.include?('ChatIntegrationTest') && helper_reason.include?('ActivationIntegrationTest'),
     'Shared helper causes must name both consumers')
   mixed_shared, = select_lanes(lanes, [helper, main + 'privacy/PrivacyActivity.kt'])
   check.call((helper_lanes - mixed_shared).empty? &&
-    mixed_shared.count { |lane| lane['case'] == 'document-policy-fixtures' } == 2, 'Mixed shared changes must union coverage')
+    mixed_shared.count { |lane| lane['case'] == 'document-policy-fixtures' } == 1, 'Mixed shared changes must union coverage')
   check.call(select_lanes(lanes, [helper, 'app/src/main/res/values/styles.xml']).first == lanes,
     'Known helper must not hide a global change')
   check.call(select_lanes(lanes, [android_test + 'integrations/UnknownAssertions.kt']).first == lanes,
     'Unknown helpers must retain full fallback')
-  without_integrations = lanes.reject { |lane| %w[integrations-hebrew home-and-integrations].include?(lane['case']) }
+  host_path = 'app/src/debug/java/atlow/chemi/mymada/LocalizedComposeTestActivity.kt'
+  host_lanes, = select_lanes(lanes, [host_path])
+  check.call(host_lanes.map { |lane| lane['case'] }.uniq.sort ==
+    %w[integrations-legacy-input home-and-integrations chat-theme-alone platform-alone].sort,
+    'Localized Compose host must select both verified consumers')
+  Dir.glob("#{android_test}**/*Test.kt").each do |file|
+    next unless File.read(file).include?('LocalizedComposeTestActivity')
+    consumer = file.delete_prefix(android_test).delete_suffix('.kt').tr('/', '.')
+    check.call(HELPER_TESTS.fetch('LocalizedComposeTestActivity.kt').include?(consumer),
+      "Unmapped localized Compose host consumer: #{consumer}")
+  end
+  without_integrations = lanes.reject { |lane| lane['case'].start_with?('integrations-') || lane['case'] == 'home-and-integrations' }
   check.call(select_lanes(without_integrations, [helper]).first == without_integrations,
     'Missing helper owners must retain full fallback')
 
@@ -249,22 +307,36 @@ def self_test(lanes)
   check.call(oxygen.size < lanes.size, 'Feature changes must reduce lanes')
   check.call(oxygen.any? { |lane| lane['case'] == 'oxygen-hebrew' }, 'Hebrew variant lost')
   BASELINE.each { |name| check.call(oxygen.any? { |lane| lane['case'] == name }, "Baseline lost: #{name}") }
-  check.call(oxygen.select { |lane| lane['case'] == 'platform-alone' }.map { |lane| lane['api'] }.sort == [24, 37], 'Smoke must run on both APIs')
+  check.call(oxygen.select { |lane| lane['case'] == 'platform-alone' }.map { |lane| lane['api'] } == [37], 'Pure functional edits need only primary smoke')
   %w[navigation-and-compatibility settings-and-history startup-upgrade widget-reinstall].each do |name|
     check.call(oxygen.none? { |lane| lane['case'] == name }, "Unrelated expensive lane selected: #{name}")
   end
-  check.call(oxygen.map { |lane| lane['api'] }.uniq.sort == [24, 37], 'API variants lost')
+  check.call(oxygen.all? { |lane| lane['api'] == 37 }, 'Oxygen must not boot a legacy device without a version-dependent contract')
   calls, = select_lanes(lanes, [main + 'recieversAndServices/GrobootRec.kt'])
   %w[notification-grant notification-deny notification-dismiss notification-settings listener-native listener-rn listener-both overlay-allowed overlay-denied external-audio].each do |name|
     check.call(calls.any? { |lane| lane['case'] == name }, "Call variant lost: #{name}")
   end
   vitals, = select_lanes(lanes, [main + 'tools/vitals/VitalsScreen.kt'])
-  %w[vitals-alone vitals-aosp vitals-google-4k].each do |name|
+  %w[vitals-alone legacy-ui].each do |name|
     check.call(vitals.any? { |lane| lane['case'] == name }, "Image variant lost: #{name}")
   end
   check.call(vitals.any? { |lane| lane['case'] == 'home-and-integrations' }, 'Medical integration consumer lost')
   docs, = select_lanes(lanes, ['docs/TESTING.md', 'README.md'])
   check.call(docs.empty?, 'Docs-only must omit emulators')
+  unit = 'app/src/test/java/atlow/chemi/mymada/tools/apgar/ApgarScoreTest.kt'
+  check.call(select_lanes(lanes, [unit]).first.empty?, 'JVM-test-only changes must not boot Android')
+  check.call(select_lanes(lanes, [unit, main + 'oxygen/OxygenScreen.kt']).first == oxygen,
+    'Unit tests must not hide an affected UI change')
+  check.call(oxygen.map { |lane| [lane['api'], lane['case']] }.sort ==
+    [[37, 'oxygen-hebrew'], [37, 'platform-alone'], [37, 'tools-ui']],
+    'Oxygen must use primary EN/HE batches, without legacy functional duplication')
+  legacy = lanes.find { |lane| lane['case'] == 'legacy-ui' }
+  check.call(legacy && legacy['api'] == 24 && legacy.fetch('tests').split(',').sort ==
+    %w[atlow.chemi.mymada.helpers.SharedHelpersTest#xmlConstructorsStaticBridgesAndLockedDrawerRetainBehavior
+       atlow.chemi.mymada.tools.vitals.VitalsScreenTest#captionAndTintMetrics].sort,
+    'Legacy UI batch must contain only reviewed compatibility methods')
+  check.call(lanes.none? { |lane| %w[vitals-aosp vitals-google-4k].include?(lane['case']) },
+    'Historical diagnostic images must not add routine device boots')
   mixed, = select_lanes(lanes, ['README.md', main + 'oxygen/OxygenScreen.kt'])
   check.call(mixed == oxygen, 'Docs must not hide code changes')
   %w[app/build.gradle .github/android-lanes.yml .github/scripts/emulator-smoke.sh app/src/main/AndroidManifest.xml app/src/main/res/values/strings.xml unknown.txt].each do |path|
@@ -279,6 +351,9 @@ def self_test(lanes)
   check.call(select_lanes(lanes, [unknown]).first == lanes, 'Unassigned test must run full coverage')
   expanded = lanes + [{'api' => 37, 'case' => 'new-unmapped-lane'}]
   check.call(select_lanes(expanded, [main + 'oxygen/OxygenScreen.kt']).first == expanded, 'New lanes must not silently disappear')
+
+  check.call(select_lanes(lanes, [main + 'oxygen/OxygenScreen.kt', 'app/src/main/AndroidManifest.xml']).first == lanes,
+    'Mixed global and feature changes must retain full fallback')
 
   Dir.mktmpdir('lane-diff') do |dir|
     git = lambda do |*args|
@@ -296,11 +371,47 @@ def self_test(lanes)
     git.call('commit', '-qm', 'rename')
     head = git.call('rev-parse', 'HEAD')
     check.call(changed_paths(base, head, dir).sort == ['new name.kt', 'old name.kt'], 'Rename paths lost')
+    event = {'before' => base, 'after' => head}
+    check.call(event_diff('push', event, dir) == [base, head, changed_paths(base, head, dir)],
+      'Master push must compare its previous commit, not always run full coverage')
+    [base, '0' * 40, '--all'].each do |invalid|
+      begin
+        event_diff('push', {'before' => head, 'after' => invalid}, dir)
+        raise 'Unsafe push accepted'
+      rescue RuntimeError => error
+        raise if error.message == 'Unsafe push accepted'
+      end
+    end
     git.call('checkout', '-qb', 'base-moved', base)
     File.write(File.join(dir, 'base-only.kt'), 'base change')
     git.call('add', '.')
     git.call('commit', '-qm', 'base moved')
     check.call(changed_paths(git.call('rev-parse', 'HEAD'), head, dir).sort == ['new name.kt', 'old name.kt'], 'PR merge-base comparison changed')
+    pr_base = git.call('rev-parse', 'HEAD')
+    pr = {'pull_request' => {'base' => {'sha' => pr_base}, 'head' => {'sha' => head}}}
+    check.call(event_diff('pull_request', pr, dir).last.sort == ['new name.kt', 'old name.kt'],
+      'Stack-parent PR event must retain merge-base semantics')
+    # Exercise the actual CLI/report path with a push payload, not only its helper.
+    File.symlink(File.expand_path('.github'), File.join(dir, '.github'))
+    file = 'app/src/main/java/atlow/chemi/mymada/oxygen/OxygenScreen.kt'
+    require 'fileutils'
+    FileUtils.mkdir_p(File.dirname(File.join(dir, file)))
+    File.write(File.join(dir, file), '// fixture')
+    git.call('add', file)
+    git.call('commit', '-qm', 'oxygen change')
+    push_head = git.call('rev-parse', 'HEAD')
+    payload = File.join(dir, 'event.json')
+    File.write(payload, JSON.generate({'before' => pr_base, 'after' => push_head}))
+    env = {'GITHUB_EVENT_NAME' => 'push', 'GITHUB_EVENT_PATH' => payload,
+      'GITHUB_OUTPUT' => nil, 'GITHUB_STEP_SUMMARY' => nil}
+    output, error, status = Open3.capture3(env, 'ruby', File.expand_path(__FILE__), chdir: dir)
+    check.call(status.success?, "Push selector CLI failed: #{error}")
+    report = JSON.parse(output)
+    check.call(report.fetch('selected').sort == %w[api37/oxygen-hebrew api37/platform-alone api37/tools-ui],
+      'Push CLI must report only affected primary batches and baseline')
+    check.call(report.fetch('base') == pr_base && report.fetch('head') == push_head &&
+      report.fetch('paths') == [file] && report.fetch('causes').first.fetch('lanes').sort == %w[api37/oxygen-hebrew api37/tools-ui],
+      'Push report lost provenance or per-file causes')
   end
 
   gate = YAML.load_file('.github/workflows/android-build.yml').dig('jobs', 'required', 'steps', 0, 'run')
@@ -328,16 +439,14 @@ if $PROGRAM_NAME == __FILE__
   full_reason = nil
   if ARGV == ['--paths']
     paths = STDIN.read.split("\0")
-  elsif ARGV == ['--full'] || ENV['GITHUB_EVENT_NAME'] != 'pull_request'
-    full_reason = 'Non-PR run: full coverage (manual, master push or weekly schedule)'
+  elsif ARGV == ['--full'] || !%w[pull_request push].include?(ENV['GITHUB_EVENT_NAME'])
+    full_reason = 'Full sweep (manual, weekly schedule or explicit --full)'
   else
     begin
       event = JSON.parse(File.read(ENV.fetch('GITHUB_EVENT_PATH')))
-      base = event.fetch('pull_request').fetch('base').fetch('sha')
-      head = event.fetch('pull_request').fetch('head').fetch('sha')
-      paths = changed_paths(base, head)
+      base, head, paths = event_diff(ENV.fetch('GITHUB_EVENT_NAME'), event)
     rescue StandardError => error
-      full_reason = "Cannot determine PR diff: full coverage (#{error.message})"
+      full_reason = "Cannot determine change diff: full coverage (#{error.message})"
     end
   end
   selected, reason = select_lanes(lanes, paths, full_reason: full_reason)
@@ -347,7 +456,9 @@ if $PROGRAM_NAME == __FILE__
   end
   names = ->(items) { items.map { |lane| "api#{lane.fetch('api')}/#{lane.fetch('case')}" } }
   report = {base: base, head: head, reason: reason, paths: paths, selected: names.call(selected), omitted: names.call(lanes - selected)}
-  report[:baseline] = names.call(selected.select { |lane| BASELINE.include?(lane.fetch('case')) })
+  shards = android_shards(selected)
+  report[:shards] = shards.map { |s| {name: s['case'], seconds: s['seconds'], groups: names.call(s['groups'])} }
+  report[:baseline] = names.call(selected.select { |lane| lane['api'] == 37 && BASELINE.include?(lane.fetch('case')) })
   report[:causes] = (paths || []).map do |path|
     affected, why = select_lanes(lanes, [path])
     {
@@ -361,13 +472,13 @@ if $PROGRAM_NAME == __FILE__
   puts JSON.pretty_generate(report)
   if ENV['GITHUB_OUTPUT']
     File.open(ENV.fetch('GITHUB_OUTPUT'), 'a') do |file|
-      file.puts "matrix=#{JSON.generate({'include' => selected})}"
+      file.puts "matrix=#{JSON.generate({'include' => shards})}"
       file.puts "has_lanes=#{!selected.empty?}"
     end
   end
   if ENV['GITHUB_STEP_SUMMARY']
     File.open(ENV.fetch('GITHUB_STEP_SUMMARY'), 'a') do |file|
-      file.puts "## Emulator lane selection\n\n#{selected.size}/#{lanes.size} lanes selected."
+      file.puts "## Emulator lane selection\n\n#{selected.size}/#{lanes.size} test groups on #{shards.size} reusable emulator machines."
       # JSON quoting keeps filenames/reasons readable without treating them as markup.
       file.puts "\n```json\n#{JSON.pretty_generate(report)}\n```"
       file.puts "\nOmitted lanes are not test passes. Full coverage: dispatch Android build with cache_only=false."

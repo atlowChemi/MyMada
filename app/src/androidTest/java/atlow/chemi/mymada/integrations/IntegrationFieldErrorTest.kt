@@ -10,7 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.platform.app.InstrumentationRegistry
@@ -20,13 +20,37 @@ import androidx.test.espresso.assertion.ViewAssertions.doesNotExist
 import androidx.test.espresso.matcher.ViewMatchers.*
 import com.google.android.material.textfield.TextInputLayout
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.LocalizedComposeTestActivity
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import java.util.Locale
 
 class IntegrationFieldErrorTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<LocalizedComposeTestActivity>()
+
+    @Test fun hostRetainsSelectedLocaleAfterRecreation() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val previous = atlow.chemi.mymada.helpers.LocalHelper.getLanguage(context)
+        try {
+            for (language in listOf("en", "he")) {
+                instrumentation.runOnMainSync {
+                    atlow.chemi.mymada.helpers.LocalHelper.setLocale(context, language)
+                }
+                compose.activityRule.scenario.recreate()
+                compose.activityRule.scenario.onActivity {
+                    assertEquals(Locale.forLanguageTag(language).language,
+                        it.resources.configuration.locales[0].language)
+                }
+                compose.waitForIdle()
+            }
+        } finally {
+            instrumentation.runOnMainSync {
+                atlow.chemi.mymada.helpers.LocalHelper.setLocale(context, previous)
+            }
+        }
+    }
 
     private fun requestErrors(language: String, scale: Float) {
         val base = InstrumentationRegistry.getInstrumentation().targetContext

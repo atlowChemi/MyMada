@@ -42,7 +42,7 @@ fi
 export ANDROID_SERIAL=emulator-5554
 # A disconnected/hung device must not block cleanup until the job is cancelled.
 adb() { timeout --signal=TERM --kill-after=5 30 adb "$@"; }
-out="$PWD/emulator-evidence"
+out="${EVIDENCE_DIR:-$PWD/emulator-evidence}"
 mkdir -p "$out"
 recorder=''
 test_log=''
@@ -244,7 +244,13 @@ for phase in "${phases[@]}"; do
   # Gradle terminates instrumentation on timeout, too early for EXIT cleanup to
   # recover the blocked test's stack. Capture it while the process still exists.
   (
-    sleep "$((test_timeout - 30))"
+    # Killing only this subshell leaves sleep holding the Actions log pipe open.
+    sleeper=''
+    trap 'if [[ -n $sleeper ]]; then kill "$sleeper" 2>/dev/null || true; wait "$sleeper" 2>/dev/null || true; fi; exit 0' TERM
+    sleep "$((test_timeout - 30))" &
+    sleeper=$!
+    wait "$sleeper"
+    sleeper=''
     dump_app_threads
     adb pull /data/anr "$out/pre-timeout-$phase" || true
     adb logcat -b all -d -v threadtime > "$out/pre-timeout-$phase-logcat.txt"

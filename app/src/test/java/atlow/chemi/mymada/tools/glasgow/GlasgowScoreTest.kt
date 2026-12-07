@@ -3,6 +3,7 @@ package atlow.chemi.mymada.tools.glasgow
 import org.junit.Assert.*
 import org.junit.Test
 
+/** Pure scoring contract: no Android runtime required. */
 class GlasgowScoreTest {
     @Test fun allScoresBandsAndInvalidInputs() {
         val counts = IntArray(16)

@@ -26,6 +26,40 @@ class DayNightSettingsTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
+    @Test fun modeTitleRetainsNativeMetricsInBothLanguages() {
+        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+        }
+        for (language in listOf("en", "he")) {
+            instrumentation.runOnMainSync { LocalHelper.setLocale(context, language) }
+            context.getSharedPreferences("Settings", 0).edit().putBoolean("Mapp", false)
+                .putInt("sleepDay", 0).putInt("sleepNight", 0).putInt("sleep", 0).commit()
+            ActivityScenario.launch(SettingsPage::class.java).use { scenario ->
+                scenario.onActivity { it.displayFragment(SettingsAmpm(), R.id.ampm) }
+                compose.onNodeWithTag("sleepDay").performScrollTo().performClick()
+                compose.onNodeWithTag("mode-0").assertIsDisplayed()
+                onView(withId(androidx.appcompat.R.id.alertTitle)).inRoot(isDialog()).check(matches(isDisplayed()))
+                assertModeTitle(scenario, language)
+                capture("mode-native-title-$language")
+                compose.onNodeWithTag("dialog-cancel").performScrollTo().performClick()
+            }
+        }
+    }
+
+    private fun assertModeTitle(scenario: ActivityScenario<SettingsPage>, language: String) {
+        scenario.onActivity {
+            val parent = it.supportFragmentManager.findFragmentById(R.id.frame) as SettingsAmpm
+            val dialog = parent.childFragmentManager.fragments.filterIsInstance<SettingsAmpm.ModeDialog>().single().requireDialog()
+            val title = dialog.findViewById<android.widget.TextView>(androidx.appcompat.R.id.alertTitle)
+            assertEquals(it.getString(R.string.notifDay), title.text.toString())
+            android.util.Log.i("ModeTitleGeometry", "$language size=${title.textSize} height=${title.height} lines=${title.lineCount} scale=${it.resources.configuration.fontScale}")
+            if (it.resources.displayMetrics.density == 2.625f && it.resources.configuration.fontScale == 1f) {
+                val expected = if (language == "en") 53 else if (android.os.Build.VERSION.SDK_INT >= 28) 65 else 59
+                assertEquals("native12822 title: $language", expected, title.height)
+            }
+        }
+    }
+
     @Test fun allNineModeCombinationsPreserveReceiverEncodingInEitherEditOrder() {
         val preferences = context.getSharedPreferences("day-night-test", 0)
         for (day in 0..2) for (night in 0..2) {
@@ -65,17 +99,7 @@ class DayNightSettingsTest {
                 compose.onNodeWithTag("mode-0").assertIsDisplayed()
                 capture("settings-day-mode-$language")
                 onView(withId(androidx.appcompat.R.id.alertTitle)).inRoot(isDialog()).check(matches(isDisplayed()))
-                scenario.onActivity {
-                    val parent = it.supportFragmentManager.findFragmentById(R.id.frame) as SettingsAmpm
-                    val dialog = parent.childFragmentManager.fragments.filterIsInstance<SettingsAmpm.ModeDialog>().single().requireDialog()
-                    val title = dialog.findViewById<android.widget.TextView>(androidx.appcompat.R.id.alertTitle)
-                    assertEquals(it.getString(R.string.notifDay), title.text.toString())
-                    android.util.Log.i("ModeTitleGeometry", "$language size=${title.textSize} height=${title.height} lines=${title.lineCount} scale=${it.resources.configuration.fontScale}")
-                    if (it.resources.displayMetrics.density == 2.625f && it.resources.configuration.fontScale == 1f) {
-                        val expected = if (language == "en") 53 else if (android.os.Build.VERSION.SDK_INT >= 28) 65 else 59
-                        assertEquals("native12822 title: $language", expected, title.height)
-                    }
-                }
+                assertModeTitle(scenario, language)
                 compose.onNodeWithTag("dialog-cancel").performScrollTo().assertIsDisplayed()
                 scenario.recreate()
                 compose.onNodeWithTag("mode-1").performScrollTo().performClick()

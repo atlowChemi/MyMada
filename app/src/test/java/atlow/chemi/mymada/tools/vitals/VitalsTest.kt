@@ -3,6 +3,7 @@ package atlow.chemi.mymada.tools.vitals
 import org.junit.Assert.*
 import org.junit.Test
 
+/** Pure range/input contract: no Android runtime required. */
 class VitalsTest {
     @Test fun boundariesAndMalformedData() {
         for (age in nativeVitals) for (range in listOf(age.pulse, age.breath, age.systolic, age.diastolic)) {

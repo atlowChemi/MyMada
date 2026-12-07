@@ -16,6 +16,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.contactChatActivity
+import atlow.chemi.mymada.waitForShellCondition
 import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.helpers.MyFirebaseMessagingService
 import com.google.android.gms.tasks.TaskCompletionSource
@@ -358,14 +359,24 @@ class ChatIntegrationTest {
         } finally { main { ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(callback) } }
     }
     private fun capture(name: String) {
+        compose.waitForIdle()
+        // A resumed, accessible activity can still be covered by Android's
+        // starting window. Use the same readiness contract as visual fixtures.
+        compose.waitForShellCondition("chat-$name-starting-window") {
+            val windows = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                instrumentation.uiAutomation.executeShellCommand("dumpsys window windows"))
+                .bufferedReader().use { it.readText() }
+            "Splash Screen ${context.packageName}" !in windows &&
+                "mAnimationType=starting_reveal" !in windows
+        }
         instrumentation.waitForIdleSync()
         instrumentation.uiAutomation.waitForIdle(500, 5000)
         val dir = File(context.getExternalFilesDir(null), "chat").apply { mkdirs() }
         val language = context.getSharedPreferences("Settings", 0).getString("lng", "en")
         instrumentation.uiAutomation.takeScreenshot().let { bitmap ->
+            File(dir, "$name-$language.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             if (name == "empty" && android.os.Build.VERSION.SDK_INT >= 35)
                 assertEquals(context.getColor(R.color.ColorPrimary), bitmap.getPixel(bitmap.width / 2, 2))
-            File(dir, "$name-$language.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
         }
     }

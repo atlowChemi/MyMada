@@ -40,6 +40,9 @@ jobs:
           ruby .github/scripts/select-android-lanes.rb --self-test
           ruby .github/scripts/render-lane-comment.rb --self-test
           bash .github/scripts/emulator-health.sh --self-test
+          ruby .github/scripts/check-emulator-watchdog.rb
+          ruby .github/scripts/android-shards.rb --self-test
+          ruby .github/scripts/check-android-shard-runner.rb
       - name: Select affected emulator lanes
         id: lanes
         env:
@@ -128,25 +131,16 @@ jobs:
     needs: build
     if: ${{ needs.build.outputs.has_lanes == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
-      # Bound cold-runner downloads while reducing full-matrix queue time.
+      # The planner emits at most six machines, reusing each emulator across groups.
       max-parallel: 6
       matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
     env:
-      FONT_SCALE: ${{ matrix.font }}
+      ANDROID_SHARD: ${{ toJSON(matrix) }}
       EXPECT_PAGE_SIZE: ${{ matrix.page-size }}
-      TEST_CLASSES: ${{ matrix.tests }}
-      TEST_PACKAGES: ${{ matrix.packages }}
-      TEST_EXCLUDE: ${{ matrix.exclude }}
-      PERMISSION_ROUTE: ${{ matrix.permission-route }}
       CALL_SOURCE: ${{ matrix.call-source }}
-      LISTENER_FIXTURE: ${{ matrix.listeners }}
-      OVERLAY_FIXTURE: ${{ matrix.overlay }}
-      EXTERNAL_AUDIO: ${{ matrix.external-audio }}
-      TEST_LANGUAGE: ${{ matrix.language }}
-      GRANT_NOTIFICATIONS: ${{ matrix.grant-notifications }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -193,7 +187,7 @@ jobs:
             mkdir -p "$HOME/.android"
             echo 'GLDMA = off' >> "$HOME/.android/advancedFeatures.ini"
           fi
-      - name: Run isolated instrumentation suite
+      - name: Run reusable emulator shard
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: '37.0'
@@ -208,12 +202,12 @@ jobs:
           disable-animations: true
           disable-spellchecker: true
           pre-emulator-launch-script: bash .github/scripts/emulator-smoke.sh isolate
-          script: bash .github/scripts/emulator-smoke.sh
+          script: ruby .github/scripts/run-android-shard.rb
       - name: Publish emulator results
         if: ${{ !cancelled() }}
         uses: mikepenz/action-junit-report@4a26df3e2ae132254ba12a53f65a388d0961e786 # v6.7.0
         with:
-          report_paths: emulator-evidence/results/**/*.xml
+          report_paths: emulator-evidence/groups/*/results/**/*.xml
           annotate_only: true
           require_tests: true
           fail_on_failure: true
