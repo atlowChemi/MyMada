@@ -767,6 +767,13 @@ geometry, slider styling, day/night title metrics, and recovery/delete alert wid
 The two extracted EN/HE geometry methods reuse the original assertions; the full
 primary behavior tests still call those assertions.
 
+The initial API24 `legacy-settings` failure (artifact `16012789821`) was an
+uninitialized fixture: Espresso found Settings' "We need permission!" overlay
+prompt instead of the delay input. `AdvancedSettingsTest` now explicitly grants
+and verifies overlay access before each UI test; the invalid-delay test also
+initializes its `killS` prerequisite. Permission-denial contracts remain in their
+dedicated lanes. Hosted validation of this fixture fix is pending.
+
 Primary integrations and Home/About share `home-and-integrations` on API37;
 localized integration UI shares `integrations-hebrew`. API24
 retains native input/IME/focus/accessibility checks, cold notification approval,
