@@ -28,6 +28,15 @@ import java.io.File
 
 class AdvancedSettingsTest {
     @get:Rule val compose = createEmptyComposeRule()
+    @org.junit.Before fun allowSettingsOverlay() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+        }
+        assertTrue(android.provider.Settings.canDrawOverlays(context))
+    }
+
     private fun clickRow(tag: String) = compose.onNodeWithTag(tag).performScrollTo().performClick()
     @Test fun delayFieldRetainsNativeGeometryInBothLanguages() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -69,7 +78,7 @@ class AdvancedSettingsTest {
     @Test fun invalidDelayCaptionRetainsNativeSpacingAndCancel() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val preferences = context.getSharedPreferences("Settings", 0)
-        preferences.edit().putBoolean("Mapp", false).putString("timeK", "6").commit()
+        preferences.edit().putBoolean("Mapp", false).putBoolean("killS", true).putString("timeK", "6").commit()
         ActivityScenario.launch(SettingsPage::class.java).use { scenario ->
             scenario.onActivity { it.displayFragment(SettingsAdvanced(), R.id.advanced) }
             clickRow("timeK")
