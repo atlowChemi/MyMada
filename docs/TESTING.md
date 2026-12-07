@@ -665,10 +665,10 @@ new-branch and non-fast-forward pushes conservatively select the full inventory.
 Renames include both paths; deleted files are included. Build, both JVM variants,
 lint and the complete instrumentation-assignment check still run on every PR.
 
-Feature-local Kotlin changes select their domain's lanes and all configured
-routine API/locale/permission/image variants. Every code change retains API24 and
-API37 `platform-alone` smoke: launch, navigation, preference recreation and a
-deterministic calculator check. Detailed settings/history, compatibility,
+Feature-local Kotlin changes select their domain's test groups and configured
+API/locale/permission variants. Code changes retain primary API37 `platform-alone`
+smoke. API24 is selected only by explicit compatibility consumers or global
+fallback, not automatically for every feature edit. Detailed settings/history, compatibility,
 startup-upgrade and widget-reinstall coverage is affected-only.
 Instrumentation-test changes select every routine lane owning the changed class plus
 that baseline. Shared shell, settings, resources, manifest, build/CI files and
@@ -678,7 +678,75 @@ lanes also fall back to full coverage. Documentation-only changes omit emulators
 The beta-only `PreferenceMigrationTest` import fixtures were retired by maintainer
 decision; current-version persistence and recovery coverage remains.
 
-#### Short functional batches and focused compatibility (#236, first slice)
+#### Current execution: reusable devices, primary coverage once (#236)
+
+**A test group is not a GitHub job.** The current inventory has 52 selectable
+groups packed into **at most six emulator machines**, not 52 boots. API37 is the
+primary functional platform; every instrumentation method must have an API37
+owner. API24 only retains the compatibility contracts below. Current full-plan
+estimates are two API24 shards at 18 minutes and four API37 shards at 20–22
+minutes, plus boot/tooling. These are packing estimates, not measured acceptance.
+
+`android-shards.rb` deterministically packs by image using longest-estimated-group
+first, targeting 20 minutes per machine with a hard six-machine cap. `seconds`
+in the inventory accounts for measured larger groups plus invocation/reset cost;
+the default is a provisional 120 seconds for focused groups. The 45-minute job
+timeout bounds failures; group timeouts remain unchanged. Update estimates from
+`group-result.json`, not emulator-action duration or queue time.
+
+`run-android-shard.rb` runs each selected group once on the already-booted device.
+Before subsequent groups, `reset-android-group.sh` uninstalls app, test APK and
+call-source fixture (permissions, channels, jobs, data and pending intents),
+removes external fixtures/video, clears listener grants, restores display/font/
+rotation/navigation defaults and returns to the launcher. Every group has a
+preflight/postflight health check. Core crash history is not cleared, devices
+are not rebooted, and failures stop that shard without retrying or claiming
+unexecuted groups passed. Staged upgrade/reinstall phases remain inside a group,
+with no reset between phases.
+
+Results and timing appear in the job log and summary after each group. JUnit,
+screenshots, app files, thread dumps and video remain in separate
+`emulator-evidence/groups/<group>/` directories; the shard uploads them even on
+failure. The updating Mermaid comment now shows file → group → machine.
+Outside-contributor approval requirements and the required aggregate gate remain.
+
+| Legacy contract | Why another API is needed |
+| --- | --- |
+| Input, native text/dialog geometry, locale and navigation | Pre-28/35 font/insets, legacy locale attachment and pre-29 rotation/back behavior |
+| Notification approval, popup/shade actions, listener binding, recovery | Pre-26 notifications/services and older PendingIntent/listener platform behavior |
+| Allowed/denied overlays and monitor lifecycle | Legacy window type and service lifecycle versus modern foreground restrictions |
+| External audio and sound permission explanation | Legacy storage permission versus API33 media permission |
+| Pulse/metronome audio, notification/widget/tile controls | Real AudioTrack/service ownership and legacy OS entry points |
+| Native DataStore counter, startup/widget reinstall | Old-runtime JNI, locale migration and installed component/state compatibility |
+
+Removed legacy duplicates include full Home/About, document/privacy and visual
+fixture suites, call filtering/rendering scenarios, bilingual sound settings,
+activation acknowledgement/menu logic and the native-only/RN-only listener
+combinations (both components are still exercised together on API24). Functional
+coverage stays on API37. API24's baseline is only the JNI counter; its metronome
+follow-up no longer repeats Home/Settings/calculator functionality. Historical
+AOSP/4KB Vitals diagnostic images are no longer routine/full-RC jobs; 16KB JNI
+runs on API37 and legacy JNI on API24.
+
+Compared with the previous 59-group revision, method selections fall from 298
+to 250, including **API24 91 → 45**. All 181 instrumentation methods retain primary
+coverage. Manual, weekly and unknown-path fallback execute this reduced contract
+inventory on reusable shards, rather than resurrecting duplicate API24 suites.
+
+Local checks:
+```sh
+ruby .github/scripts/android-shards.rb --self-test
+ruby .github/scripts/check-android-shard-runner.rb
+ruby .github/scripts/check-test-assignments.rb
+ruby .github/scripts/select-android-lanes.rb --self-test
+ruby .github/scripts/render-lane-comment.rb --self-test
+shellcheck .github/scripts/reset-android-group.sh .github/scripts/emulator-smoke.sh
+```
+The runner check verifies group ordering, environment isolation, evidence before
+reset, per-group reporting and stop-on-failure. Hosted multi-group reset/state
+validation and full-run timing are required before acceptance.
+
+#### Historical batch iterations (superseded by reusable shards above)
 
 Coverage categories are not giant CI jobs. The tools package no longer runs as
 one broad suite on both APIs. Functional UI tests run on API37 in these batches:

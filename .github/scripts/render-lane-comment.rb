@@ -32,10 +32,15 @@ def render(report, run_url)
     graph << '  changes --> full["Full-suite fallback"]' if causes.empty?
     selected.each { |name| graph << "  full --> #{ids.fetch(name)}" }
   end
+  report.fetch('shards', []).each_with_index do |shard, index|
+    graph << "  s#{index}[\"#{label.call(shard.fetch('name'))}: one emulator\"]"
+    shard.fetch('groups').each { |name| graph << "  #{ids.fetch(name)} --> s#{index}" }
+  end
   body = <<~MARKDOWN
     #{MARKER}
     ## Android emulator selection
     **#{selected.size} selected; #{report.fetch('omitted').size} omitted.** “Dirty” means selected for testing, not failed.
+    #{report.key?('shards') ? "**#{report.fetch('shards').size} emulator machines**, reused across these test groups." : ''}
 
     Commit: `#{label.call(report.fetch('head'))}` · [Workflow run](#{run_url})
 
@@ -45,7 +50,7 @@ def render(report, run_url)
     #{graph.join("\n")}
     ```
 
-    Arrows show file → detailed lanes; smoke is added independently. Omitted lanes are not passes.
+    Arrows show file → test groups → emulator machines; smoke is added independently. Omitted groups are not passes.
     Full paths, selection reasons and omissions are in the run’s **Emulator lane selection** summary and **lane-selection** artifact.
   MARKDOWN
   # GitHub caps comment bodies; the artifact retains the complete mapping.
@@ -64,9 +69,11 @@ if ARGV == ['--self-test']
   body = render(fixture, 'https://github.com/example/repo/actions/runs/1')
   raise 'File attribution lost' unless body.include?('f0 --> l1') && body.include?('smoke --> l0')
   raise 'Unsafe filename' if body.include?('<script>') || body.include?("```<")
+  fixture['shards'] = [{'name' => 'shard-24', 'groups' => fixture['selected']}]
+  raise 'Machine reuse lost' unless render(fixture, '').include?('l1 --> s0') && render(fixture, '').include?('1 emulator machines')
   fixture['causes'][0]['full'] = true
   raise 'Fallback lost' unless render(fixture, '').include?('full --> l1')
-  fixture.merge!('selected' => [], 'baseline' => [], 'causes' => [{'path' => 'README.md', 'full' => false, 'lanes' => []}])
+  fixture.merge!('selected' => [], 'baseline' => [], 'shards' => [], 'causes' => [{'path' => 'README.md', 'full' => false, 'lanes' => []}])
   raise 'Docs-only lost' unless render(fixture, '').include?('No detailed emulator lanes')
   puts 'Lane comment attribution, fallback, docs-only and escaping checks passed'
 else

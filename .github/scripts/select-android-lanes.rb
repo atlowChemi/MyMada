@@ -2,6 +2,7 @@
 require 'json'
 require 'open3'
 require 'yaml'
+require_relative 'android-shards'
 
 # Shared with the full-inventory checker; method-specific exclusions do not
 # exclude the rest of a class.
@@ -45,7 +46,7 @@ HOST_LANES = {
     metronome-notifications-denied integrations-hebrew oxygen-hebrew metronome-permission-grant
     metronome-permission-deny settings-and-history legacy-settings navigation-and-compatibility legacy-ui tools-ui pulse-audio-compatibility
     home-and-integrations document-policy-fixtures platform-alone platform-after-metronome
-    audio-and-notification vitals-alone vitals-aosp vitals-google-4k widget-reinstall],
+    audio-and-notification vitals-alone widget-reinstall],
   'SettingsPage' => %w[integrations-hebrew settings-and-history legacy-settings navigation-and-compatibility
     sound-settings home-and-integrations document-policy-fixtures platform-alone platform-after-metronome],
   'MokedPage' => %w[integrations-hebrew home-and-integrations navigation-and-compatibility call-regressions],
@@ -139,8 +140,8 @@ def select_lanes(lanes, paths, full_reason: nil)
     end
   end
   return [[], 'Documentation/JVM-test-only: emulator lanes omitted; build/JVM/lint still required'] unless code_changed
-  selected.concat(lanes.select { |lane| BASELINE.include?(lane.fetch('case')) })
-  reason = 'Affected features plus API24/API37 platform smoke'
+  selected.concat(lanes.select { |lane| lane['api'] == 37 && BASELINE.include?(lane.fetch('case')) })
+  reason = 'Affected groups plus primary API37 smoke; legacy only for explicit consumers'
   reason += "; verified consumers: #{consumers.uniq.join(', ')}" unless consumers.empty?
   [lanes.select { |lane| selected.include?(lane) }, reason]
 end
@@ -181,7 +182,7 @@ def self_test(lanes)
   score_paths = %w[tools/ScoreControls.kt tools/apgar/ApgarScreen.kt tools/glasgow/GlasgowScreen.kt]
   scores, = select_lanes(lanes, score_paths.map { |path| main + path } +
     %w[tools/apgar/ApgarScreenTest.kt tools/glasgow/GlasgowScreenTest.kt].map { |path| android_test + path })
-  expected_scores = lanes.select { |lane| %w[tools-ui pulse-audio-compatibility navigation-and-compatibility platform-alone].include?(lane['case']) }
+  expected_scores = lanes.select { |lane| %w[tools-ui pulse-audio-compatibility navigation-and-compatibility].include?(lane['case']) || (lane['api'] == 37 && lane['case'] == 'platform-alone') }
   check.call(scores == expected_scores, 'Score slice must retain both APIs, calculator and navigation coverage')
   score_paths.each do |path|
     check.call(select_lanes(lanes, [main + path]).first == expected_scores, "Missing score consumer mapping: #{path}")
@@ -191,10 +192,12 @@ def self_test(lanes)
     check.call(!owners.empty? && (owners - scores).empty?, "Score consumer lost: #{test}")
   end
   check.call(select_lanes(lanes, [main + 'tools/UnknownControls.kt']).first == lanes, 'Unknown shared controls must retain full fallback')
-  %w[legacy-settings integrations-legacy-input integrations-platform home-and-integrations navigation-and-compatibility].each do |name|
+  %w[legacy-settings integrations-legacy-input integrations-platform navigation-and-compatibility].each do |name|
     lane = lanes.find { |job| job['api'] == 24 && job['case'] == name }
     check.call(lane && !lane.key?('packages'), "#{name} must use reviewed legacy contracts, not whole packages")
   end
+  check.call(lanes.none? { |lane| lane['api'] == 24 && %w[home-and-integrations document-policy-fixtures metronome-call-visuals listener-native listener-rn].include?(lane['case']) },
+    'Legacy matrix must not resurrect primary-only functional/state duplicates')
   navigation = lanes.find { |job| job['api'] == 24 && job['case'] == 'navigation-and-compatibility' }
   check.call(!assigned?(navigation, 'atlow.chemi.mymada.ToolsBackNavigationTest#systemEdgeGestureClosesDrawerBeforeLeaving'),
     'API24 must not claim the API29+ edge-gesture early return as coverage')
@@ -225,8 +228,8 @@ def self_test(lanes)
     end
     chosen, = select_lanes(lanes, paths)
     check.call(chosen.size < lanes.size, "##{number} must not select unrelated lanes")
-    check.call(chosen.select { |lane| lane['case'] == 'platform-alone' }.map { |lane| lane['api'] }.sort == [24, 37],
-      "##{number} lost API24/API37 compatibility baseline")
+    check.call(chosen.any? { |lane| lane['case'] == 'platform-alone' && lane['api'] == 37 },
+      "##{number} lost primary compatibility baseline")
     [number, chosen]
   end
   check.call(selections[224].map { |lane| lane['case'] }.uniq.sort ==
@@ -248,7 +251,7 @@ def self_test(lanes)
     'Shared helper causes must name both consumers')
   mixed_shared, = select_lanes(lanes, [helper, main + 'privacy/PrivacyActivity.kt'])
   check.call((helper_lanes - mixed_shared).empty? &&
-    mixed_shared.count { |lane| lane['case'] == 'document-policy-fixtures' } == 2, 'Mixed shared changes must union coverage')
+    mixed_shared.count { |lane| lane['case'] == 'document-policy-fixtures' } == 1, 'Mixed shared changes must union coverage')
   check.call(select_lanes(lanes, [helper, 'app/src/main/res/values/styles.xml']).first == lanes,
     'Known helper must not hide a global change')
   check.call(select_lanes(lanes, [android_test + 'integrations/UnknownAssertions.kt']).first == lanes,
@@ -304,17 +307,17 @@ def self_test(lanes)
   check.call(oxygen.size < lanes.size, 'Feature changes must reduce lanes')
   check.call(oxygen.any? { |lane| lane['case'] == 'oxygen-hebrew' }, 'Hebrew variant lost')
   BASELINE.each { |name| check.call(oxygen.any? { |lane| lane['case'] == name }, "Baseline lost: #{name}") }
-  check.call(oxygen.select { |lane| lane['case'] == 'platform-alone' }.map { |lane| lane['api'] }.sort == [24, 37], 'Smoke must run on both APIs')
+  check.call(oxygen.select { |lane| lane['case'] == 'platform-alone' }.map { |lane| lane['api'] } == [37], 'Pure functional edits need only primary smoke')
   %w[navigation-and-compatibility settings-and-history startup-upgrade widget-reinstall].each do |name|
     check.call(oxygen.none? { |lane| lane['case'] == name }, "Unrelated expensive lane selected: #{name}")
   end
-  check.call(oxygen.map { |lane| lane['api'] }.uniq.sort == [24, 37], 'API variants lost')
+  check.call(oxygen.all? { |lane| lane['api'] == 37 }, 'Oxygen must not boot a legacy device without a version-dependent contract')
   calls, = select_lanes(lanes, [main + 'recieversAndServices/GrobootRec.kt'])
   %w[notification-grant notification-deny notification-dismiss notification-settings listener-native listener-rn listener-both overlay-allowed overlay-denied external-audio].each do |name|
     check.call(calls.any? { |lane| lane['case'] == name }, "Call variant lost: #{name}")
   end
   vitals, = select_lanes(lanes, [main + 'tools/vitals/VitalsScreen.kt'])
-  %w[vitals-alone vitals-aosp vitals-google-4k].each do |name|
+  %w[vitals-alone legacy-ui].each do |name|
     check.call(vitals.any? { |lane| lane['case'] == name }, "Image variant lost: #{name}")
   end
   check.call(vitals.any? { |lane| lane['case'] == 'home-and-integrations' }, 'Medical integration consumer lost')
@@ -325,18 +328,15 @@ def self_test(lanes)
   check.call(select_lanes(lanes, [unit, main + 'oxygen/OxygenScreen.kt']).first == oxygen,
     'Unit tests must not hide an affected UI change')
   check.call(oxygen.map { |lane| [lane['api'], lane['case']] }.sort ==
-    [[24, 'platform-alone'], [37, 'oxygen-hebrew'], [37, 'platform-alone'], [37, 'tools-ui']],
+    [[37, 'oxygen-hebrew'], [37, 'platform-alone'], [37, 'tools-ui']],
     'Oxygen must use primary EN/HE batches, without legacy functional duplication')
   legacy = lanes.find { |lane| lane['case'] == 'legacy-ui' }
   check.call(legacy && legacy['api'] == 24 && legacy.fetch('tests').split(',').sort ==
     %w[atlow.chemi.mymada.helpers.SharedHelpersTest#xmlConstructorsStaticBridgesAndLockedDrawerRetainBehavior
        atlow.chemi.mymada.tools.vitals.VitalsScreenTest#captionAndTintMetrics].sort,
     'Legacy UI batch must contain only reviewed compatibility methods')
-  %w[vitals-aosp vitals-google-4k].each do |name|
-    check.call(lanes.find { |lane| lane['case'] == name }.fetch('tests') ==
-      'atlow.chemi.mymada.tools.vitals.VitalsScreenTest#captionAndTintMetrics',
-      "#{name} must probe metrics, not duplicate functional UI")
-  end
+  check.call(lanes.none? { |lane| %w[vitals-aosp vitals-google-4k].include?(lane['case']) },
+    'Historical diagnostic images must not add routine device boots')
   mixed, = select_lanes(lanes, ['README.md', main + 'oxygen/OxygenScreen.kt'])
   check.call(mixed == oxygen, 'Docs must not hide code changes')
   %w[app/build.gradle .github/android-lanes.yml .github/scripts/emulator-smoke.sh app/src/main/AndroidManifest.xml app/src/main/res/values/strings.xml unknown.txt].each do |path|
@@ -407,7 +407,7 @@ def self_test(lanes)
     output, error, status = Open3.capture3(env, 'ruby', File.expand_path(__FILE__), chdir: dir)
     check.call(status.success?, "Push selector CLI failed: #{error}")
     report = JSON.parse(output)
-    check.call(report.fetch('selected').sort == %w[api24/platform-alone api37/oxygen-hebrew api37/platform-alone api37/tools-ui],
+    check.call(report.fetch('selected').sort == %w[api37/oxygen-hebrew api37/platform-alone api37/tools-ui],
       'Push CLI must report only affected primary batches and baseline')
     check.call(report.fetch('base') == pr_base && report.fetch('head') == push_head &&
       report.fetch('paths') == [file] && report.fetch('causes').first.fetch('lanes').sort == %w[api37/oxygen-hebrew api37/tools-ui],
@@ -456,7 +456,9 @@ if $PROGRAM_NAME == __FILE__
   end
   names = ->(items) { items.map { |lane| "api#{lane.fetch('api')}/#{lane.fetch('case')}" } }
   report = {base: base, head: head, reason: reason, paths: paths, selected: names.call(selected), omitted: names.call(lanes - selected)}
-  report[:baseline] = names.call(selected.select { |lane| BASELINE.include?(lane.fetch('case')) })
+  shards = android_shards(selected)
+  report[:shards] = shards.map { |s| {name: s['case'], seconds: s['seconds'], groups: names.call(s['groups'])} }
+  report[:baseline] = names.call(selected.select { |lane| lane['api'] == 37 && BASELINE.include?(lane.fetch('case')) })
   report[:causes] = (paths || []).map do |path|
     affected, why = select_lanes(lanes, [path])
     {
@@ -470,13 +472,13 @@ if $PROGRAM_NAME == __FILE__
   puts JSON.pretty_generate(report)
   if ENV['GITHUB_OUTPUT']
     File.open(ENV.fetch('GITHUB_OUTPUT'), 'a') do |file|
-      file.puts "matrix=#{JSON.generate({'include' => selected})}"
+      file.puts "matrix=#{JSON.generate({'include' => shards})}"
       file.puts "has_lanes=#{!selected.empty?}"
     end
   end
   if ENV['GITHUB_STEP_SUMMARY']
     File.open(ENV.fetch('GITHUB_STEP_SUMMARY'), 'a') do |file|
-      file.puts "## Emulator lane selection\n\n#{selected.size}/#{lanes.size} lanes selected."
+      file.puts "## Emulator lane selection\n\n#{selected.size}/#{lanes.size} test groups on #{shards.size} reusable emulator machines."
       # JSON quoting keeps filenames/reasons readable without treating them as markup.
       file.puts "\n```json\n#{JSON.pretty_generate(report)}\n```"
       file.puts "\nOmitted lanes are not test passes. Full coverage: dispatch Android build with cache_only=false."

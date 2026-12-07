@@ -38,6 +38,7 @@ end
 tests.each do |test|
   owners = jobs.select { |job| assigned?(job, test) }
   errors << "Unassigned: #{test}" if owners.empty?
+  errors << "No primary API37 owner: #{test}" unless owners.any? { |job| job['api'] == 37 }
   puts "#{test}: #{owners.map { |job| "api#{job['api']}/#{job['case']}" }.join(', ')}"
 end
 
@@ -55,8 +56,8 @@ end
 end
 [24, 37].each do |api|
   variants << [root + 'settings.ExternalAudioDispatchTest#selectedExternalAudioDecodesAndDispatchesOnAlarmStream', api, {'external-audio' => true}]
-  variants << [root + 'MetronomeCallVisualTest#captureProductionFixtures', api, {'language' => nil}]
-  %w[native rn both].each do |listener|
+  variants << [root + 'MetronomeCallVisualTest#captureProductionFixtures', api, {'language' => nil}] if api == 37
+  (api == 24 ? %w[both] : %w[native rn both]).each do |listener|
     %w[calls.ListenerAccessTest#osBoundListenerPreservesRepeatedSourceNotifications calls.SummaryNotificationTest#osSummariesDoNotReplaceCallsButMeaningfulSummariesAndRepeatsStillAlert].each do |test|
       variants << [root + test, api, {'listeners' => listener, 'call-source' => true, 'overlay' => 'allow'}]
     end
@@ -77,8 +78,6 @@ variants << [root + 'tools.pulse.PulseScreenTest#timerAndSingleBeepSurviveSwitch
   settings.ContractionRecoveryTest#recoveryDeleteAndEmptyDeleteUseNativeAlertWidth
   ToolsBackNavigationTest#lockedLandscapeDrawerLeavesOnBack
   integrations.ActivationIntegrationTest#coldApprovalHasValidatedIntentAndCannotGrantFromPayloadAlone
-  integrations.ActivationIntegrationTest#requestDetectionTracksExternalStopAndMenuRecreation
-  integrations.ChatIntegrationTest#chatDetectionTracksExternalStopAndMenuRecreation
 ].each { |test| [24, 37].each { |api| variants << [root + test, api, {}] } }
 %w[
   integrations.ChatIntegrationTest#keyboardKeepsHeaderAndWholeSendVisibleWithoutWrites

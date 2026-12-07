@@ -42,7 +42,7 @@ fi
 export ANDROID_SERIAL=emulator-5554
 # A disconnected/hung device must not block cleanup until the job is cancelled.
 adb() { timeout --signal=TERM --kill-after=5 30 adb "$@"; }
-out="$PWD/emulator-evidence"
+out="${EVIDENCE_DIR:-$PWD/emulator-evidence}"
 mkdir -p "$out"
 recorder=''
 test_log=''
