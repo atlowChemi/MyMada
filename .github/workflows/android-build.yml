@@ -48,6 +48,7 @@ jobs:
           ruby .github/scripts/select-android-lanes.rb --self-test
           ruby .github/scripts/render-lane-comment.rb --self-test
           bash .github/scripts/emulator-health.sh --self-test
+          ruby .github/scripts/check-emulator-watchdog.rb
       - name: Select affected emulator lanes
         id: lanes
         env:
