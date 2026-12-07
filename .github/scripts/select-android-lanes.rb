@@ -194,7 +194,7 @@ end
 def self_test(lanes)
   require 'tmpdir'
   check = ->(condition, label) { raise label unless condition }
-  request = 'api24/settings-and-history,api37/metronome-call-visuals'
+  request = 'api24/legacy-settings,api37/metronome-call-visuals'
   options = {event: 'workflow_dispatch', cache_only: 'false', source_sha: 'a' * 40}
   chosen = requested_lanes(lanes, request, **options)
   check.call(chosen.size == 2 && chosen.map { |lane| lane['api'] } == [24, 37], 'Exact targeted selection')
@@ -203,8 +203,8 @@ def self_test(lanes)
     [request, options.merge(cache_only: 'true')],
     [request, options.merge(source_sha: 'master')],
     ['', options], ['api24/missing', options],
-    ['api24/settings-and-history,', options],
-    ['api24/settings-and-history,api24/settings-and-history', options]
+    ['api24/legacy-settings,', options],
+    ['api24/legacy-settings,api24/legacy-settings', options]
   ].each do |value, settings|
     rejected = false
     begin
