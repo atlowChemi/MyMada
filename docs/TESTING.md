@@ -717,6 +717,17 @@ peak memory before tuning it. Aim for roughly 5–10 minutes of instrumentation
 per batch, not an unverified end-to-end promise. Each completed batch publishes
 its own results before the aggregate gate completes.
 
+The first 70-batch run (`47702651178`) used 913.5 allocated emulator-job minutes,
+versus 798.2 in baseline `47645519586` (+14.4%; two new-run failures mean this is
+not a successful equal-coverage comparison). Do not accept the split as a saving.
+The scores job finished Gradle at 22:50:23 and started emulator termination at
+22:50:35, but did not reach artifact upload until 23:07. The watchdog subshell
+was killed while its child `sleep` retained the Actions output pipe. A local
+three-second reproduction confirmed that cancellation still waited three seconds.
+The watchdog now traps termination and kills/reaps its sleeper; the runnable
+`check-emulator-watchdog.rb` verifies both prompt pipe closure and preserved
+timeout diagnostics. Hosted timing verification and batch consolidation remain.
+
 Baseline run `47645519586` took 22m16s (API24) and 22m49s (API37) for the old
 tools jobs, versus 12m46s for API37 Hebrew Oxygen and 12m34s for isolated Vitals.
 Their emulator-action steps took 20m59s, 21m31s, 11m29s and 11m26s respectively.
