@@ -10,7 +10,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import atlow.chemi.mymada.LocalizedComposeTestActivity
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertTrue
@@ -18,7 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 
 class ChatDialogGeometryTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<LocalizedComposeTestActivity>()
 
     private fun chat(direction: LayoutDirection, editing: Boolean) {
         compose.setContent {

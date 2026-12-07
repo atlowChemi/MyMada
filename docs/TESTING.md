@@ -725,6 +725,18 @@ new-batch runtime and queue/runner-minute comparisons still require hosted evide
 
 #### Settings, integrations and navigation follow-up
 
+The first API24 `integrations-legacy-input` run (`47702651178`, artifact
+`16010102294`) passed both Hebrew chat tests, then timed out before all three
+field-test bodies. Logs show 2,070 generic `ComponentActivity` creations:
+the global locale observer repeatedly recreated a host without localized context.
+Both generic Compose-rule consumers now use debug-only
+`LocalizedComposeTestActivity`, which attaches `LocalHelper` like production
+activities. Its verified consumers are `IntegrationFieldErrorTest` and
+`ChatDialogGeometryTest`; selector regressions cover both. A retained EN/HE
+recreation test checks the host's actual resource locale on API24/API37.
+This is a test-host fix; the global observer's behavior for non-localized SDK
+activities remains a separate production audit. Hosted fix validation is pending.
+
 API37 Settings UI, history/store/navigation, and recovery now report independently
 (`settings-and-history`, `settings-history`, `settings-recovery`). API24
 `legacy-settings` selects native text/choice metrics, delay-field and error-caption

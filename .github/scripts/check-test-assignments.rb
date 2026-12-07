@@ -71,6 +71,7 @@ variants << [root + 'tools.vitals.VitalsScreenTest#captionAndTintMetrics', 24, {
 variants << [root + 'helpers.SharedHelpersTest#xmlConstructorsStaticBridgesAndLockedDrawerRetainBehavior', 24, {}]
 variants << [root + 'tools.pulse.PulseScreenTest#timerAndSingleBeepSurviveSwitchingToolsAndRecreatingTheOtherTool', 24, {}]
 %w[
+  integrations.IntegrationFieldErrorTest#hostRetainsSelectedLocaleAfterRecreation
   settings.AdvancedSettingsTest#delayFieldRetainsNativeGeometryInBothLanguages
   settings.DayNightSettingsTest#modeTitleRetainsNativeMetricsInBothLanguages
   settings.ContractionRecoveryTest#recoveryDeleteAndEmptyDeleteUseNativeAlertWidth

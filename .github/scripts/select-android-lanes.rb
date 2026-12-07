@@ -72,6 +72,7 @@ SOURCE_HOSTS = {
   'ui/ScreenToolbar.kt' => %w[HomePage InfoActivityKt PrivacyActivity UtillitiesAndTools SettingsPage MokedPage]
 }.freeze
 HELPER_TESTS = {
+  'LocalizedComposeTestActivity.kt' => %w[integrations.IntegrationFieldErrorTest integrations.ChatDialogGeometryTest],
   'integrations/NativeDetectionAssertions.kt' => %w[integrations.ChatIntegrationTest integrations.ActivationIntegrationTest]
 }.freeze
 
@@ -116,6 +117,7 @@ def select_lanes(lanes, paths, full_reason: nil)
     klass = path[%r{\Aapp/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
     source = path[%r{\Aapp/src/main/java/atlow/chemi/mymada/(.+)\z}, 1]
     helper = path[%r{\Aapp/src/androidTest/java/atlow/chemi/mymada/(.+)\z}, 1]
+    helper ||= 'LocalizedComposeTestActivity.kt' if path == 'app/src/debug/java/atlow/chemi/mymada/LocalizedComposeTestActivity.kt'
     if klass
       owners = test_lanes(lanes, klass)
       return [lanes, "Unassigned test #{path}: full coverage"] if owners.empty?
@@ -254,6 +256,17 @@ def self_test(lanes)
     'Known helper must not hide a global change')
   check.call(select_lanes(lanes, [android_test + 'integrations/UnknownAssertions.kt']).first == lanes,
     'Unknown helpers must retain full fallback')
+  host_path = 'app/src/debug/java/atlow/chemi/mymada/LocalizedComposeTestActivity.kt'
+  host_lanes, = select_lanes(lanes, [host_path])
+  check.call(host_lanes.map { |lane| lane['case'] }.uniq.sort ==
+    %w[integrations-legacy-input integrations-chat chat-theme-alone platform-alone].sort,
+    'Localized Compose host must select both verified consumers')
+  Dir.glob("#{android_test}**/*Test.kt").each do |file|
+    next unless File.read(file).include?('LocalizedComposeTestActivity')
+    consumer = file.delete_prefix(android_test).delete_suffix('.kt').tr('/', '.')
+    check.call(HELPER_TESTS.fetch('LocalizedComposeTestActivity.kt').include?(consumer),
+      "Unmapped localized Compose host consumer: #{consumer}")
+  end
   without_integrations = lanes.reject { |lane| lane['case'].start_with?('integrations-') }
   check.call(select_lanes(without_integrations, [helper]).first == without_integrations,
     'Missing helper owners must retain full fallback')
