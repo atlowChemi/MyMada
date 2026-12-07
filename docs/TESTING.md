@@ -138,7 +138,7 @@ post-recreation selections check callbacks preserve the other restored fields.
 EN/HE normal/large-font and landscape parity checks remain acceptance evidence.
 
 The selector maps `ScoreControls.kt`, both score packages and their fragment
-entry points to API37 `scores-ui`, Pulse's consuming UI/audio tests, and
+entry points to API37 `tools-ui`, Pulse's legacy audio test, and
 `navigation-and-compatibility`, plus the platform baseline. Pulse's tool-switching
 tests and navigation tests also open Apgar and verify its restored selection.
 Selector self-tests verify those owners, both shared-symbol call sites and
@@ -685,10 +685,8 @@ one broad suite on both APIs. Functional UI tests run on API37 in these batches:
 
 | Batch | Contract |
 | --- | --- |
-| `scores-ui` | Apgar/Glasgow choices, recreation, current callbacks and EN/HE layouts |
-| `oxygen-ui`, `oxygen-hebrew` | Oxygen interaction, input/rotation, EN and HE |
-| `pulse-ui` | Pulse UI, timer state, recreation and tool switching |
-| `dictionary-and-helpers` | Dictionary functionality and shared Android helpers |
+| `tools-ui` | Apgar/Glasgow, Oxygen, Pulse, Dictionary and shared Android helpers |
+| `oxygen-hebrew` | Explicit Hebrew Oxygen interaction and recreation |
 | `vitals-alone` | Vitals EN/HE functionality and caption/tint assertions |
 
 API24 `legacy-ui` runs only `VitalsScreenTest#captionAndTintMetrics` and
@@ -705,10 +703,10 @@ Oxygen formula/input boundaries now run as Kotlin JVM tests in `app/src/test`.
 Their assertions are retained; instrumentation keeps Android UI and lifecycle
 checks. A JVM-test-only diff needs build/unit/lint checks, not an emulator.
 
-These slices have **70 canonical entries** versus 58 previously: smaller independently
-reported batches can increase the number of jobs while reducing individual test
-durations and duplicate assertions. A full run is not claimed cheaper until
-setup/runner timings are measured. Known-path changes select only affected
+The revised inventory has **59 canonical entries**, down from the initial 70
+(58 before #236). Measured short primary batches are combined below; focused
+API24 contracts remain. A full run is not claimed cheaper until hosted
+setup/runner timings confirm it. Known-path changes select only affected
 batches plus API24/API37 baseline smoke; global/unknown paths retain all entries.
 
 The initial ceiling remains six concurrent emulator jobs per workflow. Measure
@@ -726,7 +724,21 @@ was killed while its child `sleep` retained the Actions output pipe. A local
 three-second reproduction confirmed that cancellation still waited three seconds.
 The watchdog now traps termination and kills/reaps its sleeper; the runnable
 `check-emulator-watchdog.rb` verifies both prompt pipe closure and preserved
-timeout diagnostics. Hosted timing verification and batch consolidation remain.
+timeout diagnostics. Hosted timing verification remains.
+
+JUnit testcase times from that run justify consolidating compatible batches:
+
+| Consolidated batch | Previous batches | Sum of measured testcase time |
+| --- | --- | --- |
+| `tools-ui` | scores, Oxygen, Pulse, dictionary/helpers | 216.1s |
+| `settings-and-history` | Settings UI, history/store/navigation, recovery | 191.9s |
+| `home-and-integrations` API37 | Home, About/memory, activation, chat, dispatch | 347.2s |
+| `integrations-hebrew` | activation, chat, dispatch Hebrew UI | 111.5s |
+
+These sums exclude runner setup and do not guarantee identical combined runtime
+or ordering behavior. All 181 method/API/image/font/language/state contracts were
+compared before and after consolidation; none were removed. Evidence is retained
+under `evidence/ci-inspections/pr237-batch-timings`.
 
 Baseline run `47645519586` took 22m16s (API24) and 22m49s (API37) for the old
 tools jobs, versus 12m46s for API37 Hebrew Oxygen and 12m34s for isolated Vitals.
@@ -748,15 +760,15 @@ recreation test checks the host's actual resource locale on API24/API37.
 This is a test-host fix; the global observer's behavior for non-localized SDK
 activities remains a separate production audit. Hosted fix validation is pending.
 
-API37 Settings UI, history/store/navigation, and recovery now report independently
-(`settings-and-history`, `settings-history`, `settings-recovery`). API24
+API37 Settings UI, history/store/navigation, and recovery share the measured-small
+`settings-and-history` batch. API24
 `legacy-settings` selects native text/choice metrics, delay-field and error-caption
 geometry, slider styling, day/night title metrics, and recovery/delete alert width.
 The two extracted EN/HE geometry methods reuse the original assertions; the full
 primary behavior tests still call those assertions.
 
-Primary integrations are split into activation, chat and dispatch, with separate
-Hebrew UI batches. Home and About/memory checks also report separately. API24
+Primary integrations and Home/About share `home-and-integrations` on API37;
+localized integration UI shares `integrations-hebrew`. API24
 retains native input/IME/focus/accessibility checks, cold notification approval,
 activation acknowledgement/recreation, and detection-menu lifecycle checks.
 Home/About retain asynchronous detection, native prompt sizing and insets checks.
