@@ -1,5 +1,36 @@
 # Build and verify locally
 
+## Optimization acceptance reconciliation (2026-12-07)
+
+Full run `47918167736` at `ab0242cd` completed 52 selected groups and 259
+JUnit cases with no failures/errors/skips. All 181 instrumentation methods ran
+on API37, including the eight parameterized call/metronome visual fixtures.
+This establishes executed coverage, not published-production visual parity.
+
+For #82, the remaining Stop/permission checklist is complete:
+`MonitorLifecycleTest.repeatedStartAndNotificationStopCleanUpOnlyTheMonitor`
+and `MetronomeControlTest.notificationAndWidgetActionsStopWhileUiBound` passed
+on both APIs. API37 `MetronomeNotificationTest.startStopAndNotificationControls`
+passed with notification permission granted and denied. `NotificationPermissionTest`
+passed grant, deny, dismiss and settings routes; the settings route denies first,
+then regrants using the actual Android Settings switch and verifies the returned
+result and OS permission. Both recreated metronome prompt routes also passed.
+Release run `46831694977`, artifact `15581665883`, preserves the nine fresh-entry
+channel snapshots and user-blocked `runInBg` after Home/metronome registration
+(importance 0, user-locked fields 4). #82 is closed with these explicit links.
+
+For #81, the existing eight-host regressions cover resumed and paused updates,
+recreation and native-menu replacement. `DetectionStateEffectTest` adds a direct
+registration-count check for pause/disposal cleanup, refreshed state on resume
+and current callback ownership. Its hosted execution must pass before acceptance;
+the shared test host's consumer mapping includes this Settings group.
+
+Release run `47928068088` is the new merged-master optimized-release comparison,
+including channel entry orders. Its results are pending. #79's Play Console
+metrics/exemption and Play-signed upgrade remain separate, deferred evidence.
+#83/#84 still require matched published-production visual comparisons; candidate
+screenshots and passing geometry assertions alone do not complete that gate.
+
 API37 CI investigation (master `46269776284`, #213 `46272307538`):
 Chat's keyboard assertion now reads live Compose bounds and host/window geometry
 in one UI-thread turn and waits for the Compose root to match its resized host.
