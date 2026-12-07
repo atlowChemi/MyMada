@@ -143,6 +143,17 @@ class AdvancedSettingsTest {
                 scenario.onActivity {
                     it.displayFragment(SettingsAdvanced(), R.id.advanced)
                 }
+                compose.onNodeWithTag("not").assertIsDisplayed()
+                compose.waitUntil(5_000) {
+                    var ready = false
+                    scenario.onActivity { activity ->
+                        val view = activity.supportFragmentManager.findFragmentById(R.id.frame)?.view
+                        ready = activity.hasWindowFocus() &&
+                            activity.title == activity.getString(R.string.pref_header_advanced) &&
+                            view != null && (view.animation == null || view.animation!!.hasEnded())
+                    }
+                    ready
+                }
                 capture("advanced-$language")
                 for (key in listOf("not", "win", "ride", "loop", "killS")) {
                     val old = preferences.getBoolean(key, false)
