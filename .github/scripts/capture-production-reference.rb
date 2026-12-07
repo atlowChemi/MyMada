@@ -34,7 +34,7 @@ def capture(dir, name)
   File.binwrite("#{dir}/#{name}.png", bytes)
 end
 
-def tap(node)
+def tap_node(node)
   raise 'Missing target' unless node
   l, t, r, b = node.attributes['bounds'].scan(/\d+/).map(&:to_i)
   raise 'Empty target' unless r > l && b > t
@@ -78,9 +78,9 @@ begin
     adb('shell', "settings put system font_scale #{font}; settings put system user_rotation 0")
     launch(dir, language, 'settings')
     capture(dir, 'notifications')
-    tap(nodes.last.find { |n| n.attributes['class'] == 'android.widget.ImageButton' })
+    tap_node(nodes.last.find { |n| n.attributes['class'] == 'android.widget.ImageButton' })
     title = language == 'en' ? 'Advanced settings' : 'הגדרות מתקדמות'
-    tap(nodes.last.find { |n| n.attributes['text'] == title && n.attributes['class'].include?('CheckedTextView') })
+    tap_node(nodes.last.find { |n| n.attributes['text'] == title && n.attributes['class'].include?('CheckedTextView') })
     capture(dir, 'advanced')
   end
   raise 'Postflight failed' unless system('bash', '.github/scripts/emulator-health.sh', 'postflight', ROOT + '/health')
