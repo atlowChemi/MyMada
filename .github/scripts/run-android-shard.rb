@@ -15,6 +15,8 @@ fields = {
 }
 root = File.expand_path('emulator-evidence/groups')
 FileUtils.mkdir_p(root)
+baseline = File.expand_path('emulator-evidence/boot-state')
+abort 'Cannot capture boot-time device state' unless system('bash', '.github/scripts/reset-android-group.sh', 'snapshot', baseline)
 if ENV['GITHUB_STEP_SUMMARY']
   File.open(ENV.fetch('GITHUB_STEP_SUMMARY'), 'a') { |file| file.puts "| Test group | Result | Execution + evidence |\n| --- | --- | --- |" }
 end
@@ -28,7 +30,7 @@ groups.each_with_index do |group, index|
   # Each invocation collects its evidence before the next destructive reset.
   # Keep staged reinstall phases inside one invocation, never reset between them.
   unless index.zero?
-    unless system('bash', '.github/scripts/reset-android-group.sh', out)
+    unless system({'SHARD_BASELINE' => baseline}, 'bash', '.github/scripts/reset-android-group.sh', 'reset', out)
       warn "::error::Device reset failed before #{name}; remaining groups not run"
       exit 1
     end

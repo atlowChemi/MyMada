@@ -698,7 +698,7 @@ timeout bounds failures; group timeouts remain unchanged. Update estimates from
 Before subsequent groups, `reset-android-group.sh` uninstalls app, test APK and
 call-source fixture (permissions, channels, jobs, data and pending intents),
 removes external fixtures/video, clears listener grants, restores display/font/
-rotation/navigation defaults and returns to the launcher. Every group has a
+rotation defaults and the observed boot-time navigation mode, then returns to the launcher. Every group has a
 preflight/postflight health check. Core crash history is not cleared, devices
 are not rebooted, and failures stop that shard without retrying or claiming
 unexecuted groups passed. Staged upgrade/reinstall phases remain inside a group,
@@ -745,6 +745,16 @@ shellcheck .github/scripts/reset-android-group.sh .github/scripts/emulator-smoke
 The runner check verifies group ordering, environment isolation, evidence before
 reset, per-group reporting and stop-on-failure. Hosted multi-group reset/state
 validation and full-run timing are required before acceptance.
+
+First reusable-shard run `47912264256`: build/JVM/lint and four shards passed,
+including both API24 shards. API37 overlay failure exposed reset incorrectly
+forcing three-button navigation; its isolated passing reference used gestures.
+Reset now snapshots/restores the actual boot mode, with a fake-device regression.
+The Hebrew chat capture saved a blank Android starting window; logcat recorded
+`SPLASHSCREEN_EXIT_ANIM` timeout. Chat now uses the existing bounded starting-window
+readiness check before screenshots, and saves the image before the unchanged
+status-color assertion. Failed artifacts `16103070561` and `16101957733` are
+retained under `evidence/ci-inspections/reusable-shards-failures`.
 
 #### Historical batch iterations (superseded by reusable shards above)
 
