@@ -161,12 +161,25 @@ class Target37VisualTest {
         var top = 0
         var color = 0
         var composeToolbar = false
+        var sideInset = 0
+        var background: Bitmap? = null
         scenario.onActivity { activity ->
             top = ViewCompat.getRootWindowInsets(activity.window.decorView)!!
                 .getInsets(WindowInsetsCompat.Type.statusBars()).top
             color = activity.getColor(R.color.ColorPrimary)
             val toolbar = activity.findViewById<android.view.View>(R.id.toolbar)
             composeToolbar = toolbar == null
+            // API24's transparent landscape navigation bar must show the window
+            // background, never the closed RTL drawer translated past its host.
+            if (composeToolbar && android.os.Build.VERSION.SDK_INT == 24) {
+                val decor = activity.window.decorView
+                sideInset = ViewCompat.getRootWindowInsets(decor)!!
+                    .getInsets(WindowInsetsCompat.Type.navigationBars()).right
+                if (sideInset > 0) {
+                    background = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
+                    decor.background.draw(android.graphics.Canvas(background!!))
+                }
+            }
             if (toolbar != null) {
                 val location = IntArray(2)
                 toolbar.getLocationOnScreen(location)
@@ -192,7 +205,14 @@ class Target37VisualTest {
                 image!!.getPixel(image!!.width / 2, top / 2) == color
             }
             assertEquals("Primary color behind status bar", color, image!!.getPixel(image!!.width / 2, top / 2))
+            background?.let { expected ->
+                val x = image!!.width - sideInset / 4
+                val y = image!!.height * 3 / 5
+                assertEquals("Closed drawer must not paint into the navigation inset ($name)",
+                    expected.getPixel(x, y), image!!.getPixel(x, y))
+            }
         } finally {
+            background?.recycle()
             image?.let { frame ->
                 File(context.getExternalFilesDir("target37-visuals"), "$name.png").outputStream().use {
                     frame.compress(Bitmap.CompressFormat.PNG, 100, it)
