@@ -26,6 +26,9 @@ end
 def capture(dir, name)
   xml, tree = nodes
   raise 'App content not visible' unless tree.any? { |n| n.attributes['package'] == PKG }
+  texts = tree.select { |n| n.attributes['package'] == PKG }.map { |n| n.attributes['text'] }.join(' ')
+  hebrew = texts.match?(/[\u0590-\u05ff]/)
+  raise "Wrong displayed language in #{dir}" unless hebrew == dir.include?('-he-')
   windows = adb('shell', 'dumpsys window windows')
   raise 'Starting window still present' if windows.include?("Splash Screen #{PKG}")
   bytes, status = Open3.capture2('timeout', '45', 'adb', '-s', 'emulator-5554', 'exec-out', 'screencap', '-p', binmode: true)
@@ -42,6 +45,8 @@ def tap_node(node)
 end
 
 def launch(dir, language, route)
+  File.write("#{dir}/locale.txt", adb('shell',
+    "CLASSPATH=/data/local/tmp/reference-helper-app.apk:/data/local/tmp/reference-helper-test.apk app_process /system/bin atlow.chemi.mymada.ReferenceLocale #{language}"))
   adb('shell', "am force-stop #{PKG}")
   xml = "<map><string name='lng'>#{language}</string><boolean name='oldU' value='true'/><boolean name='privacy' value='true'/><boolean name='Mapp' value='false'/><set name='Tools'><string>#{route}</string></set><boolean name='not' value='true'/><boolean name='win' value='true'/><boolean name='ride' value='false'/><boolean name='loop' value='false'/><boolean name='killS' value='false'/><string name='timeK'>6</string><boolean name='volumeApp' value='false'/><int name='volumeAppNum' value='2'/><boolean name='cut' value='false'/><boolean name='stat' value='false'/><boolean name='statVib' value='false'/><boolean name='callT4' value='true'/><boolean name='callT6' value='true'/></map>"
   File.write("#{dir}/fixture.xml", xml)
@@ -58,6 +63,8 @@ begin
   adb('shell', 'iptables -w -I OUTPUT ! -o lo -j REJECT && ip6tables -w -I OUTPUT ! -o lo -j REJECT')
   adb('shell', 'iptables -w -C OUTPUT ! -o lo -j REJECT && ip6tables -w -C OUTPUT ! -o lo -j REJECT')
   raise 'Preflight failed' unless system('bash', '.github/scripts/emulator-health.sh', 'preflight', ROOT + '/health')
+  adb('push', Dir.glob('reference-helper/**/app-debug.apk').fetch(0), '/data/local/tmp/reference-helper-app.apk')
+  adb('push', Dir.glob('reference-helper/**/app-debug-androidTest.apk').fetch(0), '/data/local/tmp/reference-helper-test.apk')
   adb('install', '--no-streaming', 'reference.apk')
   package = adb('shell', "dumpsys package #{PKG}")
   raise 'Wrong version' unless package.include?('versionCode=12822')
