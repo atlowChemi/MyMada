@@ -13,13 +13,14 @@ raise 'Reference hash mismatch' unless Digest::SHA256.file('reference.apk').hexd
 
 def adb(*args)
   out, status = Open3.capture2e('timeout', '45', 'adb', '-s', 'emulator-5554', *args)
-  raise out unless status.success?
+  raise "adb #{args.inspect} exited #{status.exitstatus}: #{out}" unless status.success?
   out
 end
 
 def nodes
   adb('shell', 'uiautomator dump /sdcard/reference.xml')
-  xml = adb('shell', 'cat /sdcard/reference.xml')
+  adb('pull', '/sdcard/reference.xml', ROOT + '/latest-hierarchy.xml')
+  xml = File.read(ROOT + '/latest-hierarchy.xml')
   [xml, REXML::Document.new(xml).get_elements('//node')]
 end
 
@@ -45,8 +46,10 @@ def tap_node(node)
 end
 
 def launch(dir, language, route)
+  font = adb('shell', 'settings get system font_scale').strip
+  raise 'Invalid font scale' unless %w[1.0 1.5 2.0].include?(font)
   File.write("#{dir}/locale.txt", adb('shell',
-    "CLASSPATH=/data/local/tmp/reference-helper-app.apk:/data/local/tmp/reference-helper-test.apk app_process /system/bin atlow.chemi.mymada.ReferenceLocale #{language}"))
+    "CLASSPATH=/data/local/tmp/reference-helper-app.apk:/data/local/tmp/reference-helper-test.apk app_process /system/bin atlow.chemi.mymada.ReferenceLocale #{language} #{font}"))
   adb('shell', "am force-stop #{PKG}")
   xml = "<map><string name='lng'>#{language}</string><boolean name='oldU' value='true'/><boolean name='privacy' value='true'/><boolean name='Mapp' value='false'/><set name='Tools'><string>#{route}</string></set><boolean name='not' value='true'/><boolean name='win' value='true'/><boolean name='ride' value='false'/><boolean name='loop' value='false'/><boolean name='killS' value='false'/><string name='timeK'>6</string><boolean name='volumeApp' value='false'/><int name='volumeAppNum' value='2'/><boolean name='cut' value='false'/><boolean name='stat' value='false'/><boolean name='statVib' value='false'/><boolean name='callT4' value='true'/><boolean name='callT6' value='true'/></map>"
   File.write("#{dir}/fixture.xml", xml)
