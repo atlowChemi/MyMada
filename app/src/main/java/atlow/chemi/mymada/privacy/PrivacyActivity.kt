@@ -41,6 +41,7 @@ internal fun policyUrl(language: String): String {
 
 open class PrivacyActivity : PrivacyDetectionActivity() {
     private var webView: WebView? = null
+    private var policyLanguage: String? = null
     private var loading by mutableStateOf(true)
     private var detecting by mutableStateOf(false)
 
@@ -65,7 +66,7 @@ open class PrivacyActivity : PrivacyDetectionActivity() {
                 }, { onOptionsItemSelected(menu.findItem(R.id.action_settings)) }) {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
-                        factory = { createWebView(savedInstanceState?.getBundle("policyWebView")) },
+                        factory = { createWebView(savedInstanceState) },
                     )
                 }
             }
@@ -78,6 +79,7 @@ open class PrivacyActivity : PrivacyDetectionActivity() {
         // WebView uses its LayoutParams to decide whether its HTML viewport may shrink to content.
         view.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         val language = resources.configuration.locales[0].language
+        policyLanguage = language
         val errorUrl = "file:///android_asset/err.html" + if (language == "en") "?lng=en" else ""
         view.settings.javaScriptEnabled = true
         view.settings.builtInZoomControls = false
@@ -94,11 +96,15 @@ open class PrivacyActivity : PrivacyDetectionActivity() {
             }
         }
         view.visibility = View.INVISIBLE
-        if (savedState == null || view.restoreState(savedState) == null) view.loadUrl(policyUrl(language))
+        val history = savedState?.takeIf { it.getString("policyLanguage") == language }?.getBundle("policyWebView")
+        if (history == null || view.restoreState(history) == null) view.loadUrl(policyUrl(language))
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        webView?.let { view -> outState.putBundle("policyWebView", Bundle().also { view.saveState(it) }) }
+        webView?.let { view ->
+            outState.putString("policyLanguage", policyLanguage)
+            outState.putBundle("policyWebView", Bundle().also { view.saveState(it) })
+        }
         super.onSaveInstanceState(outState)
     }
 
