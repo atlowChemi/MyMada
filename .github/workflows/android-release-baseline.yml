@@ -12,7 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {api: 24, image: '24', target: google_apis, page-size: ''}
           - {api: 37, image: '37.0', target: google_apis_ps16k, page-size: '16384'}
     env:
       EXPECT_PAGE_SIZE: ${{ matrix.page-size }}

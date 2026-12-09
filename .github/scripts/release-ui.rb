@@ -2,9 +2,10 @@
 require 'rexml/document'
 
 def node_for(xml, attribute, text)
-  REXML::Document.new(xml).get_elements('//node').find do |node|
+  nodes = REXML::Document.new(xml).get_elements('//node').select do |node|
     node.attributes[attribute].to_s.include?(text) && node.attributes['enabled'] != 'false'
   end
+  nodes.find { |node| node.attributes[attribute] == text } || nodes.first
 end
 
 def center(node)
@@ -28,6 +29,8 @@ if ARGV == ['--self-test']
   xml = '<hierarchy><node text="Zoom in" enabled="true" bounds="[10,20][30,60]"/></hierarchy>'
   raise 'Wrong control center' unless center(node_for(xml, 'text', 'Zoom')) == [20, 40]
   raise 'Missing control accepted' if node_for(xml, 'text', 'missing')
+  send = '<hierarchy><node text="Send to dispatch" bounds="[0,0][100,50]"/><node text="Send" bounds="[0,100][100,150]"/></hierarchy>'
+  raise 'Send matched screen title' unless center(node_for(send, 'text', 'Send')) == [50, 125]
   switch = '<node class="android.widget.Switch" checkable="true" checked="true" enabled="true" bounds="[10,20][30,60]"/>'
   raise 'Wrong switch center' unless center(single_checked_switch("<hierarchy>#{switch}</hierarchy>")) == [20, 40]
   ['', switch + switch].each do |nodes|
