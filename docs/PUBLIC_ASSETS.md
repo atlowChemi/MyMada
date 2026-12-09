@@ -48,6 +48,40 @@ in ruleset `660534030c6c46128c7883e35e5ca3b7`.
 
 Keep the Firebase originals available for older app releases.
 
+## Remote Config and download analytics
+
+Firebase Remote Config parameter `public_assets_base_url` can override the origin
+for both PDFs and privacy HTML without releasing the app. Set it to an HTTPS
+origin such as `https://assets.mymada.atlow.dev` (optional trailing slash; no path,
+credentials, query, fragment or nonstandard port). Missing/invalid values fall
+back to that baked-in origin. Publish a parameter change in Firebase Console.
+The app fetches/activates asynchronously at startup, using the SDK's default
+12-hour minimum fetch interval; the last activated value persists offline.
+Changes apply to subsequent URL lookups, not already open pages/downloads.
+Keep the old host available during rollout and retain identical object names.
+Cached PDFs remain usable and are not invalidated by a hostname change.
+
+The existing Firebase Analytics SDK receives:
+
+| Event | Parameters |
+| --- | --- |
+| `document_cache_hit` | `file_name`, `bytes` |
+| `document_download` | `file_name`, `result` (`success`, `failure`, `cancelled`), `reason` (`missing`, `corrupt_cache`, `refresh`), `bytes`, `duration_ms` |
+
+A successful download event is recorded only after PDF validation and cache
+replacement. Failed/cancelled attempts report bytes written before cleanup.
+These events cover PDF reads, not WebView HTML/subresource requests. Telemetry
+errors cannot prevent reading or saving documents.
+
+Use Analytics custom dimensions for `file_name`, `result`, `reason` and custom
+metrics for `bytes`/`duration_ms` if needed in reports. Analytics supplies device,
+app-version and pseudonymous app-instance context; no hardware ID, FCM token,
+contact details or full URL is added. BigQuery's `user_pseudo_id` supports
+per-installation analysis when export is enabled. Events are best-effort and may
+arrive late offline; compare cache-hit and download events rather than inferring
+cache success from the absence of downloads. Console parameter publication,
+custom report definitions and BigQuery export are separate configuration steps.
+
 ## GitHub Actions publishing
 
 `.github/workflows/public-assets.yml` runs on asset and workflow changes.

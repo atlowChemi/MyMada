@@ -5,13 +5,15 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import android.os.Bundle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.DataInputStream
 import java.io.IOException
-import java.net.URI
+import java.net.URL
 import java.net.HttpURLConnection
 
 internal enum class DocumentKind(val objectName: String) {
@@ -22,31 +24,54 @@ internal data class StoredDocument(val file: File, val pageCount: Int, val cache
     val revision: Long = file.lastModified())
 
 /** Public HTTPS downloads; validated copies remain in app-private storage. */
-internal class DocumentStore(private val directory: File) {
+internal class DocumentStore(private val directory: File,
+    private val track: (String, Bundle) -> Unit = { _, _ -> }) {
     suspend fun load(kind: DocumentKind, refresh: Boolean = false,
         download: suspend (String, File) -> Unit = { path, file ->
-            downloadDocument(URI("https", "assets.mymada.atlow.dev", "/$path", null)
-                .toURL().openConnection() as HttpURLConnection, file)
+            downloadDocument(URL(PublicAssets.url(path)).openConnection() as HttpURLConnection, file)
         }): StoredDocument = withContext(Dispatchers.IO) {
         check(directory.isDirectory || directory.mkdirs())
         val destination = File(directory, kind.objectName)
         if (!refresh && destination.exists()) {
             try {
-                return@withContext StoredDocument(destination, pageCount(destination), true)
+                val stored = StoredDocument(destination, pageCount(destination), true)
+                record("document_cache_hit", kind, Bundle().apply { putLong("bytes", destination.length()) })
+                return@withContext stored
             } catch (_: Exception) {
                 // An interrupted/invalid old copy must not prevent a fresh download.
             }
         }
         val temporary = File.createTempFile("download-", ".pdf", directory)
+        val started = System.nanoTime()
+        val reason = if (refresh) "refresh" else if (destination.exists()) "corrupt_cache" else "missing"
+        var result = "failure"
+        var bytes = 0L
         try {
             download(kind.objectName, temporary)
             ensureActive()
             val pages = pageCount(temporary)
+            bytes = temporary.length()
             check(temporary.renameTo(destination)) { "Cannot save document" }
+            result = "success"
             StoredDocument(destination, pages, false)
+        } catch (cancelled: CancellationException) {
+            result = "cancelled"
+            throw cancelled
         } finally {
+            record("document_download", kind, Bundle().apply {
+                putString("result", result)
+                putString("reason", reason)
+                putLong("bytes", if (result == "success") bytes else temporary.length())
+                putLong("duration_ms", (System.nanoTime() - started) / 1_000_000)
+            })
             temporary.delete()
         }
+    }
+
+    private fun record(event: String, kind: DocumentKind, parameters: Bundle) {
+        parameters.putString("file_name", kind.objectName)
+        // Telemetry must never break cache reads, cleanup or a successful download.
+        runCatching { track(event, parameters) }
     }
 }
 

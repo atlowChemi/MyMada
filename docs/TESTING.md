@@ -7,7 +7,9 @@ select no emulator lanes. Mixed app changes retain their usual selection; the
 asset workflow handles PDF validation and publishing previews independently.
 `DocumentDownloadTest` checks HTTP byte delivery and rejection of errors/redirects.
 Existing `DocumentsTest` covers cached/offline reuse, corrupt copies, cancellation
-and failed refresh preservation; `PrivacyScreenTest` checks bilingual R2 URLs.
+and failed refresh preservation, including download/cache-hit event fields;
+`PrivacyScreenTest` checks bilingual R2 URLs. `PublicAssetsTest` checks HTTPS
+Remote Config overrides, filename escaping and invalid-origin fallback.
 
 The Android build plans affected groups and uploads `lane-selection.json` before
 building APKs. Same-repository PRs immediately call the selection-comment workflow

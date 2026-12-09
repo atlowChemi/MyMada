@@ -38,7 +38,12 @@ private val rasterDispatcher = Dispatchers.IO.limitedParallelism(1)
 internal fun DocumentsScreen(kind: DocumentKind,
     load: (suspend (Boolean) -> StoredDocument)? = null) {
     val context = LocalContext.current
-    val store = remember { DocumentStore(File(context.filesDir, "documents")) }
+    val store = remember {
+        val analytics = com.google.firebase.analytics.FirebaseAnalytics.getInstance(context)
+        DocumentStore(File(context.filesDir, "documents")) { event, parameters ->
+            analytics.logEvent(event, parameters)
+        }
+    }
     var attempt by remember { mutableIntStateOf(0) }
     var document by remember { mutableStateOf<StoredDocument?>(null) }
     var loading by remember { mutableStateOf(true) }

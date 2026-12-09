@@ -36,7 +36,7 @@ internal fun policyUrl(language: String): String {
     val document = if (language == "en")
         "privacy-en.html"
     else "privacy.html"
-    return "https://assets.mymada.atlow.dev/$document"
+    return atlow.chemi.mymada.documents.PublicAssets.url(document)
 }
 
 open class PrivacyActivity : PrivacyDetectionActivity() {
