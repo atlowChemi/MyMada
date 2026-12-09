@@ -1,5 +1,18 @@
 # Build and verify locally
 
+## Shared region contract
+
+Settings and dispatch UI share the localized `R.array.region` from #252.
+Preference migration and dispatch bounds use `DispatchContract.regions`, whose
+Hebrew names remain the locale-independent outgoing team-message contract and whose
+order defines persisted `merhav` indices. `DispatchContractTest` independently
+checks all twelve labels/recipients and invalid-index fallback. `SettingsChoiceTest`
+checks the real dialog's ordered labels and restored selection on API24/API37;
+its migration check covers all twelve RN string indices, idempotence and invalid
+value archival on API37. Existing dispatch/team tests retain independent oracles.
+This is source deduplication, not a measured APK-size or runtime improvement.
+Recipient downloading/authorization remains #239/#8 work.
+
 ## Emulator selection reporting
 
 Changes confined to `public-assets/**` and `.github/workflows/public-assets.yml`
