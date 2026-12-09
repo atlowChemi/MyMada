@@ -10,6 +10,12 @@ unknown-key preservation, last-tool refusal and recreation. Existing
 protocol submenu routing stays with the activity. This is source deduplication,
 not a measured size or runtime gain.
 
+The overlay drag regression refreshes accessibility bounds and waits for the
+post-cancel edge position before its next DOWN. Diagnostic run `48420098304`
+observed cached bounds lagging the live overlay window; a fixed animation sleep
+does not establish correct touch coordinates. Gestures remain single-attempt and
+all resize, cancellation, retention and removal assertions remain required.
+
 ## Shared region contract
 
 Settings and dispatch UI share the localized `R.array.region` from #252.
