@@ -355,7 +355,7 @@ class HomeScreenTest {
                     val dialog = activity.supportFragmentManager.fragments
                         .filterIsInstance<HomeActions.ActionPrompt>().single().requireDialog() as androidx.appcompat.app.AlertDialog
                     val button = dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
-                    assertEquals("עמוד חסימה", button.text.toString())
+                    assertEquals(button.context.getString(R.string.debug_lock), button.text.toString())
                     assertTrue(button.performClick())
                 }
             })

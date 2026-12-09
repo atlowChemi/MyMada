@@ -23,6 +23,7 @@ import atlow.chemi.mymada.calls.CallEvent
 import atlow.chemi.mymada.calls.CallRecovery
 import atlow.chemi.mymada.permissions.NotificationPermission
 import atlow.chemi.mymada.permissions.NotificationChannels
+import atlow.chemi.mymada.helpers.LocalHelper
 import java.util.Calendar
 
 /** Installed receiver identity. Every callback carries its own payload and source action. */
@@ -40,6 +41,7 @@ class GrobootRec : BroadcastReceiver() {
             return
         }
         val preferences = context.getSharedPreferences("Settings", 0)
+        val strings = LocalHelper.onAttach(context)
         val event = CallEvent(intent.getIntExtra("callT", 1), intent.getCharSequenceExtra("text")?.toString() ?: "",
             IntentCompat.getParcelableExtra(intent, "sourceIntent", PendingIntent::class.java))
         val audio = context.getSystemService(AudioManager::class.java)
@@ -53,20 +55,20 @@ class GrobootRec : BroadcastReceiver() {
         val loop = preferences.getBoolean("loop", false)
         if (preferences.getBoolean("not", true)) {
             val manager = context.getSystemService(NotificationManager::class.java)
-            ensureChannel(manager)
+            NotificationChannels.calls(context)
             val dictation = PendingIntentCompat.getActivity(context, System.currentTimeMillis().toInt(),
                 Intent(context, MokedPage::class.java).putExtra("msg", true)
                     .addFlags(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or Intent.FLAG_ACTIVITY_NEW_TASK), 0, false)
             val message = event.type == 4 || event.type == 6
             val notification = NotificationCompat.Builder(context, "notWithWin")
-                .setContentTitle(if (message) "הודעה חדשה באפליקציה!" else "אירוע חדש באפליקציה!")
+                .setContentTitle(strings.getString(if (message) R.string.call_notification_message else R.string.call_notification_event))
                     .setContentText(context.getString(R.string.call_open_alert)).setSmallIcon(R.drawable.ic_siren)
                 .setLargeIcon(BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher))
                 .setVibrate(LongArray(9)).setSound(null).setContentIntent(dictation).setAutoCancel(true)
-                .addAction(R.drawable.ic_edit, "הכתב", dictation)
-                .setTicker(if (message) "התקבלה הודעה חדש באפליקציה!" else "התקבל אירוע חדש באפליקציה!")
+                .addAction(R.drawable.ic_edit, strings.getString(R.string.call_dictate), dictation)
+                .setTicker(strings.getString(if (message) R.string.call_ticker_message else R.string.call_ticker_event))
                 .setStyle(NotificationCompat.BigTextStyle().bigText(event.text)).setGroup("Calls")
-            event.source?.let { notification.addAction(R.drawable.ic_info, "פרטים", it) }
+            event.source?.let { notification.addAction(R.drawable.ic_info, strings.getString(R.string.call_details), it) }
             if (NotificationPermission.granted(context)) {
                 if (preferences.getBoolean("ride", false)) {
                     // Replace calls only: metronome and background-control notifications are unrelated.
@@ -108,10 +110,5 @@ class GrobootRec : BroadcastReceiver() {
         CallRecovery.handled(context, intent, dispatched = true)
     }
 
-    private fun ensureChannel(manager: NotificationManager) {
-        if (Build.VERSION.SDK_INT < 26 || manager.getNotificationChannel("notWithWin") != null) return
-        // Same native Home defaults; background delivery must not depend on opening Home first.
-        NotificationChannels.calls(manager)
-    }
     companion object { private var nextNotificationId = 5000 }
 }

@@ -79,6 +79,11 @@ class DictionaryScreenTest {
                     .check(matches(withText(if (language == "en") "Cancel" else "ביטול")))
                 onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click())
                 assertEquals(0, source.writes.size)
+                onView(withId(R.id.nameTil)).inRoot(isDialog()).check { view, error ->
+                    if (error != null) throw error
+                    assertEquals(if (language == "en") "Enter a term" else "לא כתבת מונח",
+                        (view as com.google.android.material.textfield.TextInputLayout).error.toString())
+                }
                 assertCaptionMetrics()
                 capture("required-$language")
                 if (captionsOnly) {
@@ -138,6 +143,11 @@ class DictionaryScreenTest {
                     .check(matches(withText(if (language == "en") "Save" else "שמור")))
                 onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click())
                 assertEquals(2, source.writes.size) // unchanged edit is rejected
+                onView(withId(R.id.definitionTil)).inRoot(isDialog()).check { view, error ->
+                    if (error != null) throw error
+                    assertEquals(if (language == "en") "The definition has not changed" else "לא שינית את ההגדרה למונח!",
+                        (view as com.google.android.material.textfield.TextInputLayout).error.toString())
+                }
                 assertCaptionMetrics()
                 capture("unchanged-edit-$language")
                 onView(withId(R.id.wordName)).inRoot(isDialog()).perform(replaceText("Changed"), closeSoftKeyboard())
@@ -224,7 +234,8 @@ class DictionaryScreenTest {
             assertEquals("Native caption metrics ${caption.paint.fontMetricsInt}; min=${caption.minHeight}/${caption.minimumHeight}",
                 reference.measuredHeight, caption.height)
             if (android.os.Build.VERSION.SDK_INT == 24 && view.resources.configuration.fontScale == 1f &&
-                view.resources.displayMetrics.densityDpi == 420)
+                view.resources.displayMetrics.densityDpi == 420 &&
+                view.resources.configuration.locales[0].language in listOf("he", "iw"))
                 assertEquals("Retained native API24 required/unchanged caption reference", 43, caption.height)
         }
     }

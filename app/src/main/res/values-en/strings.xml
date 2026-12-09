@@ -169,18 +169,18 @@
         <item>11</item>
     </string-array>
     <string-array name="region">
-        <item>ירושלים</item>
-        <item>איילון</item>
-        <item>אשר</item>
-        <item>גלבוע</item>
-        <item>דן</item>
-        <item>ירדן</item>
-        <item>ירקון</item>
-        <item>כרמל</item>
-        <item>לכיש</item>
-        <item>נגב</item>
-        <item>שרון</item>
-        <item>מוקד 4</item>
+        <item>Jerusalem</item>
+        <item>Ayalon</item>
+        <item>Asher</item>
+        <item>Gilboa</item>
+        <item>Dan</item>
+        <item>Jordan</item>
+        <item>Yarkon</item>
+        <item>Carmel</item>
+        <item>Lachish</item>
+        <item>Negev</item>
+        <item>Sharon</item>
+        <item>Dispatch 4</item>
     </string-array>
     <string name="goodVitalsOLD">%9$s vitals normal range:\npulse: %1$d-%2$d\nbreathing: %3$d-%4$d\nblood pressure: %5$d-%6$d/%7$d-%8$d</string>
     <string-array name="goodVitals">

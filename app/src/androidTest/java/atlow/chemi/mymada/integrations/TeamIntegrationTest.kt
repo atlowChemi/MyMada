@@ -66,6 +66,7 @@ class TeamIntegrationTest {
         context.getSharedPreferences("Settings", 0).edit().putBoolean("realM", true)
             .putBoolean("pickedMoked", true).putBoolean("Mapp", false).putInt("merhav", 0).commit()
         instrumentation.runOnMainSync { LocalHelper.setLocale(context, language) }
+        val roles = LocalHelper.onAttach(context).resources.getStringArray(R.array.team_roles)
         ActivityScenario.launch(MokedPage::class.java).use { scenario ->
             fun team(activity: MokedPage) = activity.supportFragmentManager.fragments.filterIsInstance<MainActivity2>().single()
             scenario.onActivity {
@@ -101,7 +102,7 @@ class TeamIntegrationTest {
             compose.onNodeWithTag("member-name").performTextReplacement("Fixture Member")
             compose.onNodeWithTag("member-role").performTouchInput { click() }
             capture("roles-open", language)
-            androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.equalTo(TeamContract.roles[2]))
+            androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.equalTo(roles[2]))
                 .inRoot(androidx.test.espresso.matcher.RootMatchers.isPlatformPopup()).perform(androidx.test.espresso.action.ViewActions.click())
             scenario.recreate()
             android.util.Log.i("TeamFixture", "Restored draft")
@@ -109,7 +110,7 @@ class TeamIntegrationTest {
             capture("restored-draft", language)
             androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withClassName(org.hamcrest.Matchers.endsWith("AppCompatSpinner")))
                 .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
-                .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.withSpinnerText(TeamContract.roles[2])))
+                .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.withSpinnerText(roles[2])))
             compose.onNodeWithTag("member-save").performClick()
             instrumentation.waitForIdleSync()
             androidx.test.espresso.Espresso.closeSoftKeyboard()
@@ -124,7 +125,7 @@ class TeamIntegrationTest {
             androidx.test.espresso.Espresso.closeSoftKeyboard()
             capture("edit", language)
             compose.onNodeWithTag("member-role").performTouchInput { click() }
-            androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.equalTo(TeamContract.roles[6]))
+            androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.equalTo(roles[6]))
                 .inRoot(androidx.test.espresso.matcher.RootMatchers.isPlatformPopup()).perform(androidx.test.espresso.action.ViewActions.click())
             compose.onNodeWithTag("member-save").performClick()
             scenario.onActivity {

@@ -128,6 +128,7 @@ private fun DictionaryEditor(edit: Boolean, name: String, definition: String, or
     val currentDismiss by rememberUpdatedState(dismiss)
     val pendingText = stringResource(R.string.dictionary_pending)
     val failureText = stringResource(R.string.dictionary_write_error)
+    val resources = androidx.compose.ui.platform.LocalResources.current
     var dialog by remember { mutableStateOf<AlertDialog?>(null) }
     DisposableEffect(Unit) {
         val content = LayoutInflater.from(context).inflate(R.layout.new_word_dialog, null)
@@ -158,8 +159,8 @@ private fun DictionaryEditor(edit: Boolean, name: String, definition: String, or
         alert.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
             val n = term.text.toString().trim(); val d = meaning.text.toString().trim()
             val unchanged = edit && n == originalName && d == originalDefinition
-            termLayout.error = when { n.isEmpty() -> "לא כתבת מונח"; unchanged -> "לא שינית את שם המונח"; else -> null }
-            meaningLayout.error = when { d.isEmpty() -> "לא כתבת הגדרה למונח!"; unchanged -> "לא שינית את ההגדרה למונח!"; else -> null }
+            termLayout.error = when { n.isEmpty() -> resources.getString(R.string.dictionary_term_required); unchanged -> resources.getString(R.string.dictionary_term_unchanged); else -> null }
+            meaningLayout.error = when { d.isEmpty() -> resources.getString(R.string.dictionary_definition_required); unchanged -> resources.getString(R.string.dictionary_definition_unchanged); else -> null }
             for (layout in listOf(termLayout, meaningLayout)) {
                 layout.isErrorEnabled = layout.error != null
                 // Material's new caption top inset was absent from the published dialog.

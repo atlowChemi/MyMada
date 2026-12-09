@@ -54,9 +54,9 @@ internal fun CallPopupScreen(event: CallEvent, text: CallText, onClose: () -> Un
             val bottom = bars.getBottom(density).toFloat()
             drawRect(barColor, Offset(0f, size.height - bottom), Size(size.width, bottom))
         }.systemBarsPadding(), content = {
-            CallTextView(if (event.type == 4 || event.type == 6) "הודעה חדשה!" else "אירוע חדש!",
+            CallTextView(stringResource(if (event.type == 4 || event.type == 6) R.string.call_message_title else R.string.call_event_title),
                 30f, R.id.newC, R.color.White, Modifier.background(colorResource(R.color.OldPrimary)), padding = 15)
-            CallTextView(when (event.type) { 2 -> "קבוצה"; 3, 5 -> "משמרת"; 4 -> "הודעה מנהלתית"; 6 -> "שירות"; else -> "כונן" },
+            CallTextView(stringResource(when (event.type) { 2 -> R.string.call_type_group; 3, 5 -> R.string.call_type_shift; 4 -> R.string.call_type_admin; 6 -> R.string.call_type_service; else -> R.string.call_type_on_call }),
                 19f, R.id.msgType, R.color.ColorAqua, padding = 15, flash = event.type == 4)
             CallTextView(text.address, 35f, R.id.Address, padding = 15, lines = if (text.plain) 5 else 3)
             val codes = SpannableString(if (text.plain) "" else "${text.dispatchCode}\n${text.medicalCode}").apply {

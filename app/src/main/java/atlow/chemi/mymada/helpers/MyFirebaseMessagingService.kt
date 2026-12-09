@@ -59,15 +59,24 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         fun publish(context: Context, route: PushRoute) {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             // FCM can start the process before Home has ever created channels.
-            NotificationChannels.push(manager)
+            NotificationChannels.push(context)
             if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context,
                     Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
             val pending = destination(context, route)?.let {
                 PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             }
+            val strings = LocalHelper.onAttach(context)
+            val title = when (route.kind) {
+                PushRoute.Kind.CHAT -> strings.getString(R.string.push_chat_title)
+                PushRoute.Kind.REQUEST -> strings.getString(R.string.push_request_title)
+                PushRoute.Kind.ACTIVATION -> strings.getString(R.string.push_activation_title)
+                PushRoute.Kind.GENERIC -> route.title
+            }
+            val message = if (route.kind == PushRoute.Kind.ACTIVATION)
+                strings.getString(R.string.push_activation_message, route.code) else route.message
             val notification = NotificationCompat.Builder(context, "Push")
-                .setSmallIcon(R.drawable.ic_siren).setContentTitle(route.title)
-                .setContentText(route.message).setStyle(NotificationCompat.BigTextStyle().bigText(route.message))
+                .setSmallIcon(R.drawable.ic_siren).setContentTitle(title)
+                .setContentText(message).setStyle(NotificationCompat.BigTextStyle().bigText(message))
                 .setDefaults(NotificationCompat.DEFAULT_ALL).setAutoCancel(true).setContentIntent(pending).build()
             val id = if (route.kind == PushRoute.Kind.ACTIVATION) (route.key + route.code).hashCode()
                 else System.currentTimeMillis().toInt()

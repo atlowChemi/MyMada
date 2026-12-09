@@ -65,7 +65,7 @@ internal fun TeamScreen(members: List<Volunteer>, onEdit: (Int) -> Unit, onDelet
                             Box(Modifier.fillMaxWidth()) {
                                 Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 28.dp, top = 8.dp, bottom = 6.dp)) {
                                     Text(member.name, fontFamily = font, fontSize = 15.sp, lineHeight = 18.sp, color = colorResource(R.color.album_title))
-                                    Text(TeamContract.roles[member.job], fontFamily = font, fontSize = 12.sp, lineHeight = 16.sp, color = Color.Black)
+                                    Text(androidx.compose.ui.res.stringArrayResource(R.array.team_roles)[member.job], fontFamily = font, fontSize = 12.sp, lineHeight = 16.sp, color = Color.Black)
                                 }
                                 Box(Modifier.align(Alignment.CenterEnd)) {
                                     IconButton(onClick = { menu = true }, modifier = Modifier.offset(x = 12.dp).size(48.dp).testTag("team-menu-$index")) {

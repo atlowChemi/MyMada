@@ -19,7 +19,7 @@ class SettingsChoiceDialog : DialogFragment() {
         val preferences = activity.getSharedPreferences("Settings", 0)
         val language = Locale.forLanguageTag(LocalHelper.getLanguage(activity)).language
         val selected = if (region) preferences.getInt("merhav", 0) else if (language == "he" || language == "iw") 0 else 1
-        val choices = if (region) arrayOf("ירושלים", "איילון", "אשר", "גלבוע", "דן", "ירדן", "ירקון", "כרמל", "לכיש", "נגב", "שרון", "מוקד 4")
+        val choices = if (region) resources.getStringArray(R.array.region)
             else arrayOf("עברית", "English")
         return AlertDialog.Builder(activity, R.style.SettingsNativeAlertTheme)
             .setTitle(if (region) R.string.pref_title_region else R.string.pref_title_lang)
