@@ -21,13 +21,10 @@ cleanup() {
 trap cleanup EXIT
 [[ $(adb shell id -u | tr -d '\r') == 0 ]]
 adb shell 'iptables -w -C OUTPUT ! -o lo -j REJECT && ip6tables -w -C OUTPUT ! -o lo -j REJECT'
-keytool -genkeypair -keystore "$scratch/key.p12" -storepass persistence-only -keypass persistence-only \
-  -alias fixture -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Disposable release upgrade check'
 for build in comparison baseline; do
-  "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign --ks "$scratch/key.p12" \
-    --ks-pass pass:persistence-only --key-pass pass:persistence-only \
-    --out "$scratch/$build.apk" "$build/app-release-unsigned.apk"
-  sha256sum "$build/app-release-unsigned.apk" "$scratch/$build.apk" >> "$out/installed-hashes.txt"
+  cp "$build.apk" "$scratch/$build.apk"
+  "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$scratch/$build.apk" > "$out/$build-certificate.txt"
+  sha256sum "$scratch/$build.apk" >> "$out/installed-hashes.txt"
 done
 
 exercise() {
@@ -60,9 +57,11 @@ for kind in native rn saved; do
     adb shell "chown -R $uid:$uid /data/user/0/$package/shared_prefs; chcon -R $label /data/user/0/$package/shared_prefs"
     [[ $(adb shell ls -Zd "/data/user/0/$package/shared_prefs/Settings.xml" | awk '{print $1}') == "$label" ]]
     adb shell ls -lZd "/data/user/0/$package" "/data/user/0/$package/shared_prefs/Settings.xml" > "$out/$kind-$initial-labels.txt"
-    exercise "$kind-$initial-first"
+    if [[ $initial == baseline ]]; then exercise "$kind-$initial-first"; fi
     if [[ $initial == comparison ]]; then
       timeout --signal=TERM --kill-after=5 300 adb install --no-streaming -r "$scratch/baseline.apk"
+      adb shell dumpsys package "$package" > "$out/$kind-upgraded-package.txt"
+      grep -q 'versionCode=12830' "$out/$kind-upgraded-package.txt"
       exercise "$kind-upgraded"
     fi
     exercise "$kind-$initial-cold"

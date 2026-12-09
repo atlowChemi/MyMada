@@ -1,119 +1,14 @@
 name: Android release baseline
-
 on:
   workflow_dispatch:
-    inputs:
-      channel_order_evidence:
-        description: Record fresh-install background channel entry orders on the existing emulator
-        type: boolean
-        default: false
-      comparison_ref:
-        description: Accepted baseline commit to compare on the same emulator
-        default: 11c20c6c69f9891f9d3c96bfe99dd238946f38a2
-        type: string
-  pull_request:
-    paths:
-      - '.github/workflows/android-release-baseline.yml'
-      - '.github/scripts/release-baseline.sh'
-      - '.github/scripts/release-size.rb'
-      - '.github/scripts/release-startup.sh'
-      - '.github/scripts/release-timings.rb'
-      - '.github/scripts/release-persistence.rb'
-      - '.github/scripts/release-persistence.sh'
-      - '.github/scripts/release-features.sh'
-      - '.github/scripts/release-ui.rb'
-      - 'app/**'
-      - 'build.gradle'
-      - 'gradle.properties'
-      - 'gradle/**'
-
 permissions:
   contents: read
-
-concurrency:
-  group: release-baseline-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  measure:
-    # Optional measurement on optimization PRs; ordinary PRs keep their existing CI.
-    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'perf/') }}
+  play-release:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
-        with:
-          distribution: temurin
-          java-version: '17.0.17+10'
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        with:
-          cmdline-tools-version: '16111833'
-          accept-android-sdk-licenses: false
-          packages: ''
-      - run: bash .github/scripts/install-sdk.sh
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        with:
-          cache-read-only: true
-      - name: Check archive accounting
-        run: ruby .github/scripts/release-size.rb --self-test
-      - name: Build and measure unchanged release configuration
-        run: bash .github/scripts/release-baseline.sh
-      - name: Preserve measurement and release-quality evidence
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-baseline-${{ github.sha }}
-          path: |
-            release-baseline/
-            app/build/reports/lint-results-release.*
-            app/build/test-results/testReleaseUnitTest/
-          if-no-files-found: error
-          retention-days: 30
-      - name: Prepare offline release feature fixtures
-        run: |
-          bash .github/scripts/download-test-fixtures.sh
-          ./gradlew -p app/src/androidTest/fixtures/call-source assembleDebug --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx2g'
-          mkdir -p release-fixtures/documents
-          cp app/src/androidTest/fixtures/call-source/build/outputs/apk/debug/*.apk release-fixtures/call-source.apk
-          cp app/src/androidTest/assets/ci-fixtures/*.pdf release-fixtures/documents/
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-fixtures-${{ github.sha }}
-          path: release-fixtures/
-          if-no-files-found: error
-          retention-days: 2
-      - name: Check out accepted comparison source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.comparison_ref || '11c20c6c69f9891f9d3c96bfe99dd238946f38a2' }}
-          path: comparison-source
-          persist-credentials: false
-      - name: Build baseline with the same host and toolchain
-        working-directory: comparison-source
-        run: bash .github/scripts/release-baseline.sh
-      - name: Preserve comparison build
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: comparison-baseline-${{ github.sha }}
-          path: comparison-source/release-baseline/
-          if-no-files-found: error
-          retention-days: 30
-      - name: Remove comparison build intermediates
-        if: ${{ always() }}
-        run: |
-          rm -rf comparison-source "$RUNNER_TEMP"/baseline-api24-armv7 "$RUNNER_TEMP"/baseline-api37-arm64 "$RUNNER_TEMP"/baseline-api37-x86_64
-          rm -f "$RUNNER_TEMP/baseline.apks" "$RUNNER_TEMP/baseline-only.p12" "$RUNNER_TEMP/bundletool-1.18.3.jar"
-  startup:
-    needs: measure
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 2
       matrix:
         include:
           - {api: 24, image: '24', target: google_apis, page-size: ''}
@@ -121,46 +16,34 @@ jobs:
     env:
       EXPECT_PAGE_SIZE: ${{ matrix.page-size }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
         with:
           distribution: temurin
           java-version: '17.0.17+10'
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
         with:
           cmdline-tools-version: '16111833'
           accept-android-sdk-licenses: false
           packages: ''
       - run: bash .github/scripts/install-sdk.sh
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
         with:
-          name: release-baseline-${{ github.sha }}
-          path: baseline-artifact
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: comparison-baseline-${{ github.sha }}
-          path: comparison-artifact
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: release-fixtures-${{ github.sha }}
-          path: release-fixtures
-      - name: Prepare measurement and emulator
+          cache-read-only: true
+      - name: Prepare exact Play APKs and offline fixtures
         run: |
-          mkdir baseline
-          mv baseline-artifact/release-baseline/app-release-unsigned.apk baseline/
-          mv baseline-artifact/release-baseline/toolchain.txt baseline/
-          rm -rf baseline-artifact
-          mkdir comparison
-          mv comparison-artifact/app-release-unsigned.apk comparison/
-          mv comparison-artifact/toolchain.txt comparison/
-          rm -rf comparison-artifact
-          ruby .github/scripts/release-timings.rb --self-test
-          ruby .github/scripts/release-persistence.rb --self-test
-          ruby .github/scripts/release-ui.rb --self-test
+          curl --fail --location https://github.com/atlowChemi/MyMada/releases/download/ci-fixtures-v1/actual12822-universal.apk -o comparison.apk
+          curl --fail --location https://github.com/atlowChemi/MyMada/releases/download/ci-fixtures-v1/actual12830-universal.apk -o baseline.apk
+          echo 'b08c3d812f4781cfc667edf4240c917350c8083ea91cdb95bc971e0524c09179  comparison.apk' | sha256sum -c
+          echo '6f8f431762f53b4be4415f44656fc8ce2d209ef6843839da0b28c79dd274be6b  baseline.apk' | sha256sum -c
+          bash .github/scripts/download-test-fixtures.sh
+          ./gradlew -p app/src/androidTest/fixtures/call-source assembleDebug --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx2g'
+          mkdir -p release-fixtures/documents
+          cp app/src/androidTest/fixtures/call-source/build/outputs/apk/debug/*.apk release-fixtures/call-source.apk
+          cp app/src/androidTest/assets/ci-fixtures/*.pdf release-fixtures/documents/
           sudo rm -rf "${ANDROID_HOME:?}/ndk" /usr/share/dotnet
-          test -x "$ANDROID_HOME/cmdline-tools/16111833/bin/avdmanager"
           rm -rf "${ANDROID_HOME:?}/cmdline-tools/latest"
           ln -s 16111833 "$ANDROID_HOME/cmdline-tools/latest"
           sudo chmod 666 /dev/kvm
@@ -168,8 +51,8 @@ jobs:
             mkdir -p "$HOME/.android"
             echo 'GLDMA = off' >> "$HOME/.android/advancedFeatures.ini"
           fi
-      - name: Measure isolated optimized-release launches
-        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+      - name: Verify Play-signed upgrade and release features
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: '37.0'
           system-image-api-level: ${{ matrix.image }}
@@ -181,33 +64,21 @@ jobs:
           disk-size: 2G
           emulator-options: -no-window -accel on -gpu ${{ matrix.api == 24 && 'swangle' || 'swiftshader' }} -no-snapshot -noaudio -no-boot-anim -no-metrics
           disable-animations: true
-          disable-spellchecker: true
           pre-emulator-launch-script: bash .github/scripts/emulator-smoke.sh isolate
           script: |
-            mkdir -p release-startup
-            lscpu > release-startup/host.txt
-            bash .github/scripts/release-startup.sh comparison "$PWD/release-startup/baseline-first"
-            bash .github/scripts/release-startup.sh baseline "$PWD/release-startup/candidate-first"
-            bash .github/scripts/release-startup.sh baseline "$PWD/release-startup/candidate-second"
-            bash .github/scripts/release-startup.sh comparison "$PWD/release-startup/baseline-second"
-            CHANNEL_ORDER_EVIDENCE=${{ inputs.channel_order_evidence || false }} bash .github/scripts/release-persistence.sh
-      - name: Retain samples and diagnostics
+            adb root
+            adb wait-for-device
+            adb shell 'iptables -w -I OUTPUT ! -o lo -j REJECT && ip6tables -w -I OUTPUT ! -o lo -j REJECT'
+            bash .github/scripts/emulator-health.sh preflight emulator-evidence/health
+            CHANNEL_ORDER_EVIDENCE=true bash .github/scripts/release-persistence.sh
+      - name: Preserve release evidence
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: release-startup-api${{ matrix.api }}-${{ github.sha }}
+          name: play12830-api${{ matrix.api }}-${{ github.sha }}
           path: |
-            release-startup/
             release-persistence/
             release-features/
             release-channel-orders/
             emulator-evidence/
-          if-no-files-found: error
           retention-days: 30
-      - name: Remove disposable measurement files
-        if: ${{ always() }}
-        run: |
-          rm -rf baseline baseline-artifact comparison comparison-artifact "$RUNNER_TEMP/startup-preferences"
-          rm -f "$RUNNER_TEMP/startup-only.p12" "$RUNNER_TEMP/startup.apk" "$RUNNER_TEMP/startup.apk.idsig"
-          rm -rf "$RUNNER_TEMP/release-persistence"
-          rm -rf release-fixtures
