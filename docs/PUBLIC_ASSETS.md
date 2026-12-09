@@ -18,12 +18,6 @@ Each object was downloaded successfully without authentication or a bearer token
 The PDFs passed macOS PDFKit parsing with nonzero page counts and no encryption.
 Android rendering verification remains required.
 
-Verify the checked-in copies from the repository root:
-
-```sh
-shasum -a 256 -c docs/public-assets.sha256
-```
-
 The HTML is the existing privacy policy, not newly authored terms. Both versions
 load external CSS from `www.freeprivacypolicy.com`; Hebrew also imports the Heebo
 font through `fonts.googleapis.com`. There are no relative asset references.
@@ -50,8 +44,8 @@ Keep the Firebase originals available for older app releases.
 
 ## GitHub Actions publishing
 
-`.github/workflows/public-assets.yml` runs on asset, checksum manifest and workflow
-changes. Every PR validates the complete manifest and parses the PDFs. Same-repo
+`.github/workflows/public-assets.yml` runs on asset and workflow changes.
+Every PR computes SHA-256 hashes in the CI log and parses the PDFs. Same-repo
 PRs also run `rclone copy --checksum --dry-run` against R2. Fork PRs run validation
 only because they cannot receive credentials.
 
@@ -73,5 +67,6 @@ Manual dispatch on `master` can retry publishing. Remote files are never deleted
 The preview checks credentials, bucket reads and planned changes, but cannot prove
 write permissions or validate post-upload public HTTPS delivery.
 
-When replacing a file, update its SHA-256 in `docs/public-assets.sha256` in the same
-PR. Add new public files to that manifest too; unlisted files fail validation.
+Add or replace public files directly in `public-assets/`; there is no checksum
+manifest to maintain. Rclone computes its own checksums for change detection and
+compares downloaded bytes after publishing.

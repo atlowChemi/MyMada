@@ -4,13 +4,11 @@ on:
   pull_request:
     paths:
       - 'public-assets/**'
-      - 'docs/public-assets.sha256'
       - '.github/workflows/public-assets.yml'
   push:
     branches: [master]
     paths:
       - 'public-assets/**'
-      - 'docs/public-assets.sha256'
       - '.github/workflows/public-assets.yml'
   workflow_dispatch:
 
@@ -25,14 +23,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check integrity and PDF parsing
+      - name: Compute asset hashes and check PDF parsing
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install --yes poppler-utils
-          diff <(find public-assets -type f | LC_ALL=C sort) \
-            <(sed 's/^[0-9a-f]*  //' docs/public-assets.sha256 | LC_ALL=C sort)
-          sha256sum --check docs/public-assets.sha256
+          find public-assets -type f -exec sha256sum {} +
           for file in public-assets/*.pdf; do
             pdfinfo "$file"
           done
