@@ -81,7 +81,7 @@ class PlatformSmokeTest {
             }
             var metroLabel = ""
             screen.onActivity {
-                metroLabel = it.getString(atlow.chemi.mymada.settings.toolOptions.first { option -> option.first == "metro" }.second)
+                metroLabel = it.getString(R.string.button_d)
             }
             compose.onNodeWithText(metroLabel).performScrollTo().performClick().assertIsOn()
             screen.recreate()

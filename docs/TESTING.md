@@ -1,5 +1,15 @@
 # Build and verify locally
 
+## Shared tool catalog
+
+`ToolCatalogTest` independently fixes the nine persisted `Tools` keys, label IDs
+and ordered menu destinations. Settings and navigation consume that shared catalog.
+`ToolSettingsTest` retains independent labels and checks bilingual toggles,
+unknown-key preservation, last-tool refusal and recreation. Existing
+`ToolsBackNavigationTest` covers restored routes and metronome intent overrides;
+protocol submenu routing stays with the activity. This is source deduplication,
+not a measured size or runtime gain.
+
 ## Shared region contract
 
 Settings and dispatch UI share the localized `R.array.region` from #252.

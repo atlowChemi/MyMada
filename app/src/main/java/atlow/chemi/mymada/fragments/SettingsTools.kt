@@ -14,7 +14,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.settings.ToolSettingsScreen
-import atlow.chemi.mymada.settings.toolOptions
+import atlow.chemi.mymada.tools.toolOptions
 import com.google.android.material.snackbar.Snackbar
 
 /** Retain the saved Fragment identity while Compose owns settings state and layout. */
@@ -29,7 +29,7 @@ class SettingsTools : Fragment() {
             id = R.id.compose_tools_settings
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             val preferences = requireContext().getSharedPreferences("Settings", 0)
-            val defaults = toolOptions.map { it.first }.toSet()
+            val defaults = toolOptions.map { it.key }.toSet()
             setContent {
                 var selected by remember { mutableStateOf(preferences.getStringSet("Tools", defaults)!!.toSet()) }
                 LifecycleResumeEffect(Unit) {
