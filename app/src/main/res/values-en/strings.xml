@@ -180,7 +180,7 @@
         <item>Lachish</item>
         <item>Negev</item>
         <item>Sharon</item>
-        <item>Dispatch 4</item>
+        <item>Moked 4</item>
     </string-array>
     <string name="goodVitalsOLD">%9$s vitals normal range:\npulse: %1$d-%2$d\nbreathing: %3$d-%4$d\nblood pressure: %5$d-%6$d/%7$d-%8$d</string>
     <string-array name="goodVitals">
