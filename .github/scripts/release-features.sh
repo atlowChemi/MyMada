@@ -160,6 +160,23 @@ for route in 'BLS protocol' 'ALS protocol' '"Handling the deceased" pamphlet'; d
   wait_ui content-desc 'Page 1 of '
   adb exec-out screencap -p > "$out/document-${route//[^a-zA-Z]/_}.png"
 done
+# A pre-authorized fixture checks dispatch UI/intent behavior, not live activation.
+# Stop at the external SMS composer; never send an SMS to a real dispatch number.
+launch MokedPage
+tap_ui text 'CUSTOM MESSAGE'
+tap_ui content-desc 'Type your message do the dispatch.'
+adb shell input text 'CI-release12830-test-only'
+adb shell input keyevent KEYCODE_BACK
+tap_ui text 'Send'
+wait_ui text 'Please approve before sending'
+cp "$out/ui.xml" "$out/dispatch-preview.xml"
+adb exec-out screencap -p > "$out/dispatch-preview.png"
+tap_ui text 'OK'
+wait_ui text 'CI-release12830-test-only'
+cp "$out/ui.xml" "$out/dispatch-composer.xml"
+adb shell dumpsys activity activities > "$out/dispatch-composer-activities.txt"
+adb exec-out screencap -p > "$out/dispatch-composer.png"
+adb shell input keyevent KEYCODE_BACK
 adb logcat -b crash -d -v brief > "$out/crashes.txt"
 if grep -F 'Process: atlow.chemi.mymada,' "$out/crashes.txt"; then exit 1; fi
 bash .github/scripts/emulator-health.sh postflight "$out/health"

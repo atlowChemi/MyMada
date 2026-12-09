@@ -15,7 +15,7 @@ def fixture(kind)
   root.add_element('set', {'name' => 'Tools'}).add_element('string').text = kind == 'features' ? 'prot' : 'contrac'
   if kind == 'features'
     root.get_elements('boolean').find { |e| e.attributes['name'] == 'Mapp' }.attributes['value'] = 'true'
-    {'realM' => true, 'win' => false, 'not' => true, 'Nsou' => false, 'Nvib' => false}.each do |key, value|
+    {'realM' => true, 'pickedMoked' => true, 'win' => false, 'not' => true, 'Nsou' => false, 'Nvib' => false}.each do |key, value|
       root.add_element('boolean', {'name' => key, 'value' => value.to_s})
     end
     return xml.to_s

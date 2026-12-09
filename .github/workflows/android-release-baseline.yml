@@ -34,10 +34,15 @@ jobs:
           cache-read-only: true
       - name: Prepare exact Play APKs and offline fixtures
         run: |
-          curl --fail --location https://github.com/atlowChemi/MyMada/releases/download/ci-fixtures-v1/actual12822-universal.apk -o comparison.apk
+          curl --fail --location https://github.com/atlowChemi/MyMada/releases/download/ci-fixtures-v1/play12822-universal.apk -o comparison.apk
           curl --fail --location https://github.com/atlowChemi/MyMada/releases/download/ci-fixtures-v1/actual12830-universal.apk -o baseline.apk
-          echo 'b08c3d812f4781cfc667edf4240c917350c8083ea91cdb95bc971e0524c09179  comparison.apk' | sha256sum -c
+          echo '19020d7d29d321bf974d67dfc8598870a40e546b251b3aaaab858b18140a88fa  comparison.apk' | sha256sum -c
           echo '6f8f431762f53b4be4415f44656fc8ce2d209ef6843839da0b28c79dd274be6b  baseline.apk' | sha256sum -c
+          mkdir -p emulator-evidence
+          for apk in comparison baseline; do
+            "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk.apk" > "emulator-evidence/$apk-certificate.txt"
+            grep -q 'Signer: certificate SHA-256 digest: 5941a1b4666c2e9483b22e16e7253a56aa61550ee8dc83bf0c9214de5fa80602' "emulator-evidence/$apk-certificate.txt"
+          done
           bash .github/scripts/download-test-fixtures.sh
           ./gradlew -p app/src/androidTest/fixtures/call-source assembleDebug --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx2g'
           mkdir -p release-fixtures/documents
@@ -71,6 +76,7 @@ jobs:
             adb shell 'iptables -w -I OUTPUT ! -o lo -j REJECT && ip6tables -w -I OUTPUT ! -o lo -j REJECT'
             bash .github/scripts/emulator-health.sh preflight emulator-evidence/health
             CHANNEL_ORDER_EVIDENCE=true bash .github/scripts/release-persistence.sh
+            ruby .github/scripts/play12830-online.rb
       - name: Preserve release evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -81,4 +87,5 @@ jobs:
             release-features/
             release-channel-orders/
             emulator-evidence/
+            play-online/
           retention-days: 30
