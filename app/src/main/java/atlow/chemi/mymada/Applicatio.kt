@@ -24,6 +24,7 @@ class Applicatio : Application() {
     }
     override fun onCreate() {
         super.onCreate()
+        atlow.chemi.mymada.documents.PublicAssets.refresh()
         registerActivityLifecycleCallbacks(LocaleRefresh)
         registerActivityLifecycleCallbacks(DetectionStatus)
         registerActivityLifecycleCallbacks(atlow.chemi.mymada.integrations.SdkAnalytics { name, parameters ->

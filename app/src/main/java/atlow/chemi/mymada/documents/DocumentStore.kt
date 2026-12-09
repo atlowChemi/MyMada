@@ -5,16 +5,16 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
-import com.google.firebase.storage.FirebaseStorage
+import android.os.Bundle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.DataInputStream
 import java.io.IOException
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import java.net.URL
+import java.net.HttpURLConnection
 
 internal enum class DocumentKind(val objectName: String) {
     BLS("bls[1].pdf"), ALS("als[1].pdf"), KUNTRES("kuntres.pdf")
@@ -23,38 +23,56 @@ internal enum class DocumentKind(val objectName: String) {
 internal data class StoredDocument(val file: File, val pageCount: Int, val cached: Boolean,
     val revision: Long = file.lastModified())
 
-/** Firebase reads only. No download tokens or document bytes are stored in preferences. */
-internal class DocumentStore(private val directory: File) {
+/** Public HTTPS downloads; validated copies remain in app-private storage. */
+internal class DocumentStore(private val directory: File,
+    private val track: (String, Bundle) -> Unit = { _, _ -> }) {
     suspend fun load(kind: DocumentKind, refresh: Boolean = false,
-        download: suspend (String, File) -> Unit = ::downloadFromStorage): StoredDocument = withContext(Dispatchers.IO) {
+        download: suspend (String, File) -> Unit = { path, file ->
+            downloadDocument(URL(PublicAssets.url(path)).openConnection() as HttpURLConnection, file)
+        }): StoredDocument = withContext(Dispatchers.IO) {
         check(directory.isDirectory || directory.mkdirs())
         val destination = File(directory, kind.objectName)
         if (!refresh && destination.exists()) {
             try {
-                return@withContext StoredDocument(destination, pageCount(destination), true)
+                val stored = StoredDocument(destination, pageCount(destination), true)
+                record("document_cache_hit", kind, Bundle().apply { putLong("bytes", destination.length()) })
+                return@withContext stored
             } catch (_: Exception) {
                 // An interrupted/invalid old copy must not prevent a fresh download.
             }
         }
         val temporary = File.createTempFile("download-", ".pdf", directory)
+        val started = System.nanoTime()
+        val reason = if (refresh) "refresh" else if (destination.exists()) "corrupt_cache" else "missing"
+        var result = "failure"
+        var bytes = 0L
         try {
             download(kind.objectName, temporary)
             ensureActive()
             val pages = pageCount(temporary)
+            bytes = temporary.length()
             check(temporary.renameTo(destination)) { "Cannot save document" }
+            result = "success"
             StoredDocument(destination, pages, false)
+        } catch (cancelled: CancellationException) {
+            result = "cancelled"
+            throw cancelled
         } finally {
+            record("document_download", kind, Bundle().apply {
+                putString("result", result)
+                putString("reason", reason)
+                putLong("bytes", if (result == "success") bytes else temporary.length())
+                putLong("duration_ms", (System.nanoTime() - started) / 1_000_000)
+            })
             temporary.delete()
         }
     }
-}
 
-private suspend fun downloadFromStorage(path: String, destination: File) = suspendCancellableCoroutine<Unit> { continuation ->
-    val storage = FirebaseStorage.getInstance().apply { maxDownloadRetryTimeMillis = 30_000 }
-    val task = storage.reference.child(path).getFile(destination)
-    continuation.invokeOnCancellation { task.cancel() }
-    task.addOnSuccessListener { continuation.resume(Unit) }
-        .addOnFailureListener { continuation.resumeWithException(it) }
+    private fun record(event: String, kind: DocumentKind, parameters: Bundle) {
+        parameters.putString("file_name", kind.objectName)
+        // Telemetry must never break cache reads, cleanup or a successful download.
+        runCatching { track(event, parameters) }
+    }
 }
 
 internal fun pageCount(file: File): Int = withPdf(file) { renderer ->

@@ -3,6 +3,7 @@ package atlow.chemi.mymada.documents
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
+import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.*
@@ -84,8 +85,10 @@ class DocumentsTest {
 
     @Test fun cacheDownloadCorruptionCancellationAndRefreshAreAtomic(): Unit = runBlocking {
         val root = File(context.cacheDir, "documents-store-test").apply { deleteRecursively(); mkdirs() }
-        val store = DocumentStore(root)
+        val events = mutableListOf<Pair<String, Bundle>>()
+        val store = DocumentStore(root) { name, parameters -> events += name to parameters }
         for (kind in DocumentKind.entries) {
+            events.clear()
             val loaded = store.load(kind) { name, output ->
                 assertEquals(kind.objectName, name)
                 fixture(output)
@@ -94,6 +97,8 @@ class DocumentsTest {
             assertEquals(3, loaded.pageCount)
             val original = loaded.file.readBytes()
             assertTrue(store.load(kind) { _, _ -> fail("Offline cache must not access the network") }.cached)
+            assertEquals(listOf("document_download", "document_cache_hit"), events.map { it.first })
+            assertEquals(original.size.toLong(), events.last().second.getLong("bytes"))
             for (cancel in listOf(false, true)) {
                 try {
                     store.load(kind, true) { _, output ->
@@ -114,6 +119,13 @@ class DocumentsTest {
             assertArrayEquals(original, loaded.file.readBytes())
             loaded.file.writeText("corrupt old copy")
             assertEquals(2, store.load(kind) { _, output -> fixture(output, 2) }.pageCount)
+            val downloads = events.filter { it.first == "document_download" }.map { it.second }
+            assertEquals(listOf("success", "failure", "cancelled", "failure", "success"),
+                downloads.map { it.getString("result") })
+            assertEquals(listOf("missing", "refresh", "refresh", "refresh", "corrupt_cache"),
+                downloads.map { it.getString("reason") })
+            assertTrue(events.all { it.second.getString("file_name") == kind.objectName })
+            assertTrue(downloads.all { it.getLong("duration_ms") >= 0 })
         }
         root.deleteRecursively()
         Unit

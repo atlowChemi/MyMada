@@ -34,9 +34,9 @@ import atlow.chemi.mymada.ui.ScreenToolbar
 
 internal fun policyUrl(language: String): String {
     val document = if (language == "en")
-        "privacy-en.html?alt=media&token=20a59b60-69e2-45b5-b274-4b311442aa0d"
-    else "privacy.html?alt=media&token=a758a10d-14d0-431f-a9bc-4b61b6e25ee0"
-    return "https://firebasestorage.googleapis.com/v0/b/project-3918384647339420127.appspot.com/o/$document"
+        "privacy-en.html"
+    else "privacy.html"
+    return atlow.chemi.mymada.documents.PublicAssets.url(document)
 }
 
 open class PrivacyActivity : PrivacyDetectionActivity() {

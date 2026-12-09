@@ -28,19 +28,59 @@ offline or independently hosted.
 ## R2 migration status
 
 Target: `mymada-assets`, served at `https://assets.mymada.atlow.dev/`.
-The bucket and custom-domain attachment have been created. Domain/TLS readiness,
-uploads, publishing credentials and app URL changes are still pending.
+The bucket, custom domain and scoped CI credentials are configured. Production
+publishing and unauthenticated HTTPS byte/content-type verification passed for
+all five files on 2026-12-09.
 Only the reviewed public assets above belong in this publishing directory;
 this is not an export or classification of the entire Firebase bucket.
 
-Next steps for the draft PR:
+The Android app reads PDFs and bilingual privacy HTML from this hostname. PDF
+downloads use HTTPS with 30-second connection/read timeouts and reject non-200
+responses (including redirects) and truncated bodies. Downloads are streamed to
+the existing temporary file, validated with PdfRenderer, then atomically installed.
+Existing app-private document filenames and cached copies are retained.
+Cancellation is checked between reads; a blocked read is bounded by its timeout.
 
-- Configure bucket-scoped CI credentials.
-- Validate files before publishing and verify downloaded R2 bytes/content types.
-- Update PDF downloads and bilingual privacy URLs in the app.
-- Verify first download, cached/offline reuse, refresh/failure recovery and policy rendering.
+Cloudflare Configuration Rules must disable `email_obfuscation` for
+`http.host eq "assets.mymada.atlow.dev"` so privacy HTML is served without email
+rewriting or injected scripts. The deployed rule is `15f914eaecb6477fac42e4f7e22d8363`
+in ruleset `660534030c6c46128c7883e35e5ca3b7`.
 
 Keep the Firebase originals available for older app releases.
+
+## Remote Config and download analytics
+
+Firebase Remote Config parameter `public_assets_base_url` can override the origin
+for both PDFs and privacy HTML without releasing the app. Set it to an HTTPS
+origin such as `https://assets.mymada.atlow.dev` (optional trailing slash; no path,
+credentials, query, fragment or nonstandard port). Missing/invalid values fall
+back to that baked-in origin. Publish a parameter change in Firebase Console.
+The app fetches/activates asynchronously at startup, using the SDK's default
+12-hour minimum fetch interval; the last activated value persists offline.
+Changes apply to subsequent URL lookups, not already open pages/downloads.
+Keep the old host available during rollout and retain identical object names.
+Cached PDFs remain usable and are not invalidated by a hostname change.
+
+The existing Firebase Analytics SDK receives:
+
+| Event | Parameters |
+| --- | --- |
+| `document_cache_hit` | `file_name`, `bytes` |
+| `document_download` | `file_name`, `result` (`success`, `failure`, `cancelled`), `reason` (`missing`, `corrupt_cache`, `refresh`), `bytes`, `duration_ms` |
+
+A successful download event is recorded only after PDF validation and cache
+replacement. Failed/cancelled attempts report bytes written before cleanup.
+These events cover PDF reads, not WebView HTML/subresource requests. Telemetry
+errors cannot prevent reading or saving documents.
+
+Use Analytics custom dimensions for `file_name`, `result`, `reason` and custom
+metrics for `bytes`/`duration_ms` if needed in reports. Analytics supplies device,
+app-version and pseudonymous app-instance context; no hardware ID, FCM token,
+contact details or full URL is added. BigQuery's `user_pseudo_id` supports
+per-installation analysis when export is enabled. Events are best-effort and may
+arrive late offline; compare cache-hit and download events rather than inferring
+cache success from the absence of downloads. Console parameter publication,
+custom report definitions and BigQuery export are separate configuration steps.
 
 ## GitHub Actions publishing
 
