@@ -11,6 +11,8 @@ import android.os.SystemClock
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.InfoActivityKt
+import atlow.chemi.mymada.R
+import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.recieversAndServices.ActionReceiver
 import atlow.chemi.mymada.recieversAndServices.BootCompleteReceiver
 import atlow.chemi.mymada.recieversAndServices.SMSMonitorService
@@ -58,7 +60,8 @@ class MonitorLifecycleTest {
                 assertNull("Detection status must not request vibration", notification.vibrate)
                 assertEquals(0, notification.defaults and (android.app.Notification.DEFAULT_SOUND or android.app.Notification.DEFAULT_VIBRATE))
                 if (Build.VERSION.SDK_INT >= 26) {
-                    assertEquals("חיוני כדי לאפשר זיהוי מקרים", manager.getNotificationChannel("runInBg").description)
+                    assertEquals(LocalHelper.onAttach(context).getString(R.string.channel_background_description),
+                        manager.getNotificationChannel("runInBg").description)
                     assertEquals(android.app.Notification.GROUP_ALERT_SUMMARY, notification.groupAlertBehavior)
                 }
                 assertEquals(0, manager.activeNotifications.single { it.id == 78 }.notification.flags and android.app.Notification.FLAG_FOREGROUND_SERVICE)
