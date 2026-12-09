@@ -110,7 +110,7 @@ private fun DictionaryDetails(name: String, definition: String, edit: () -> Unit
     DisposableEffect(name, definition) {
         val dialog = AlertDialog.Builder(context, R.style.AlertDialogStyle).setTitle(name).setMessage(definition)
             .setPositiveButton(R.string.editDictionary) { _, _ -> edit() }
-            .setNeutralButton("סגור") { _, _ -> dismiss() }.create()
+            .setNeutralButton(R.string.dictionary_close) { _, _ -> dismiss() }.create()
         dialog.setOnCancelListener { dismiss() }
         dialog.show()
         dialog.nativeDictionaryTitleAndButtons()
@@ -149,9 +149,9 @@ private fun DictionaryEditor(edit: Boolean, name: String, definition: String, or
         term.doAfterTextChanged { onName(it.toString()) }
         meaning.doAfterTextChanged { onDefinition(it.toString()) }
         val alert = AlertDialog.Builder(context, R.style.AlertDialogStyle)
-            .setTitle(if (edit) "עריכת מילה" else "הוספת מילה").setView(content)
-            .setNegativeButton("ביטול") { _, _ -> currentDismiss() }
-            .setPositiveButton(if (edit) "שמור" else "הוסף", null).create()
+            .setTitle(if (edit) R.string.dictionary_edit_title else R.string.dictionary_add_title).setView(content)
+            .setNegativeButton(R.string.ret) { _, _ -> currentDismiss() }
+            .setPositiveButton(if (edit) R.string.dictionary_save else R.string.dictionary_add, null).create()
         alert.setOnCancelListener { currentDismiss() }
         alert.show()
         alert.nativeDictionaryTitleAndButtons()

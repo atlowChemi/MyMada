@@ -464,6 +464,11 @@
     <string name="wordDefinition">Term\'s definition</string>
     <string name="searchDictionary">Search dictionary</string>
     <string name="editDictionary">Edit term</string>
+    <string name="dictionary_close">Close</string>
+    <string name="dictionary_add_title">Add term</string>
+    <string name="dictionary_edit_title">Edit term</string>
+    <string name="dictionary_add">Add</string>
+    <string name="dictionary_save">Save</string>
     <string name="general_settings">General Settings</string>
     <string name="langBad">Language replacment has failed. Check you\'ve got internet and retry!</string>
     <string name="langLoad">Downloading the requested language %s.</string>

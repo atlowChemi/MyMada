@@ -396,6 +396,11 @@
     <string name="wordDefinition">משמעות המונח</string>
     <string name="searchDictionary">חפש במילון</string>
     <string name="editDictionary">ערוך מונח</string>
+    <string name="dictionary_close">סגור</string>
+    <string name="dictionary_add_title">הוספת מילה</string>
+    <string name="dictionary_edit_title">עריכת מילה</string>
+    <string name="dictionary_add">הוסף</string>
+    <string name="dictionary_save">שמור</string>
     <string name="general_settings">הגדרות כלליות</string>
     <string name="langBad">החלפת שפה הופסקה בשל תקלה. ודא שיש חיבור לרשת ונסה שוב!</string>
     <string name="langLoad">מוריד את השפה המבוקשת %s</string>
