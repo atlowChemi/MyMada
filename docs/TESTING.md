@@ -1,5 +1,15 @@
 # Build and verify locally
 
+## Emulator selection reporting
+
+The Android build plans affected groups and uploads `lane-selection.json` before
+building APKs. Same-repository PRs immediately call the selection-comment workflow
+in parallel with the build, so the machine count describes the current commit
+before emulators start. Comment failures do not block builds or emulator checks.
+The completion-triggered comment remains the read-only-token fork fallback.
+Both paths render trusted default-branch code and check the PR head before
+updating the comment; superseded runs cannot replace newer-commit evidence.
+
 ## Landscape drawer navigation inset (#84)
 
 The Tools/Settings modal drawer is clipped to its inset-sized host. Its closed
