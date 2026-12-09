@@ -57,13 +57,13 @@ class ChatAdapter(private val name: () -> String, private val changeName: () -> 
         if (message.whatsApp) {
             holder.sender.visibility = View.GONE
             holder.whatsApp.visibility = View.VISIBLE
-            holder.text.text = "לחץ על כפתור הוואטסאפ בכדי לתקשר איתנו בוואטסאפ."
+            holder.text.text = context.getString(R.string.whatsapp_instructions)
             holder.card.setOnClickListener {
                 val uri = Uri.parse("http://api.whatsapp.com/send").buildUpon()
                     .appendQueryParameter("phone", "+972557249771")
-                    .appendQueryParameter("text", "שלום, אני ${name()} ואני פונה לגבי השיחה שלנו באפליקציה").build()
+                    .appendQueryParameter("text", context.getString(R.string.whatsapp_message, name())).build()
                 try { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                catch (_: ActivityNotFoundException) { Toast.makeText(context, "וואטסאפ לא מותקן כנראה!", Toast.LENGTH_SHORT).show() }
+                catch (_: ActivityNotFoundException) { Toast.makeText(context, R.string.whatsapp_missing, Toast.LENGTH_SHORT).show() }
             }
         }
     }

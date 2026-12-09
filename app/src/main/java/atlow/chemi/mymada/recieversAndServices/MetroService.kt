@@ -45,7 +45,7 @@ class MetroService : Service() {
             return START_NOT_STICKY
         }
         try {
-            NotificationChannels.background(getSystemService(NotificationManager::class.java))
+            NotificationChannels.background(this)
             val content = PendingIntentCompat.getActivity(this, 7,
                 Intent(this, UtillitiesAndTools::class.java).putExtra("running", true),
                 PendingIntent.FLAG_UPDATE_CURRENT, false)

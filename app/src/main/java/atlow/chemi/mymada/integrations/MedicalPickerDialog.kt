@@ -64,7 +64,7 @@ class MedicalPickerDialog : DialogFragment() {
                     val keyboard = LocalSoftwareKeyboardController.current
                     Surface {
                         Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp - 48).dp)) {
-                            Text("בחר קודים רפואיים", style = TextStyle(fontSize = 20.sp, lineHeight = 22.sp),
+                            Text(stringResource(R.string.medical_picker_title), style = TextStyle(fontSize = 20.sp, lineHeight = 22.sp),
                                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 16.dp))
                             IntegrationField(query, { query = it }, label = stringResource(R.string.search),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),

@@ -60,7 +60,7 @@ fun TeamMemberScreen(name: String, updateName: (String) -> Unit, role: Int, upda
             AndroidView(modifier = modifier.height(54.dp).testTag("member-role"), factory = { context ->
                 AppCompatSpinner(ContextThemeWrapper(context, R.style.TeamSpinnerTheme), null,
                     androidx.appcompat.R.attr.spinnerStyle, Spinner.MODE_DROPDOWN).apply {
-                    adapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, TeamContract.roles).apply {
+                    adapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, context.resources.getStringArray(R.array.team_roles)).apply {
                         setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
                     }
                     setSelection(role)

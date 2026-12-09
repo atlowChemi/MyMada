@@ -264,7 +264,9 @@ class DispatchIntegrationTest {
                     assertEquals(11, fragment.requireArguments().getInt("region"))
                     assertEquals(body, fragment.requireArguments().getString("body"))
                 }
-                compose.onNodeWithTag("dispatch-summary").assertTextContains("מוקד 4", substring = true).assertTextContains(body, substring = true)
+                compose.onNodeWithTag("dispatch-summary")
+                    .assertTextContains(if (language == "en") "Moked 4" else "מוקד 4", substring = true)
+                    .assertTextContains(body, substring = true)
                 assertTrue(compose.onNodeWithTag("dispatch-confirm").fetchSemanticsNode().boundsInRoot.left >
                     compose.onNodeWithTag("dispatch-cancel").fetchSemanticsNode().boundsInRoot.left)
                 capture("confirmation", language)

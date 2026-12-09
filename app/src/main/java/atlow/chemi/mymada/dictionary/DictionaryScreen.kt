@@ -110,7 +110,7 @@ private fun DictionaryDetails(name: String, definition: String, edit: () -> Unit
     DisposableEffect(name, definition) {
         val dialog = AlertDialog.Builder(context, R.style.AlertDialogStyle).setTitle(name).setMessage(definition)
             .setPositiveButton(R.string.editDictionary) { _, _ -> edit() }
-            .setNeutralButton("סגור") { _, _ -> dismiss() }.create()
+            .setNeutralButton(R.string.dictionary_close) { _, _ -> dismiss() }.create()
         dialog.setOnCancelListener { dismiss() }
         dialog.show()
         dialog.nativeDictionaryTitleAndButtons()
@@ -128,6 +128,7 @@ private fun DictionaryEditor(edit: Boolean, name: String, definition: String, or
     val currentDismiss by rememberUpdatedState(dismiss)
     val pendingText = stringResource(R.string.dictionary_pending)
     val failureText = stringResource(R.string.dictionary_write_error)
+    val resources = androidx.compose.ui.platform.LocalResources.current
     var dialog by remember { mutableStateOf<AlertDialog?>(null) }
     DisposableEffect(Unit) {
         val content = LayoutInflater.from(context).inflate(R.layout.new_word_dialog, null)
@@ -149,17 +150,17 @@ private fun DictionaryEditor(edit: Boolean, name: String, definition: String, or
         term.doAfterTextChanged { onName(it.toString()) }
         meaning.doAfterTextChanged { onDefinition(it.toString()) }
         val alert = AlertDialog.Builder(context, R.style.AlertDialogStyle)
-            .setTitle(if (edit) "עריכת מילה" else "הוספת מילה").setView(content)
-            .setNegativeButton("ביטול") { _, _ -> currentDismiss() }
-            .setPositiveButton(if (edit) "שמור" else "הוסף", null).create()
+            .setTitle(if (edit) R.string.dictionary_edit_title else R.string.dictionary_add_title).setView(content)
+            .setNegativeButton(R.string.ret) { _, _ -> currentDismiss() }
+            .setPositiveButton(if (edit) R.string.dictionary_save else R.string.dictionary_add, null).create()
         alert.setOnCancelListener { currentDismiss() }
         alert.show()
         alert.nativeDictionaryTitleAndButtons()
         alert.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
             val n = term.text.toString().trim(); val d = meaning.text.toString().trim()
             val unchanged = edit && n == originalName && d == originalDefinition
-            termLayout.error = when { n.isEmpty() -> "לא כתבת מונח"; unchanged -> "לא שינית את שם המונח"; else -> null }
-            meaningLayout.error = when { d.isEmpty() -> "לא כתבת הגדרה למונח!"; unchanged -> "לא שינית את ההגדרה למונח!"; else -> null }
+            termLayout.error = when { n.isEmpty() -> resources.getString(R.string.dictionary_term_required); unchanged -> resources.getString(R.string.dictionary_term_unchanged); else -> null }
+            meaningLayout.error = when { d.isEmpty() -> resources.getString(R.string.dictionary_definition_required); unchanged -> resources.getString(R.string.dictionary_definition_unchanged); else -> null }
             for (layout in listOf(termLayout, meaningLayout)) {
                 layout.isErrorEnabled = layout.error != null
                 // Material's new caption top inset was absent from the published dialog.

@@ -41,7 +41,7 @@ class DispatchConfirmation : DialogFragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val body = requireArguments().getString("body").orEmpty()
         val region = DispatchContract.region(requireArguments().getInt("region"))
-        val target = getString(R.string.toDispatch) + DispatchContract.regions[region] + "."
+        val target = getString(R.string.toDispatch) + resources.getStringArray(R.array.region)[region] + "."
         // ponytail: retain the published 70-character estimate; actual carrier segmentation is separate.
         val count = "${body.length} ${getString(R.string.smsCountChar)} ${1 + body.length / 70} ${getString(R.string.smsCountMsg)}"
         val text = buildAnnotatedString {

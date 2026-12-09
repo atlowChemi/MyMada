@@ -184,7 +184,7 @@ class FirebaseClientLocalAcceptanceTest {
                 }
                 compose.onNodeWithTag("chat-seen").assertTextEquals(context.getString(R.string.msgSeen))
                 compose.onNodeWithTag("chat-messages").performScrollToNode(hasContentDescription("WhatsApp"))
-                compose.onNodeWithText("לחץ על כפתור הוואטסאפ בכדי לתקשר איתנו בוואטסאפ.").assertIsDisplayed()
+                compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.whatsapp_instructions)).assertIsDisplayed()
                 compose.onNodeWithContentDescription("WhatsApp").assertIsDisplayed()
                 capture("chat-whatsapp-seen")
                 compose.onNodeWithTag("chat-draft").performTextReplacement("Retry draft שלום")

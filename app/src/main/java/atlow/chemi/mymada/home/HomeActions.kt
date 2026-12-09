@@ -80,11 +80,11 @@ class HomeActions(private val activity: FragmentActivity,
                     "contact" -> setTitle(R.string.plsNote).setMessage(R.string.plsNoteCon)
                         .setNegativeButton(R.string.plsNoteConCode) { _, _ -> launch(activity, codeRequest::class.java) }
                         .setPositiveButton(R.string.title_activity_contact) { _, _ -> launch(activity, contactChatActivity::class.java) }
-                    "dispatch" -> setMessage("זוהי גרסה לבדיקה. עמוד חסימה או עמוד דיווחים?")
-                        .setPositiveButton("עמוד חסימה") { _, _ ->
+                    "dispatch" -> setMessage(R.string.debug_dispatch_prompt)
+                        .setPositiveButton(R.string.debug_lock) { _, _ ->
                             activity.getSharedPreferences("Settings", 0).edit().putBoolean("realM", false).apply()
                             launch(activity, lockPage::class.java)
-                        }.setNegativeButton("עמוד דיווחים") { _, _ ->
+                        }.setNegativeButton(R.string.debug_dispatch) { _, _ ->
                             activity.getSharedPreferences("Settings", 0).edit().putBoolean("realM", true).apply()
                             launch(activity, MokedPage::class.java)
                         }

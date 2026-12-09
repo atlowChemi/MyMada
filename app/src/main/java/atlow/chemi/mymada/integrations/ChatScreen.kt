@@ -36,6 +36,7 @@ fun ChatScreen(state: ChatModel.State, name: String, changeName: () -> Unit, sen
     val context = LocalContext.current
     val font = FontFamily(Font(R.font.opensans_hebrew))
     val fallbackName = stringResource(R.string.user)
+    val whatsappMessage = stringResource(R.string.whatsapp_message, name)
     val locale = LocalLocale.current.platformLocale
     val dates = remember(locale) { SimpleDateFormat("dd/MM/yyyy HH:mm:ss", locale) }
     LaunchedEffect(state.sent) { if (sent != state.sent) { draft = ""; sent = state.sent } }
@@ -58,14 +59,14 @@ fun ChatScreen(state: ChatModel.State, name: String, changeName: () -> Unit, sen
                 val action = if (message.whatsApp) Modifier.clickable {
                     val uri = Uri.parse("http://api.whatsapp.com/send").buildUpon()
                         .appendQueryParameter("phone", "+972557249771")
-                        .appendQueryParameter("text", "שלום, אני $name ואני פונה לגבי השיחה שלנו באפליקציה").build()
+                        .appendQueryParameter("text", whatsappMessage).build()
                     try { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                    catch (_: ActivityNotFoundException) { Toast.makeText(context, "וואטסאפ לא מותקן כנראה!", Toast.LENGTH_SHORT).show() }
+                    catch (_: ActivityNotFoundException) { Toast.makeText(context, R.string.whatsapp_missing, Toast.LENGTH_SHORT).show() }
                 } else Modifier
                 Surface(Modifier.fillMaxWidth().then(action), color = colorResource(if (message.sender == "admin" || message.whatsApp) R.color.chatAdmin else R.color.White)) {
                     Column(Modifier.padding(10.dp)) {
                         if (!message.whatsApp) Text(if (message.sender == "admin") stringResource(R.string.admin) else name.ifBlank { fallbackName }, fontFamily = font)
-                        Text(if (message.whatsApp) "לחץ על כפתור הוואטסאפ בכדי לתקשר איתנו בוואטסאפ." else message.text, fontFamily = font)
+                        Text(if (message.whatsApp) stringResource(R.string.whatsapp_instructions) else message.text, fontFamily = font)
                         if (message.whatsApp) Icon(painterResource(R.drawable.ic_whatsapp), contentDescription = "WhatsApp", modifier = Modifier.size(48.dp), tint = androidx.compose.ui.graphics.Color.Unspecified)
                         Text(message.time?.let { dates.format(Date(it)) }.orEmpty(), fontFamily = font, fontSize = 12.sp)
                     }

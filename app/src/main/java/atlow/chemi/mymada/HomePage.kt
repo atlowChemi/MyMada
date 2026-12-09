@@ -89,8 +89,8 @@ class HomePage : AppCompatActivity() {
 
     private fun createChannels() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        NotificationChannels.background(manager)
-        NotificationChannels.push(manager)
-        NotificationChannels.calls(manager)
+        NotificationChannels.background(this)
+        NotificationChannels.push(this)
+        NotificationChannels.calls(this)
     }
 }

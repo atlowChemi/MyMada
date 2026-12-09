@@ -396,10 +396,57 @@
     <string name="wordDefinition">משמעות המונח</string>
     <string name="searchDictionary">חפש במילון</string>
     <string name="editDictionary">ערוך מונח</string>
+    <string name="dictionary_close">סגור</string>
+    <string name="dictionary_add_title">הוספת מילה</string>
+    <string name="dictionary_edit_title">עריכת מילה</string>
+    <string name="dictionary_add">הוסף</string>
+    <string name="dictionary_save">שמור</string>
     <string name="general_settings">הגדרות כלליות</string>
     <string name="langBad">החלפת שפה הופסקה בשל תקלה. ודא שיש חיבור לרשת ונסה שוב!</string>
     <string name="langLoad">מוריד את השפה המבוקשת %s</string>
     <string name="oxyCalc" translatable="false">%d</string>
     <string name="back">חזרה לעמוד הבית</string>
     <string name="MetroBound">המטרונום פעיל מתוך כלי עזר, לא ניתן לעצור אותו חיצונית.</string>
+    <string name="dictionary_term_required">לא כתבת מונח</string>
+    <string name="dictionary_term_unchanged">לא שינית את שם המונח</string>
+    <string name="dictionary_definition_required">לא כתבת הגדרה למונח!</string>
+    <string name="dictionary_definition_unchanged">לא שינית את ההגדרה למונח!</string>
+    <string name="whatsapp_instructions">לחץ על כפתור הוואטסאפ בכדי לתקשר איתנו בוואטסאפ.</string>
+    <string name="whatsapp_message">שלום, אני %1$s ואני פונה לגבי השיחה שלנו באפליקציה</string>
+    <string name="whatsapp_missing">וואטסאפ לא מותקן כנראה!</string>
+    <string name="rate_title">דרג את %1$s</string>
+    <string name="rate_message">אם אתם נהנים מ%1$s, נשמח שתקחו רגע אחד ותדרגו אותה בחנות. תודה לכם על תמיכתכם, היא חשובה לנו מאוד!</string>
+    <string name="medical_picker_title">בחר קודים רפואיים</string>
+    <string name="debug_dispatch_prompt">זוהי גרסה לבדיקה. עמוד חסימה או עמוד דיווחים?</string>
+    <string name="debug_lock">עמוד חסימה</string>
+    <string name="debug_dispatch">עמוד דיווחים</string>
+    <string name="call_message_title">הודעה חדשה!</string>
+    <string name="call_event_title">אירוע חדש!</string>
+    <string name="call_type_group">קבוצה</string>
+    <string name="call_type_shift">משמרת</string>
+    <string name="call_type_admin">הודעה מנהלתית</string>
+    <string name="call_type_service">שירות</string>
+    <string name="call_type_on_call">כונן</string>
+    <string name="call_notification_message">הודעה חדשה באפליקציה!</string>
+    <string name="call_notification_event">אירוע חדש באפליקציה!</string>
+    <string name="call_ticker_message">התקבלה הודעה חדש באפליקציה!</string>
+    <string name="call_ticker_event">התקבל אירוע חדש באפליקציה!</string>
+    <string name="call_dictate">הכתב</string>
+    <string name="call_details">פרטים</string>
+    <string name="push_chat_title">הודעת צ\'אט חדשה!</string>
+    <string name="push_request_title">בקשת קוד חדשה!</string>
+    <string name="push_activation_title">קוד ההפעלה אושר</string>
+    <string name="push_activation_message">קוד ההפעלה שלך הינו: %1$s</string>
+    <string name="channel_other">התראות שונות</string>
+    <string name="channel_background">פעילות ברקע</string>
+    <string name="channel_background_description">חיוני כדי לאפשר זיהוי מקרים</string>
+    <string name="channel_push">הודעות פוש</string>
+    <string name="channel_push_description">התראות להודעות פוש שישלחו כגון בקשות קוד וכדו\'</string>
+    <string name="channel_calls_group">התראות מקרים</string>
+    <string name="channel_calls">זיהוי הודעות</string>
+    <string name="channel_calls_description">התראות עבור הודעות כאשר מוגדר להקפיץ גם חלון</string>
+    <string-array name="team_roles">
+        <item>נהג</item><item>חובש</item><item>פראמדיק</item><item>רופא</item>
+        <item>מתנדב</item><item>משתלם</item><item>שירות לאומי</item>
+    </string-array>
 </resources>

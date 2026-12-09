@@ -152,11 +152,11 @@ class ActivationIntegrationTest {
     @Test fun sharedCallAndPushRegistrationPreservesExistingChannelSettings() {
         if (Build.VERSION.SDK_INT < 26) return
         val manager = context.getSystemService(NotificationManager::class.java)
-        atlow.chemi.mymada.permissions.NotificationChannels.calls(manager)
-        atlow.chemi.mymada.permissions.NotificationChannels.push(manager)
+        atlow.chemi.mymada.permissions.NotificationChannels.calls(context)
+        atlow.chemi.mymada.permissions.NotificationChannels.push(context)
         // Preserve an already-installed background channel's OS-owned settings too.
         val backgroundBefore = manager.getNotificationChannel("runInBg")
-        atlow.chemi.mymada.permissions.NotificationChannels.background(manager)
+        atlow.chemi.mymada.permissions.NotificationChannels.background(context)
         if (backgroundBefore != null) {
             val background = manager.getNotificationChannel("runInBg")
             assertEquals(backgroundBefore.sound, background.sound)
@@ -164,9 +164,9 @@ class ActivationIntegrationTest {
         }
         val before = listOf("notWithWin", "Push", "runInBg").associateWith { manager.getNotificationChannel(it) }
         // Both registration orders must preserve the settings already stored by Android.
-        atlow.chemi.mymada.permissions.NotificationChannels.push(manager)
-        atlow.chemi.mymada.permissions.NotificationChannels.calls(manager)
-        atlow.chemi.mymada.permissions.NotificationChannels.background(manager)
+        atlow.chemi.mymada.permissions.NotificationChannels.push(context)
+        atlow.chemi.mymada.permissions.NotificationChannels.calls(context)
+        atlow.chemi.mymada.permissions.NotificationChannels.background(context)
         for ((id, original) in before) {
             val current = manager.getNotificationChannel(id)
             assertEquals(original.importance, current.importance)
@@ -176,14 +176,47 @@ class ActivationIntegrationTest {
             assertEquals(original.canShowBadge(), current.canShowBadge())
         }
         val calls = manager.getNotificationChannel("notWithWin")
-        assertEquals("זיהוי הודעות", calls.name.toString())
-        assertEquals("התראות עבור הודעות כאשר מוגדר להקפיץ גם חלון", calls.description)
+        val strings = LocalHelper.onAttach(context)
+        assertEquals(strings.getString(R.string.channel_calls), calls.name.toString())
+        assertEquals(strings.getString(R.string.channel_calls_description), calls.description)
         assertEquals("grpTog", calls.group)
         val push = manager.getNotificationChannel("Push")
-        assertEquals("הודעות פוש", push.name.toString())
-        assertEquals("התראות להודעות פוש שישלחו כגון בקשות קוד וכדו'", push.description)
+        assertEquals(strings.getString(R.string.channel_push), push.name.toString())
+        assertEquals(strings.getString(R.string.channel_push_description), push.description)
         assertEquals("grpOthers", push.group)
-        assertEquals("חיוני כדי לאפשר זיהוי מקרים", manager.getNotificationChannel("runInBg").description)
+        assertEquals(strings.getString(R.string.channel_background_description), manager.getNotificationChannel("runInBg").description)
+    }
+
+    @Test fun notificationTextFollowsAppLocaleAndPreservesChannelSettings() {
+        val originalLanguage = LocalHelper.getLanguage(context)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val permission = android.Manifest.permission.POST_NOTIFICATIONS
+        val hadPermission = Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!hadPermission) instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
+        try {
+            for (language in listOf("en", "he")) {
+                main { LocalHelper.setLocale(context, language) }
+                sharedCallAndPushRegistrationPreservesExistingChannelSettings()
+                if (Build.VERSION.SDK_INT >= 26) {
+                    assertEquals(if (language == "en") "Push notifications" else "הודעות פוש",
+                        manager.getNotificationChannel("Push").name.toString())
+                }
+                val route = PushRoute.parse(mapOf("type" to "codeApproval", "code" to "0012", "key" to "locale-fixture"))!!
+                val id = (route.key + route.code).hashCode()
+                manager.cancel(id)
+                MyFirebaseMessagingService.publish(context, route)
+                compose.waitUntil(5_000) { manager.activeNotifications.any { it.id == id } }
+                val extras = manager.activeNotifications.single { it.id == id }.notification.extras
+                assertEquals(if (language == "en") "Activation code approved" else "קוד ההפעלה אושר",
+                    extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString())
+                assertEquals(if (language == "en") "Your activation code is: 0012" else "קוד ההפעלה שלך הינו: 0012",
+                    extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
+                manager.cancel(id)
+            }
+        } finally {
+            main { LocalHelper.setLocale(context, originalLanguage) }
+        }
     }
 
     @Test fun coldApprovalHasValidatedIntentAndCannotGrantFromPayloadAlone() {

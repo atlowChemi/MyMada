@@ -40,9 +40,8 @@ open class rateUs {
         private fun showRateDialog(context: Context, editor: SharedPreferences.Editor) {
             val title = context.getString(R.string.app_name)
             AlertDialog.Builder(context, R.style.AlertDialogStyle)
-                .setMessage("אם אתם נהנים מ$title, נשמח שתקחו רגע אחד ותדרגו אותה בחנות. " +
-                    "תודה לכם על תמיכתכם, היא חשובה לנו מאוד!")
-                .setTitle("דרג את $title")
+                .setMessage(context.getString(R.string.rate_message, title))
+                .setTitle(context.getString(R.string.rate_title, title))
                 .setIcon(context.applicationInfo.icon)
                 .setCancelable(false)
                 .setPositiveButton(context.getString(R.string.dialog_rate_yes)) { dialog, _ ->

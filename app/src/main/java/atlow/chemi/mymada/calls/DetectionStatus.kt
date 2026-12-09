@@ -34,7 +34,7 @@ object DetectionStatus : Application.ActivityLifecycleCallbacks {
             return@with
         }
         val manager = getSystemService(NotificationManager::class.java)
-        NotificationChannels.background(manager)
+        NotificationChannels.background(this)
         val home = PendingIntentCompat.getActivity(this, 1, Intent(this, HomePage::class.java)
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK), 0, false)
         val stop = PendingIntentCompat.getBroadcast(this, 13, Intent(this, ActionReceiver::class.java)
