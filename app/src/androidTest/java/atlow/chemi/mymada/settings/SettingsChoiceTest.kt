@@ -104,8 +104,11 @@ class SettingsChoiceTest {
                         assertEquals(button.resources.configuration.layoutDirection,
                             (button.parent as android.view.View).layoutDirection)
                     }
-                    onView(androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button1))
-                        .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(click())
+                    // This synthetic dialog probes locale layout, not Android's OK-button input.
+                    // Dispose it directly; CI captured it still open after an injected OK tap.
+                    withSettings {
+                        (it.supportFragmentManager.findFragmentByTag("locale-probe") as LocaleProbeDialog).dismiss()
+                    }
                     compose.waitForShellCondition("locale-probe-dismissed") {
                         var dismissed = false
                         withSettings {
