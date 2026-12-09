@@ -26,6 +26,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
@@ -188,7 +189,7 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
                     }
                     if (locked) Row(Modifier.weight(1f)) { navigation(); Box(Modifier.weight(1f)) { content() } }
                     else ModalNavigationDrawer(drawerContent = navigation, drawerState = drawer,
-                        scrimColor = Color(0x99000000), modifier = Modifier.weight(1f), content = content)
+                        scrimColor = Color(0x99000000), modifier = Modifier.weight(1f).clipToBounds(), content = content)
                 }
             }
         }

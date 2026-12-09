@@ -10,6 +10,21 @@ The completion-triggered comment remains the read-only-token fork fallback.
 Both paths render trusted default-branch code and check the PR head before
 updating the comment; superseded runs cannot replace newer-commit evidence.
 
+## Landscape drawer navigation inset (#84)
+
+The Tools/Settings modal drawer is clipped to its inset-sized host. Its closed
+RTL sheet otherwise translates into the right navigation-bar inset, exposing a
+white strip and part of a selected drawer row beneath Android's buttons.
+`Target37VisualTest.themeFontAndStatusProtectionMatchInBothLocalesAndOrientations`
+compares an API24 landscape navigation-inset pixel against the actual window
+background, alongside its existing bilingual portrait/landscape checks.
+The check uses the transparent legacy navigation bar; API37's system contrast
+scrim is not an exact window-background pixel contract.
+
+The maintainer accepted Apgar's shorter landscape information card and Settings'
+accessible font scaling. Android button ordering differs between the Hebrew
+system reference and English-system/Hebrew-app captures; it is system-owned.
+
 ## Optimization acceptance reconciliation (2026-12-07)
 
 Full run `47918167736` at `ab0242cd` completed 52 selected groups and 259
