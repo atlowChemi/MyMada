@@ -81,6 +81,7 @@ def test_lanes(lanes, klass)
 end
 
 def domain(path)
+  return 'public-assets' if path.start_with?('public-assets/') || path == '.github/workflows/public-assets.yml'
   return 'docs' if path.match?(%r{\A(?:docs/.*|[^/]+\.md|LICENSE(?:\.[^/]+)?)\z})
   return 'jvm-tests' if path.start_with?('app/src/test/')
   source = path[%r{\Aapp/src/(?:main|test)/java/atlow/chemi/mymada/(.+\.kt)\z}, 1]
@@ -110,7 +111,7 @@ def select_lanes(lanes, paths, full_reason: nil)
   consumers = []
   code_changed = false
   paths.each do |path|
-    next if %w[docs jvm-tests].include?(domain(path))
+    next if %w[docs jvm-tests public-assets].include?(domain(path))
     code_changed = true
     klass = path[%r{\Aapp/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
     source = path[%r{\Aapp/src/main/java/atlow/chemi/mymada/(.+)\z}, 1]
@@ -139,7 +140,7 @@ def select_lanes(lanes, paths, full_reason: nil)
       return [lanes, "Shared or unrecognized path #{path}: full coverage"]
     end
   end
-  return [[], 'Documentation/JVM-test-only: emulator lanes omitted; build/JVM/lint still required'] unless code_changed
+  return [[], 'Documentation/public-assets/JVM-test-only: emulator lanes omitted; build/JVM/lint still required'] unless code_changed
   selected.concat(lanes.select { |lane| lane['api'] == 37 && BASELINE.include?(lane.fetch('case')) })
   reason = 'Affected groups plus primary API37 smoke; legacy only for explicit consumers'
   reason += "; verified consumers: #{consumers.uniq.join(', ')}" unless consumers.empty?
@@ -323,6 +324,10 @@ def self_test(lanes)
   check.call(vitals.any? { |lane| lane['case'] == 'home-and-integrations' }, 'Medical integration consumer lost')
   docs, = select_lanes(lanes, ['docs/TESTING.md', 'README.md'])
   check.call(docs.empty?, 'Docs-only must omit emulators')
+  assets = ['public-assets/als[1].pdf', 'public-assets/privacy.html', '.github/workflows/public-assets.yml']
+  check.call(select_lanes(lanes, assets).first.empty?, 'Assets and publishing workflow must omit emulators')
+  check.call(select_lanes(lanes, assets + [main + 'oxygen/OxygenScreen.kt']).first == oxygen,
+    'Assets and publishing workflow must not hide app changes')
   unit = 'app/src/test/java/atlow/chemi/mymada/tools/apgar/ApgarScoreTest.kt'
   check.call(select_lanes(lanes, [unit]).first.empty?, 'JVM-test-only changes must not boot Android')
   check.call(select_lanes(lanes, [unit, main + 'oxygen/OxygenScreen.kt']).first == oxygen,

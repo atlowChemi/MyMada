@@ -5,16 +5,14 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
-import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.DataInputStream
 import java.io.IOException
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import java.net.URI
+import java.net.HttpURLConnection
 
 internal enum class DocumentKind(val objectName: String) {
     BLS("bls[1].pdf"), ALS("als[1].pdf"), KUNTRES("kuntres.pdf")
@@ -23,10 +21,13 @@ internal enum class DocumentKind(val objectName: String) {
 internal data class StoredDocument(val file: File, val pageCount: Int, val cached: Boolean,
     val revision: Long = file.lastModified())
 
-/** Firebase reads only. No download tokens or document bytes are stored in preferences. */
+/** Public HTTPS downloads; validated copies remain in app-private storage. */
 internal class DocumentStore(private val directory: File) {
     suspend fun load(kind: DocumentKind, refresh: Boolean = false,
-        download: suspend (String, File) -> Unit = ::downloadFromStorage): StoredDocument = withContext(Dispatchers.IO) {
+        download: suspend (String, File) -> Unit = { path, file ->
+            downloadDocument(URI("https", "assets.mymada.atlow.dev", "/$path", null)
+                .toURL().openConnection() as HttpURLConnection, file)
+        }): StoredDocument = withContext(Dispatchers.IO) {
         check(directory.isDirectory || directory.mkdirs())
         val destination = File(directory, kind.objectName)
         if (!refresh && destination.exists()) {
@@ -47,14 +48,6 @@ internal class DocumentStore(private val directory: File) {
             temporary.delete()
         }
     }
-}
-
-private suspend fun downloadFromStorage(path: String, destination: File) = suspendCancellableCoroutine<Unit> { continuation ->
-    val storage = FirebaseStorage.getInstance().apply { maxDownloadRetryTimeMillis = 30_000 }
-    val task = storage.reference.child(path).getFile(destination)
-    continuation.invokeOnCancellation { task.cancel() }
-    task.addOnSuccessListener { continuation.resume(Unit) }
-        .addOnFailureListener { continuation.resumeWithException(it) }
 }
 
 internal fun pageCount(file: File): Int = withPdf(file) { renderer ->

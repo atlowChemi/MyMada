@@ -266,7 +266,8 @@ class PrivacyScreenTest {
         }
         preferences.edit().putString("lng", language).putBoolean("privacy", false)
             .putBoolean("Mapp", true).commit()
-        assertTrue(policyUrl(language).contains(if (language == "en") "/privacy-en.html?" else "/privacy.html?"))
+        assertEquals("https://assets.mymada.atlow.dev/" +
+            if (language == "en") "privacy-en.html" else "privacy.html", policyUrl(language))
         withPrivacyActivity {
             var back = ""
             var settings = ""

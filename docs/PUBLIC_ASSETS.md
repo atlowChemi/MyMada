@@ -28,17 +28,23 @@ offline or independently hosted.
 ## R2 migration status
 
 Target: `mymada-assets`, served at `https://assets.mymada.atlow.dev/`.
-The bucket and custom-domain attachment have been created. Domain/TLS readiness,
-uploads, publishing credentials and app URL changes are still pending.
+The bucket, custom domain and scoped CI credentials are configured. Production
+publishing and unauthenticated HTTPS byte/content-type verification passed for
+all five files on 2026-12-09.
 Only the reviewed public assets above belong in this publishing directory;
 this is not an export or classification of the entire Firebase bucket.
 
-Next steps for the draft PR:
+The Android app reads PDFs and bilingual privacy HTML from this hostname. PDF
+downloads use HTTPS with 30-second connection/read timeouts and reject non-200
+responses (including redirects) and truncated bodies. Downloads are streamed to
+the existing temporary file, validated with PdfRenderer, then atomically installed.
+Existing app-private document filenames and cached copies are retained.
+Cancellation is checked between reads; a blocked read is bounded by its timeout.
 
-- Configure bucket-scoped CI credentials.
-- Validate files before publishing and verify downloaded R2 bytes/content types.
-- Update PDF downloads and bilingual privacy URLs in the app.
-- Verify first download, cached/offline reuse, refresh/failure recovery and policy rendering.
+Cloudflare Configuration Rules must disable `email_obfuscation` for
+`http.host eq "assets.mymada.atlow.dev"` so privacy HTML is served without email
+rewriting or injected scripts. The deployed rule is `15f914eaecb6477fac42e4f7e22d8363`
+in ruleset `660534030c6c46128c7883e35e5ca3b7`.
 
 Keep the Firebase originals available for older app releases.
 
