@@ -131,8 +131,12 @@ class FloatingWidgetService : Service() {
             position.y = screen.y - (if (highlighted) height else targetHeight) - statusBarHeight()
             update(target, position)
         }
-        val showRemoval = Runnable { longPress = true; removal?.visibility = View.VISIBLE }
+        val showRemoval = Runnable {
+            Log.i("OverlayTouchProbe", "showRemoval uptime=${SystemClock.uptimeMillis()}")
+            longPress = true; removal?.visibility = View.VISIBLE
+        }
         root.setOnTouchListener { view, event ->
+            Log.i("OverlayTouchProbe", "received action=${event.actionMasked} raw=${event.rawX},${event.rawY} local=${event.x},${event.y} animation=${animation?.isRunning} uptime=${SystemClock.uptimeMillis()}")
             val floating = widget ?: return@setOnTouchListener false
             if (removal == null) return@setOnTouchListener false
             val position = floating.layoutParams as WindowManager.LayoutParams
@@ -185,6 +189,7 @@ class FloatingWidgetService : Service() {
         catch (error: RuntimeException) { Log.w("FloatingWidgetService", "Overlay detached", error); stopSelf() }
     }
     private fun snap(x: Int) {
+        Log.i("OverlayTouchProbe", "snap start rawX=$x uptime=${SystemClock.uptimeMillis()}")
         val floating = widget ?: return
         val position = floating.layoutParams as WindowManager.LayoutParams
         left = x <= screen.x / 2
@@ -194,6 +199,7 @@ class FloatingWidgetService : Service() {
             interpolator = android.view.animation.LinearInterpolator()
             addUpdateListener {
                 val fraction = it.animatedValue as Float
+                if (fraction == 1f) Log.i("OverlayTouchProbe", "snap end uptime=${SystemClock.uptimeMillis()}")
                 val step = fraction * 100
                 val bounce = ((if (left) screen.x - x else x) * exp(-0.055 * step) * cos(0.08 * step)).toInt()
                 position.x = if (fraction == 1f) { if (left) 0 else screen.x - floating.width }

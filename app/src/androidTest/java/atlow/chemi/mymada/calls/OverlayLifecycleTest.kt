@@ -127,6 +127,16 @@ class OverlayLifecycleTest {
         }
         var down = 0L
         fun touch(action: Int, x: Float, y: Float) {
+            android.util.Log.i("OverlayTouchProbe", "inject action=$action x=$x y=$y uptime=${SystemClock.uptimeMillis()} accessibility=${node("root_container")?.let { Rect().also(it::getBoundsInScreen) }}")
+            if (android.os.Build.VERSION.SDK_INT >= 29) instrumentation.runOnMainSync {
+                android.view.inspector.WindowInspector.getGlobalWindowViews().forEach { window ->
+                    val root = window.findViewById<android.view.View>(atlow.chemi.mymada.R.id.root_container)
+                    if (root != null) {
+                        val location = IntArray(2).also(root::getLocationOnScreen)
+                        android.util.Log.i("OverlayTouchProbe", "live root x=${location[0]} y=${location[1]} w=${root.width} h=${root.height} shown=${root.isShown} pendingLayout=${root.isLayoutRequested} window=${window.layoutParams}")
+                    }
+                }
+            }
             if (action == MotionEvent.ACTION_DOWN) down = SystemClock.uptimeMillis()
             val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN

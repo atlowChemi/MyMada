@@ -463,6 +463,11 @@ if $PROGRAM_NAME == __FILE__
     end
   end
   selected, reason = select_lanes(lanes, paths, full_reason: full_reason)
+  # Disposable validation branch: one authorized overlay diagnostic, never a full-suite pass.
+  if ENV['GITHUB_EVENT_NAME'] == 'workflow_dispatch'
+    selected = lanes.select { |lane| lane['api'] == 37 && lane['case'] == 'overlay-allowed' }
+    reason = 'Authorized single API37 overlay diagnostic with unchanged assertions'
+  end
   if ENV['GITHUB_EVENT_NAME'] == 'workflow_dispatch' && ENV['CACHE_ONLY'] == 'true'
     selected = []
     reason = 'Explicit cache-only dispatch: not an instrumentation acceptance run'
