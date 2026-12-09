@@ -414,7 +414,15 @@ def self_test(lanes)
       'Push report lost provenance or per-file causes')
   end
 
-  gate = YAML.load_file('.github/workflows/android-build.yml').dig('jobs', 'required', 'steps', 0, 'run')
+  jobs = YAML.load_file('.github/workflows/android-build.yml').fetch('jobs')
+  check.call(jobs.dig('selection-comment', 'needs') == 'plan' && jobs.dig('build', 'needs') == 'plan',
+    'Selection reporting must start alongside the build, not after emulators')
+  check.call(jobs.dig('selection-comment', 'if').include?('head.repo.full_name == github.repository'),
+    'Early comments require a same-repository write token')
+  check.call(jobs.dig('build', 'outputs', 'matrix') == '${{ needs.plan.outputs.matrix }}' &&
+    jobs.dig('build', 'outputs', 'has_lanes') == '${{ needs.plan.outputs.has_lanes }}',
+    'Emulators and the required check must use the published plan')
+  gate = jobs.dig('required', 'steps', 0, 'run')
   [
     ['success', 'success', 'true', true], ['success', 'skipped', 'false', true],
     ['success', 'failure', 'true', false], ['failure', 'skipped', 'true', false],
