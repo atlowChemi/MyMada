@@ -3,13 +3,11 @@ require 'fileutils'
 require 'rexml/document'
 require 'digest'
 
-# One-off reference capture, not instrumentation or a routine CI lane.
-ROOT = File.expand_path('emulator-evidence/production-reference')
+# One-off candidate capture, not instrumentation or a routine CI lane.
+ROOT = File.expand_path('emulator-evidence/candidate-inset')
 PKG = 'atlow.chemi.mymada'
 FileUtils.mkdir_p(ROOT)
 raise 'Missing host isolation' unless File.exist?(ENV.fetch('RUNNER_TEMP') + '/mymada-isolation-ready')
-raise 'Reference hash mismatch' unless Digest::SHA256.file('reference.apk').hexdigest ==
-  'b08c3d812f4781cfc667edf4240c917350c8083ea91cdb95bc971e0524c09179'
 
 def adb(*args)
   out, status = Open3.capture2e('timeout', '45', 'adb', '-s', 'emulator-5554', *args)
@@ -68,9 +66,11 @@ begin
   raise 'Preflight failed' unless system('bash', '.github/scripts/emulator-health.sh', 'preflight', ROOT + '/health')
   adb('push', Dir.glob('reference-helper/**/app-debug.apk').fetch(0), '/data/local/tmp/reference-helper-app.apk')
   adb('push', Dir.glob('reference-helper/**/app-debug-androidTest.apk').fetch(0), '/data/local/tmp/reference-helper-test.apk')
-  adb('install', '--no-streaming', 'reference.apk')
+  apk = Dir.glob('reference-helper/**/app-debug.apk').fetch(0)
+  File.write(ROOT + '/apk-sha256.txt', Digest::SHA256.file(apk).hexdigest)
+  adb('install', '--no-streaming', apk)
   package = adb('shell', "dumpsys package #{PKG}")
-  raise 'Wrong version' unless package.include?('versionCode=12822')
+  raise 'Not debug candidate' unless package.include?('DEBUGGABLE')
   File.write(ROOT + '/package.txt', package)
   File.write(ROOT + '/device.txt', adb('shell', 'getprop ro.build.fingerprint; wm size; wm density; settings get system system_locales'))
   adb('shell', "appops set #{PKG} SYSTEM_ALERT_WINDOW allow")
@@ -88,10 +88,6 @@ begin
     adb('shell', "settings put system font_scale #{font}; settings put system user_rotation 0")
     launch(dir, language, 'settings')
     capture(dir, 'notifications')
-    tap_node(nodes.last.find { |n| n.attributes['class'] == 'android.widget.ImageButton' })
-    title = language == 'en' ? 'Advanced settings' : 'הגדרות מתקדמות'
-    tap_node(nodes.last.find { |n| n.attributes['text'] == title && n.attributes['class'].include?('CheckedTextView') })
-    capture(dir, 'advanced')
   end
   raise 'Postflight failed' unless system('bash', '.github/scripts/emulator-health.sh', 'postflight', ROOT + '/health')
 ensure
