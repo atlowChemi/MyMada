@@ -21,7 +21,7 @@ cleanup() {
 trap cleanup EXIT
 [[ $(adb shell id -u | tr -d '\r') == 0 ]]
 adb shell 'iptables -w -C OUTPUT ! -o lo -j REJECT && ip6tables -w -C OUTPUT ! -o lo -j REJECT'
-for build in comparison baseline; do
+for build in baseline; do
   cp "$build.apk" "$scratch/$build.apk"
   "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$scratch/$build.apk" > "$out/$build-certificate.txt"
   sha256sum "$scratch/$build.apk" >> "$out/installed-hashes.txt"
@@ -44,8 +44,9 @@ exercise() {
 }
 
 for kind in native rn saved; do
-  # Test both old-release -> narrowed-release upgrades and fresh narrowed imports.
-  for initial in comparison baseline; do
+  # Exact uploaded bundle, disposable signing: fresh/import behavior only.
+  # Actual Play install-r success and installer-protection block are separate evidence.
+  for initial in baseline; do
     timeout --signal=TERM --kill-after=5 300 adb install --no-streaming "$scratch/$initial.apk"
     adb shell appops set "$package" SYSTEM_ALERT_WINDOW allow
     ruby .github/scripts/release-persistence.rb --fixture "$kind" > "$scratch/Settings.xml"

@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   play-release:
     runs-on: ubuntu-24.04
@@ -32,17 +33,24 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
         with:
           cache-read-only: true
-      - name: Prepare exact Play APKs and offline fixtures
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47939876731
+          name: play-beta-12830-1b960b058d4dd0c81e7878865b30c1abae4043b7-47939876731
+          path: published-bundle
+      - name: Prepare published bundle and offline fixtures
         run: |
-          curl --fail --location https://github.com/atlowChemi/MyMada/releases/download/ci-fixtures-v1/play12822-universal.apk -o comparison.apk
-          curl --fail --location https://github.com/atlowChemi/MyMada/releases/download/ci-fixtures-v1/actual12830-universal.apk -o baseline.apk
-          echo '19020d7d29d321bf974d67dfc8598870a40e546b251b3aaaab858b18140a88fa  comparison.apk' | sha256sum -c
-          echo '6f8f431762f53b4be4415f44656fc8ce2d209ef6843839da0b28c79dd274be6b  baseline.apk' | sha256sum -c
           mkdir -p emulator-evidence
-          for apk in comparison baseline; do
-            "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk.apk" > "emulator-evidence/$apk-certificate.txt"
-            grep -q 'Signer: certificate SHA-256 digest: 5941a1b4666c2e9483b22e16e7253a56aa61550ee8dc83bf0c9214de5fa80602' "emulator-evidence/$apk-certificate.txt"
-          done
+          echo 'e741ffa8c1c816ef02a73a7efbd7d4f0361a88a9b8b4d805c5ee0ce60434b13d  published-bundle/bundle/release/app-release.aab' | sha256sum -c
+          curl --fail --location https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$RUNNER_TEMP/bundletool.jar"
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $RUNNER_TEMP/bundletool.jar" | sha256sum -c
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.p12" -storepass testing-only -keypass testing-only -alias test -keyalg RSA -validity 30 -dname 'CN=Disposable bundle behavior test'
+          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle=published-bundle/bundle/release/app-release.aab --output="$RUNNER_TEMP/test.apks" --mode=universal --ks="$RUNNER_TEMP/test.p12" --ks-key-alias=test --ks-pass=pass:testing-only --key-pass=pass:testing-only
+          unzip -p "$RUNNER_TEMP/test.apks" universal.apk > baseline.apk
+          cp published-bundle/bundle/release/source-commit.txt emulator-evidence/
+          sha256sum baseline.apk published-bundle/bundle/release/app-release.aab > emulator-evidence/bundle-provenance.txt
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs baseline.apk > emulator-evidence/baseline-certificate.txt
           bash .github/scripts/download-test-fixtures.sh
           ./gradlew -p app/src/androidTest/fixtures/call-source assembleDebug --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx2g'
           mkdir -p release-fixtures/documents
@@ -56,7 +64,7 @@ jobs:
             mkdir -p "$HOME/.android"
             echo 'GLDMA = off' >> "$HOME/.android/advancedFeatures.ini"
           fi
-      - name: Verify Play-signed upgrade and release features
+      - name: Verify published-bundle behavior without Play installer layer
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: '37.0'
