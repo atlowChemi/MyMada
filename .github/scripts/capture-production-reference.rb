@@ -5,7 +5,7 @@ require 'digest'
 
 # One-off candidate capture, not instrumentation or a routine CI lane.
 ROOT = File.expand_path('emulator-evidence/candidate-inset')
-PKG = 'atlow.chemi.mymada'
+PKG = 'atlow.chemi.mymada.debug'
 FileUtils.mkdir_p(ROOT)
 raise 'Missing host isolation' unless File.exist?(ENV.fetch('RUNNER_TEMP') + '/mymada-isolation-ready')
 
@@ -54,7 +54,7 @@ def launch(dir, language, route)
   adb('push', "#{dir}/fixture.xml", '/data/local/tmp/reference-settings.xml')
   adb('shell', "U=$(stat -c %u /data/user/0/#{PKG}); mkdir -p /data/user/0/#{PKG}/shared_prefs; cp /data/local/tmp/reference-settings.xml /data/user/0/#{PKG}/shared_prefs/Settings.xml; rm -f /data/user/0/#{PKG}/shared_prefs/Settings.xml.bak; chown -R $U:$U /data/user/0/#{PKG}/shared_prefs; restorecon -R /data/user/0/#{PKG}/shared_prefs")
   activity = route == 'settings' ? 'SettingsPage' : 'UtillitiesAndTools'
-  File.write("#{dir}/launch.txt", adb('shell', "am start -W -n #{PKG}/.#{activity}"))
+  File.write("#{dir}/launch.txt", adb('shell', "am start -W -n #{PKG}/atlow.chemi.mymada.#{activity}"))
 end
 
 begin
@@ -70,8 +70,8 @@ begin
   File.write(ROOT + '/apk-sha256.txt', Digest::SHA256.file(apk).hexdigest)
   adb('install', '--no-streaming', apk)
   package = adb('shell', "dumpsys package #{PKG}")
-  raise 'Not debug candidate' unless package.include?('DEBUGGABLE')
   File.write(ROOT + '/package.txt', package)
+  raise 'Not debug candidate' unless package.include?('DEBUGGABLE')
   File.write(ROOT + '/device.txt', adb('shell', 'getprop ro.build.fingerprint; wm size; wm density; settings get system system_locales'))
   adb('shell', "appops set #{PKG} SYSTEM_ALERT_WINDOW allow")
   adb('shell', 'settings put system accelerometer_rotation 0')
