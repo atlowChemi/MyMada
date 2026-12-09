@@ -7,7 +7,6 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -20,6 +19,7 @@ import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import atlow.chemi.mymada.calls.CallAlerts
+import atlow.chemi.mymada.calls.CallAlertPlayback
 import atlow.chemi.mymada.calls.CallEvent
 import atlow.chemi.mymada.calls.CallText
 import atlow.chemi.mymada.calls.CallPopupScreen
@@ -32,8 +32,7 @@ import java.util.Locale
 /** Keep the installed popup activity identity. Payload belongs to its Intent. */
 class smsRes : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
-    private var player: MediaPlayer? = null
-    private var originalVolume: Int? = null
+    private var playback: CallAlertPlayback? = null
     private var audio: AudioManager? = null
     private var vibrator: Vibrator? = null
     private var sourceAttempted = false
@@ -66,7 +65,11 @@ class smsRes : AppCompatActivity() {
         val decision = CallAlerts.decide(preferences.all, event.type, now.get(Calendar.HOUR_OF_DAY), audio?.ringerMode ?: -1, false)
         val loop = preferences.getBoolean("loop", false)
         if (decision.popupVibrate) vibrator?.vibrate(longArrayOf(0, 900, 200, 900, 200, 900, 200, 900, 200, 900, 200), if (loop) 0 else -1)
-        if (decision.sound) play(Uri.parse(if (decision.customSound) decision.ringtone else "android.resource://$packageName/${R.raw.alert}"), loop)
+        if (decision.sound) {
+            playback = CallAlertPlayback(this).also {
+                it.play(Uri.parse(if (decision.customSound) decision.ringtone else "android.resource://$packageName/${R.raw.alert}"), loop)
+            }
+        }
         if (preferences.getBoolean("killS", false)) {
             val seconds = preferences.getString("timeK", "6")?.toLongOrNull()?.coerceIn(0, Int.MAX_VALUE.toLong()) ?: 6
             handler.postDelayed({ releaseAlert(); finish() }, seconds * 1000)
@@ -128,38 +131,11 @@ class smsRes : AppCompatActivity() {
         finish()
     }
 
-    private fun play(uri: Uri, loop: Boolean) {
-        val next = MediaPlayer()
-        player = next
-        try {
-            val manager = requireNotNull(audio)
-            val preferences = getSharedPreferences("Settings", 0)
-            if (preferences.getBoolean("volumeApp", true)) {
-                originalVolume = manager.getStreamVolume(AudioManager.STREAM_ALARM)
-                val max = manager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-                manager.setStreamVolume(AudioManager.STREAM_ALARM, preferences.getInt("volumeAppNum", max).coerceIn(0, max), 0)
-            }
-            next.setDataSource(applicationContext, uri)
-            next.setAudioStreamType(AudioManager.STREAM_ALARM)
-            next.isLooping = loop
-            next.setOnCompletionListener { if (player === next) releaseSound() }
-            next.setOnErrorListener { _, _, _ -> if (player === next) releaseSound(); true }
-            next.prepare(); next.start()
-        } catch (error: Exception) {
-            Log.w("smsRes", "Cannot play call alert", error)
-            releaseSound()
-        }
-    }
-    private fun releaseSound() {
-        player?.release(); player = null
-        originalVolume?.let { audio?.setStreamVolume(AudioManager.STREAM_ALARM, it, 0) }
-        originalVolume = null
-    }
     private fun releaseAlert() {
         handler.removeCallbacksAndMessages(null)
         vibrator?.cancel()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        releaseSound()
+        playback?.stop(); playback = null
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

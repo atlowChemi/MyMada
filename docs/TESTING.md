@@ -530,10 +530,22 @@ selected individually so pregrants cannot contaminate an ungranted route.
 `PERMISSION_ROUTE` supplies the existing instrumentation `permissionRoute`
 argument. These new jobs require remote runtime validation.
 
-The `call-regressions` CI domain selects `CallPopupComposeTest` and
+The `call-regressions` CI domain selects `CallAlertPlaybackTest`, `CallPopupComposeTest` and
 `CallRouteTest` on API24 and API37 actual16KB emulators. `CallRecoveryTest`
 runs in separate `call-recovery` jobs because listener revocation asynchronously
 turns detection off and must not race the next routing fixture.
+`CallAlertPlaybackTest` exercises real MediaPlayer setup, explicit completion/error
+callbacks, missing-file failure, loop stop, replacement/stale callbacks, independent
+players and volume restoration/clamping/opt-out. A separate real non-looping check
+seeks near the end and requires natural completion without an error callback.
+Neither check establishes physical audibility. Popup recreation/source-action cleanup
+and overlay replacement/teardown remain covered by their existing owner tests.
+The shared `CallAlertPlayback` retains the old per-owner alarm-volume snapshot:
+overlapping overrides stopped out of order can restore an intermediate volume.
+This extraction does not introduce global volume arbitration. Pulse's half-max
+temporary override and Metronome's persisted, conditional restoration are distinct
+policies; their existing shared PCM primitive remains `AudioGenerator`.
+Optimized-release execution and physical audibility require separate evidence.
 These offline checks cover popup/audio ownership, persisted recovery policy and
 notification routing through the real app callback/receiver. Recovery grants and
 revokes its own listener; route tests grant notification permission where needed.
