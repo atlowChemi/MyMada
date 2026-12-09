@@ -1242,6 +1242,11 @@ Synthetic `PrivacyScreenTest#localLoadedPolicyScrollsAndNavigatesWithinTheRealHo
 has **no external-file prerequisite**. It exercises real PrivacyActivity/WebView
 scrolling, local navigation, offline error and recreation using synthetic HTML.
 
+`PrivacyScreenTest#languageChangeDiscardsOldPolicyHistoryButSameLocaleRecreationRetainsIt`
+checks English → Hebrew → English through Settings. A local history entry survives
+same-language recreation but is discarded after a language change (#267).
+The replacement must be the selected policy URL or its localized offline page.
+
 Authentic `retainedAuthenticPoliciesRenderAndScrollInBothLocales` requires exact
 retained EN/HE HTML; its SHA checks reject substitutes. Obtain the authorized
 `policy-en.html` and `policy-he.html` from the retained authentic-content fixture,

@@ -20,6 +20,8 @@ import atlow.chemi.mymada.PrivacyActivity
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.SettingsPage
 import atlow.chemi.mymada.retainedFixture
+import atlow.chemi.mymada.selectShellDestination
+import atlow.chemi.mymada.helpers.LocalHelper
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -117,6 +119,66 @@ class PrivacyScreenTest {
 
     @Test fun englishPolicyNavigationAndState() = verifyScreen("en", "Privacy policy", "unable to connect")
     @Test fun hebrewPolicyNavigationAndState() = verifyScreen("he", "מדיניות פרטיות", "לא ניתן להתחבר")
+
+    @Test fun languageChangeDiscardsOldPolicyHistoryButSameLocaleRecreationRetainsIt() {
+        instrumentation.runOnMainSync { LocalHelper.setLocale(instrumentation.targetContext, "en") }
+        preferences.edit().putBoolean("Mapp", false).commit()
+        withPrivacyActivity {
+            for ((before, target) in listOf("en" to "he", "he" to "en")) {
+                // A local history entry distinguishes restoration from a fresh policy load,
+                // without depending on the public host or its current HTML.
+                val retainedUrl = "file:///android_asset/err.html?retained=1&lng=$before"
+                onPrivacyActivity { webView(it.window.decorView)!!.loadUrl(retainedUrl) }
+                compose.waitUntil(10_000) {
+                    var loaded = false
+                    onPrivacyActivity {
+                        val view = webView(it.window.decorView)!!
+                        loaded = view.url == retainedUrl && view.progress == 100
+                    }
+                    loaded
+                }
+                waitForBody(if (before == "en") "unable to connect" else "לא ניתן להתחבר")
+                recreatePrivacy()
+                waitForBody(if (before == "en") "unable to connect" else "לא ניתן להתחבר")
+                onPrivacyActivity { assertEquals(retainedUrl, webView(it.window.decorView)!!.url) }
+
+                var settingsLabel = ""
+                onPrivacyActivity { settingsLabel = it.getString(R.string.action_settings) }
+                compose.onNodeWithContentDescription(settingsLabel).performClick()
+                compose.selectShellDestination(R.id.language)
+                androidx.test.espresso.Espresso.onView(
+                    androidx.test.espresso.matcher.ViewMatchers.withText(if (target == "en") "English" else "עברית"))
+                    .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+                    .perform(androidx.test.espresso.action.ViewActions.click())
+                compose.waitUntil(10_000) {
+                    var changed = false
+                    instrumentation.runOnMainSync {
+                        changed = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                            .filterIsInstance<SettingsPage>().any {
+                                it.resources.configuration.locales[0].language == java.util.Locale.forLanguageTag(target).language
+                            }
+                    }
+                    changed
+                }
+                instrumentation.runOnMainSync {
+                    ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                        .filterIsInstance<SettingsPage>().forEach { it.finish() }
+                }
+                compose.waitUntil(15_000) {
+                    var currentPolicy = false
+                    onPrivacyActivity {
+                        val view = webView(it.window.decorView)
+                        val errorUrl = "file:///android_asset/err.html" + if (target == "en") "?lng=en" else ""
+                        currentPolicy = ActivityLifecycleMonitorRegistry.getInstance().getLifecycleStageOf(it) == Stage.RESUMED &&
+                            view?.isShown == true &&
+                            (view.url == policyUrl(target) || view.url == errorUrl)
+                    }
+                    currentPolicy
+                }
+                compose.onNodeWithText(if (target == "en") "Privacy policy" else "מדיניות פרטיות").assertIsDisplayed()
+            }
+        }
+    }
 
     @Test fun detectionTracksPreferenceChangesWhileResumedAndAfterRecreation() {
         preferences.edit().putBoolean("Mapp", false).commit()
