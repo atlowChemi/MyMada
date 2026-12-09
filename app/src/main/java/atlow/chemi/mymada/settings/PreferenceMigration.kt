@@ -3,6 +3,7 @@ package atlow.chemi.mymada.settings
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.app.LocaleManagerCompat
+import atlow.chemi.mymada.integrations.DispatchContract
 
 /** In-place bridge for native typed preferences and RN's string-only writer. */
 object PreferenceMigration {
@@ -10,7 +11,7 @@ object PreferenceMigration {
         "cut", "not", "win", "stat", "statVib", "ride", "loop", "killS", "volumeApp") +
         (1..6).map { "callT$it" } +
         listOf("Nvib", "Nsou", "Napp").flatMap { prefix -> listOf(prefix) + (1..4).map { "${prefix}T$it" } }
-    private val integers = mapOf("merhav" to 0..11, "nightStart" to 0..23, "nightEnd" to 0..23,
+    private val integers = mapOf("merhav" to DispatchContract.regions.indices, "nightStart" to 0..23, "nightEnd" to 0..23,
         "sleepDay" to 0..2, "sleepNight" to 0..2, "sleep" to 0..8,
         "volumeAppNum" to 0..Int.MAX_VALUE, "contarctNum" to 0..Int.MAX_VALUE)
     private val strings = setOf("lng", "first_time_migration", "firebaseGenratedKey", "fcm", "UserName",

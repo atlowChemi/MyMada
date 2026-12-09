@@ -33,6 +33,19 @@ class SettingsChoiceTest {
             for (region in listOf(true, false)) {
                 scenario.onActivity { SettingsChoiceDialog.show(it, region) }
                 scenario.recreate()
+                if (region) scenario.onActivity {
+                    val dialog = (it.supportFragmentManager.findFragmentByTag("settings-choice") as SettingsChoiceDialog)
+                        .requireDialog() as androidx.appcompat.app.AlertDialog
+                    val labels = if (it.resources.configuration.locales[0].language == "en")
+                        listOf("Jerusalem", "Ayalon", "Asher", "Gilboa", "Dan", "Jordan",
+                            "Yarkon", "Carmel", "Lachish", "Negev", "Sharon", "Moked 4")
+                    else listOf("ירושלים", "איילון", "אשר", "גלבוע", "דן", "ירדן",
+                        "ירקון", "כרמל", "לכיש", "נגב", "שרון", "מוקד 4")
+                    assertEquals(labels, (0 until dialog.listView.adapter.count).map { index ->
+                        dialog.listView.adapter.getItem(index).toString()
+                    })
+                    assertEquals(4, dialog.listView.checkedItemPosition)
+                }
                 if (!region && android.os.Build.VERSION.SDK_INT >= 33) onView(withText("English"))
                     .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).check { view, error ->
                         if (error != null) throw error
@@ -54,6 +67,27 @@ class SettingsChoiceTest {
                 assertEquals(language, preferences.getString("lng", null))
             }
         }
+    }
+
+    @Test fun regionMigrationPreservesIndicesAndArchivesInvalidValues() {
+        val preferences = context.getSharedPreferences("region-migration-test", 0)
+        try {
+            for (index in 0..11) {
+                preferences.edit().clear().putString("merhav", index.toString()).commit()
+                assertTrue(PreferenceMigration.migrateFile(preferences, "Settings"))
+                assertEquals(index, preferences.getInt("merhav", -1))
+                assertEquals(index.toString(), preferences.getString("migration.original.merhav", null))
+                assertTrue(PreferenceMigration.migrateFile(preferences, "Settings"))
+                assertEquals(index, preferences.getInt("merhav", -1))
+            }
+            for (invalid in listOf("-1", "12", Int.MAX_VALUE.toString(), "invalid")) {
+                preferences.edit().clear().putString("merhav", invalid).commit()
+                assertTrue(PreferenceMigration.migrateFile(preferences, "Settings"))
+                assertFalse(preferences.contains("merhav"))
+                assertEquals(0, preferences.getInt("merhav", 0))
+                assertEquals(invalid, preferences.getString("migration.original.merhav", null))
+            }
+        } finally { preferences.edit().clear().commit() }
     }
 
     @Test fun offlineLocaleSelectionRefreshesSettingsAndHomeAndRestoresRegionDialog() {
