@@ -235,8 +235,16 @@ class ActivationIntegrationTest {
             scenario.recreate()
             onView(withId(android.R.id.message)).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).check(matches(withText(R.string.codeNotExist)))
         }
-        MyFirebaseMessagingService.publish(context, route)
-        if (Build.VERSION.SDK_INT >= 26) assertNotNull(context.getSystemService(NotificationManager::class.java).getNotificationChannel("Push"))
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val notificationId = (route.key + route.code).hashCode()
+        try {
+            MyFirebaseMessagingService.publish(context, route)
+            if (Build.VERSION.SDK_INT >= 26) assertNotNull(manager.getNotificationChannel("Push"))
+        } finally {
+            // This heads-up notification must not intercept a later test's editor tap.
+            manager.cancel(notificationId)
+        }
+        compose.waitUntil(5_000) { manager.activeNotifications.none { it.id == notificationId } }
         val malformed = Intent(context, codeC::class.java).putExtra("toCode", true).putExtra("code", "abcd")
         ActivityScenario.launch<codeC>(malformed).use {
             onView(withId(android.R.id.message)).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).check(matches(withText(R.string.codeBad)))

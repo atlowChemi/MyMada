@@ -16,6 +16,11 @@ observed cached bounds lagging the live overlay window; a fixed animation sleep
 does not establish correct touch coordinates. Gestures remain single-attempt and
 all resize, cancellation, retention and removal assertions remain required.
 
+The cold activation notification fixture cancels its own notification in `finally`
+and waits for its removal. Run `48423336917` showed its uncancelled heads-up banner
+carrying into the chat keyboard test, where the editor tap hit NotificationShade.
+The chat IME visibility and full-layout assertions remain unchanged.
+
 ## Shared region contract
 
 Settings and dispatch UI share the localized `R.array.region` from #252.
