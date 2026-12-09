@@ -120,7 +120,7 @@ class SettingsChoiceTest {
                     withSettings { it.recreate() }
                     awaitDialog()
                     capture("settings-region-$target")
-                    onView(withText("דן")).perform(click())
+                    onView(withText(if (target == "en") "Dan" else "דן")).perform(click())
                     assertEquals(4, context.getSharedPreferences("Settings", 0).getInt("merhav", -1))
                     assertTrue(context.getSharedPreferences("Settings", 0).getBoolean("pickedMoked", false))
                     // Language/region actions retain the drawer, unlike the old direct menu callback fixture.
