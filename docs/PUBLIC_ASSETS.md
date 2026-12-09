@@ -35,15 +35,43 @@ offline or independently hosted.
 
 Target: `mymada-assets`, served at `https://assets.mymada.atlow.dev/`.
 The bucket and custom-domain attachment have been created. Domain/TLS readiness,
-uploads, publishing credentials/workflow and app URL changes are still pending.
+uploads, publishing credentials and app URL changes are still pending.
 Only the reviewed public assets above belong in this publishing directory;
 this is not an export or classification of the entire Firebase bucket.
 
 Next steps for the draft PR:
 
-- Configure bucket-scoped CI credentials and checksum-based publishing on changes.
+- Configure bucket-scoped CI credentials.
 - Validate files before publishing and verify downloaded R2 bytes/content types.
 - Update PDF downloads and bilingual privacy URLs in the app.
 - Verify first download, cached/offline reuse, refresh/failure recovery and policy rendering.
 
 Keep the Firebase originals available for older app releases.
+
+## GitHub Actions publishing
+
+`.github/workflows/public-assets.yml` runs on asset, checksum manifest and workflow
+changes. Every PR validates the complete manifest and parses the PDFs. Same-repo
+PRs also run `rclone copy --checksum --dry-run` against R2. Fork PRs run validation
+only because they cannot receive credentials.
+
+Configure these GitHub environments with distinct R2 S3 credentials, scoped to
+`mymada-assets` only:
+
+| Environment | R2 permission | Environment secrets |
+| --- | --- | --- |
+| `r2-preview` | Object Read only | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` |
+| `r2-production` | Object Read & Write | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` |
+
+Restrict `r2-production` to the `master` branch. The preview environment must allow
+pull-request merge refs. Never place write credentials in the preview environment.
+The workflow uses `pull_request`, not `pull_request_target`.
+
+On a matching push to `master`, the workflow uploads only changed files, then
+downloads them for integrity comparison using `rclone check --one-way --download`.
+Manual dispatch on `master` can retry publishing. Remote files are never deleted.
+The preview checks credentials, bucket reads and planned changes, but cannot prove
+write permissions or validate post-upload public HTTPS delivery.
+
+When replacing a file, update its SHA-256 in `docs/public-assets.sha256` in the same
+PR. Add new public files to that manifest too; unlisted files fail validation.

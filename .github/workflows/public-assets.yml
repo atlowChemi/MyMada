@@ -1,0 +1,80 @@
+name: Public assets
+
+on:
+  pull_request:
+    paths:
+      - 'public-assets/**'
+      - 'docs/public-assets.sha256'
+      - '.github/workflows/public-assets.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'public-assets/**'
+      - 'docs/public-assets.sha256'
+      - '.github/workflows/public-assets.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check integrity and PDF parsing
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes poppler-utils
+          diff <(find public-assets -type f | LC_ALL=C sort) \
+            <(sed 's/^[0-9a-f]*  //' docs/public-assets.sha256 | LC_ALL=C sort)
+          sha256sum --check docs/public-assets.sha256
+          for file in public-assets/*.pdf; do
+            pdfinfo "$file"
+          done
+
+  sync:
+    needs: validate
+    # Forks receive validation only, never environment credentials.
+    if: >-
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name != 'pull_request' && github.ref == 'refs/heads/master')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: ${{ github.event_name == 'pull_request' && 'r2-preview' || 'r2-production' }}
+    concurrency:
+      group: r2-assets-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'production' }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install rclone
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes rclone
+      - name: Preview or publish changed assets
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://7ea3b1c660aac32659b8a6cea5120764.r2.cloudflarestorage.com
+          PREVIEW: ${{ github.event_name == 'pull_request' }}
+        run: |
+          set -euo pipefail
+          test -n "$RCLONE_CONFIG_R2_ACCESS_KEY_ID"
+          test -n "$RCLONE_CONFIG_R2_SECRET_ACCESS_KEY"
+          flags=()
+          if [[ "$PREVIEW" == true ]]; then flags+=(--dry-run); fi
+          rclone copy public-assets/ r2:mymada-assets \
+            --checksum --verbose "${flags[@]}"
+          if [[ "$PREVIEW" != true ]]; then
+            rclone check public-assets/ r2:mymada-assets --one-way --download
+          fi
