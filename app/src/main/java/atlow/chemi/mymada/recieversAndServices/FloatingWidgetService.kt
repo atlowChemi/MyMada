@@ -6,8 +6,6 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Point
-import android.media.AudioManager
-import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Handler
 import android.os.IBinder
@@ -23,6 +21,7 @@ import android.view.View
 import android.view.WindowManager
 import atlow.chemi.mymada.MokedPage
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.calls.CallAlertPlayback
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
@@ -32,19 +31,16 @@ class FloatingWidgetService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val screen = Point()
     private lateinit var windows: WindowManager
-    private lateinit var audio: AudioManager
     private var vibrator: Vibrator? = null
     private var widget: View? = null
     private var removal: View? = null
-    private var player: MediaPlayer? = null
-    private var originalVolume: Int? = null
+    private var playback: CallAlertPlayback? = null
     private var animation: ValueAnimator? = null
     private var left = true
 
     override fun onCreate() {
         super.onCreate()
         windows = getSystemService(WindowManager::class.java)
-        audio = getSystemService(AudioManager::class.java)
         vibrator = getSystemService(Vibrator::class.java)
     }
     override fun onBind(intent: Intent?): IBinder? = null
@@ -88,7 +84,9 @@ class FloatingWidgetService : Service() {
         }
         val loop = intent.getBooleanExtra("loop", false)
         if (intent.getBooleanExtra("vib", true)) vibrator?.vibrate(longArrayOf(0, 900, 200, 900, 200, 900, 200, 900, 200, 900, 200), if (loop) 0 else -1)
-        if (intent.getBooleanExtra("sou", true)) intent.getStringExtra("uri")?.let { play(Uri.parse(it), loop) }
+        if (intent.getBooleanExtra("sou", true)) intent.getStringExtra("uri")?.let { uri ->
+            playback = CallAlertPlayback(this).also { it.play(Uri.parse(uri), loop) }
+        }
         if (intent.getBooleanExtra("ShabbatM", false)) {
             val seconds = intent.getStringExtra("timeK")?.toLongOrNull()?.coerceIn(0, Int.MAX_VALUE.toLong()) ?: 6
             handler.postDelayed({ cleanup(); stopSelf() }, seconds * 1000)
@@ -101,38 +99,11 @@ class FloatingWidgetService : Service() {
         if (android.os.Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
         flags, PixelFormat.TRANSLUCENT).apply { this.gravity = gravity }
 
-    private fun play(uri: Uri, loop: Boolean) {
-        val next = MediaPlayer()
-        player = next
-        try {
-            val preferences = getSharedPreferences("Settings", 0)
-            if (preferences.getBoolean("volumeApp", true)) {
-                originalVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
-                audio.setStreamVolume(AudioManager.STREAM_ALARM, preferences.getInt("volumeAppNum",
-                    audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)).coerceIn(0, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)), 0)
-            }
-            next.setDataSource(this, uri)
-            next.setAudioStreamType(AudioManager.STREAM_ALARM)
-            next.isLooping = loop
-            next.setOnCompletionListener { if (player === next) releaseSound() }
-            next.setOnErrorListener { _, _, _ -> if (player === next) releaseSound(); true }
-            next.prepare()
-            next.start()
-        } catch (error: Exception) {
-            Log.w("FloatingWidgetService", "Cannot play alert", error)
-            releaseSound()
-        }
-    }
-    private fun releaseSound() {
-        player?.release(); player = null
-        originalVolume?.let { audio.setStreamVolume(AudioManager.STREAM_ALARM, it, 0) }
-        originalVolume = null
-    }
     private fun cleanup() {
         handler.removeCallbacksAndMessages(null)
         animation?.cancel(); animation = null
         vibrator?.cancel()
-        releaseSound()
+        playback?.stop(); playback = null
         for (view in listOfNotNull(widget, removal)) {
             if (view.isAttachedToWindow) windows.removeView(view)
         }

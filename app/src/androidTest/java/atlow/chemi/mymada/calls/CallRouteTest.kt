@@ -424,11 +424,13 @@ class CallRouteTest {
         val lifecycle = ActivityLifecycleCallback { activity, stage ->
             if (activity is smsRes && stage == Stage.STARTED && CallEvent.from(activity.intent).text == "התראה חדשה") {
                 // Observe initialization before an emulator audio-device error can release the player.
-                incomingPlaybackRequested = field(activity, "player") != null
+                incomingPlaybackRequested = (field(activity, "playback") as? CallAlertPlayback)?.let {
+                    CallAlertPlayback::class.java.getDeclaredField("player").apply { isAccessible = true }.get(it)
+                } != null
                 incomingVibrationInitialized = field(activity, "vibrator") != null
             }
             if (activity is smsRes && stage == Stage.RESUMED && CallEvent.from(activity.intent).text == "בדיקת לחיצה") {
-                tapWindows += listOf("player", "audio", "vibrator").all { field(activity, it) == null }
+                tapWindows += listOf("playback", "audio", "vibrator").all { field(activity, it) == null }
             }
             if (activity is smsRes && stage == Stage.DESTROYED && CallEvent.from(activity.intent).text == "בדיקת לחיצה") {
                 destroyedTaps.incrementAndGet()
@@ -500,7 +502,7 @@ class CallRouteTest {
                 repeat(2) {
                     scenario.onActivity { activity ->
                         assertEquals("פרטי מקרה שמורים", activity.findViewById<TextView>(R.id.Address).text.toString())
-                        for (name in listOf("player", "audio", "vibrator")) {
+                        for (name in listOf("playback", "audio", "vibrator")) {
                             assertNull(name, smsRes::class.java.getDeclaredField(name).apply { isAccessible = true }.get(activity))
                         }
                         assertTrue(smsRes::class.java.getDeclaredField("sourceAttempted").apply { isAccessible = true }.getBoolean(activity))

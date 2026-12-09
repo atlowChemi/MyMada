@@ -1,0 +1,57 @@
+package atlow.chemi.mymada.calls
+
+import android.content.Context
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.net.Uri
+import android.util.Log
+import androidx.annotation.MainThread
+
+/** One owner's sound only; its window, timer and vibration remain with the caller. */
+@MainThread
+internal class CallAlertPlayback(context: Context) : MediaPlayer.OnCompletionListener, MediaPlayer.OnErrorListener {
+    private val application = context.applicationContext
+    private val audio = application.getSystemService(AudioManager::class.java)
+    private var player: MediaPlayer? = null
+    private var originalVolume: Int? = null
+
+    fun play(uri: Uri, loop: Boolean) {
+        stop()
+        val next = MediaPlayer()
+        player = next
+        try {
+            val preferences = application.getSharedPreferences("Settings", 0)
+            if (preferences.getBoolean("volumeApp", true)) {
+                originalVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
+                val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+                audio.setStreamVolume(AudioManager.STREAM_ALARM, preferences.getInt("volumeAppNum", max).coerceIn(0, max), 0)
+            }
+            next.setDataSource(application, uri)
+            next.setAudioStreamType(AudioManager.STREAM_ALARM)
+            next.isLooping = loop
+            next.setOnCompletionListener(this)
+            next.setOnErrorListener(this)
+            next.prepare()
+            next.start()
+        } catch (error: Exception) {
+            Log.w("CallAlertPlayback", "Cannot play call alert", error)
+            stop()
+        }
+    }
+
+    override fun onCompletion(completed: MediaPlayer) {
+        if (player === completed) stop()
+    }
+
+    override fun onError(failed: MediaPlayer, what: Int, extra: Int): Boolean {
+        if (player === failed) stop()
+        return true
+    }
+
+    fun stop() {
+        player?.release(); player = null
+        // Preserve the existing per-owner snapshot policy, including overlapping owners.
+        originalVolume?.let { audio.setStreamVolume(AudioManager.STREAM_ALARM, it, 0) }
+        originalVolume = null
+    }
+}
