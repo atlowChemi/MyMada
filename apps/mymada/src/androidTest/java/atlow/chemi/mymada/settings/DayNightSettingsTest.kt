@@ -26,7 +26,7 @@ class DayNightSettingsTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
-    @Test fun modeTitleRetainsNativeMetricsInBothLanguages() {
+    @Test fun modeTitleUsesSharedPresentationInBothLanguages() {
         instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
             android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
         }
@@ -38,7 +38,6 @@ class DayNightSettingsTest {
                 scenario.onActivity { it.displayFragment(SettingsAmpm(), R.id.ampm) }
                 compose.onNodeWithTag("sleepDay").performScrollTo().performClick()
                 compose.onNodeWithTag("mode-0").assertIsDisplayed()
-                onView(withId(androidx.appcompat.R.id.alertTitle)).inRoot(isDialog()).check(matches(isDisplayed()))
                 assertModeTitle(scenario, language)
                 capture("mode-native-title-$language")
                 compose.onNodeWithTag("dialog-cancel").performScrollTo().performClick()
@@ -47,16 +46,17 @@ class DayNightSettingsTest {
     }
 
     private fun assertModeTitle(scenario: ActivityScenario<SettingsPage>, language: String) {
-        scenario.onActivity {
-            val parent = it.supportFragmentManager.findFragmentById(R.id.frame) as SettingsAmpm
-            val dialog = parent.childFragmentManager.fragments.filterIsInstance<SettingsAmpm.ModeDialog>().single().requireDialog()
-            val title = dialog.findViewById<android.widget.TextView>(androidx.appcompat.R.id.alertTitle)
-            assertEquals(it.getString(R.string.notifDay), title.text.toString())
-            android.util.Log.i("ModeTitleGeometry", "$language size=${title.textSize} height=${title.height} lines=${title.lineCount} scale=${it.resources.configuration.fontScale}")
-            if (it.resources.displayMetrics.density == 2.625f && it.resources.configuration.fontScale == 1f) {
-                val expected = if (language == "en") 53 else if (android.os.Build.VERSION.SDK_INT >= 28) 65 else 59
-                assertEquals("native12822 title: $language", expected, title.height)
-            }
+        var title = ""
+        scenario.onActivity { title = it.getString(R.string.notifDay) }
+        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        compose.onNode(hasText(title) and hasAnyAncestor(hasTestTag("settings-dialog"))).assertIsDisplayed()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(results) }
+        assertEquals(1, results.size)
+        with(results.single()) {
+            assertEquals(atlow.chemi.mymada.ui.AppFont, layoutInput.style.fontFamily)
+            assertEquals(20f, layoutInput.style.fontSize.value, 0f)
+            assertEquals(22f, layoutInput.style.lineHeight.value, 0f)
+            assertFalse("Shared title must not clip in $language", hasVisualOverflow)
         }
     }
 
@@ -98,7 +98,6 @@ class DayNightSettingsTest {
                 compose.onNodeWithTag("sleepDay").performScrollTo().performClick()
                 compose.onNodeWithTag("mode-0").assertIsDisplayed()
                 capture("settings-day-mode-$language")
-                onView(withId(androidx.appcompat.R.id.alertTitle)).inRoot(isDialog()).check(matches(isDisplayed()))
                 assertModeTitle(scenario, language)
                 compose.onNodeWithTag("dialog-cancel").performScrollTo().assertIsDisplayed()
                 scenario.recreate()

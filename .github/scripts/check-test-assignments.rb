@@ -74,7 +74,7 @@ variants << [root + 'tools.pulse.PulseScreenTest#timerAndSingleBeepSurviveSwitch
 %w[
   integrations.IntegrationFieldErrorTest#hostRetainsSelectedLocaleAfterRecreation
   settings.AdvancedSettingsTest#delayFieldRetainsNativeGeometryInBothLanguages
-  settings.DayNightSettingsTest#modeTitleRetainsNativeMetricsInBothLanguages
+  settings.DayNightSettingsTest#modeTitleUsesSharedPresentationInBothLanguages
   settings.ContractionRecoveryTest#recoveryDeleteAndEmptyDeleteUseNativeAlertWidth
   ToolsBackNavigationTest#lockedLandscapeDrawerLeavesOnBack
   integrations.ActivationIntegrationTest#coldApprovalHasValidatedIntentAndCannotGrantFromPayloadAlone

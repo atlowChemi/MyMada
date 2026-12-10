@@ -154,14 +154,10 @@ class TeamIntegrationTest {
             }
             compose.onNodeWithTag("team-empty").assertExists()
             compose.onNodeWithTag("team-send").performClick()
-            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText(
-                LocalHelper.onAttach(context).getString(R.string.SendNoNames)))
-                .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
-                .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()))
+            compose.onNodeWithTag("integration-error-message")
+                .assertTextEquals(LocalHelper.onAttach(context).getString(R.string.SendNoNames)).assertIsDisplayed()
             capture("empty-error", language)
-            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button2))
-                .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
-                .perform(androidx.test.espresso.action.ViewActions.click())
+            compose.onNodeWithTag("integration-error-confirm").performClick()
         }
     }
     private fun capture(name: String, language: String) {

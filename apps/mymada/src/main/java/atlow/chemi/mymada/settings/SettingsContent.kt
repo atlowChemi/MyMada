@@ -42,11 +42,10 @@ import androidx.core.content.res.ResourcesCompat
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.fragments.fragmentContent
 
-/** Native alert window/insets and optional title; choices and actions remain Compose. */
-internal fun DialogFragment.settingsDialog(id: Int, title: String? = null, theme: Int = R.style.AlertDialogStyle,
+/** Fragment-owned window; all visible dialog content uses the shared Compose presentation. */
+internal fun DialogFragment.settingsDialog(id: Int,
     content: @Composable () -> Unit): android.app.Dialog =
-    AlertDialog.Builder(requireContext(), theme)
-        .setTitle(title)
+    AlertDialog.Builder(requireContext(), R.style.AlertDialogStyle)
         .setView(fragmentContent(id, content)).create()
 
 @Composable internal fun SharedPreferences.observeSettings(): Map<String, *> {
@@ -152,16 +151,12 @@ internal fun settingsSwitch(context: Context) = SwitchCompat(ContextThemeWrapper
 @Composable internal fun SettingsDialogContent(title: String? = null, cancel: () -> Unit,
     confirmLabel: Int? = null, confirm: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-        if (title != null) SettingsText(title, 18, Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 8.dp))
-        content()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.widthIn(min = 64.dp).heightIn(min = 48.dp).testTag("dialog-cancel").clickable(onClick = cancel).padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                SettingsText(stringResource(R.string.ret).uppercase(locale), 14, color = colorResource(R.color.ColorAqua))
-            }
-            if (confirmLabel != null) Box(Modifier.widthIn(min = 64.dp).heightIn(min = 48.dp).testTag("dialog-confirm").clickable(onClick = confirm).padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                SettingsText(stringResource(confirmLabel).uppercase(locale), 14, color = colorResource(R.color.ColorAqua))
-            }
+    atlow.chemi.mymada.ui.AppDialogContent(title, Modifier.testTag("settings-dialog"), buttons = {
+        androidx.compose.material3.TextButton(onClick = cancel, modifier = Modifier.testTag("dialog-cancel")) {
+            androidx.compose.material3.Text(stringResource(R.string.ret).uppercase(locale))
         }
-    }
+        if (confirmLabel != null) androidx.compose.material3.TextButton(onClick = confirm, modifier = Modifier.testTag("dialog-confirm")) {
+            androidx.compose.material3.Text(stringResource(confirmLabel).uppercase(locale))
+        }
+    }, content = content)
 }

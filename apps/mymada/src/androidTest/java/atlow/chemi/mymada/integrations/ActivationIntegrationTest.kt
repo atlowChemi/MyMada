@@ -230,10 +230,10 @@ class ActivationIntegrationTest {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         assertNotEquals(first, second)
         ActivityScenario.launch<codeC>(intent).use { scenario ->
-            onView(withId(android.R.id.message)).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).check(matches(withText(R.string.codeNotExist)))
+            compose.onNodeWithTag("integration-error-message").assertTextEquals(LocalHelper.onAttach(context).getString(R.string.codeNotExist))
             assertFalse(preferences.getBoolean("realM", false))
             scenario.recreate()
-            onView(withId(android.R.id.message)).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).check(matches(withText(R.string.codeNotExist)))
+            compose.onNodeWithTag("integration-error-message").assertTextEquals(LocalHelper.onAttach(context).getString(R.string.codeNotExist))
         }
         val manager = context.getSystemService(NotificationManager::class.java)
         val notificationId = (route.key + route.code).hashCode()
@@ -247,7 +247,7 @@ class ActivationIntegrationTest {
         compose.waitUntil(5_000) { manager.activeNotifications.none { it.id == notificationId } }
         val malformed = Intent(context, codeC::class.java).putExtra("toCode", true).putExtra("code", "abcd")
         ActivityScenario.launch<codeC>(malformed).use {
-            onView(withId(android.R.id.message)).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).check(matches(withText(R.string.codeBad)))
+            compose.onNodeWithTag("integration-error-message").assertTextEquals(LocalHelper.onAttach(context).getString(R.string.codeBad))
             assertFalse(preferences.getBoolean("realM", false))
         }
         val monitor = instrumentation.addMonitor(codeC::class.java.name, null, false)

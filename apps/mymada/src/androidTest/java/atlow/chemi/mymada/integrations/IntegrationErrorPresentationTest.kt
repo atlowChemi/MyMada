@@ -4,11 +4,6 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
-import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.action.ViewActions.click
-import androidx.test.espresso.assertion.ViewAssertions.matches
-import androidx.test.espresso.matcher.RootMatchers.isDialog
-import androidx.test.espresso.matcher.ViewMatchers.*
 import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.codeC
@@ -41,20 +36,22 @@ class IntegrationErrorPresentationTest {
             compose.onNodeWithTag("activation-digit-0").performTextReplacement("1")
             compose.onNodeWithTag("activation-digit-1").performTextReplacement("2")
             compose.onNodeWithTag("activation-submit").performClick()
-            onView(withText(R.string.err)).inRoot(isDialog()).check(matches(isDisplayed()))
-            onView(withId(android.R.id.message)).inRoot(isDialog()).check(matches(withText(R.string.activationCodeIncomplete)))
+            compose.onNodeWithText(context.getString(R.string.err)).assertIsDisplayed()
+            compose.onNodeWithTag("integration-error-message").assertTextEquals(context.getString(R.string.activationCodeIncomplete))
             assertEquals(0, calls)
             scenario.recreate()
-            onView(withId(android.R.id.message)).inRoot(isDialog()).check(matches(withText(R.string.activationCodeIncomplete)))
-            onView(withId(android.R.id.button2)).inRoot(isDialog()).perform(click())
+            compose.onNodeWithTag("integration-error-message").assertTextEquals(context.getString(R.string.activationCodeIncomplete))
+            androidx.test.espresso.Espresso.pressBack()
+            compose.onNodeWithTag("integration-error-message").assertIsDisplayed()
+            compose.onNodeWithTag("integration-error-confirm").performClick()
             compose.onNodeWithTag("activation-digit-2").performTextReplacement("3")
             compose.onNodeWithTag("activation-digit-3").performTextReplacement("4")
             compose.onNodeWithTag("activation-submit").performClick()
-            onView(withText(R.string.err)).inRoot(isDialog()).check(matches(isDisplayed()))
-            onView(withId(android.R.id.message)).inRoot(isDialog()).check(matches(withText(R.string.codeBad)))
+            compose.onNodeWithText(context.getString(R.string.err)).assertIsDisplayed()
+            compose.onNodeWithTag("integration-error-message").assertTextEquals(context.getString(R.string.codeBad))
             assertEquals(1, calls)
             assertFalse(preferences.getBoolean("realM", false))
-            onView(withId(android.R.id.button2)).inRoot(isDialog()).perform(click())
+            compose.onNodeWithTag("integration-error-confirm").performClick()
         }
     }
 }

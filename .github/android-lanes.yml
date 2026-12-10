@@ -36,7 +36,7 @@ include:
   - {api: 37, case: metronome-permission-deny, tests: atlow.chemi.mymada.MetronomePermissionTest, permission-route: deny, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
   - api: 24
     case: legacy-settings
-    tests: atlow.chemi.mymada.settings.SettingsTextGeometryTest,atlow.chemi.mymada.settings.SettingsChoiceTest#nativeChoiceFontAndCancelSurviveRecreation,atlow.chemi.mymada.settings.AdvancedSettingsTest#invalidDelayCaptionRetainsNativeSpacingAndCancel,atlow.chemi.mymada.settings.AdvancedSettingsTest#volumeSliderRetainsActivityColorsAndDiscreteStyle,atlow.chemi.mymada.settings.AdvancedSettingsTest#delayFieldRetainsNativeGeometryInBothLanguages,atlow.chemi.mymada.settings.DayNightSettingsTest#modeTitleRetainsNativeMetricsInBothLanguages,atlow.chemi.mymada.settings.ContractionRecoveryTest#recoveryDeleteAndEmptyDeleteUseNativeAlertWidth
+    tests: atlow.chemi.mymada.settings.SettingsTextGeometryTest,atlow.chemi.mymada.settings.SettingsChoiceTest#nativeChoiceFontAndCancelSurviveRecreation,atlow.chemi.mymada.settings.AdvancedSettingsTest#invalidDelayCaptionRetainsNativeSpacingAndCancel,atlow.chemi.mymada.settings.AdvancedSettingsTest#volumeSliderRetainsActivityColorsAndDiscreteStyle,atlow.chemi.mymada.settings.AdvancedSettingsTest#delayFieldRetainsNativeGeometryInBothLanguages,atlow.chemi.mymada.settings.DayNightSettingsTest#modeTitleUsesSharedPresentationInBothLanguages,atlow.chemi.mymada.settings.ContractionRecoveryTest#recoveryDeleteAndEmptyDeleteUseNativeAlertWidth
     image: '24'
     target: google_apis
     font: '1.0'
