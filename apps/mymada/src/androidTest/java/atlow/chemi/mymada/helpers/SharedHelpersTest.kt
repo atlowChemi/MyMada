@@ -17,35 +17,6 @@ import org.junit.Test
 import java.lang.reflect.Modifier
 
 class SharedHelpersTest {
-    @Test fun ratingActionsRestoreAndPreserveOptOutPolicy() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val prefs = instrumentation.targetContext.getSharedPreferences("rate_app", 0)
-        val original = prefs.getBoolean("dontshowagain", false)
-        val existed = prefs.contains("dontshowagain")
-        val monitor = instrumentation.addMonitor(
-            android.content.IntentFilter(android.content.Intent.ACTION_VIEW).apply { addDataScheme("market") },
-            android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED, null), true)
-        try {
-            androidx.test.core.app.ActivityScenario.launch(atlow.chemi.mymada.InfoActivityKt::class.java).use { scenario ->
-                for (action in listOf("dialog-neutral", "dialog-negative", "dialog-positive")) {
-                    prefs.edit().putBoolean("dontshowagain", false).commit()
-                    scenario.onActivity {
-                        rateUs.RatingDialog().show(it.supportFragmentManager, "rate-app")
-                        it.supportFragmentManager.executePendingTransactions()
-                    }
-                    scenario.recreate()
-                    atlow.chemi.mymada.awaitDialogAction(action)
-                    instrumentation.waitForIdleSync()
-                    assertEquals(action != "dialog-neutral", prefs.getBoolean("dontshowagain", false))
-                }
-                assertEquals("Only Rate opens the market", 1, monitor.hits)
-            }
-        } finally {
-            instrumentation.removeMonitor(monitor)
-            prefs.edit().apply { if (existed) putBoolean("dontshowagain", original) else remove("dontshowagain") }.commit()
-        }
-    }
-
     @Test fun ratingLaunchCounterRetainsStoredKeysAndOptOutShortCircuit() {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = target.getSharedPreferences("shared-helpers-rating-test", 0)

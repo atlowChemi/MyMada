@@ -54,6 +54,34 @@ class HomeScreenTest {
     private val context = instrumentation.targetContext
     private val preferences = context.getSharedPreferences("Settings", 0)
 
+    @Test fun ratingActionsRestoreAndPreserveOptOutPolicy() {
+        val prefs = context.getSharedPreferences("rate_app", 0)
+        val original = prefs.getBoolean("dontshowagain", false)
+        val existed = prefs.contains("dontshowagain")
+        val monitor = instrumentation.addMonitor(
+            android.content.IntentFilter(android.content.Intent.ACTION_VIEW).apply { addDataScheme("market") },
+            android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED, null), true)
+        try {
+            ActivityScenario.launch(InfoActivityKt::class.java).use { scenario ->
+                for (action in listOf("dialog-neutral", "dialog-negative", "dialog-positive")) {
+                    prefs.edit().putBoolean("dontshowagain", false).commit()
+                    scenario.onActivity {
+                        atlow.chemi.mymada.helpers.rateUs.RatingDialog().show(it.supportFragmentManager, "rate-app")
+                        it.supportFragmentManager.executePendingTransactions()
+                    }
+                    scenario.recreate()
+                    atlow.chemi.mymada.awaitDialogAction(action)
+                    instrumentation.waitForIdleSync()
+                    assertEquals(action != "dialog-neutral", prefs.getBoolean("dontshowagain", false))
+                }
+                assertEquals("Only Rate opens the market", 1, monitor.hits)
+            }
+        } finally {
+            instrumentation.removeMonitor(monitor)
+            prefs.edit().apply { if (existed) putBoolean("dontshowagain", original) else remove("dontshowagain") }.commit()
+        }
+    }
+
     private fun withHomeScenario(block: (ActivityScenario<HomePage>) -> Unit) {
         val monitor = ActivityLifecycleMonitorRegistry.getInstance()
         var owner: HomePage? = null
