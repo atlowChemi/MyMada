@@ -43,10 +43,15 @@ class IntegrationErrorPresentationTest {
             compose.onNodeWithTag("integration-error-message").assertTextEquals(context.getString(R.string.activationCodeIncomplete))
             // Espresso may select the unfocused activity root during dialog restoration.
             // Wait for the error in the active window, then send a real system Back.
+            // Compose virtual nodes must be traversed; the provider's text-search API
+            // does not enumerate them.
+            fun containsError(node: android.view.accessibility.AccessibilityNodeInfo?): Boolean {
+                if (node == null) return false
+                if (node.isVisibleToUser && node.text?.toString() == context.getString(R.string.activationCodeIncomplete)) return true
+                return (0 until node.childCount).any { containsError(node.getChild(it)) }
+            }
             compose.waitUntil(5_000) {
-                instrumentation.uiAutomation.rootInActiveWindow
-                    ?.findAccessibilityNodeInfosByText(context.getString(R.string.activationCodeIncomplete))
-                    ?.isNotEmpty() == true
+                containsError(instrumentation.uiAutomation.rootInActiveWindow)
             }
             instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
             compose.onNodeWithTag("integration-error-message").assertIsDisplayed()
