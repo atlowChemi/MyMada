@@ -166,14 +166,23 @@ class OverlayLifecycleTest {
                 await { bounds("remove_img").width() == enlarged.width() }
                 touch(MotionEvent.ACTION_CANCEL, x, y)
                 assertNotNull("Cancel must retain the alert", node("close_floating_view"))
-                // Accessibility can retain pre-snap bounds after the live window has moved.
-                // Wait for a refreshed edge position before choosing the next touch target.
+                // Snap bounces across the edge for 500ms. Clipped accessibility bounds
+                // can already touch that edge while the bubble is still moving.
+                // Require its full original size and a settled position before DOWN.
                 val retained = Rect()
+                var stableSince = SystemClock.uptimeMillis()
                 await {
                     val root = node("root_container")
-                    root != null && root.refresh() && retained.also(root::getBoundsInScreen).let {
-                        it.width() > 0 && (it.left == 0 || it.right == context.resources.displayMetrics.widthPixels)
+                    val current = Rect()
+                    val refreshed = root != null && root.refresh()
+                    if (refreshed) root!!.getBoundsInScreen(current)
+                    if (!refreshed || current != retained) {
+                        retained.set(current)
+                        stableSince = SystemClock.uptimeMillis()
                     }
+                    refreshed && retained.width() == start.width() && retained.height() == start.height() &&
+                        (retained.left == 0 || retained.right == context.resources.displayMetrics.widthPixels) &&
+                        SystemClock.uptimeMillis() - stableSince >= 500
                 }
                 touch(MotionEvent.ACTION_DOWN, retained.exactCenterX(), retained.exactCenterY())
                 SystemClock.sleep(650)
