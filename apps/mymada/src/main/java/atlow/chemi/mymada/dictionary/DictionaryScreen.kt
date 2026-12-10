@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.doAfterTextChanged
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.restoreNativeActionMinimumHeight
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputLayout
 
@@ -193,23 +194,9 @@ private fun AlertDialog.nativeDictionaryTitleAndButtons() {
     // Keep the historical dialog typeface local; shared dialogs have separate acceptance.
     val font = Typeface.createFromAsset(context.assets, "fonts/opensanshebrew.ttf")
     findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.typeface = font
-    // Reuse the Contractions correction: target35's screen-height qualifiers include system bars.
-    val legacyMinimum = if (android.os.Build.VERSION.SDK_INT >= 35) {
-        val metrics = context.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics
-        val bars = metrics.windowInsets.getInsetsIgnoringVisibility(
-            android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
-        val legacy = android.content.res.Configuration(context.resources.configuration).apply {
-            screenHeightDp = ((metrics.bounds.height() - bars.top - bars.bottom) / context.resources.displayMetrics.density).toInt()
-        }
-        val theme = androidx.appcompat.view.ContextThemeWrapper(context.createConfigurationContext(legacy), R.style.AlertDialogStyle)
-        val attributes = theme.obtainStyledAttributes(null, intArrayOf(android.R.attr.minHeight), androidx.appcompat.R.attr.buttonBarButtonStyle, 0)
-        val minimum = attributes.getDimensionPixelSize(0, getButton(DialogInterface.BUTTON_POSITIVE).minHeight)
-        attributes.recycle()
-        minimum
-    } else null
+    restoreNativeActionMinimumHeight()
     for (button in listOf(DialogInterface.BUTTON_POSITIVE, DialogInterface.BUTTON_NEGATIVE, DialogInterface.BUTTON_NEUTRAL))
         getButton(button)?.apply {
             typeface = font
-            legacyMinimum?.let { minHeight = it; minimumHeight = it }
         }
 }

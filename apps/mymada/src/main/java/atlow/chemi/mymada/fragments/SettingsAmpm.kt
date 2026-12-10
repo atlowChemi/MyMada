@@ -2,8 +2,6 @@ package atlow.chemi.mymada.fragments
 
 import android.app.Dialog
 import android.os.Bundle
-import android.os.Build
-import android.text.BoringLayout
 import android.widget.TextView
 import android.view.View
 import android.view.LayoutInflater
@@ -21,6 +19,7 @@ import androidx.appcompat.widget.AppCompatRadioButton
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.restoreNativeDialogLineSpacing
 import atlow.chemi.mymada.settings.DayNightSettings
 import atlow.chemi.mymada.settings.*
 import com.wdullaer.materialdatetimepicker.time.TimePickerDialog
@@ -74,14 +73,7 @@ class SettingsAmpm : Fragment(), TimePickerDialog.OnTimeSetListener {
             // AlertController shows this native spacer for a list, but not custom Compose content.
             requireDialog().findViewById<View>(androidx.appcompat.R.id.titleDividerNoCustom).visibility = View.VISIBLE
             val title = requireDialog().findViewById<TextView>(androidx.appcompat.R.id.alertTitle)
-            if (Build.VERSION.SDK_INT >= 35) title.setLocalePreferredLineHeightForMinimumUsed(false)
-            if (Build.VERSION.SDK_INT >= 33) {
-                fun updateSpacing() = title.setFallbackLineSpacing(
-                    BoringLayout.isBoring(title.text, title.paint) == null || title.lineCount > 1)
-                // Keep native target29 line boxes without replacing DialogTitle's fitting.
-                updateSpacing()
-                title.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateSpacing() }
-            }
+            title.restoreNativeDialogLineSpacing()
         }
 
         override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
