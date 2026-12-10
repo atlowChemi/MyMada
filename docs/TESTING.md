@@ -1229,6 +1229,14 @@ Preserve needed incident evidence before expiry. Documentation-only PRs still
 run build/JVM/lint and must pass `Android CI`, but intentionally have no emulator
 artifacts or videos.
 
+Backend-only changes (`services/backend/**`, root pnpm manifests/lockfile, or
+`.github/workflows/backend.yml`, optionally with documentation) skip Android
+build/JVM/lint and emulator jobs. The lightweight plan must succeed and explicitly
+report `android_required=false`; `Android CI` then accepts only those expected
+skips. Mixed app/shared/unknown changes, unavailable diffs and manual/scheduled
+full sweeps retain Android checks. The backend has independent tsrs/build/runtime
+checks in `.github/workflows/backend.yml`.
+
 The default branch's **Main branch** ruleset requires `Android CI` from the
 GitHub Actions app. Existing review and bypass settings remain in force.
 Do not bypass a failed check: diagnose it and preserve its evidence first.

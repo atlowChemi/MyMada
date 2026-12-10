@@ -1,0 +1,10 @@
+{
+  "name": "mymada",
+  "private": true,
+  "packageManager": "pnpm@12.28.0",
+  "scripts": {
+    "backend:check": "pnpm --filter @mymada/backend check",
+    "backend:test": "pnpm --filter @mymada/backend test",
+    "backend:build": "pnpm --filter @mymada/backend build"
+  }
+}
