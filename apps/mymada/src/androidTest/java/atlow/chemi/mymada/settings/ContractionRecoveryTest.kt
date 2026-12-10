@@ -45,8 +45,8 @@ class ContractionRecoveryTest {
             R.string.ContracRecover, R.string.ContracDelete, R.string.startContract, R.string.endContract)
             .associateWith { activity.getString(it) } }
     }
-    private fun choose(id: Int) = onView(withId(if (id == R.string.ok) android.R.id.button1 else android.R.id.button2))
-        .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(click())
+    private fun choose(id: Int) = compose.onNodeWithTag(if (id == R.string.ok) "dialog-positive" else "dialog-negative")
+        .assertIsDisplayed().performClick()
     private fun toggle() = compose.onNodeWithTag("contraction-toggle")
     private fun expect(id: Int) {
         toggle().assertTextContains(labels.getValue(id))
@@ -69,8 +69,7 @@ class ContractionRecoveryTest {
         compose.onNodeWithTag("shell-action-${R.id.action_delete}").performClick()
         instrumentation.uiAutomation.waitForIdle(500, 5_000)
         try {
-            onView(withId(android.R.id.message)).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
-                .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.withText(labels.getValue(R.string.ContracDelete))))
+            compose.onNodeWithTag("contraction-dialog-message").assertTextEquals(labels.getValue(R.string.ContracDelete))
         } catch (failure: AssertionError) {
             capture("delete-failure", scenario)
             throw failure
@@ -95,7 +94,7 @@ class ContractionRecoveryTest {
         instrumentation.uiAutomation.waitForIdle(500, 5_000)
     }
 
-    @Test fun recoveryDeleteAndEmptyDeleteUseNativeAlertWidth() {
+    @Test fun recoveryDeleteAndEmptyDeleteUseSharedDialog() {
         prepare("""[{"number":1,"start":${System.currentTimeMillis() - 10000}}]""")
         ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
             labels(scenario)
@@ -108,24 +107,16 @@ class ContractionRecoveryTest {
                     }
                     compose.onNodeWithTag("shell-action-${R.id.action_delete}").performClick()
                 }
-                onView(withId(android.R.id.message)).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
-                    .check { view, error ->
-                        if (error != null) throw error
-                        val text = view as android.widget.TextView
-                        assertEquals(text.context.getString(message), text.text.toString())
-                        val metrics = text.resources.displayMetrics
-                        if (metrics.widthPixels == 1080 && metrics.density == 2.625f) {
-                            val panel = text.rootView.findViewById<android.view.View>(androidx.appcompat.R.id.parentPanel)
-                            assertEquals("Native alert content width", 940, panel.width)
-                            if (text.resources.configuration.fontScale == 1f) {
-                                val button = text.rootView.findViewById<android.widget.Button>(android.R.id.button1)
-                                android.util.Log.i("ContractionDialogGeometry", "message=${text.height} button=${button.height} min=${button.minHeight} padding=${button.paddingTop},${button.paddingBottom} metrics=${button.paint.fontMetricsInt}")
-                                assertEquals("Native alert action height", 126, button.height)
-                            }
-                            if (message == R.string.ContracDeleteEmpty && text.resources.configuration.fontScale == 1f)
-                                assertEquals("Empty-delete message must not gain a wrapped line", 1, text.lineCount)
-                        }
-                    }
+                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                compose.onNodeWithTag("contraction-dialog-message")
+                    .assertTextEquals(LocalHelper.onAttach(context).getString(message)).assertIsDisplayed()
+                    .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                assertEquals(atlow.chemi.mymada.ui.AppFont, layouts.single().layoutInput.style.fontFamily)
+                assertFalse("Dialog text must wrap without clipping", layouts.single().hasVisualOverflow)
+                compose.onNodeWithTag("dialog-positive").assertIsDisplayed()
+                    .assertHeightIsAtLeast(androidx.compose.ui.unit.Dp(48f))
+                if (message == R.string.ContracDeleteEmpty) compose.onNodeWithTag("dialog-negative").assertDoesNotExist()
+                else compose.onNodeWithTag("dialog-negative").assertIsDisplayed().assertHasClickAction()
                 capture("dialog-$index-en", scenario)
                 choose(R.string.ok)
                 compose.waitForIdle()
@@ -152,7 +143,7 @@ class ContractionRecoveryTest {
         }
         ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
             labels(scenario)
-            onView(withId(android.R.id.message)).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist())
+            compose.onNodeWithTag("contraction-dialog-message").assertDoesNotExist()
             expect(R.string.startContract)
             toggle().performClick()
             scenario.recreate()

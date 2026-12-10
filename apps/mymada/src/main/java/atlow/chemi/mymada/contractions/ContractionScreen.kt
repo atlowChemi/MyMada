@@ -38,19 +38,13 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.roundToInt
 import atlow.chemi.mymada.R
-import atlow.chemi.mymada.ui.restoreNativeActionMinimumHeight
 
 @Composable
 fun ContractionScreen(entries: List<ContractionEntry>, dialog: Int, onToggle: () -> Unit, onDialog: (Boolean) -> Unit) {
     val assets = LocalContext.current.assets
-    val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val negativeColor = colorResource(R.color.OldPrimary).toArgb()
-    val currentOnDialog = rememberUpdatedState(onDialog)
     val font = remember(assets) { FontFamily(Typeface.createFromAsset(assets, "fonts/opensanshebrew.ttf")) }
     val active = entries.lastOrNull()?.end == null && entries.isNotEmpty()
     val buttonTextSize = with(LocalDensity.current) { 30.sp.toPx().roundToInt().toSp() }
@@ -106,29 +100,14 @@ fun ContractionScreen(entries: List<ContractionEntry>, dialog: Int, onToggle: ()
                     control(Modifier.fillMaxWidth())
                 }
             }
-            if (dialog != 0) DisposableEffect(context, configuration, dialog, negativeColor) {
-                // All three states used the native alert host; Compose's default window is narrower.
-                val builder = AlertDialog.Builder(context, R.style.AlertDialogStyle)
-                    .setMessage(dialog).setCancelable(false)
-                    .setPositiveButton(R.string.ok) { _, _ -> currentOnDialog.value(true) }
-                if (dialog != R.string.ContracDeleteEmpty) {
-                    builder.setNegativeButton(R.string.dialog_no) { _, _ -> currentOnDialog.value(false) }
-                }
-                val alert = builder.create()
-                alert.setOnShowListener {
-                    alert.restoreNativeActionMinimumHeight(context)
-                    if (dialog != R.string.ContracDeleteEmpty) {
-                        val typeface = Typeface.createFromAsset(assets, "fonts/opensanshebrew.ttf")
-                        alert.findViewById<android.widget.TextView>(android.R.id.message)?.typeface = typeface
-                        alert.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
-                            this.typeface = typeface
-                            setTextColor(negativeColor)
-                        }
-                    }
-                }
-                alert.show()
-                onDispose { alert.dismiss() }
-            }
+            if (dialog != 0) atlow.chemi.mymada.ui.AppAlertDialog(onDismissRequest = {},
+                properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+                text = { Text(stringResource(dialog), Modifier.testTag("contraction-dialog-message")) },
+                confirmButton = {
+                    atlow.chemi.mymada.ui.AppDialogButton(R.string.ok, "dialog-positive") { onDialog(true) }
+                }, dismissButton = if (dialog == R.string.ContracDeleteEmpty) null else ({
+                    atlow.chemi.mymada.ui.AppDialogButton(R.string.dialog_no, "dialog-negative") { onDialog(false) }
+                }))
         }
     }
 }

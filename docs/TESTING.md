@@ -1,5 +1,24 @@
 # Build and verify locally
 
+## Complete shared-dialog migration
+
+Application source has no AppCompat alert constructors. Fragment-owned prompts
+use a plain ComponentDialog with AppDialogContent; screen-owned prompts use
+AppAlertDialog with that same content. Clock implementation/tests belong to #281.
+
+Retained tests now find Compose titles/actions rather than native button IDs.
+Historical native window-width/button-height assertions are replaced by the
+approved shared presentation's minimum-48dp actionable controls, exact localized
+messages, bundled font, wrapping/no clipping and RTL positioning. Native editor,
+caption and slider assertions remain; persistence, confirmation/cancellation,
+input, external permission results, real test-call dispatch and recreation
+assertions remain. Rating now covers all three actions after recreation with an
+intercepted market intent. Accessibility actions are used in non-idling audio
+tests instead of casting restored dialogs to AlertDialog.
+
+`recoveryDeleteAndEmptyDeleteUseSharedDialog` retains the previous API24/API37
+assignments. No new emulator groups or retries are introduced.
+
 The shared-dialog migration replaces the mode title's historical native pixel
 baseline with an explicit Compose contract: localized text, 20sp/22sp title,
 Open Sans Hebrew and no clipping in both languages. This is the approved

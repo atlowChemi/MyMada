@@ -21,6 +21,7 @@ import atlow.chemi.mymada.R
 import atlow.chemi.mymada.settings.DayNightSettings
 import atlow.chemi.mymada.settings.*
 import com.wdullaer.materialdatetimepicker.time.TimePickerDialog
+import atlow.chemi.mymada.ui.*
 
 class SettingsAmpm : Fragment(), TimePickerDialog.OnTimeSetListener {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?) = fragmentContent(R.id.compose_day_night) {
@@ -69,9 +70,11 @@ class SettingsAmpm : Fragment(), TimePickerDialog.OnTimeSetListener {
         override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
             val night = requireArguments().getBoolean("night")
             val preferences = requireContext().getSharedPreferences("Settings", 0)
-            return settingsDialog(R.id.compose_mode_dialog) {
-                SettingsDialogContent(title = getString(if (night) R.string.notifNight else R.string.notifDay),
-                    cancel = { dismiss() }) {
+            return composeDialog(R.id.compose_mode_dialog) {
+                AppDialogContent(getString(if (night) R.string.notifNight else R.string.notifDay),
+                    Modifier.testTag("settings-dialog"), buttons = {
+                        AppDialogButton(R.string.ret, "dialog-cancel") { dismiss() }
+                    }) {
                     resources.getStringArray(R.array.ampm).forEachIndexed { index, text ->
                         val selected = preferences.getInt(if (night) "sleepNight" else "sleepDay", 0) == index
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("mode-$index")

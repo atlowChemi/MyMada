@@ -195,7 +195,7 @@ class AdvancedSettingsTest {
                     scenario.onActivity {
                         val parent = it.supportFragmentManager.findFragmentById(R.id.frame) as SettingsAdvanced
                         val dialog = (parent.childFragmentManager.findFragmentByTag("volume") as SettingsAdvanced.VolumeDialog)
-                            .requireDialog() as AlertDialog
+                            .requireDialog()
                         val slider = dialog.findViewById<SeekBar>(R.id.VolumeSeekBar)!!
                         slider.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id,
                             android.os.Bundle().apply { putFloat(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 0f) })

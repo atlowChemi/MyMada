@@ -19,7 +19,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
-import androidx.appcompat.app.AlertDialog
+import atlow.chemi.mymada.ui.composeDialog
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.settings.*
 
@@ -124,26 +126,26 @@ class SettingsNotificationsSounds : Fragment() {
     }
 
     class AccessDialog : DialogFragment() {
-        override fun onStart() {
-            super.onStart()
-            val alert = requireDialog() as AlertDialog
-            // Message and actions use the same app family, including permission explanations.
-            alert.findViewById<android.widget.TextView>(android.R.id.message)?.typeface =
-                androidx.core.content.res.ResourcesCompat.getFont(requireContext(), R.font.opensans_hebrew)
-            restoreNativeAlertTextMetrics(alert)
-        }
         override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
             val owner = requireParentFragment() as SettingsNotificationsSounds
             val type = requireArguments().getInt("type")
-            return AlertDialog.Builder(requireActivity(), R.style.SettingsNativeAlertTheme)
-                .setTitle(R.string.permTitle)
-                .setMessage(R.string.permDesSD)
-                .setNegativeButton(R.string.ret) { _, _ -> owner.disableCustom(type) }
-                .setPositiveButton(R.string.permYes) { _, _ ->
+            return composeDialog {
+                atlow.chemi.mymada.ui.AppDialogContent(getString(R.string.permTitle), buttons = {
+                    atlow.chemi.mymada.ui.AppDialogButton(R.string.ret, "dialog-negative") {
+                        owner.disableCustom(type)
+                        dismiss()
+                    }
+                    atlow.chemi.mymada.ui.AppDialogButton(R.string.permYes, "dialog-positive") {
                     if (requireArguments().getBoolean("settings")) owner.startActivityForResult(
                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", requireContext().packageName, null)), 100 + type)
                     else owner.requestPermissions(arrayOf(owner.permission), 100 + type)
-                }.create()
+                        dismiss()
+                    }
+                }) {
+                    androidx.compose.material3.Text(getString(R.string.permDesSD),
+                        androidx.compose.ui.Modifier.padding(horizontal = 24.dp))
+                }
+            }
         }
         override fun onCancel(dialog: android.content.DialogInterface) {
             super.onCancel(dialog)

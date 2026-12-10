@@ -20,7 +20,6 @@ import androidx.compose.runtime.setValue
 import atlow.chemi.mymada.settings.DetectionControls
 import atlow.chemi.mymada.settings.DetectionStateEffect
 import atlow.chemi.mymada.about.AboutScreen
-import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.recieversAndServices.SMSMonitorService

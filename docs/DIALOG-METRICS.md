@@ -1,5 +1,32 @@
 # Dialog metrics audit (#258)
 
+## Current implementation
+
+All maintained app-owned dialogs now use `ui/AppDialog.kt`:
+
+- `AppDialogContent` is the single visual layout: font, title, body and wrapping
+  actions. `AppAlertDialog` adds a Compose window for screen-owned state.
+- `composeDialog` supplies a plain `ComponentDialog` window for existing
+  DialogFragments, keeping their argument/state/result lifecycle. It does not
+  create an AppCompat alert or native title/buttons.
+- Home, detection, notification permission, audio access, rating and region/language
+  choices use this same content. Dictionary details/edit/add and contraction
+  recovery/delete/empty-delete now use `AppAlertDialog`.
+- Delay, volume and day/night mode call the shared content directly; the
+  Settings-specific dialog wrappers and unused native metrics helper are removed.
+- The medical picker supplies its search field and bounded `LazyColumn` as custom
+  content with `scrollContent=false`; its catalog owns scrolling. Immediate
+  selection publication, order, query/selection restoration and IME resize remain.
+- The clock is independently owned by #281 (issue #278). Home card artwork is #276.
+  Android permission sheets, OS choosers and SDK-owned windows remain externally owned.
+
+No `AlertDialog.Builder` construction remains in maintained application source.
+Native input fields/sliders inside Compose content retain their IME/accessibility
+contracts. This is an intentional visual migration, not historical pixel parity.
+Hosted verification is pending; do not accept #258 merely from source coverage.
+
+## Historical baseline
+
 Baseline: `442f4eca` (merged #270). Scope includes every dialog construction
 site in `apps/mymada/src/main`, including sites with no compatibility adjustment.
 This is a source audit, not a new screenshot-parity claim.
@@ -35,14 +62,13 @@ an AppCompat title with local line-height corrections. Integration validation
 errors also use `AppAlertDialog`, retaining explicit non-cancelability and the
 caller-owned saved error state.
 
-Remaining expanded #258 work: migration of the remaining ordinary native dialogs
-(Home, detection, rating, notification/audio access, choices, dictionary and
-contractions). Coordinate
+Remaining expanded #258 work: verify the complete migration above. Coordinate
 the typography work with #265; do not close either issue on the extraction alone.
 
 ## Shared corrections
 
-`ui/NativeDialogMetrics.kt` shares two existing corrections:
+The extraction initially introduced `ui/NativeDialogMetrics.kt` for two corrections.
+The final Compose migration removes it after its last consumer is migrated:
 
 - **Action minimum height, API35+:** subtract system bars/cutouts when resolving
   AppCompat's screen-height-qualified button style. Setting both `minHeight` and

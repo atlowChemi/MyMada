@@ -165,7 +165,7 @@ class AboutScreenTest {
         // Decline it before sampling artwork or interacting with the underlying screen.
         if (!atlow.chemi.mymada.permissions.NotificationPermission.granted(context) ||
             atlow.chemi.mymada.calls.ListenerAccess.selected(context) == null) {
-            onView(withText(R.string.dialog_no)).inRoot(isDialog()).perform(click())
+            atlow.chemi.mymada.awaitDialogAction("dialog-negative")
             compose.waitUntil(5_000) {
                 var focused = false
                 scenario.onActivity { focused = it.hasWindowFocus() }

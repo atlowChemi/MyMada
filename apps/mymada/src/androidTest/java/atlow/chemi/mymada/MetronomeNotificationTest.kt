@@ -68,12 +68,7 @@ class MetronomeNotificationTest {
                 // ActivityScenario.onActivity waits for idle; the running clock never idles.
                 clickMetronome()
                 if (!grantNotifications && Build.VERSION.SDK_INT >= 33) {
-                    awaitState("shared permission prompt") {
-                        val prompt = activity.supportFragmentManager.findFragmentByTag("notification-permission") as? DialogFragment
-                        val dialog = prompt?.dialog as? AlertDialog
-                        if (dialog != null) dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
-                        dialog != null
-                    }
+                    awaitDialogAction("dialog-negative")
                     awaitState("playback with notification permission denied") { MetroService.running }
                     assertFalse(notifications.areNotificationsEnabled())
                     clickMetronome(running = true)

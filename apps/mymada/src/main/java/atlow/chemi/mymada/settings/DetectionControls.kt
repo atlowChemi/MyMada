@@ -10,7 +10,6 @@ import android.provider.Settings
 import android.view.MenuItem
 import android.view.View
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.os.BundleCompat
@@ -24,6 +23,11 @@ import atlow.chemi.mymada.permissions.NotificationPermission
 import atlow.chemi.mymada.NotificationService
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.calls.DetectionStatus
+import atlow.chemi.mymada.ui.*
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
 /** Existing detection contract; current-target permission/service behavior remains #24. */
 object DetectionControls {
@@ -110,38 +114,25 @@ object DetectionControls {
         }
         override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
             val args = requireArguments()
-            return AlertDialog.Builder(requireContext(), R.style.AlertDialogStyle)
-                .setMessage(args.getInt("message"))
-                .setTitle(args.getInt("title").takeIf { it != 0 }?.let(::getString))
-                .setPositiveButton(args.getInt("positive")) { _, _ ->
+            return composeDialog {
+                AppDialogContent(args.getInt("title").takeIf { it != 0 }?.let(::getString), buttons = {
+                    AppDialogButton(R.string.dialog_no, "dialog-negative") {
+                        args.getString("resultKey")?.let { parentFragmentManager.setFragmentResult(it, bundleOf("accepted" to false)) }
+                        dismiss()
+                    }
+                    AppDialogButton(args.getInt("positive"), "dialog-positive") {
                     val resultKey = args.getString("resultKey")
                     if (resultKey != null) {
                         parentFragmentManager.setFragmentResult(resultKey, bundleOf("accepted" to true))
-                        return@setPositiveButton
-                    }
+                    } else {
                     val intent = requireNotNull(BundleCompat.getParcelable(args, "intent", Intent::class.java))
                     if (args.getInt("request") != 0) requireActivity().startActivityForResult(intent, args.getInt("request"))
                     else startActivity(intent)
-                }.setNegativeButton(R.string.dialog_no) { _, _ ->
-                    args.getString("resultKey")?.let { parentFragmentManager.setFragmentResult(it, bundleOf("accepted" to false)) }
-                }.create()
-        }
-        override fun onStart() {
-            super.onStart()
-            val dialog = requireDialog() as AlertDialog
-            val font = Typeface.createFromAsset(requireContext().assets, "fonts/opensanshebrew.ttf")
-            val style = requireArguments().getString("style", "settings")
-            if (style != "privacy") {
-                dialog.findViewById<TextView>(android.R.id.message)?.typeface = font
-                dialog.findViewById<TextView>(android.R.id.title)?.typeface = font
+                    }
+                    dismiss()
+                    }
+                }) { Text(getString(args.getInt("message")), Modifier.padding(horizontal = 24.dp)) }
             }
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ContextCompat.getColor(requireContext(),
-                if (style == "home" || requireArguments().getInt("request") == 345) R.color.OldPrimary else R.color.ColorPrimary))
-            if (style == "home" || requireArguments().getInt("request") == 345) {
-                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).typeface = font
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).typeface = font
-            }
-            (dialog.getButton(AlertDialog.BUTTON_POSITIVE).parent as View).layoutDirection = resources.configuration.layoutDirection
         }
         companion object {
             fun show(activity: FragmentActivity, message: Int, intent: Intent, title: Int = 0,
