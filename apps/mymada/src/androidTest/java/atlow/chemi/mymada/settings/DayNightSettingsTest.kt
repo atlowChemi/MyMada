@@ -19,6 +19,7 @@ import org.junit.Rule
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -38,6 +39,7 @@ class DayNightSettingsTest {
                 scenario.onActivity { it.displayFragment(SettingsAmpm(), R.id.ampm) }
                 compose.onNodeWithTag("nightStart").performScrollTo().performClick()
                 compose.onNodeWithTag("hour-dial").assertIsDisplayed()
+                assertDialSize(landscape)
                 for (hour in 0..23) {
                     tapHour(hour)
                     assertHour(hour)
@@ -85,6 +87,7 @@ class DayNightSettingsTest {
                 for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
                     val event = android.view.MotionEvent.obtain(downTime, android.os.SystemClock.uptimeMillis(),
                         action, 16 * metrics.density, metrics.heightPixels / 2f, 0)
+                    event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
                     try { assertTrue(instrumentation.uiAutomation.injectInputEvent(event, true)) }
                     finally { event.recycle() }
                 }
@@ -136,6 +139,7 @@ class DayNightSettingsTest {
                     compose.onNodeWithTag("nightEnd").performScrollTo().performClick()
                     assertHour(7)
                     compose.onNodeWithTag("hour-dial").performScrollTo()
+                    assertDialSize(landscape)
                     tapHour(12)
                     scenario.recreate()
                     assertHour(12)
@@ -177,6 +181,11 @@ class DayNightSettingsTest {
 
     private fun tapHour(hour: Int) = compose.onNodeWithTag("hour-dial").performTouchInput {
         click(hourPoint(hour, width.toFloat(), height.toFloat()))
+    }
+
+    private fun assertDialSize(landscape: Boolean) {
+        val size = (if (landscape) 220 else 270).dp
+        compose.onNodeWithTag("hour-dial").assertWidthIsEqualTo(size).assertHeightIsEqualTo(size)
     }
 
     private fun assertHour(hour: Int) {

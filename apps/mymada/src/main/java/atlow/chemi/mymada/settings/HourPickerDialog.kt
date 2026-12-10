@@ -84,6 +84,17 @@ class HourPickerDialog : AppCompatDialogFragment() {
         outState.putInt("hour", hour)
         super.onSaveInstanceState(outState)
     }
+
+    override fun onStart() {
+        super.onStart()
+        val configuration = resources.configuration
+        val width = minOf(if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 420 else 270,
+            configuration.screenWidthDp - 48)
+        requireDialog().window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            setLayout((width * resources.displayMetrics.density).roundToInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+    }
 }
 
 private val clockFont = FontFamily(Font(R.font.opensans_hebrew))
@@ -150,12 +161,13 @@ private val clockFont = FontFamily(Font(R.font.opensans_hebrew))
         }
         if (landscape) {
             val height = dialSize + 40.dp
+            val titleWidth = (30 * configuration.fontScale.coerceAtLeast(1f)).dp
             Row(Modifier.heightIn(min = height)) {
-                Box(Modifier.width(30.dp).height(height).background(darkAccent), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(titleWidth).height(height).background(darkAccent), contentAlignment = Alignment.Center) {
                     Text(title.uppercase(locale), color = Color.White, fontFamily = clockFont, fontSize = 12.sp,
                         textAlign = TextAlign.Center, modifier = Modifier.requiredWidth(height).rotate(-90f))
                 }
-                header(Modifier.width(width - dialSize - 30.dp).height(height))
+                header(Modifier.width(width - dialSize - titleWidth).height(height))
                 Column(Modifier.width(dialSize), verticalArrangement = Arrangement.spacedBy((-16).dp)) {
                     dial()
                     // The original landscape footer overlaps the dial's unused bottom margin.

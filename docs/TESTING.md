@@ -38,6 +38,15 @@ then 270 degrees. Baseline commit `17e7cbec` uses whole-pixel taps to capture al
 hours. The Compose `atan2` hit test retains fractional coordinates and explicitly
 checks this regression. Original failing screenshots/logs remain in that run.
 
+Passing baseline run `48510544352` executed the clock fixture on API24 and API37
+with all 24 whole-pixel taps in English/Hebrew and portrait/landscape. Its
+accessibility scroll action cycles only through 12, 1…11, and reports
+`Seconds circular slider: 0` even though this is an hour-only picker.
+The landscape captures show a 270dp dial with confirm/cancel outside the visible
+dialog; the proposed 220dp landscape dial keeps those actions reachable.
+The maintainer approved that landscape correction on 2026-12-10; it is an
+intentional usability change rather than pixel parity with the clipped baseline.
+
 ## Shared fragment Compose host (#259)
 
 `fragments/FragmentContent.kt` is the former `settingsContent` helper, moved and
