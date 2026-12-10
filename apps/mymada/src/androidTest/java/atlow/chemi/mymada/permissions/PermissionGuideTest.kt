@@ -1,0 +1,137 @@
+package atlow.chemi.mymada.permissions
+
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.provider.Settings
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.HomePage
+import atlow.chemi.mymada.calls.DetectionStatus
+import atlow.chemi.mymada.calls.ListenerAccess
+import atlow.chemi.mymada.helpers.LocalHelper
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+/** Uses the existing native-listener lane; only overlay access is missing. */
+class PermissionGuideTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+
+    private fun shell(command: String) =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
+
+    @Test fun optionalAudioRequestsRuntimeAccessAndReturnsActualGrant() {
+        shell("pm revoke ${context.packageName} ${PermissionGuide.audioPermission()}")
+        context.getSharedPreferences("permissionStatus", 0).edit().remove(PermissionGuide.audioPermission()).commit()
+        context.getSharedPreferences("Settings", 0).edit().putBoolean("oldU", true)
+            .putBoolean("privacy", true).putBoolean("Mapp", false).commit()
+        instrumentation.uiAutomation.serviceInfo = instrumentation.uiAutomation.serviceInfo.apply {
+            flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+        }
+        ActivityScenario.launch(HomePage::class.java).use { scenario ->
+            var result: Boolean? = null
+            scenario.onActivity {
+                it.supportFragmentManager.setFragmentResultListener("audio-test", it) { _, data ->
+                    result = data.getBoolean("granted")
+                }
+                PermissionGuide.requestAudio(it.supportFragmentManager, "audio-test")
+            }
+            compose.onNodeWithTag("permission-audio").assertExists()
+            compose.onNodeWithTag("permission-listener").assertDoesNotExist()
+            scenario.recreate()
+            scenario.onActivity {
+                it.supportFragmentManager.setFragmentResultListener("audio-test", it) { _, data ->
+                    result = data.getBoolean("granted")
+                }
+            }
+            compose.onNodeWithTag("dialog-positive").performClick()
+            fun allow(node: android.view.accessibility.AccessibilityNodeInfo?): android.view.accessibility.AccessibilityNodeInfo? {
+                if (node == null) return null
+                if (node.viewIdResourceName?.endsWith(":id/permission_allow_button") == true) return node
+                for (index in 0 until node.childCount) allow(node.getChild(index))?.let { return it }
+                return null
+            }
+            compose.waitUntil(10_000) { allow(instrumentation.uiAutomation.rootInActiveWindow) != null }
+            assertTrue(allow(instrumentation.uiAutomation.rootInActiveWindow)!!
+                .performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
+            compose.waitUntil(10_000) { result != null }
+            assertEquals(true, result)
+            assertTrue(PermissionGuide.granted(context, PermissionStep.AUDIO))
+            compose.onNodeWithTag("permission-guide").assertDoesNotExist()
+        }
+    }
+
+    @Test fun homeRequestsOverlayDirectlyAndCancellationDoesNotLoop() {
+        if (Build.VERSION.SDK_INT >= 33) shell("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
+        assertNotNull(ListenerAccess.selected(context))
+        assertTrue(NotificationPermission.granted(context))
+        val preferences = context.getSharedPreferences("Settings", 0)
+        try {
+            for (language in listOf("en", "he")) {
+                shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW deny")
+                instrumentation.runOnMainSync { LocalHelper.setLocale(context, language) }
+                preferences.edit().putBoolean("oldU", true).putBoolean("privacy", true).putBoolean("Mapp", true)
+                    .putBoolean("win", false).putBoolean("not", true).putBoolean("Napp", false).putBoolean("NappT4", false)
+                    .putBoolean("cut", false).commit()
+                ActivityScenario.launch(HomePage::class.java).use { scenario ->
+                    compose.onNodeWithTag("permission-overlay").assertExists()
+                    compose.onNodeWithTag("permission-listener").assertDoesNotExist()
+                    compose.onNodeWithTag("permission-notifications").assertDoesNotExist()
+                    compose.onNodeWithTag("permission-audio").assertDoesNotExist()
+                    scenario.recreate()
+                    compose.onNodeWithTag("permission-overlay").performScrollTo().assertIsDisplayed()
+                    if (InstrumentationRegistry.getArguments().getString("capture") == "true") {
+                        instrumentation.uiAutomation.takeScreenshot().let { image ->
+                            java.io.File(context.filesDir, "permission-guide-$language.png").outputStream().use {
+                                image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                            }
+                            image.recycle()
+                        }
+                    }
+                    compose.onNodeWithTag("dialog-positive").performClick()
+                    compose.waitUntil(10_000) {
+                        instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString() == "com.android.settings"
+                    }
+                    scenario.recreate()
+                    assertEquals("com.android.settings", instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString())
+                    assertTrue(instrumentation.uiAutomation.performGlobalAction(
+                        android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+                    compose.waitUntil(10_000) {
+                        compose.onAllNodesWithTag("permission-interrupted").fetchSemanticsNodes().isNotEmpty()
+                    }
+                    assertFalse(Settings.canDrawOverlays(context))
+                    scenario.recreate()
+                    compose.onNodeWithTag("permission-interrupted").assertExists()
+                    compose.onNodeWithTag("dialog-negative").performClick()
+                    compose.onNodeWithTag("permission-guide").assertDoesNotExist()
+                    // A resumed Home must not reopen the declined flow.
+                    scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                    scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                    compose.onNodeWithTag("permission-guide").assertDoesNotExist()
+
+                    scenario.onActivity {
+                        DetectionStatus.stop(it)
+                        PermissionGuide.show(it, enable = true)
+                    }
+                    compose.onNodeWithTag("permission-overlay").assertExists()
+                    assertFalse(preferences.getBoolean("Mapp", true))
+                    // Grant fixture separately: the app must re-read the OS, not a saved result boolean.
+                    shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
+                    compose.onNodeWithTag("dialog-positive").performClick()
+                    compose.onNodeWithTag("permission-guide").assertDoesNotExist()
+                    assertTrue(preferences.getBoolean("Mapp", false))
+                }
+            }
+            val overlay = PermissionGuide.settingsIntent(context, PermissionStep.OVERLAY)
+            assertEquals(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, overlay.action)
+            assertEquals(if (Build.VERSION.SDK_INT >= 30) null else "package:${context.packageName}", overlay.dataString)
+        } finally {
+            DetectionStatus.stop(context)
+            shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
+        }
+    }
+}

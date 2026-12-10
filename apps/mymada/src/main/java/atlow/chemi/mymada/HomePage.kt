@@ -4,7 +4,6 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.provider.Settings
 import android.view.Menu
 import android.view.MenuItem
 import androidx.appcompat.app.AppCompatActivity
@@ -15,6 +14,7 @@ import atlow.chemi.mymada.home.HomeContent
 import atlow.chemi.mymada.home.HomePrompt
 import atlow.chemi.mymada.settings.DetectionControls
 import atlow.chemi.mymada.permissions.NotificationChannels
+import atlow.chemi.mymada.permissions.PermissionGuide
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.messaging.FirebaseMessaging
 
@@ -42,7 +42,7 @@ class HomePage : AppCompatActivity() {
         when {
             !preferences.getBoolean("oldU", false) -> HomePrompt.show(this, R.string.newSettings, 0,
                 R.string.title_activity_settings, Intent(this, SettingsPage::class.java), false, 0)
-            !Settings.canDrawOverlays(this) -> overlayPrompt()
+            PermissionGuide.hasMissing(this) -> PermissionGuide.show(this)
             !preferences.getBoolean("privacy", false) -> HomePrompt.show(this, R.string.privacyMsg, 0,
                 R.string.title_activity_privacy, Intent(this, PrivacyActivity::class.java), false, 0)
         }
@@ -68,23 +68,15 @@ class HomePage : AppCompatActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
         android.R.id.home -> { finish(); true }
-        R.id.one -> { DetectionControls.toggle(this, item, "home"); true }
+        R.id.one -> { DetectionControls.toggle(this, item); true }
         R.id.action_settings -> { startActivity(Intent(this, SettingsPage::class.java)); true }
         else -> super.onOptionsItemSelected(item)
     }
-
-    private fun overlayPrompt() = HomePrompt.show(this, R.string.permDesOverlay, R.string.permTitle,
-        R.string.permYes, Intent(this, SettingsPage::class.java), true, 345)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         MyFirebaseMessagingService.routeLauncher(this, intent)
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 345 && resultCode != RESULT_OK && !Settings.canDrawOverlays(this)) overlayPrompt()
     }
 
     private fun createChannels() {

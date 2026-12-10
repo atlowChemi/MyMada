@@ -43,7 +43,7 @@ class SoundSettingsTest {
             }
             clickRow("Napp")
             scenario.recreate()
-            val text = compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.permDesSD)).assertIsDisplayed()
+            val text = compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.permission_guide_audio)).assertIsDisplayed()
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             text.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertEquals(atlow.chemi.mymada.ui.AppFont, layouts.single().layoutInput.style.fontFamily)
@@ -100,8 +100,8 @@ class SoundSettingsTest {
                         assertEquals("content://previous/$type", preferences.getString("NuRi$suffix", null))
                         fragment.onActivityResult(type, Activity.RESULT_OK, Intent().putExtra(
                             RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri.parse("content://selected/$type")))
-                        // Empty permission results occur when a system request is interrupted.
-                        fragment.onRequestPermissionsResult(100 + type, emptyArray(), intArrayOf())
+                        fragment.childFragmentManager.setFragmentResult("audio-access:$type",
+                            android.os.Bundle().apply { putBoolean("granted", false) })
                     }
                     assertEquals("content://selected/$type", preferences.getString("NuRi$suffix", null))
                     assertFalse(preferences.getBoolean("Napp$suffix", true))

@@ -1,5 +1,23 @@
 # Build and verify locally
 
+## Guided permission setup (#287)
+
+`PermissionGuide` owns the missing-access checklist and one outstanding Android
+request. Home and Settings use the same flow; detection is enabled only after
+fresh grant checks. Returning without a grant leaves the checklist open for an
+explicit retry/cancel rather than relaunching Android Settings. Pending requests
+and the interrupted state are saved in the fragment state.
+
+`PermissionPlanTest` checks feature-dependent requests: notification/listener
+access for detection, overlay access for floating alerts or Android 10+ background
+popups, and media/storage access only for active custom sounds. The native-listener
+lanes run `PermissionGuideTest` on API24/API37 (direct Home → overlay settings,
+Back, restored interruption, no repeated modal, and real-grant refresh). Existing
+notification/listener tests cover the runtime dialog and listener settings route;
+sound settings retain group-specific cancellation and ringtone persistence checks.
+Grant fixtures are distinct from actual system-UI interaction and do not establish
+OEM-specific Settings layout or physical-device acceptance.
+
 ## Hour-only Settings clock (#278)
 
 `settings/HourPickerDialog.kt` retains the VERSION_2 two-ring clock from

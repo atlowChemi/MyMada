@@ -13,6 +13,9 @@ class SettingsNotifications : Fragment() {
         val preferences = requireContext().getSharedPreferences("Settings", 0)
         val values = preferences.observeSettings()
         SettingsList {
+            SettingsLink("permissions", R.string.permission_guide_title) {
+                atlow.chemi.mymada.permissions.PermissionGuide.show(requireActivity())
+            }
             SettingsToggle(preferences, values, "cut", R.string.pref_title_cutA, false, R.string.pref_description_cutA_on, R.string.pref_description_cutA_off, 8)
             SettingsToggle(preferences, values, "stat", R.string.pref_title_state, false, R.string.pref_description_state_on, R.string.pref_description_state_off)
             SettingsToggle(preferences, values, "statVib", R.string.pref_title_stateVib, false, R.string.pref_description_stateVib_on, R.string.pref_description_stateVib_off)

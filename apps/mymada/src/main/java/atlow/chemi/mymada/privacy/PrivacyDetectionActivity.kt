@@ -27,7 +27,7 @@ abstract class PrivacyDetectionActivity : AppCompatActivity() {
     }
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
         android.R.id.home -> { finish(); true }
-        R.id.one -> { DetectionControls.toggle(this, item, "privacy"); true }
+        R.id.one -> { DetectionControls.toggle(this, item); true }
         R.id.action_settings -> { startActivity(Intent(this, SettingsPage::class.java)); true }
         else -> super.onOptionsItemSelected(item)
     }
