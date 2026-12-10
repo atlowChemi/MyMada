@@ -28,12 +28,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import atlow.chemi.mymada.R
-
-internal val toolOptions = listOf(
-    "contrac" to R.string.button_f, "pulse" to R.string.button_c, "metro" to R.string.button_d,
-    "vital" to R.string.button_e, "oxy" to R.string.button_g, "apgar" to R.string.button_ag,
-    "glaz" to R.string.button_gl, "dict" to R.string.button_dict, "prot" to R.string.button_p,
-)
+import atlow.chemi.mymada.tools.toolOptions
 
 @Composable
 internal fun ToolSettingsScreen(selected: Set<String>, onToggle: (String) -> Unit) {
@@ -91,4 +86,4 @@ private fun NativeSettingsLabel(label: String, size: Float, color: Int, modifier
 @Preview(name = "English", locale = "en", showBackground = true)
 @Preview(name = "Hebrew large text", locale = "he", fontScale = 1.5f, showBackground = true)
 @Composable
-private fun ToolSettingsPreview() = ToolSettingsScreen(toolOptions.map { it.first }.toSet()) { }
+private fun ToolSettingsPreview() = ToolSettingsScreen(toolOptions.map { it.key }.toSet()) { }

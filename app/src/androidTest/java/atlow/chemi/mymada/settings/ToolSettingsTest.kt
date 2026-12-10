@@ -27,6 +27,12 @@ class ToolSettingsTest {
     @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
+    // Independent published order/labels: do not derive the test oracle from the catalog.
+    private val toolOptions = listOf(
+        "contrac" to R.string.button_f, "pulse" to R.string.button_c, "metro" to R.string.button_d,
+        "vital" to R.string.button_e, "oxy" to R.string.button_g, "apgar" to R.string.button_ag,
+        "glaz" to R.string.button_gl, "dict" to R.string.button_dict, "prot" to R.string.button_p,
+    )
 
     @Test fun bilingualSelectionLastToolGuardAndRecreation() {
         val previousLocales = androidx.core.app.LocaleManagerCompat.getApplicationLocales(context).toLanguageTags()

@@ -10,6 +10,7 @@ import atlow.chemi.mymada.fragments.*
 import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.settings.DetectionControls
 import atlow.chemi.mymada.tools.ToolsWindow
+import atlow.chemi.mymada.tools.toolOptions
 
 /** Installed activity/fragment identities and preference keys survive the shell migration. */
 class UtillitiesAndTools : AppCompatActivity() {
@@ -21,9 +22,7 @@ class UtillitiesAndTools : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         shell = ToolsWindow(this, R.menu.navigation_menu)
-        val routes = linkedMapOf("contrac" to R.id.contractionCalc, "pulse" to R.id.pulseCalc,
-            "metro" to R.id.metronome, "vital" to R.id.vitalCalc, "oxy" to R.id.oxygenCalc,
-            "apgar" to R.id.apgarCalc, "glaz" to R.id.glazgowCalc, "dict" to R.id.dictionary, "prot" to R.id.protocoles)
+        val routes = toolOptions.associate { it.key to it.menuId }
         val visible = getSharedPreferences("Settings", 0).getStringSet("Tools", routes.keys) ?: routes.keys
         routes.filterKeys { it !in visible }.values.forEach(shell.menu::removeItem)
         val initial = if ("metro" in visible || intent.getBooleanExtra("running", false) || intent.getBooleanExtra("start", false)) R.id.metronome

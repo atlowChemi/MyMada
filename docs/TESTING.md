@@ -1,5 +1,26 @@
 # Build and verify locally
 
+## Shared tool catalog
+
+`ToolCatalogTest` independently fixes the nine persisted `Tools` keys, label IDs
+and ordered menu destinations. Settings and navigation consume that shared catalog.
+`ToolSettingsTest` retains independent labels and checks bilingual toggles,
+unknown-key preservation, last-tool refusal and recreation. Existing
+`ToolsBackNavigationTest` covers restored routes and metronome intent overrides;
+protocol submenu routing stays with the activity. This is source deduplication,
+not a measured size or runtime gain.
+
+The overlay drag regression refreshes accessibility bounds and waits for the
+post-cancel edge position before its next DOWN. Diagnostic run `48420098304`
+observed cached bounds lagging the live overlay window; a fixed animation sleep
+does not establish correct touch coordinates. Gestures remain single-attempt and
+all resize, cancellation, retention and removal assertions remain required.
+
+The cold activation notification fixture cancels its own notification in `finally`
+and waits for its removal. Run `48423336917` showed its uncancelled heads-up banner
+carrying into the chat keyboard test, where the editor tap hit NotificationShade.
+The chat IME visibility and full-layout assertions remain unchanged.
+
 ## Shared region contract
 
 Settings and dispatch UI share the localized `R.array.region` from #252.
