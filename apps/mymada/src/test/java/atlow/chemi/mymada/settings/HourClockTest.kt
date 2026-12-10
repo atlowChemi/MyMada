@@ -16,6 +16,8 @@ class HourClockTest {
                 hourAtPoint((60 * sin(angle)).toFloat(), (-60 * cos(angle)).toFloat(), 100f))
         }
         assertEquals(0, hourAtPoint(0f, -71.49f, 100f))
+        // Actual fractional midnight tap from baseline run 48507953853.
+        assertEquals(0, hourAtPoint(0f, -137.70001f, 229.5f))
         assertEquals(12, hourAtPoint(0f, -71.51f, 100f))
         assertEquals(12, hourAtPoint(21f, -80f, 100f)) // Just before the 15-degree tie.
         assertEquals(1, hourAtPoint(22f, -80f, 100f))

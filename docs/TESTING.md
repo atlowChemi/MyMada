@@ -28,7 +28,15 @@ Local size comparison (same JDK 17/SDK 37, R8 and resource shrinking enabled):
 Command: `./gradlew :app:assembleRelease :app:bundleRelease -x
 :app:uploadCrashlyticsMappingFileRelease`. These are local artifact sizes, not
 Play download-size estimates. `268a354f` was rebased to `7fc135d8` without changing
-the implementation.
+the implementation (subsequently rebased to `957dadbc`).
+
+Baseline run `48507953853` reproduced an upstream vertical-axis rounding bug:
+the tap at screen `(360, 572.3)` on a 540px dial selected 21 instead of 00.
+`RadialSelectorView` computes `asin(opposite / hypotenuse)`; float multiplication
+produces a ratio of `1.0000000103649722`, so the NaN angle converts to zero and
+then 270 degrees. Baseline commit `17e7cbec` uses whole-pixel taps to capture all
+hours. The Compose `atan2` hit test retains fractional coordinates and explicitly
+checks this regression. Original failing screenshots/logs remain in that run.
 
 ## Shared fragment Compose host (#259)
 
