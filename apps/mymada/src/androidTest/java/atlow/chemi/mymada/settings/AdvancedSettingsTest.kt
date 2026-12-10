@@ -37,7 +37,12 @@ class AdvancedSettingsTest {
         assertTrue(android.provider.Settings.canDrawOverlays(context))
     }
 
-    private fun clickRow(tag: String) = compose.onNodeWithTag(tag).performScrollTo().performClick()
+    private fun clickRow(tag: String) {
+        val node = compose.onNodeWithTag(tag)
+        // Shared dialog actions stay visible outside the scrolling body.
+        if (tag != "dialog-cancel" && tag != "dialog-confirm") node.performScrollTo()
+        node.assertIsDisplayed().performClick()
+    }
     @Test fun delayFieldRetainsNativeGeometryInBothLanguages() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext

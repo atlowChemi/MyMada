@@ -40,7 +40,7 @@ class DayNightSettingsTest {
                 compose.onNodeWithTag("mode-0").assertIsDisplayed()
                 assertModeTitle(scenario, language)
                 capture("mode-native-title-$language")
-                compose.onNodeWithTag("dialog-cancel").performScrollTo().performClick()
+                compose.onNodeWithTag("dialog-cancel").assertIsDisplayed().performClick()
             }
         }
     }
@@ -56,7 +56,9 @@ class DayNightSettingsTest {
             assertEquals(atlow.chemi.mymada.ui.AppFont, layoutInput.style.fontFamily)
             assertEquals(20f, layoutInput.style.fontSize.value, 0f)
             assertEquals(22f, layoutInput.style.lineHeight.value, 0f)
-            assertFalse("Shared title must not clip in $language", hasVisualOverflow)
+            assertFalse("Shared title must not clip in $language: size=$size " +
+                "paragraph=${multiParagraph.width}x${multiParagraph.height} " +
+                "constraints=${layoutInput.constraints} lines=$lineCount", hasVisualOverflow)
         }
     }
 
@@ -99,7 +101,7 @@ class DayNightSettingsTest {
                 compose.onNodeWithTag("mode-0").assertIsDisplayed()
                 capture("settings-day-mode-$language")
                 assertModeTitle(scenario, language)
-                compose.onNodeWithTag("dialog-cancel").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithTag("dialog-cancel").assertIsDisplayed()
                 scenario.recreate()
                 compose.onNodeWithTag("mode-1").performScrollTo().performClick()
                 compose.onNodeWithTag("sleepDay").assertTextContains(choices[1])
