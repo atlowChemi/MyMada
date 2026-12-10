@@ -92,11 +92,25 @@ class PermissionGuideTest {
                             image.recycle()
                         }
                     }
+                    lateinit var beforeSettings: HomePage
+                    scenario.onActivity { beforeSettings = it }
                     compose.onNodeWithTag("dialog-positive").performClick()
                     compose.waitUntil(10_000) {
                         instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString() == "com.android.settings"
                     }
-                    scenario.recreate()
+                    // ActivityScenario.recreate waits for RESUMED, which is impossible while
+                    // Settings is foreground. Recreate the stopped owner without that wait.
+                    instrumentation.runOnMainSync { beforeSettings.recreate() }
+                    compose.waitUntil(10_000) {
+                        var restored = false
+                        instrumentation.runOnMainSync {
+                            val monitor = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                            restored = androidx.test.runner.lifecycle.Stage.values().any { stage ->
+                                monitor.getActivitiesInStage(stage).any { it is HomePage && it !== beforeSettings }
+                            }
+                        }
+                        restored
+                    }
                     assertEquals("com.android.settings", instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString())
                     assertTrue(instrumentation.uiAutomation.performGlobalAction(
                         android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
