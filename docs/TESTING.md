@@ -19,6 +19,25 @@ use the new Home-specific labels; destination toolbar labels remain unchanged.
 The old `new_*` assets and historical evidence are retained. This is an approved
 visual redesign, not pixel parity with the old artwork or a measured size/speed gain.
 
+## Obsolete UI audit (#260): adapter/build slice
+
+- View binding is disabled: neither application nor test sources consume generated
+  bindings. Compile both APKs to check this boundary without stale generated files.
+- AndroidX Preference has no screen/widget consumers; Settings uses Compose and
+  Android `SharedPreferences`. Remove the direct dependency and its unused
+  `preferenceTheme` overlay entry (caught by clean resource linking).
+- `contactChatActivity` hosts `ChatScreen`; no caller constructs `ChatAdapter`.
+  Remove that unused adapter. Keep `chat_layout` and its resource IDs as retained
+  native reference material, rather than deleting resources solely from a name search.
+- `mCodeAdapt` is constructed only by `MedicalPickerTest`. Keep its independent
+  native behavior reference in `androidTest`, with its existing package and row
+  resource. Production uses `MedicalPickerDialog`.
+- Keep Material Views (native text fields and captions), CardView/ConstraintLayout
+  (XML consumers), and RecyclerView (including `HomeMemoryTest`'s legacy probe).
+  Historical layouts, font assets and Home artwork need their own usage/evidence
+  review before removal. This slice does not establish an APK/runtime gain; #86
+  owns matching release measurements.
+
 ## Hour-only Settings clock (#278)
 
 `settings/HourPickerDialog.kt` retains the VERSION_2 two-ring clock from

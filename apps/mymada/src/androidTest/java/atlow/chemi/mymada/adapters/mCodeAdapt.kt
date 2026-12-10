@@ -13,6 +13,7 @@ import android.widget.TextView
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.classes.mCodeKid
 
+/** Retained native reference for MedicalPickerTest; production uses MedicalPickerDialog. */
 class mCodeAdapt(context: Context, codes: List<mCodeKid>) : BaseAdapter() {
     private val all = codes.toList()
     private var shown = all

@@ -96,7 +96,6 @@
         <item name="android:dialogTheme">@style/Theme.Preferences.Dialog</item>
         <item name="android:alertDialogTheme">@style/Theme.Preferences.Dialog</item>
         <item name="android:alertDialogStyle">@style/Theme.Preferences.Dialog</item>
-        <item name="preferenceTheme">@style/PreferenceThemeOverlay.v14.Material</item>
         <item name="fontFamily">@font/opensans_hebrew</item>
         <item name="android:fontFamily">@font/opensans_hebrew</item>
 
