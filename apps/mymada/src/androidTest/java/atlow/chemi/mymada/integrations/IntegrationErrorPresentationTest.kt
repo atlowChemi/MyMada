@@ -41,7 +41,14 @@ class IntegrationErrorPresentationTest {
             assertEquals(0, calls)
             scenario.recreate()
             compose.onNodeWithTag("integration-error-message").assertTextEquals(context.getString(R.string.activationCodeIncomplete))
-            androidx.test.espresso.Espresso.pressBack()
+            // Espresso may select the unfocused activity root during dialog restoration.
+            // Wait for the error in the active window, then send a real system Back.
+            compose.waitUntil(5_000) {
+                instrumentation.uiAutomation.rootInActiveWindow
+                    ?.findAccessibilityNodeInfosByText(context.getString(R.string.activationCodeIncomplete))
+                    ?.isNotEmpty() == true
+            }
+            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
             compose.onNodeWithTag("integration-error-message").assertIsDisplayed()
             compose.onNodeWithTag("integration-error-confirm").performClick()
             compose.onNodeWithTag("activation-digit-2").performTextReplacement("3")
