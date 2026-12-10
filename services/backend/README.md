@@ -16,8 +16,7 @@ pnpm --filter @mymada/backend dev
 `check` runs Oxfmt and `oxlint --type-aware --type-check`, with pinned
 **tsrs 7.1.0-rc.3** as Oxlint's type-aware backend. `pnpm --filter @mymada/backend format`
 applies formatting. All maintained backend TypeScript (source, tests, scripts and
-configuration) is included; the standalone JavaScript comparison harness has its
-own manual command. `test` builds with **cf 1.0.0**
+configuration) is included. `test` builds with **cf 1.0.0**
 and runs Node tests against the resulting Worker in Miniflare/workerd, using
 isolated D1, R2 and SQLite Durable Objects. Tests generate disposable signing
 keys and replace Google's JWKS/account-lookup responses only in the test runtime. They never
@@ -131,7 +130,6 @@ CI uses pinned `pnpm/setup` for pnpm, Node and frozen-lockfile installation.
 - [Void's Cloudflare integration](https://github.com/voidzero-dev/void/blob/main/docs/integrations/cloudflare.md)
 - [`tsrs` installation and compatibility](https://github.com/oxc-project/tsrs)
 - [Oxlint type-aware linting and type checking with tsrs](https://oxc.rs/docs/guide/usage/linter/type-aware.html)
-- [JWT package comparison and reproduction](bench/jwt-comparison/README.md)
 
 Void supports Workers/D1/R2/Durable Objects and adds resource inference and
 provisioning conventions. Direct `cf` configuration fits this standalone Syncular

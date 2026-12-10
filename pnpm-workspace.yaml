@@ -1,8 +1,6 @@
 packages:
   - services/backend
-  - services/backend/bench/jwt-comparison
 allowBuilds:
-  esbuild: true
   workerd: true
 minimumReleaseAgeExclude:
   - '@tsrs/darwin-arm64@7.1.0-rc.3'

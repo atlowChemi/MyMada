@@ -7,5 +7,5 @@
     "typescript/no-misused-promises": "error",
     "typescript/await-thenable": "error"
   },
-  "ignorePatterns": [".cloudflare/**", "node_modules/**", "dist/**", "bench/**"]
+  "ignorePatterns": [".cloudflare/**", "node_modules/**", "dist/**"]
 }
