@@ -18,7 +18,11 @@ All maintained app-owned dialogs now use `ui/AppDialog.kt`:
 - The medical picker supplies its search field and bounded `LazyColumn` as custom
   content with `scrollContent=false`; its catalog owns scrolling. Immediate
   selection publication, order, query/selection restoration and IME resize remain.
-- The clock is independently owned by #281 (issue #278). Home card artwork is #276.
+- The #281 hour clock now composes its colored header/dial inside the shared
+  `AppDialogContent` shell, uses `AppFont` for canvas labels and text, and reuses
+  `AppDialogActions`/`AppDialogButton` in its portrait/landscape footer. Its
+  specialized layout owns scrolling; ordinary dialogs retain their existing
+  inset and fixed actions. Home card artwork is #276.
   Android permission sheets, OS choosers and SDK-owned windows remain externally owned.
 
 No `AlertDialog.Builder` construction remains in maintained application source.

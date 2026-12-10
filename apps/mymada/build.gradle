@@ -96,7 +96,6 @@ dependencies {
     implementation 'androidx.cardview:cardview:1.0.0'
     implementation 'com.google.code.gson:gson:2.15.0'
     implementation 'androidx.constraintlayout:constraintlayout:2.2.2'
-    implementation 'com.wdullaer:materialdatetimepicker:4.2.3'
     implementation 'androidx.recyclerview:recyclerview:1.4.0'
 
     androidTestImplementation 'androidx.test:runner:1.7.0'
