@@ -8,8 +8,6 @@ import atlow.chemi.mymada.integrations.IntegrationTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.SettingsPage
@@ -26,15 +24,11 @@ class MainActivity1 : Fragment() {
             ?: List(9) { if (it == 8) savedInstanceState?.getString("medical-selection").orEmpty() else "" }
     }
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
-        ComposeView(requireContext()).apply {
-            id = R.id.rap
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                IntegrationTheme {
-                    FormScreen(values, { index, text -> update(index, text) }, {
-                        MedicalPickerDialog.show(this@MainActivity1, MedicalCatalog.names, MedicalCatalog.ids, MedicalCatalog.categories, values[8])
-                    }, { DispatchConfirmation.show(this@MainActivity1, it) })
-                }
+        fragmentContent(R.id.rap) {
+            IntegrationTheme {
+                FormScreen(values, { index, text -> update(index, text) }, {
+                    MedicalPickerDialog.show(this@MainActivity1, MedicalCatalog.names, MedicalCatalog.ids, MedicalCatalog.categories, values[8])
+                }, { DispatchConfirmation.show(this@MainActivity1, it) })
             }
         }
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {

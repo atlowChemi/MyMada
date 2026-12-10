@@ -11,8 +11,6 @@ import androidx.appcompat.widget.SearchView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
 import atlow.chemi.mymada.R
@@ -30,11 +28,7 @@ class DictionaryAdmin : Fragment() {
         setHasOptionsMenu(true)
     }
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View =
-        ComposeView(requireContext()).apply {
-            id = R.id.dictionary_word_list
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { DictionaryScreen(model, query, addRequest) }
-        }
+        fragmentContent(R.id.dictionary_word_list) { DictionaryScreen(model, query, addRequest) }
     override fun onStart() {
         super.onStart()
         requireActivity().setTitle(R.string.button_dict)

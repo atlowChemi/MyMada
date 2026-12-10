@@ -24,10 +24,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
@@ -40,22 +38,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.DialogFragment
-import androidx.fragment.app.Fragment
 import androidx.core.content.res.ResourcesCompat
 import atlow.chemi.mymada.R
-
-internal fun Fragment.settingsContent(id: Int, content: @Composable () -> Unit) = ComposeView(requireContext()).apply {
-    this.id = id
-    setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-    setContent(content)
-}
+import atlow.chemi.mymada.fragments.fragmentContent
 
 /** Native alert window/insets and optional title; choices and actions remain Compose. */
 internal fun DialogFragment.settingsDialog(id: Int, title: String? = null, theme: Int = R.style.AlertDialogStyle,
     content: @Composable () -> Unit): android.app.Dialog =
     AlertDialog.Builder(requireContext(), theme)
         .setTitle(title)
-        .setView(settingsContent(id, content)).create()
+        .setView(fragmentContent(id, content)).create()
 
 @Composable internal fun SharedPreferences.observeSettings(): Map<String, *> {
     var values by remember(this) { mutableStateOf(all) }

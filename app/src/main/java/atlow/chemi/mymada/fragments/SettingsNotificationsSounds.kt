@@ -34,7 +34,7 @@ class SettingsNotificationsSounds : Fragment() {
         requireActivity().setTitle(R.string.pref_header_sound_and_vib)
     }
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?) = settingsContent(R.id.compose_sounds) {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?) = fragmentContent(R.id.compose_sounds) {
         val values = preferences.observeSettings()
         fun checked(key: String, default: Boolean) = values[key] as? Boolean ?: default
         @Composable fun group(type: Int, heading: Int) {

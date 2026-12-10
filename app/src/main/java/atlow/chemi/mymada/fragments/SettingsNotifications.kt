@@ -9,7 +9,7 @@ import atlow.chemi.mymada.SettingsPage
 import atlow.chemi.mymada.settings.*
 
 class SettingsNotifications : Fragment() {
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?) = settingsContent(R.id.compose_notifications) {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?) = fragmentContent(R.id.compose_notifications) {
         val preferences = requireContext().getSharedPreferences("Settings", 0)
         val values = preferences.observeSettings()
         SettingsList {
