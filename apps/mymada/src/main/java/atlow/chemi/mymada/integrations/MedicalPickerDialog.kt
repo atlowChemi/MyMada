@@ -64,7 +64,7 @@ class MedicalPickerDialog : DialogFragment() {
                     val keyboard = LocalSoftwareKeyboardController.current
                     Surface {
                         Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp - 48).dp)) {
-                            Text(stringResource(R.string.medical_picker_title), style = TextStyle(fontSize = 20.sp, lineHeight = 22.sp),
+                            Text(stringResource(R.string.medical_picker_title), style = TextStyle(fontFamily = atlow.chemi.mymada.ui.AppFont, fontSize = 20.sp, lineHeight = 22.sp),
                                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 16.dp))
                             IntegrationField(query, { query = it }, label = stringResource(R.string.search),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
@@ -86,7 +86,7 @@ class MedicalPickerDialog : DialogFragment() {
                                             else -> "#6b7177"
                                         }))
                                         if (code.id == "sep") Surface(color = color) {
-                                            Text(code.name, style = TextStyle(fontSize = 14.sp, lineHeight = 18.sp,
+                                            Text(code.name, style = TextStyle(fontFamily = atlow.chemi.mymada.ui.AppFont, fontSize = 14.sp, lineHeight = 18.sp,
                                                 platformStyle = PlatformTextStyle(includeFontPadding = true)), textAlign = TextAlign.Center,
                                                 modifier = Modifier.fillMaxWidth().padding(vertical = 17.dp))
                                         } else Row(Modifier.fillMaxWidth().testTag("medical-code-${code.id}").toggleable(code.id in selected, role = Role.Checkbox) {

@@ -92,7 +92,7 @@ object HomeContent {
                     banner.pause()
                 }
             }
-            MaterialTheme {
+            MaterialTheme(typography = atlow.chemi.mymada.ui.AppTypography) {
                 HomeScreen(detecting, {
                     activity.onOptionsItemSelected(detection)
                     detecting = detection.isChecked
@@ -125,6 +125,7 @@ internal fun HomeScreen(
                 AndroidView(factory = { context ->
                     AppCompatTextView(ContextThemeWrapper(context, R.style.AppTheme_AppBarOverlay)).apply {
                         setTextAppearance(androidx.appcompat.R.style.TextAppearance_Widget_AppCompat_Toolbar_Title)
+                        typeface = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.opensans_hebrew)
                         setTextColor(android.graphics.Color.WHITE)
                         gravity = android.view.Gravity.CENTER_VERTICAL
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -203,5 +204,5 @@ private fun HomeTile(label: Int, image: Int, position: Int, height: Float, fontS
 @Preview(name = "English landscape", locale = "en", widthDp = 640, heightDp = 360)
 @Composable
 private fun HomePreview() {
-    MaterialTheme { HomeScreen(false, {}, {}, {}) }
+    MaterialTheme(typography = atlow.chemi.mymada.ui.AppTypography) { HomeScreen(false, {}, {}, {}) }
 }

@@ -63,7 +63,7 @@ internal fun DictionaryScreen(model: DictionaryModel, query: String, addRequest:
             model.consumeSuccess()
         }
     }
-    MaterialTheme {
+    MaterialTheme(typography = atlow.chemi.mymada.ui.AppTypography) {
         Column(Modifier.fillMaxSize()) {
             val status = when {
                 model.readError -> R.string.dictionary_read_error
@@ -83,7 +83,7 @@ internal fun DictionaryScreen(model: DictionaryModel, query: String, addRequest:
                         AndroidView(factory = { context ->
                             AppCompatTextView(context).apply {
                                 textSize = 16f
-                                typeface = Typeface.DEFAULT_BOLD
+                                setTypeface(androidx.core.content.res.ResourcesCompat.getFont(context, R.font.opensans_hebrew), Typeface.BOLD)
                                 setTextColor(android.graphics.Color.BLACK)
                                 gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
                                 importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -166,8 +166,10 @@ private fun DictionaryEditor(edit: Boolean, name: String, definition: String, or
                 layout.isErrorEnabled = layout.error != null
                 // Material's new caption top inset was absent from the published dialog.
                 val caption = layout.findViewById<TextView>(com.google.android.material.R.id.textinput_error)
-                // Native error TextAppearance uses named sans-serif, not the globally replaced defaults.
-                caption?.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                caption?.apply {
+                    typeface = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.opensans_hebrew)
+                    if (android.os.Build.VERSION.SDK_INT >= 35) setLocalePreferredLineHeightForMinimumUsed(false)
+                }
                 layout.isExpandedHintEnabled = layout.error == null
                 ((caption?.parent as? android.view.View)?.parent as? android.view.View)?.let { area ->
                     area.setPaddingRelative(area.paddingStart, 0, area.paddingEnd, area.paddingBottom)

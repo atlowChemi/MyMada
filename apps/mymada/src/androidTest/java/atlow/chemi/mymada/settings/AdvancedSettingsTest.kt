@@ -87,7 +87,7 @@ class AdvancedSettingsTest {
             onView(withId(com.google.android.material.R.id.textinput_error)).inRoot(isDialog()).check { view, error ->
                 if (error != null) throw error
                 val caption = view as android.widget.TextView
-                assertEquals(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL), caption.typeface)
+                assertEquals(androidx.core.content.res.ResourcesCompat.getFont(caption.context, R.font.opensans_hebrew), caption.typeface)
                 assertEquals(0, (caption.parent.parent as android.view.View).paddingTop)
             }
             capture("delay-invalid-caption")

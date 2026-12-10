@@ -59,8 +59,8 @@ class VitalsScreenTest {
             val reservedTop = fieldTop()
             scenario.onActivity { activity ->
                 val caption = activity.findViewById<android.widget.TextView>(com.google.android.material.R.id.textinput_error)
-                val font = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
-                assertEquals("Final caption uses native font after appearance", font, caption.typeface)
+                val font = androidx.core.content.res.ResourcesCompat.getFont(activity, R.font.opensans_hebrew)
+                assertEquals("Final caption uses app font after appearance", font, caption.typeface)
                 val reference = android.widget.TextView(activity).apply {
                     typeface = font
                     setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, caption.textSize)
@@ -71,8 +71,7 @@ class VitalsScreenTest {
                     android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
                 assertEquals("Native natural caption metrics: ${caption.paint.fontMetricsInt}", reference.measuredHeight, caption.height)
                 assertEquals("Reservation is caption only, without Material's new inset", caption.height, reservedTop - initialTop)
-                if (activity.resources.configuration.fontScale == 1f && activity.resources.displayMetrics.densityDpi == 420)
-                    assertEquals("Retained native API24/API37 normal-scale caption reference", 43, reservedTop - initialTop)
+                // The app-font reference replaces the historical 43px system-font baseline.
             }
             if (metricsOnly) capture("caption-baby")
             onView(withId(R.id.old)).perform(click())

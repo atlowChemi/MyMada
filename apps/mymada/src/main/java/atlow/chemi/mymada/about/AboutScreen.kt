@@ -85,5 +85,5 @@ internal fun AboutScreen(
 @Preview(name = "Hebrew RTL large text", locale = "he", fontScale = 1.5f, showBackground = true)
 @Composable
 private fun AboutPreview() {
-    MaterialTheme { AboutScreen(true, {}, {}, {}, {}) }
+    MaterialTheme(typography = atlow.chemi.mymada.ui.AppTypography) { AboutScreen(true, {}, {}, {}, {}) }
 }

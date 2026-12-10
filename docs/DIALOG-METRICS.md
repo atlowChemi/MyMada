@@ -4,6 +4,24 @@ Baseline: `442f4eca` (merged #270). Scope includes every dialog construction
 site in `apps/mymada/src/main`, including sites with no compatibility adjustment.
 This is a source audit, not a new screenshot-parity claim.
 
+**Subsequent approved direction:** Open Sans Hebrew is the default for all
+app-owned text. Historical font differences in the inventory below are a
+baseline description, not approved exceptions. The typography layer replaces
+system-font overrides and supplies the family to all Material typography roles,
+custom Compose dialog styles, native alert themes, toolbar titles and captions.
+Document/SDK/platform-owned content remains independently styled.
+
+The existing time-picker library hardcodes system families in its canvas clock
+(`RadialTextsView`) and a bundled `robotomedium` for actions. It needs a dedicated
+replacement or supported styling solution; changing our theme does not fix it.
+Home tiles also contain rasterized labels inside artwork; their scalable runtime
+labels use the app font, but removing/replacing the raster labels needs a separate
+visual slice. Neither is accepted as a permanent typography exception.
+
+Remaining expanded #258 work: picker typography, Home raster labels, and migration
+of ordinary native/Material3 dialogs to the shared Compose presentation. Coordinate
+the typography work with #265; do not close either issue on the extraction alone.
+
 ## Shared corrections
 
 `ui/NativeDialogMetrics.kt` shares two existing corrections:

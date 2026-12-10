@@ -12,7 +12,7 @@ import atlow.chemi.mymada.R
 @Composable
 fun IntegrationTheme(content: @Composable () -> Unit) {
     val accent = colorResource(R.color.ColorNice)
-    val text = MaterialTheme.typography
+    val text = atlow.chemi.mymada.ui.AppTypography
     MaterialTheme(colorScheme = lightColorScheme(primary = accent, secondary = accent, onPrimary = Color.White,
         surface = Color(0xffececec), onSurface = Color.Black, surfaceContainerHighest = Color.Transparent,
         onSurfaceVariant = accent, outline = Color(0xff789095), error = Color.Red),
