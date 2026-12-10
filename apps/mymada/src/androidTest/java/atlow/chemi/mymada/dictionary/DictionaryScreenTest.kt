@@ -219,7 +219,7 @@ class DictionaryScreenTest {
                     assertEquals("Native populated editable text retains fallback height", 113, edit.height)
             }
             val caption = view.findViewById<android.widget.TextView>(com.google.android.material.R.id.textinput_error)
-            val font = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+            val font = androidx.core.content.res.ResourcesCompat.getFont(view.context, R.font.opensans_hebrew)
             assertEquals("Final error font must survive TextAppearance", font, caption.typeface)
             val area = caption.parent.parent as android.view.View
             assertEquals("Native indicator has no top inset", 0, area.paddingTop)
@@ -233,10 +233,8 @@ class DictionaryScreenTest {
                 android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
             assertEquals("Native caption metrics ${caption.paint.fontMetricsInt}; min=${caption.minHeight}/${caption.minimumHeight}",
                 reference.measuredHeight, caption.height)
-            if (android.os.Build.VERSION.SDK_INT == 24 && view.resources.configuration.fontScale == 1f &&
-                view.resources.displayMetrics.densityDpi == 420 &&
-                view.resources.configuration.locales[0].language in listOf("he", "iw"))
-                assertEquals("Retained native API24 required/unchanged caption reference", 43, caption.height)
+            // The approved app font replaces the old 43px system-font caption baseline.
+            // The independent measured reference above still requires the full text height.
         }
     }
 

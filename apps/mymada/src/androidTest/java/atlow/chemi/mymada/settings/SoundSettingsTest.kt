@@ -43,7 +43,7 @@ class SoundSettingsTest {
                 .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
                 .check { view, error ->
                     if (error != null) throw error
-                    assertEquals(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL),
+                    assertEquals(androidx.core.content.res.ResourcesCompat.getFont(view.context, R.font.opensans_hebrew),
                         (view as android.widget.TextView).typeface)
                 }
             capture("audio-access-restored")

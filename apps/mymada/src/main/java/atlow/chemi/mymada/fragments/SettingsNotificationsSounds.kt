@@ -127,9 +127,9 @@ class SettingsNotificationsSounds : Fragment() {
         override fun onStart() {
             super.onStart()
             val alert = requireDialog() as AlertDialog
-            // Native message TextAppearance selects the system family, bypassing FontsOverride.
+            // Message and actions use the same app family, including permission explanations.
             alert.findViewById<android.widget.TextView>(android.R.id.message)?.typeface =
-                android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+                androidx.core.content.res.ResourcesCompat.getFont(requireContext(), R.font.opensans_hebrew)
             restoreNativeAlertTextMetrics(alert)
         }
         override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {

@@ -96,8 +96,8 @@ class SettingsAdvanced : Fragment() {
                     }, update = {
                         it.error = if (invalid) getString(R.string.numberNone) else null
                         it.findViewById<android.widget.TextView>(com.google.android.material.R.id.textinput_error)?.apply {
-                            // Native Material1.0 caption uses the system family and no indicator top gap.
-                            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+                            // Keep the caption aligned to its field, using the shared app family.
+                            typeface = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.opensans_hebrew)
                             val indicator = parent.parent as View
                             indicator.setPaddingRelative(indicator.paddingStart, 0, indicator.paddingEnd, 0)
                         }

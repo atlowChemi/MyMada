@@ -1,5 +1,11 @@
 # Build and verify locally
 
+`ui/AppTypography.kt` owns the app font and `AppTheme` used by screen roots and
+previews. Material3 1.4 requires explicit typography-role copies; keep those in
+one place. `AppTypographyTest` checks that every role retains its original metrics
+and weight while using Open Sans Hebrew. Integration screens retain their palette
+and tracking overrides on top of this same typography.
+
 ## Shared fragment Compose host (#259)
 
 `fragments/FragmentContent.kt` is the former `settingsContent` helper, moved and
@@ -32,6 +38,20 @@ intentional exceptions and unresolved visual consistency gaps. Existing Home,
 Settings choice/mode/sound, Contractions and Dictionary regressions cover the
 shared native corrections. Settings choice also checks negative-only action
 minima against an independent native reference and retained title spacing.
+
+### Approved app typography
+
+Open Sans Hebrew replaces historical system-font differences in app-owned text.
+`AppTypographyTest` requires the bundled family in every Material role while
+retaining sizes, weights, line heights and letter spacing. Existing toolbar,
+dialog-message, Settings sound/delay, Dictionary and Vitals assertions now require
+that family. Independent natural-height references replace obsolete fixed 43px
+system-caption baselines; input, layout, accessibility and callback assertions
+remain required. Old screenshots remain historical evidence, not the desired font
+specification. Hosted verification of this visual change is pending.
+
+The time-picker's hardcoded clock font and Home's baked-in artwork labels remain
+explicit follow-up work in #258; runtime-theme coverage does not prove those fixed.
 
 ## Shared tool catalog
 

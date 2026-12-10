@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun IntegrationDialog(title: String, modifier: Modifier = Modifier,
     actionArrangement: Arrangement.Horizontal = Arrangement.End,
-    titleStyle: TextStyle = TextStyle(fontSize = 20.sp, lineHeight = 22.sp,
+    titleStyle: TextStyle = TextStyle(fontFamily = atlow.chemi.mymada.ui.AppFont, fontSize = 20.sp, lineHeight = 22.sp,
         platformStyle = PlatformTextStyle(includeFontPadding = false)),
     buttons: @Composable RowScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val type = MaterialTheme.typography

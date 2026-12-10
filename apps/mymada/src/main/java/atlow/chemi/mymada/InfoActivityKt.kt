@@ -48,7 +48,7 @@ class InfoActivityKt : AppCompatActivity() {
         val preferences = getSharedPreferences("Settings", 0)
         setContent {
             DetectionStateEffect(preferences, detect) { detecting = it }
-            MaterialTheme {
+            atlow.chemi.mymada.ui.AppTheme {
                 AboutScreen(detecting, ::finish, {
                     onOptionsItemSelected(detect)
                     detecting = detect.isChecked

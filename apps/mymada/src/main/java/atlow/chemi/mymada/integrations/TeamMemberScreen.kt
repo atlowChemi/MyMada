@@ -29,16 +29,13 @@ import atlow.chemi.mymada.R
 @Composable
 fun TeamMemberScreen(name: String, updateName: (String) -> Unit, role: Int, updateRole: (Int) -> Unit,
     invalid: Boolean, onCancel: () -> Unit, onSave: () -> Unit) {
-    val font = FontFamily(Font(R.font.opensans_hebrew))
+    val font = atlow.chemi.mymada.ui.AppFont
     val direction = LocalLayoutDirection.current
     val largeFont = LocalDensity.current.fontScale > 1f
     // Compose backports nonlinear scaling; match this device's native TextView conversion.
     val titlePx = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
         20f, LocalContext.current.resources.displayMetrics).roundToInt().toFloat()
     val titleSize = with(LocalDensity.current) { titlePx.toSp() }
-    // Native FontsOverride also supplied the alert title and floating label, not just the input.
-    val typography = MaterialTheme.typography
-    MaterialTheme(typography = typography.copy(bodyLarge = typography.bodyLarge.copy(fontFamily = font))) {
     IntegrationDialog(stringResource(R.string.Nteam), modifier = Modifier.testTag("member-dialog"),
         titleStyle = TextStyle(fontFamily = font, fontSize = titleSize,
             platformStyle = PlatformTextStyle(includeFontPadding = false)), buttons = {
@@ -82,6 +79,5 @@ fun TeamMemberScreen(name: String, updateName: (String) -> Unit, role: Int, upda
                 roleField(Modifier.weight(1f))
             }
         }
-    }
     }
 }

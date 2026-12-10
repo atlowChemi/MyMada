@@ -56,7 +56,7 @@ fun ContractionScreen(entries: List<ContractionEntry>, dialog: Int, onToggle: ()
     val buttonTextSize = with(LocalDensity.current) { 30.sp.toPx().roundToInt().toSp() }
     val scroll = rememberLazyListState()
     LaunchedEffect(entries.lastOrNull()) { scroll.scrollToItem(0) }
-    MaterialTheme {
+    atlow.chemi.mymada.ui.AppTheme {
         CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = font, color = Color.Black,
             platformStyle = PlatformTextStyle(includeFontPadding = true))) {
             Box(Modifier.fillMaxSize()) {
