@@ -76,8 +76,6 @@ jobs:
             throw new Error('Production Firebase credential/project mismatch');
           }
           JS
-      - name: Apply production migrations
-        run: pnpm --filter @mymada/backend exec cf d1 migrations apply "$BACKEND_D1_ID" --mode production
       - name: Deploy production Worker
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

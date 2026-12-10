@@ -107,22 +107,6 @@ await test('built Worker isolates two identities through real D1 and Durable Obj
   });
   try {
     const db = await mf.getD1Database('DB');
-    await db.exec(
-      (await readFile('migrations/0001_auth_sessions.sql', 'utf8'))
-        .replace(/^--.*$/gm, '')
-        .replace(/\s+/g, ' '),
-    );
-    await db.exec(
-      await readFile('migrations/0002_drop_auth_sessions.sql', 'utf8').then((sql) =>
-        sql.replace(/^--.*$/gm, '').replace(/\s+/g, ' '),
-      ),
-    );
-    assert.equal(
-      await db
-        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'auth_sessions'")
-        .first(),
-      null,
-    );
     const storage = new D1ServerStorage(db);
     const compiled = compileSchema(schema);
     assert.equal((await storage.migrateSchema(compiled)).complete, true);

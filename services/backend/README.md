@@ -66,10 +66,6 @@ Its versioned `D1ServerStorage.ensureSchema`/`migrateSchema` owns internal SQL
 migrations; the schema is versioned in `src/schema.ts`. The integration test
 applies that migration twice before sending requests. There is no HTTP `/setup`
 or admin endpoint. Product-table/data migrations belong here when introduced.
-Host-owned migrations are applied separately. `0001_auth_sessions.sql` records
-the earlier deployed schema; `0002_drop_auth_sessions.sql` removes that obsolete
-credential table. Apply 0002 only after deploying the SDK version. Existing
-sockets using old token-hash contexts must reconnect with a valid ID token.
 
 ## Configuration and acceptance boundary
 
@@ -99,7 +95,6 @@ It uses Firebase project `project-3918384647339420127`. Deployed version
 The dedicated `mymada-backend-staging` service account has custom role
 `mymadaBackendAuthReader`, containing only `firebaseauth.users.get`.
 Its credential is stored as the `FIREBASE_SERVICE_ACCOUNT` Worker secret.
-Migration 0002 has removed the obsolete `auth_sessions` table in staging.
 
 The December 10 SDK acceptance run passed authenticated `/api/me`,
 real anonymous two-identity push/pull,
@@ -115,12 +110,10 @@ the existing feature issues. No legacy data migration is included.
 
 ## Deploy and repeat staging acceptance
 
-Export `BACKEND_D1_ID` for the migration command; the CLI loads the other
-deployment settings from `.env.staging` or process environment variables.
+The CLI loads deployment settings from `.env.staging` or process environment variables.
 
 ```sh
 pnpm --filter @mymada/backend exec cf deploy --mode staging --secrets-file /private/path/staging-secrets.json
-pnpm --filter @mymada/backend exec cf d1 migrations apply "$BACKEND_D1_ID" --mode staging
 ```
 
 The SDK version requires `FIREBASE_SERVICE_ACCOUNT`, a JSON-string secret with
@@ -135,11 +128,6 @@ Node-fetch OAuth transport failed on live Workers responses despite passing
 mocked tests; the native-fetch configuration passed actual staging acceptance.
 For local development use ignored `.dev.vars`. CI uses generated credentials and
 intercepts OAuth locally, so it needs no cloud secrets.
-
-When upgrading an older deployment, follow deployment with migration 0002 and
-new acceptance. Dropping the
-table removes old stored credentials and prevents rolling back to the old
-token-handle implementation without recreating its schema.
 
 `pnpm --filter @mymada/backend test:staging` is an explicit remote test, never a CI
 step. It loads `.env.staging` if present. Set `BACKEND_URL`, `FIREBASE_PROJECT_ID`,
@@ -170,7 +158,7 @@ approval gate. It supplies these settings:
 | Secret   | `CLOUDFLARE_API_TOKEN`     | Account-scoped Workers Scripts, D1 and R2 edit; Account Settings read |
 | Secret   | `FIREBASE_SERVICE_ACCOUNT` | Dedicated production Auth-reader credential                           |
 
-The job validates settings, applies SQL migrations, deploys via `cf` with the
+The job validates settings, deploys via `cf` with the
 Firebase credential supplied through a temporary secrets file, and verifies that
 unauthenticated `/api/me` returns 401. The secrets file is removed on exit.
 Future schema migrations must remain compatible with the running Worker until
