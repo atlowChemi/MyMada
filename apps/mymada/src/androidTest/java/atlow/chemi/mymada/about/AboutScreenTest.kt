@@ -69,6 +69,9 @@ class AboutScreenTest {
     }
 
     private fun verifyScreen(language: String, title: String) {
+        instrumentation.runOnMainSync {
+            atlow.chemi.mymada.helpers.LocalHelper.setLocale(instrumentation.targetContext, language)
+        }
         preferences.edit().putString("lng", language).putBoolean("privacy", true)
             .putBoolean("oldU", true).putBoolean("Mapp", true).commit()
         ActivityScenario.launch(InfoActivityKt::class.java).use { scenario ->
