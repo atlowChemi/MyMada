@@ -46,11 +46,11 @@ class contactChatActivity : AppCompatActivity() {
                         else -> model.send(text)
                     }
                 }
-                if (emptyMessage) androidx.compose.material3.AlertDialog(onDismissRequest = { emptyMessage = false },
-                    title = { androidx.compose.material3.Text(getString(R.string.err)) },
+                if (emptyMessage) atlow.chemi.mymada.ui.AppAlertDialog(onDismissRequest = { emptyMessage = false },
+                    title = getString(R.string.err),
                     text = { androidx.compose.material3.Text(getString(R.string.emailMsgNone)) },
                     confirmButton = { androidx.compose.material3.TextButton(onClick = { emptyMessage = false }) { androidx.compose.material3.Text(getString(R.string.ok)) } })
-                if (ui.value.error) androidx.compose.material3.AlertDialog(onDismissRequest = {},
+                if (ui.value.error) atlow.chemi.mymada.ui.AppAlertDialog(onDismissRequest = {},
                     text = { androidx.compose.material3.Text(getString(R.string.emailBad)) }, confirmButton = {
                         androidx.compose.material3.TextButton(onClick = { model.dismissError(); model.connect() }) { androidx.compose.material3.Text(getString(R.string.ok)) }
                     })

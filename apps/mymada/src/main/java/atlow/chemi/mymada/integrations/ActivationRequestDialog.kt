@@ -20,7 +20,7 @@ import atlow.chemi.mymada.R
 
 @Composable
 fun ActivationRequestDialog(args: Bundle?, onCancel: () -> Unit, onConfirm: () -> Unit) {
-    IntegrationDialog(stringResource(if (args == null) R.string.plsNote else R.string.suc), buttons = {
+    atlow.chemi.mymada.ui.AppDialogContent(stringResource(if (args == null) R.string.plsNote else R.string.suc), buttons = {
         if (args != null) TextButton(onClick = onCancel, modifier = Modifier.testTag("activation-request-cancel")) {
             Text(stringResource(R.string.ret), color = colorResource(R.color.OldPrimary))
         }

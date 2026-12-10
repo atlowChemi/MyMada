@@ -116,7 +116,7 @@ class MokedPage : AppCompatActivity() {
                         }
                     }
                 }
-                if (prompt) AlertDialog(onDismissRequest = { prompt = false }, title = { Text(getString(R.string.pickMokTtl)) }, text = { Text(getString(R.string.pickMokTxt)) },
+                if (prompt) atlow.chemi.mymada.ui.AppAlertDialog(onDismissRequest = { prompt = false }, title = getString(R.string.pickMokTtl), text = { Text(getString(R.string.pickMokTxt)) },
                     dismissButton = { TextButton(onClick = { prompt = false }, modifier = Modifier.testTag("dispatch-region-skip")) { Text(getString(R.string.skip)) } },
                     confirmButton = { TextButton(onClick = {
                         prompt = false

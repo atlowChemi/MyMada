@@ -1,6 +1,7 @@
 package atlow.chemi.mymada.integrations
 
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.Assert.assertEquals
 
 class ChatDialogGeometryTest {
     @get:Rule val compose = createAndroidComposeRule<LocalizedComposeTestActivity>()
@@ -43,7 +45,7 @@ class ChatDialogGeometryTest {
         compose.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 MaterialTheme {
-                    IntegrationDialog("Fixture", Modifier.width(320.dp).testTag("dialog"), buttons = {
+                    atlow.chemi.mymada.ui.AppDialogContent("Fixture", Modifier.width(320.dp).testTag("dialog"), buttons = {
                         TextButton({}, Modifier.testTag("action")) { Text("OK") }
                     }) { Text("Unchanged body direction") }
                 }
@@ -52,5 +54,32 @@ class ChatDialogGeometryTest {
         val dialog = compose.onNodeWithTag("dialog").fetchSemanticsNode().boundsInRoot
         val action = compose.onNodeWithTag("action").fetchSemanticsNode().boundsInRoot
         assertTrue("Default End must remain left in RTL", action.center.x < dialog.center.x)
+    }
+
+    @Test fun sharedDialogKeepsLongActionsReachableWithScrollableBody() {
+        val clicks = mutableListOf<Int>()
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, 2f),
+            ) {
+                atlow.chemi.mymada.ui.AppDialogContent("כותרת", Modifier.width(280.dp).heightIn(max = 400.dp),
+                    buttons = {
+                        repeat(3) { index ->
+                            TextButton({ clicks += index }, Modifier.testTag("action-$index")) {
+                                Text("אפשרות ארוכה $index", onTextLayout = {
+                                    assertTrue("Action must wrap without clipping", !it.hasVisualOverflow)
+                                    assertEquals(atlow.chemi.mymada.ui.AppFont, it.layoutInput.style.fontFamily)
+                                })
+                            }
+                        }
+                    }) { Text("תוכן ארוך\n".repeat(40), Modifier.testTag("body")) }
+            }
+        }
+        repeat(3) { compose.onNodeWithTag("action-$it").assertIsDisplayed().assertHasClickAction().performClick() }
+        compose.runOnIdle { assertEquals(listOf(0, 1, 2), clicks) }
+        compose.onNodeWithTag("body").performTouchInput { swipeUp() }
+        compose.onNodeWithTag("action-2").assertIsDisplayed()
     }
 }
