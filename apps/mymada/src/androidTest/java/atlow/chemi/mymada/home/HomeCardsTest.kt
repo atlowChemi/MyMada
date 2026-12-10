@@ -71,6 +71,9 @@ class HomeCardsTest {
                         button.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(text) }
                         val layout = text.single()
                         assertFalse("$language/$width/$scale: $label clipped", layout.hasVisualOverflow)
+                        if (language == "he" && scale == 1f) {
+                            assertEquals("$width: $label should fit on one line", 1, layout.lineCount)
+                        }
                         assertEquals(AppFont, layout.layoutInput.style.fontFamily)
                         assertEquals(label, layout.layoutInput.text.text)
                         val bounds = button.fetchSemanticsNode().boundsInRoot

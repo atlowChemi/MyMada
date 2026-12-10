@@ -179,15 +179,15 @@ private fun HomeTile(label: Int, image: Int, onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     Column(Modifier.fillMaxWidth().shadow(5.dp, shape).clip(shape).background(Color.White)
         .clickable(role = Role.Button, onClick = onClick)
-        .heightIn(min = 150.dp).padding(12.dp),
+        .heightIn(min = 150.dp).padding(horizontal = 8.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
         Icon(painterResource(image), contentDescription = null,
             modifier = Modifier.size(80.dp), tint = Color(0xFFBD0000))
         // Grow with wrapped/scaled text rather than clipping to the RN reference height.
         Text(title, modifier = Modifier.fillMaxWidth(), color = Color.Black,
-            style = MaterialTheme.typography.headlineSmall, fontSize = 28.sp,
-            lineHeight = 36.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+            style = MaterialTheme.typography.headlineSmall, fontSize = 20.sp,
+            lineHeight = 28.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
     }
 }
 

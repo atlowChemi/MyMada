@@ -5,8 +5,9 @@
 Home uses the five RN icon shapes and localized labels from `199e3d6`, with the
 existing `ic_info` vector reused. The four 960-unit paths retain their original
 coordinates via a translated viewport; artwork is not mirrored in RTL. Cards
-have 10dp corners, 5dp elevation, 80dp red icons and live 28sp Open Sans Hebrew
-labels. The 150dp height is a minimum: text wraps and cards grow rather than
+have 10dp corners, 5dp elevation, 80dp red icons and live 20sp Open Sans Hebrew
+labels, reduced after maintainer review to keep normal-size Hebrew on one line.
+The 150dp height is a minimum: text wraps and cards grow rather than
 clipping or shrinking. Negative RN tracking is not copied. Banner/inset policy
 and destination callbacks remain owned by the existing Home screen/actions.
 
