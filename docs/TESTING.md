@@ -19,6 +19,66 @@ use the new Home-specific labels; destination toolbar labels remain unchanged.
 The old `new_*` assets and historical evidence are retained. This is an approved
 visual redesign, not pixel parity with the old artwork or a measured size/speed gain.
 
+## Hour-only Settings clock (#278)
+
+`settings/HourPickerDialog.kt` retains the VERSION_2 two-ring clock from
+MaterialDateTimePicker 4.2.3 using Kotlin/Compose and Open Sans Hebrew.
+It uses shared `AppFont`, the `composeDialog` window and `AppDialogContent`
+presentation. Its specialized colored header/dial remain custom content; the
+shared `AppDialogActions` and `AppDialogButton` retain their normal app styling
+and 48dp minimum while sitting beside the header in landscape. The clock owns
+body scrolling and omits the ordinary top inset because its header is edge-to-edge.
+There is no private font definition or duplicate action-row implementation.
+The landscape title sits horizontally above the blue hour display, as requested
+during phone review; both orientations reuse the same heading.
+`HourClockTest` checks all 24 hit positions, ring boundaries, angular snapping
+and drag/tap rejection independently of the drawing. `DayNightSettingsTest`
+exercises actual taps/drags, Android accessibility progress actions, hardware
+keys, restored numeric drafts, confirm/cancel/Back/outside dismissal, both
+preference keys and default hours. Its large-text check uses system font scale
+2.0 and restores the original setting in `finally`.
+Both clock tests also assert the shared header/action font and action minimums.
+`hourDialogsOpenAndRestoreWithoutChangingPreferences` is a non-mutating device
+smoke check for both entry rows and recreation. It covers the shared-host
+integration regression: `STYLE_NO_TITLE` requested a window feature after
+`composeDialog` installed content; the clock now uses `STYLE_NORMAL`.
+
+The original library fixture is retained in commit `b96f9386`, with screenshot
+prefix `clock-baseline-`; replacement captures use `clock-compose-`. Keep their
+run artifacts separately. Accessibility-node actions verify the Android contract;
+they do not establish spoken TalkBack output. Attribution is in
+`THIRD_PARTY_NOTICES.md` and packaged license/notice assets. Size comparisons use
+matching optimized unsigned release builds, separately from source simplification.
+
+Local size comparison (same JDK 17/SDK 37, R8 and resource shrinking enabled):
+
+| Artifact | Original (`b96f9386`) | Compose (`268a354f`) | Reduction |
+| --- | ---: | ---: | ---: |
+| Unsigned release APK | 7,641,898 bytes | 7,401,165 bytes | 240,733 bytes (3.15%) |
+| Release AAB | 14,781,548 bytes | 14,647,438 bytes | 134,110 bytes (0.91%) |
+
+Command: `./gradlew :app:assembleRelease :app:bundleRelease -x
+:app:uploadCrashlyticsMappingFileRelease`. These are local artifact sizes, not
+Play download-size estimates. `268a354f` was rebased to `7fc135d8` without changing
+the implementation (subsequently rebased to `957dadbc`).
+
+Baseline run `48507953853` reproduced an upstream vertical-axis rounding bug:
+the tap at screen `(360, 572.3)` on a 540px dial selected 21 instead of 00.
+`RadialSelectorView` computes `asin(opposite / hypotenuse)`; float multiplication
+produces a ratio of `1.0000000103649722`, so the NaN angle converts to zero and
+then 270 degrees. Baseline commit `17e7cbec` uses whole-pixel taps to capture all
+hours. The Compose `atan2` hit test retains fractional coordinates and explicitly
+checks this regression. Original failing screenshots/logs remain in that run.
+
+Passing baseline run `48510544352` executed the clock fixture on API24 and API37
+with all 24 whole-pixel taps in English/Hebrew and portrait/landscape. Its
+accessibility scroll action cycles only through 12, 1…11, and reports
+`Seconds circular slider: 0` even though this is an hour-only picker.
+The landscape captures show a 270dp dial with confirm/cancel outside the visible
+dialog; the proposed 220dp landscape dial keeps those actions reachable.
+The maintainer approved that landscape correction on 2026-12-10; it is an
+intentional usability change rather than pixel parity with the clipped baseline.
+
 ## Custom alert sound vibration (#285)
 
 `CallAlertPlaybackTest` checks alarm audio attributes, muted audio haptic channels
@@ -1187,6 +1247,14 @@ Emulator artifacts expire after two days; selection reports after seven.
 Preserve needed incident evidence before expiry. Documentation-only PRs still
 run build/JVM/lint and must pass `Android CI`, but intentionally have no emulator
 artifacts or videos.
+
+Backend-only changes (`services/backend/**`, root pnpm manifests/lockfile, or
+`.github/workflows/backend.yml`, optionally with documentation) skip Android
+build/JVM/lint and emulator jobs. The lightweight plan must succeed and explicitly
+report `android_required=false`; `Android CI` then accepts only those expected
+skips. Mixed app/shared/unknown changes, unavailable diffs and manual/scheduled
+full sweeps retain Android checks. The backend has independent tsrs/build/runtime
+checks in `.github/workflows/backend.yml`.
 
 The default branch's **Main branch** ruleset requires `Android CI` from the
 GitHub Actions app. Existing review and bypass settings remain in force.

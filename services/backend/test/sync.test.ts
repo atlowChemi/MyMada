@@ -1,0 +1,355 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFile, readdir } from 'node:fs/promises';
+import { Miniflare, Response as MiniflareResponse, type WorkerOptions } from 'miniflare';
+import { exportSPKI, exportPKCS8, generateKeyPair, SignJWT } from 'jose';
+import {
+  decodeMessage,
+  decodeRowsSegment,
+  encodeMessage,
+  encodeSparseRow,
+  PROTOCOL_WIRE_VERSION,
+  registrationDigest,
+  unitId,
+  type RequestFrame,
+} from '@syncular/core';
+import { compileSchema, D1ServerStorage } from '@syncular/server';
+import { schema } from '../src/schema.ts';
+
+await test('built Worker isolates two identities through real D1 and Durable Object coordination', async () => {
+  const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: true });
+  const pem = await exportSPKI(publicKey);
+  const serviceAccount = JSON.stringify({
+    project_id: 'test-project',
+    client_email: 'test@test-project.iam.gserviceaccount.com',
+    private_key: await exportPKCS8(privateKey),
+  });
+  const disabled = new Set<string>();
+  const revoked = new Map<string, number>();
+  let accountStatus = 200;
+  const worker: WorkerOptions['config'] = JSON.parse(
+    await readFile('.cloudflare/output/v1/workers/default/worker.config.json', 'utf8'),
+  );
+  const mf = new Miniflare({
+    workers: [
+      {
+        config: {
+          ...worker,
+          env: {
+            ...worker.env,
+            FIREBASE_PROJECT_ID: { type: 'text', value: 'test-project' },
+            FIREBASE_SERVICE_ACCOUNT: { type: 'text', value: serviceAccount },
+          },
+          manifest: {
+            mainModule: 'index.js',
+            modules: Object.fromEntries(
+              await Promise.all(
+                (await readdir('.cloudflare/output/v1/workers/default/bundle', { recursive: true }))
+                  .filter((file) => file.endsWith('.js'))
+                  .map(async (file) => [
+                    file,
+                    {
+                      type: 'esm' as const,
+                      contents: await readFile(
+                        `.cloudflare/output/v1/workers/default/bundle/${file}`,
+                        'utf8',
+                      ),
+                    },
+                  ]),
+              ),
+            ),
+          },
+        },
+        dev: {
+          outboundService: {
+            type: 'fetcher',
+            handler: async (request) => {
+              if (
+                request.url ===
+                'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
+              ) {
+                return MiniflareResponse.json(
+                  { 'test-key': pem },
+                  { headers: { 'cache-control': 'public, max-age=3600' } },
+                );
+              }
+              if (request.url === 'https://oauth2.googleapis.com/token') {
+                return MiniflareResponse.json({
+                  access_token: 'test-access',
+                  expires_in: 3600,
+                  token_type: 'Bearer',
+                });
+              }
+              assert.equal(
+                request.url,
+                'https://identitytoolkit.googleapis.com/v1/projects/test-project/accounts:lookup',
+              );
+              assert.equal(request.headers.get('authorization'), 'Bearer test-access');
+              const { localId } = (await request.json()) as { localId: string[] };
+              const uid = localId[0]!;
+              return MiniflareResponse.json(
+                {
+                  users: [
+                    {
+                      localId: uid,
+                      validSince: String(revoked.get(uid) ?? 0),
+                      disabled: disabled.has(uid),
+                    },
+                  ],
+                },
+                { status: accountStatus },
+              );
+            },
+          },
+        },
+      },
+    ],
+  });
+  try {
+    const db = await mf.getD1Database('DB');
+    const storage = new D1ServerStorage(db);
+    const compiled = compileSchema(schema);
+    assert.equal((await storage.migrateSchema(compiled)).complete, true);
+    assert.equal((await storage.migrateSchema(compiled)).complete, true);
+    await storage.touchPartition('synthetic-v1', 0, 'test-epoch');
+    const token = (sub: string, authTime = Math.floor(Date.now() / 1000) - 60) =>
+      new SignJWT({ auth_time: authTime })
+        .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
+        .setSubject(sub)
+        .setAudience('test-project')
+        .setIssuer('https://securetoken.google.com/test-project')
+        .setIssuedAt()
+        .setExpirationTime('1h')
+        .sign(privateKey);
+    const alice = await token('alice'),
+      bob = await token('bob');
+    const me = (bearer?: string) =>
+      mf.dispatchFetch('https://backend/api/me', {
+        headers: bearer ? { authorization: `Bearer ${bearer}`, 'x-syncular-actor': 'forged' } : {},
+      });
+    assert.equal((await me()).status, 401);
+    assert.equal((await me('forged')).status, 401);
+    const now = Math.floor(Date.now() / 1000);
+    const claims: Record<string, unknown> = {
+      sub: 'alice',
+      aud: 'test-project',
+      iss: 'https://securetoken.google.com/test-project',
+      iat: now,
+      exp: now + 3600,
+      auth_time: now,
+    };
+    const sign = (payload: Record<string, unknown>, signingKey = privateKey) =>
+      new SignJWT(payload).setProtectedHeader({ alg: 'RS256', kid: 'test-key' }).sign(signingKey);
+    for (const changes of [
+      { aud: 'other' },
+      { iss: 'https://attacker' },
+      { exp: now - 1 },
+      { sub: '*' },
+      { iat: now + 60 },
+      { auth_time: now + 60 },
+      { auth_time: -1 },
+    ])
+      assert.equal((await me(await sign({ ...claims, ...changes }))).status, 401);
+    for (const field of ['sub', 'exp', 'iat', 'auth_time']) {
+      const missing = { ...claims };
+      delete missing[field];
+      assert.equal((await me(await sign(missing))).status, 401);
+    }
+    const foreign = await generateKeyPair('RS256');
+    assert.equal((await me(await sign(claims, foreign.privateKey))).status, 401);
+    for (const [bearer, uid] of [
+      [alice, 'alice'],
+      [bob, 'bob'],
+    ]) {
+      const response = await me(bearer);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { uid });
+    }
+    assert.equal((await mf.dispatchFetch('https://backend/api/unknown')).status, 404);
+    const send = async (bearer: string, clientId: string, frames: RequestFrame[]) => {
+      const bytes = encodeMessage({
+        wireVersion: PROTOCOL_WIRE_VERSION,
+        msgKind: 'request',
+        frames: [
+          { type: 'REQ_HEADER', clientId, schemaVersion: 1, logEpoch: 'test-epoch' },
+          ...frames,
+        ],
+      });
+      return mf.dispatchFetch('https://backend/sync', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${bearer}`,
+          'content-type': 'application/vnd.syncular.sync.v2',
+          'x-syncular-actor': 'bob',
+          'x-syncular-partition': 'production',
+          'x-syncular-context': 'Infinity',
+          'x-syncular-admin-actions': '1',
+        },
+        body: bytes,
+      });
+    };
+    const push = (owner: string, rowId: string, text: string): RequestFrame => ({
+      type: 'PUSH_COMMIT',
+      clientCommitId: crypto.randomUUID(),
+      clientSeq: 0,
+      operations: [
+        {
+          table: 'private_notes',
+          rowId,
+          op: 'upsert',
+          payload: encodeSparseRow(schema.tables[0]!.columns, 0, [rowId, owner, text]),
+        },
+      ],
+    });
+    const frames = async (response: Awaited<ReturnType<typeof send>>) => {
+      assert.equal(response.status, 200, await response.clone().text());
+      const message = decodeMessage(new Uint8Array(await response.arrayBuffer()));
+      assert.equal(message.msgKind, 'response');
+      return message.frames;
+    };
+    assert.equal(
+      (await send('forged', 'bad-client', [push('alice', 'bad', 'invalid')])).status,
+      401,
+    );
+    const own = await frames(await send(alice, 'alice-1', [push('alice', 'a', 'שלום 🚑')]));
+    assert.ok(own.some((frame) => frame.type === 'PUSH_RESULT' && frame.status === 'applied'));
+    const other = await frames(await send(bob, 'bob-1', [push('bob', 'b', 'private')]));
+    assert.ok(other.some((frame) => frame.type === 'PUSH_RESULT' && frame.status === 'applied'));
+    for (const [client, owner, id] of [
+      ['forge', 'bob', 'forged'],
+      ['overwrite', 'alice', 'b'],
+    ]) {
+      const rejected = await frames(await send(alice, client!, [push(owner!, id!, 'stolen')]));
+      assert.ok(
+        rejected.some((frame) => frame.type === 'PUSH_RESULT' && frame.status === 'rejected'),
+      );
+    }
+    const deleted = await frames(
+      await send(alice, 'delete-other', [
+        {
+          type: 'PUSH_COMMIT',
+          clientCommitId: 'delete-other',
+          clientSeq: 0,
+          operations: [{ table: 'private_notes', rowId: 'b', op: 'delete' }],
+        },
+      ]),
+    );
+    assert.ok(deleted.some((frame) => frame.type === 'PUSH_RESULT' && frame.status === 'rejected'));
+    const pull = (owner: string): RequestFrame[] => [
+      {
+        type: 'PULL_HEADER',
+        limitCommits: 100,
+        limitSnapshotRows: 100,
+        maxSnapshotPages: 4,
+        accept: 1,
+        cursor: -1,
+        registrationDigest: registrationDigest([{ owner_id: owner }]),
+        echoDigest: new Uint8Array(),
+      },
+      { type: 'UNIT', scopes: { owner_id: owner } },
+      { type: 'PROGRESS', id: unitId({ owner_id: owner }), cursor: -1 },
+    ];
+    for (const [bearer, owner, expected] of [
+      [alice, 'alice', ['a', 'alice', 'שלום 🚑']],
+      [bob, 'bob', ['b', 'bob', 'private']],
+    ] as const) {
+      const result = await frames(await send(bearer, `${owner}-reader`, pull(owner)));
+      const rows = result.flatMap((frame) =>
+        frame.type === 'SEGMENT_INLINE'
+          ? decodeRowsSegment(frame.payload)
+              .blocks.flat()
+              .map((row) => row.values)
+          : [],
+      );
+      assert.deepEqual(rows, [expected]);
+    }
+    const denied = await frames(await send(alice, 'intruder', pull('bob')));
+    assert.ok(denied.some((frame) => frame.type === 'SUB_START' && frame.status === 'revoked'));
+    assert.ok(
+      !denied.some((frame) => ['SEGMENT_INLINE', 'SEGMENT_REF', 'COMMIT'].includes(frame.type)),
+    );
+    assert.equal((await send(alice, 'wildcard', pull('*'))).status, 400);
+    const upgraded = await mf.dispatchFetch('https://backend/realtime?clientId=alice-reader', {
+      headers: { authorization: `Bearer ${alice}`, upgrade: 'websocket' },
+    });
+    assert.equal(upgraded.status, 101);
+    const socket = upgraded.webSocket!;
+    type SocketData = string | ArrayBuffer | Uint8Array;
+    const messages: SocketData[] = [];
+    socket.addEventListener('message', (event) => messages.push(event.data));
+    const nextMessage = (matches: (data: SocketData) => boolean) =>
+      new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          socket.removeEventListener('message', listener);
+          reject(new Error('WebSocket event timed out'));
+        }, 40_000);
+        const listener = (event: { data: SocketData }) => {
+          if (matches(event.data)) {
+            clearTimeout(timer);
+            socket.removeEventListener('message', listener);
+            resolve();
+          }
+        };
+        socket.addEventListener('message', listener);
+      });
+    const hello = nextMessage(
+      (data) => typeof data === 'string' && JSON.parse(data).event === 'hello',
+    );
+    socket.accept();
+    await hello;
+    const delta = nextMessage(
+      (data) => data instanceof ArrayBuffer && new Uint8Array(data)[0] === 0,
+    );
+    await frames(await send(alice, 'live-write', [push('alice', 'live', 'before revocation')]));
+    await delta;
+    // The idle socket must revalidate without any incoming client traffic.
+    const refreshed = nextMessage(
+      (data) => typeof data === 'string' && JSON.parse(data).event === 'scopes',
+    );
+    revoked.set('alice', Math.floor(Date.now() / 1000));
+    await refreshed;
+    const before = messages.filter((data) => data instanceof ArrayBuffer).length;
+    const freshAlice = await token('alice', Math.floor(Date.now() / 1000));
+    await frames(
+      await send(freshAlice, 'fresh-write', [push('alice', 'fresh', 'after revocation')]),
+    );
+    assert.equal(messages.filter((data) => data instanceof ArrayBuffer).length, before);
+    assert.equal((await send(alice, 'old-token', pull('alice'))).status, 401);
+    const refused = nextMessage((data) => {
+      if (typeof data === 'string') return false;
+      const chunk = new Uint8Array(data);
+      if (chunk[0] !== 1) return false;
+      return decodeMessage(chunk.subarray(1)).frames.some(
+        (frame) => frame.type === 'ERROR' && frame.code === 'sync.auth_required',
+      );
+    });
+    const request = encodeMessage({
+      wireVersion: PROTOCOL_WIRE_VERSION,
+      msgKind: 'request',
+      frames: [
+        { type: 'REQ_HEADER', clientId: 'alice-reader', schemaVersion: 1, logEpoch: 'test-epoch' },
+        push('alice', 'revoked-socket', 'forbidden'),
+      ],
+    });
+    socket.send(new Uint8Array([1, ...request]));
+    await refused;
+    socket.close();
+    revoked.clear();
+    disabled.add('alice');
+    assert.equal((await me(alice)).status, 401);
+    assert.equal((await send(alice, 'disabled', pull('alice'))).status, 401);
+    assert.equal((await send(bob, 'enabled', pull('bob'))).status, 200);
+    disabled.clear();
+    revoked.set('alice', Math.floor(Date.now() / 1000) + 1);
+    assert.equal((await me(alice)).status, 401);
+    assert.equal((await send(alice, 'revoked', pull('alice'))).status, 401);
+    revoked.clear();
+    accountStatus = 503;
+    assert.equal((await me(alice)).status, 401);
+    assert.equal((await send(alice, 'outage', pull('alice'))).status, 401);
+    accountStatus = 200;
+    assert.equal((await mf.dispatchFetch('https://backend/setup', { method: 'POST' })).status, 404);
+  } finally {
+    await mf.dispose();
+  }
+});

@@ -1,0 +1,36 @@
+{
+  "name": "@mymada/backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "oxfmt --check . && oxlint --type-aware --type-check",
+    "format": "oxfmt .",
+    "test": "pnpm build && node --test test/*.test.ts",
+    "build": "cf build --mode development",
+    "deploy:production": "cf deploy --mode production",
+    "test:staging": "node --env-file-if-exists=.env.staging scripts/staging.ts",
+    "dev": "cf dev --mode development"
+  },
+  "dependencies": {
+    "@syncular/server": "0.112.0",
+    "@syncular/server-workers": "0.112.0",
+    "firebase-admin": "14.6.0",
+    "google-auth-library": "11.4.0",
+    "hono": "5.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.1",
+    "@cloudflare/workers-types": "5.20261208.1",
+    "@syncular/core": "0.112.0",
+    "@types/node": "26.6.11",
+    "@types/ws": "8.18.2",
+    "cf": "1.0.0",
+    "jose": "6.3.1",
+    "miniflare": "5.20261207.1",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "tsrs": "7.1.0-rc.3",
+    "vite": "8.4.2",
+    "ws": "8.23.1"
+  }
+}

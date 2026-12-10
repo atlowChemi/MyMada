@@ -28,6 +28,7 @@ jobs:
     outputs:
       matrix: ${{ steps.lanes.outputs.matrix }}
       has_lanes: ${{ steps.lanes.outputs.has_lanes }}
+      android_required: ${{ steps.lanes.outputs.android_required }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,6 +71,7 @@ jobs:
   build:
     name: Build, tests and lint
     needs: plan
+    if: ${{ needs.plan.outputs.android_required == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
@@ -251,16 +253,26 @@ jobs:
   required:
     name: Android CI
     if: ${{ always() }}
-    needs: [build, emulator]
+    needs: [plan, build, emulator]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require build and every selected lane
         env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          ANDROID_REQUIRED: ${{ needs.plan.outputs.android_required }}
           BUILD_RESULT: ${{ needs.build.result }}
           EMULATOR_RESULT: ${{ needs.emulator.result }}
-          HAS_LANES: ${{ needs.build.outputs.has_lanes }}
+          HAS_LANES: ${{ needs.plan.outputs.has_lanes }}
         run: |
+          test "$PLAN_RESULT" = success
+          if [[ "$ANDROID_REQUIRED" == false ]]; then
+            test "$BUILD_RESULT" = skipped
+            test "$EMULATOR_RESULT" = skipped
+            test "$HAS_LANES" = false
+            exit 0
+          fi
+          test "$ANDROID_REQUIRED" = true
           test "$BUILD_RESULT" = success
           if [[ "$HAS_LANES" == true ]]; then
             test "$EMULATOR_RESULT" = success
