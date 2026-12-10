@@ -24,6 +24,10 @@ class SoundSettingsTest {
     @Test fun permissionExplanationRestoresAndCancelChangesOnlyItsOwnGroup() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
+        // Keep the unrelated overlay-permission prompt out of the audio-access fixture.
+        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+        }
         val permission = if (android.os.Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO
             else android.Manifest.permission.READ_EXTERNAL_STORAGE
         // Revoke before starting instrumentation: revoking a grant here kills the test process.
@@ -39,17 +43,12 @@ class SoundSettingsTest {
             }
             clickRow("Napp")
             scenario.recreate()
-            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.message))
-                .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
-                .check { view, error ->
-                    if (error != null) throw error
-                    assertEquals(androidx.core.content.res.ResourcesCompat.getFont(view.context, R.font.opensans_hebrew),
-                        (view as android.widget.TextView).typeface)
-                }
+            val text = compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.permDesSD)).assertIsDisplayed()
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            text.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertEquals(atlow.chemi.mymada.ui.AppFont, layouts.single().layoutInput.style.fontFamily)
             capture("audio-access-restored")
-            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button2))
-                .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
-                .perform(androidx.test.espresso.action.ViewActions.click())
+            compose.onNodeWithTag("dialog-negative").assertIsDisplayed().performClick()
             assertFalse(preferences.getBoolean("Napp", true))
             assertTrue(preferences.getBoolean("NappT4", false))
             assertEquals("content://original/tone", preferences.getString("NuRi", null))

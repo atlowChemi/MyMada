@@ -10,13 +10,18 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentActivity
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.*
+import androidx.compose.runtime.*
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
 /** Shared foreground UI contract: FragmentResult(resultKey), boolean "granted". */
 object NotificationPermission {
@@ -36,9 +41,9 @@ object NotificationPermission {
     }
 
     class Prompt : DialogFragment() {
-        private var denied = false
+        private var denied by mutableStateOf(false)
         private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-            if (granted(requireContext())) finish(true) else { denied = true; render() }
+            if (granted(requireContext())) finish(true) else denied = true
         }
         private val settings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             finish(granted(requireContext()))
@@ -51,24 +56,19 @@ object NotificationPermission {
             out.putBoolean("denied", denied)
             super.onSaveInstanceState(out)
         }
-        override fun onCreateDialog(state: Bundle?): Dialog = AlertDialog.Builder(requireContext(), R.style.AlertDialogStyle)
-            .setTitle(R.string.notification_permission_title)
-            .setMessage(R.string.notification_permission_explain)
-            .setPositiveButton(R.string.notification_permission_allow, null)
-            .setNegativeButton(R.string.dialog_no) { _, _ -> finish(false) }.create()
-
-        override fun onStart() { super.onStart(); render() }
-        private fun render() {
-            val dialog = dialog as? AlertDialog ?: return
-            dialog.setMessage(getString(if (denied) R.string.notification_permission_denied else R.string.notification_permission_explain))
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
-                setText(if (denied || Build.VERSION.SDK_INT < 33) R.string.notification_permission_settings else R.string.notification_permission_allow)
-                setOnClickListener {
+        override fun onCreateDialog(state: Bundle?): Dialog = composeDialog {
+            AppDialogContent(getString(R.string.notification_permission_title), buttons = {
+                AppDialogButton(R.string.dialog_no, "dialog-negative") { finish(false) }
+                AppDialogButton(if (denied || Build.VERSION.SDK_INT < 33) R.string.notification_permission_settings
+                    else R.string.notification_permission_allow, "dialog-positive") {
                     if (denied || Build.VERSION.SDK_INT < 33) {
                         settings.launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                             .putExtra(Settings.EXTRA_APP_PACKAGE, requireContext().packageName))
                     } else permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
+            }) {
+                Text(getString(if (denied) R.string.notification_permission_denied else R.string.notification_permission_explain),
+                    Modifier.padding(horizontal = 24.dp))
             }
         }
         override fun onCancel(dialog: DialogInterface) { super.onCancel(dialog); finish(false) }

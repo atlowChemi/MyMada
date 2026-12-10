@@ -30,6 +30,8 @@ import atlow.chemi.mymada.SettingsPage
 import atlow.chemi.mymada.helpers.FixedTextInputEditText
 import atlow.chemi.mymada.settings.*
 import com.google.android.material.textfield.TextInputLayout
+import atlow.chemi.mymada.ui.*
+import androidx.compose.ui.platform.testTag
 
 class SettingsAdvanced : Fragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?) = fragmentContent(R.id.compose_advanced) {
@@ -56,7 +58,7 @@ class SettingsAdvanced : Fragment() {
         private var invalid by mutableStateOf(false)
         override fun onStart() {
             super.onStart()
-            // AlertDialog inspects its view before Compose creates the numeric editor.
+            // Keep the window IME-capable before Compose creates the numeric editor.
             requireDialog().window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
         }
         override fun onCreate(state: Bundle?) {
@@ -68,7 +70,7 @@ class SettingsAdvanced : Fragment() {
             super.onSaveInstanceState(out)
             out.putString("draft", draft); out.putBoolean("invalid", invalid)
         }
-        override fun onCreateDialog(state: Bundle?): Dialog = settingsDialog(R.id.compose_delay_dialog) {
+        override fun onCreateDialog(state: Bundle?): Dialog = composeDialog(R.id.compose_delay_dialog) {
             SettingsDialogContent(cancel = { dismiss() }, confirmLabel = R.string.ok, confirm = {
                 val seconds = draft.trim().toIntOrNull()
                 // Alarm consumers multiply seconds by 1000 as Int; preserve native zero.
@@ -122,7 +124,7 @@ class SettingsAdvanced : Fragment() {
             super.onSaveInstanceState(out)
             out.putBoolean("override", override); out.putInt("volume", volume)
         }
-        override fun onCreateDialog(state: Bundle?): Dialog = settingsDialog(R.id.compose_volume_dialog) {
+        override fun onCreateDialog(state: Bundle?): Dialog = composeDialog(R.id.compose_volume_dialog) {
             SettingsDialogContent(cancel = { dismiss() }, confirmLabel = R.string.ok, confirm = {
                 requireContext().getSharedPreferences("Settings", 0).edit().putBoolean("volumeApp", override).putInt("volumeAppNum", volume).apply()
                 dismiss()

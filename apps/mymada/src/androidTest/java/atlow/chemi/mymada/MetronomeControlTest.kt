@@ -51,16 +51,7 @@ class MetronomeControlTest {
             try {
                 clickMetronome()
                 await("Permission prompt or playback") {
-                    var ready = MetroService.running
-                    instrumentation.runOnMainSync {
-                        val prompt = activity.supportFragmentManager.findFragmentByTag("notification-permission") as? DialogFragment
-                        val dialog = prompt?.dialog as? AlertDialog
-                        if (dialog != null) {
-                            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
-                            ready = true
-                        }
-                    }
-                    ready
+                    MetroService.running || clickDialogAction("dialog-negative")
                 }
                 await("Running") { MetroService.running }
                 android.util.Log.i("MetronomeTest", "After accessible Start:\n${metronomeUiTree()}")

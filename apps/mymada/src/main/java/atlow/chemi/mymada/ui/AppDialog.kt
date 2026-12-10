@@ -13,11 +13,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.activity.ComponentDialog
+import androidx.fragment.app.DialogFragment
+import atlow.chemi.mymada.R
+import atlow.chemi.mymada.fragments.fragmentContent
 import atlow.chemi.mymada.integrations.IntegrationTheme
 
 /** Shared presentation for fragment-hosted content and screen-owned alerts. */
 @Composable
 internal fun AppDialogContent(title: String?, modifier: Modifier = Modifier,
+    scrollContent: Boolean = true,
     actionArrangement: Arrangement.Horizontal = Arrangement.End,
     titleStyle: TextStyle = TextStyle(fontFamily = AppFont, fontSize = 20.sp, lineHeight = 22.sp,
         platformStyle = PlatformTextStyle(includeFontPadding = false)),
@@ -28,17 +37,32 @@ internal fun AppDialogContent(title: String?, modifier: Modifier = Modifier,
         bodyLarge = type.bodyLarge.copy(lineHeight = 19.sp, platformStyle = PlatformTextStyle(includeFontPadding = true)),
         labelLarge = type.labelLarge.copy(fontWeight = FontWeight.Normal, platformStyle = PlatformTextStyle(includeFontPadding = true)),
     )) {
-        Surface(modifier) {
+        Surface(modifier.semantics { testTagsAsResourceId = true }) {
             Column {
                 if (title != null) Text(title, style = titleStyle,
-                    modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 8.dp))
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                    modifier = Modifier.fillMaxWidth().testTag("dialog-title").padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 8.dp))
+                Column(Modifier.weight(1f, fill = false)
+                    .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                     .then(if (title == null) Modifier.padding(top = 24.dp) else Modifier)) { content() }
                 FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = actionArrangement) { buttons() }
             }
         }
     }
+    }
+}
+
+/** FragmentManager retains identity/state; ComponentDialog supplies only the window. */
+internal fun DialogFragment.composeDialog(id: Int = R.id.compose_app_dialog,
+    content: @Composable () -> Unit): android.app.Dialog =
+    ComponentDialog(requireContext(), R.style.AlertDialogStyle).apply {
+        setContentView(fragmentContent(id, content))
+    }
+
+@Composable
+internal fun AppDialogButton(label: Int, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag(tag)) {
+        Text(stringResource(label))
     }
 }
 

@@ -6,7 +6,16 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.util.Log
-import androidx.appcompat.app.AlertDialog
+import android.os.Bundle
+import androidx.fragment.app.DialogFragment
+import androidx.fragment.app.FragmentActivity
+import androidx.compose.material3.Text
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import atlow.chemi.mymada.ui.*
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.integrations.SdkAnalytics
 
@@ -31,36 +40,47 @@ open class rateUs {
                 SdkAnalytics.ratePrompt(context, launchCount, firstLaunch)
                 Log.e("Launch:", "number: $launchCount")
                 if (System.currentTimeMillis() >= firstLaunch + DAYS_UNTIL_PROMPT * 24 * 60 * 60 * 1000) {
-                    showRateDialog(context, editor)
+                    val manager = (context as FragmentActivity).supportFragmentManager
+                    if (manager.findFragmentByTag("rate-app") == null) RatingDialog().show(manager, "rate-app")
                 }
             }
             editor.apply()
         }
 
-        private fun showRateDialog(context: Context, editor: SharedPreferences.Editor) {
-            val title = context.getString(R.string.app_name)
-            AlertDialog.Builder(context, R.style.AlertDialogStyle)
-                .setMessage(context.getString(R.string.rate_message, title))
-                .setTitle(context.getString(R.string.rate_title, title))
-                .setIcon(context.applicationInfo.icon)
-                .setCancelable(false)
-                .setPositiveButton(context.getString(R.string.dialog_rate_yes)) { dialog, _ ->
-                    editor.putBoolean("dontshowagain", true)
-                    editor.commit()
+    }
+
+    class RatingDialog : DialogFragment() {
+        override fun onCreate(state: Bundle?) {
+            super.onCreate(state)
+            isCancelable = false
+        }
+        override fun onCreateDialog(state: Bundle?): android.app.Dialog {
+            val context = requireContext()
+            val title = getString(R.string.app_name)
+            fun optOut() { context.getSharedPreferences("rate_app", 0).edit().putBoolean("dontshowagain", true).commit() }
+            return composeDialog {
+                AppDialogContent(getString(R.string.rate_title, title), buttons = {
+                    AppDialogButton(R.string.dialog_no, "dialog-neutral") { dismiss() }
+                    AppDialogButton(R.string.dialog_never, "dialog-negative") { optOut(); dismiss() }
+                    AppDialogButton(R.string.dialog_rate_yes, "dialog-positive") {
+                    optOut()
                     try {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$APP_PACKAGE_NAME")))
                     } catch (_: ActivityNotFoundException) {
                         // Preserve the installed behavior when no market handler is available.
                     }
-                    dialog.dismiss()
+                    dismiss()
+                    }
+                }) {
+                    androidx.compose.ui.viewinterop.AndroidView(factory = {
+                        android.widget.ImageView(it).apply {
+                            setImageResource(context.applicationInfo.icon)
+                            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        }
+                    }, modifier = Modifier.padding(horizontal = 24.dp).size(48.dp))
+                    Text(getString(R.string.rate_message, title), Modifier.padding(horizontal = 24.dp))
                 }
-                .setNeutralButton(context.getString(R.string.dialog_no)) { dialog, _ -> dialog.dismiss() }
-                .setNegativeButton(context.getString(R.string.dialog_never)) { dialog, _ ->
-                    editor.putBoolean("dontshowagain", true)
-                    editor.commit()
-                    dialog.dismiss()
-                }
-                .create().show()
+            }
         }
     }
 }

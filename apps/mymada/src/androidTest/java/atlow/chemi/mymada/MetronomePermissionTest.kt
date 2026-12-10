@@ -48,13 +48,7 @@ class MetronomePermissionTest {
                 screen.recreate()
                 screen.onActivity { activity = it }
                 fun promptButton(button: Int): Boolean {
-                    var clicked = false
-                    instrumentation.runOnMainSync {
-                        val prompt = activity.supportFragmentManager.findFragmentByTag("notification-permission") as? DialogFragment
-                        val dialog = prompt?.dialog as? AlertDialog
-                        if (dialog != null) { dialog.getButton(button).performClick(); clicked = true }
-                    }
-                    return clicked
+                    return clickDialogAction(if (button == AlertDialog.BUTTON_POSITIVE) "dialog-positive" else "dialog-negative")
                 }
                 assertFalse("Permission dialog has not started audio", MetroService.running)
                 await { promptButton(AlertDialog.BUTTON_POSITIVE) }

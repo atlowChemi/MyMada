@@ -7,7 +7,6 @@ import android.text.BoringLayout
 import android.util.TypedValue
 import android.view.View
 import androidx.appcompat.widget.AppCompatTextView
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.appcompat.widget.SwitchCompat
 import androidx.compose.foundation.background
@@ -41,12 +40,17 @@ import androidx.fragment.app.DialogFragment
 import androidx.core.content.res.ResourcesCompat
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.fragments.fragmentContent
+import atlow.chemi.mymada.ui.AppDialogContent
+import atlow.chemi.mymada.ui.AppDialogButton
 
-/** Fragment-owned window; all visible dialog content uses the shared Compose presentation. */
-internal fun DialogFragment.settingsDialog(id: Int,
-    content: @Composable () -> Unit): android.app.Dialog =
-    AlertDialog.Builder(requireContext(), R.style.AlertDialogStyle)
-        .setView(fragmentContent(id, content)).create()
+/** Settings actions compose on the shared app dialog presentation. */
+@Composable internal fun SettingsDialogContent(title: String? = null, cancel: () -> Unit,
+    confirmLabel: Int? = null, confirm: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    AppDialogContent(title, Modifier.testTag("settings-dialog"), buttons = {
+        AppDialogButton(R.string.ret, "dialog-cancel", onClick = cancel)
+        if (confirmLabel != null) AppDialogButton(confirmLabel, "dialog-confirm", onClick = confirm)
+    }, content = content)
+}
 
 @Composable internal fun SharedPreferences.observeSettings(): Map<String, *> {
     var values by remember(this) { mutableStateOf(all) }
@@ -58,7 +62,6 @@ internal fun DialogFragment.settingsDialog(id: Int,
     }
     return values
 }
-
 @Composable internal fun SettingsText(text: String, size: Int, modifier: Modifier = Modifier, color: Color = Color.Black, minLines: Int = 1) {
     val pixels = with(LocalDensity.current) { size.sp.roundToPx().toFloat() }
     Box(modifier.semantics { this.text = AnnotatedString(text) }, propagateMinConstraints = true) {
@@ -146,17 +149,4 @@ internal fun settingsSwitch(context: Context) = SwitchCompat(ContextThemeWrapper
         SettingsText(stringResource(title), 22, Modifier.weight(1f))
         SettingsText(">", 30)
     }
-}
-
-@Composable internal fun SettingsDialogContent(title: String? = null, cancel: () -> Unit,
-    confirmLabel: Int? = null, confirm: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    val locale = LocalConfiguration.current.locales[0]
-    atlow.chemi.mymada.ui.AppDialogContent(title, Modifier.testTag("settings-dialog"), buttons = {
-        androidx.compose.material3.TextButton(onClick = cancel, modifier = Modifier.testTag("dialog-cancel")) {
-            androidx.compose.material3.Text(stringResource(R.string.ret).uppercase(locale))
-        }
-        if (confirmLabel != null) androidx.compose.material3.TextButton(onClick = confirm, modifier = Modifier.testTag("dialog-confirm")) {
-            androidx.compose.material3.Text(stringResource(confirmLabel).uppercase(locale))
-        }
-    }, content = content)
 }

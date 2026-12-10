@@ -73,7 +73,7 @@ class ContractionNavigationTest {
                         }
                         focused
                     }
-                    onView(withText(if (rn) "עברית" else "English")).perform(click())
+                    compose.onNodeWithText(if (rn) "עברית" else "English").assertIsDisplayed().performClick()
                     await<SettingsPage>(language)
                     // The rendered language route retains its drawer through locale recreation.
                     compose.waitForShellDrawer(true)
@@ -93,7 +93,7 @@ class ContractionNavigationTest {
                         start = it.getString(R.string.startContract)
                         end = it.getString(R.string.endContract)
                     }
-                    onView(withText(ok)).inRoot(isDialog()).perform(click())
+                    atlow.chemi.mymada.awaitDialogAction("dialog-positive")
                     await<UtillitiesAndTools>(language)
                     val toggle = compose.onNodeWithTag("contraction-toggle")
                     toggle.assertTextContains(if (rn) end else start)
@@ -116,7 +116,7 @@ class ContractionNavigationTest {
                     await<HomePage>(language)
                     compose.onNodeWithText(tools).performClick()
                     await<UtillitiesAndTools>(language, focus = false)
-                    onView(withText(ok)).inRoot(isDialog()).perform(click())
+                    atlow.chemi.mymada.awaitDialogAction("dialog-positive")
                     toggle.assertTextContains(start)
                     await<UtillitiesAndTools>(language)
                     Espresso.pressBack()
