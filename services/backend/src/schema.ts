@@ -1,5 +1,5 @@
 import { SyncError, type ResolveScopes, type ServerSchema } from '@syncular/server';
-import { verifyIdentity, type AuthConfig } from './auth.ts';
+import { accountStillValid, firebaseAuth, type AuthConfig } from './auth.ts';
 
 export const schema: ServerSchema = {
   version: 1,
@@ -18,17 +18,13 @@ export const schema: ServerSchema = {
 };
 
 export const resolveScopes =
-  (config: AuthConfig & { DB: D1Database }): ResolveScopes =>
+  (config: AuthConfig): ResolveScopes =>
   async ({ actorId, partition, context }) => {
-    const session =
-      context && /^[a-f0-9]{64}$/.test(context)
-        ? await config.DB.prepare('SELECT token FROM auth_sessions WHERE id = ? AND expires_at > ?')
-            .bind(context, Math.floor(Date.now() / 1000))
-            .first<{ token: string }>()
-        : null;
-    const identity = session ? await verifyIdentity(session.token, config) : null;
-    if (!identity || identity.actorId !== actorId || identity.partition !== partition) {
+    if (
+      partition !== 'synthetic-v1' ||
+      !(await accountStillValid(firebaseAuth(config), actorId, context))
+    ) {
       throw new SyncError('sync.auth_required');
     }
-    return { owner_id: [identity.actorId] };
+    return { owner_id: [actorId] };
   };

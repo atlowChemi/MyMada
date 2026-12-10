@@ -18,7 +18,7 @@ export default defineConfig(({ mode }) => {
         SEGMENTS: bindings.r2({ name: `${name}-segments` }),
         COORDINATOR: bindings.durableObject({ worker: name, exportName: 'Coordinator' }),
         FIREBASE_PROJECT_ID: bindings.text('project-3918384647339420127'),
-        FIREBASE_API_KEY: bindings.secret(),
+        FIREBASE_SERVICE_ACCOUNT: bindings.secret(),
       },
       exports: {
         Coordinator: exports.durableObject({ storage: 'sqlite' }),

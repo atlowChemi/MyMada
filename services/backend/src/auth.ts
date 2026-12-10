@@ -1,99 +1,111 @@
-import { createRemoteJWKSet, jwtVerify } from 'jose';
-
-const keys = createRemoteJWKSet(
-  new URL(
-    'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com',
-  ),
-);
+import { getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth, type Auth } from 'firebase-admin/auth';
+import { JWT } from 'google-auth-library';
 
 export interface AuthConfig {
   FIREBASE_PROJECT_ID: string;
-  FIREBASE_API_KEY: string;
+  FIREBASE_SERVICE_ACCOUNT: string;
 }
 
-// A token establishes identity only, never volunteer approval or administrator authority.
-export async function authenticate(request: Request, config: AuthConfig & { DB: D1Database }) {
+export function firebaseAuth(config: AuthConfig) {
+  let app = getApps().find((candidate) => candidate.name === config.FIREBASE_PROJECT_ID);
+  if (!app) {
+    const serviceAccount = JSON.parse(config.FIREBASE_SERVICE_ACCOUNT);
+    const client = new JWT({
+      email: serviceAccount.client_email,
+      key: serviceAccount.private_key,
+      scopes: ['https://www.googleapis.com/auth/identitytoolkit'],
+      // Google's default Node fetch transport fails on live Workers OAuth responses.
+      transporterOptions: { fetchImplementation: fetch },
+    });
+    app = initializeApp(
+      {
+        projectId: config.FIREBASE_PROJECT_ID,
+        credential: {
+          getAccessToken: async () => {
+            const token = await client.authorize();
+            if (!token.access_token || !token.expiry_date)
+              throw new Error('OAuth token unavailable');
+            return {
+              access_token: token.access_token,
+              expires_in: Math.floor((token.expiry_date - Date.now()) / 1000),
+            };
+          },
+        },
+      },
+      config.FIREBASE_PROJECT_ID,
+    );
+  }
+  return getAuth(app);
+}
+
+// Identity does not grant volunteer approval or administrator authority.
+export async function authenticate(request: Request, config: AuthConfig) {
   const token = /^Bearer ([^\s]+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
   if (!token) return null;
-  const identity = await verifyIdentity(token, config);
-  if (!identity) return null;
-  // Syncular contexts are limited to 256 bytes; store the bearer privately under
-  // its digest instead of forwarding the token in context headers/attachments.
-  await config.DB.batch([
-    config.DB.prepare('DELETE FROM auth_sessions WHERE expires_at <= ?').bind(
-      Math.floor(Date.now() / 1000),
-    ),
-    config.DB.prepare(
-      'INSERT INTO auth_sessions (id, token, expires_at) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING',
-    ).bind(identity.context, token, identity.expiresAt),
-  ]);
-  return identity;
-}
-
-export async function verifyIdentity(
-  token: string,
-  config: AuthConfig,
-  keySet: Parameters<typeof jwtVerify>[1] = keys,
-  fetchAccount: typeof fetch = fetch,
-) {
   try {
-    const { payload } = await jwtVerify(token, keySet, {
-      algorithms: ['RS256'],
-      issuer: `https://securetoken.google.com/${config.FIREBASE_PROJECT_ID}`,
-      audience: config.FIREBASE_PROJECT_ID,
-      requiredClaims: ['sub', 'iat', 'exp', 'auth_time'],
-    });
+    const identity = await firebaseAuth(config).verifyIdToken(token, true);
     const now = Math.floor(Date.now() / 1000);
     if (
-      !payload.sub ||
-      payload.sub === '*' ||
-      payload.sub.length > 128 ||
-      typeof payload.iat !== 'number' ||
-      payload.iat < 0 ||
-      payload.iat > now ||
-      typeof payload.auth_time !== 'number' ||
-      payload.auth_time > now ||
-      payload.auth_time < 0
-    )
-      return null;
-    // No account-state cache: disablement/revocation must affect the next check.
-    const response = await fetchAccount(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(config.FIREBASE_API_KEY)}`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ idToken: token }),
-        signal: AbortSignal.timeout(5_000),
-      },
-    );
-    if (!response.ok) return null;
-    const result = (await response.json()) as {
-      users?: { localId?: unknown; disabled?: unknown; validSince?: unknown }[];
-    };
-    const user = result.users?.length === 1 ? result.users[0] : undefined;
-    // Firebase omits validSince for a new anonymous account with no revocation.
-    const validSince = user?.validSince === undefined ? '0' : user.validSince;
-    if (
-      !user ||
-      user.localId !== payload.sub ||
-      (user.disabled !== undefined && user.disabled !== false) ||
-      typeof validSince !== 'string' ||
-      !/^\d+$/.test(validSince) ||
-      !Number.isSafeInteger(Number(validSince)) ||
-      payload.auth_time < Number(validSince)
+      identity.uid === '*' ||
+      !Number.isSafeInteger(identity.iat) ||
+      identity.iat < 0 ||
+      identity.iat > now ||
+      !validTimes(identity.auth_time, identity.exp, now)
     )
       return null;
     return {
-      actorId: payload.sub,
+      actorId: identity.uid,
       partition: 'synthetic-v1',
-      expiresAt: payload.exp!,
-      context: Array.from(
-        new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))),
-      )
-        .map((byte) => byte.toString(16).padStart(2, '0'))
-        .join(''),
+      context: JSON.stringify([identity.auth_time, identity.exp]),
     };
-  } catch {
+  } catch (error) {
+    console.warn(
+      'Firebase authentication failed',
+      error instanceof Error && 'code' in error ? error.code : 'unknown',
+    );
     return null;
+  }
+}
+
+function validTimes(authTime: unknown, expiry: unknown, now: number): boolean {
+  return (
+    typeof authTime === 'number' &&
+    Number.isSafeInteger(authTime) &&
+    authTime >= 0 &&
+    authTime <= now &&
+    typeof expiry === 'number' &&
+    Number.isSafeInteger(expiry) &&
+    expiry > now &&
+    authTime < expiry
+  );
+}
+
+// Context is generated only after token verification, never accepted from client headers.
+export async function accountStillValid(
+  auth: Pick<Auth, 'getUser'>,
+  actorId: string,
+  context: string | undefined,
+) {
+  try {
+    if (!actorId || actorId === '*' || actorId.length > 128 || !context) return false;
+    const times: unknown = JSON.parse(context);
+    if (
+      !Array.isArray(times) ||
+      times.length !== 2 ||
+      !validTimes(times[0], times[1], Math.floor(Date.now() / 1000))
+    )
+      return false;
+    const user = await auth.getUser(actorId);
+    const validAfter =
+      user.tokensValidAfterTime === undefined ? 0 : Date.parse(user.tokensValidAfterTime) / 1000;
+    return (
+      user.uid === actorId &&
+      !user.disabled &&
+      Number.isFinite(validAfter) &&
+      times[0] >= validAfter
+    );
+  } catch {
+    return false;
   }
 }

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { Miniflare, Response as MiniflareResponse, type WorkerOptions } from 'miniflare';
-import { decodeJwt, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { exportSPKI, exportPKCS8, generateKeyPair, SignJWT } from 'jose';
 import {
   decodeMessage,
   decodeRowsSegment,
@@ -17,8 +17,13 @@ import { compileSchema, D1ServerStorage } from '@syncular/server';
 import { schema } from '../src/schema.ts';
 
 await test('built Worker isolates two identities through real D1 and Durable Object coordination', async () => {
-  const { publicKey, privateKey } = await generateKeyPair('RS256');
-  const jwk = { ...(await exportJWK(publicKey)), kid: 'test-key', alg: 'RS256', use: 'sig' };
+  const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: true });
+  const pem = await exportSPKI(publicKey);
+  const serviceAccount = JSON.stringify({
+    project_id: 'test-project',
+    client_email: 'test@test-project.iam.gserviceaccount.com',
+    private_key: await exportPKCS8(privateKey),
+  });
   const disabled = new Set<string>();
   const revoked = new Map<string, number>();
   let accountStatus = 200;
@@ -33,19 +38,26 @@ await test('built Worker isolates two identities through real D1 and Durable Obj
           env: {
             ...worker.env,
             FIREBASE_PROJECT_ID: { type: 'text', value: 'test-project' },
-            FIREBASE_API_KEY: { type: 'text', value: 'test-key' },
+            FIREBASE_SERVICE_ACCOUNT: { type: 'text', value: serviceAccount },
           },
           manifest: {
             mainModule: 'index.js',
-            modules: {
-              'index.js': {
-                type: 'esm',
-                contents: await readFile(
-                  '.cloudflare/output/v1/workers/default/bundle/index.js',
-                  'utf8',
-                ),
-              },
-            },
+            modules: Object.fromEntries(
+              await Promise.all(
+                (await readdir('.cloudflare/output/v1/workers/default/bundle', { recursive: true }))
+                  .filter((file) => file.endsWith('.js'))
+                  .map(async (file) => [
+                    file,
+                    {
+                      type: 'esm' as const,
+                      contents: await readFile(
+                        `.cloudflare/output/v1/workers/default/bundle/${file}`,
+                        'utf8',
+                      ),
+                    },
+                  ]),
+              ),
+            ),
           },
         },
         dev: {
@@ -54,16 +66,27 @@ await test('built Worker isolates two identities through real D1 and Durable Obj
             handler: async (request) => {
               if (
                 request.url ===
-                'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'
+                'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
               ) {
-                return MiniflareResponse.json({ keys: [jwk] });
+                return MiniflareResponse.json(
+                  { 'test-key': pem },
+                  { headers: { 'cache-control': 'public, max-age=3600' } },
+                );
+              }
+              if (request.url === 'https://oauth2.googleapis.com/token') {
+                return MiniflareResponse.json({
+                  access_token: 'test-access',
+                  expires_in: 3600,
+                  token_type: 'Bearer',
+                });
               }
               assert.equal(
                 request.url,
-                'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=test-key',
+                'https://identitytoolkit.googleapis.com/v1/projects/test-project/accounts:lookup',
               );
-              const { idToken } = (await request.json()) as { idToken: string };
-              const uid = decodeJwt(idToken).sub!;
+              assert.equal(request.headers.get('authorization'), 'Bearer test-access');
+              const { localId } = (await request.json()) as { localId: string[] };
+              const uid = localId[0]!;
               return MiniflareResponse.json(
                 {
                   users: [
@@ -89,6 +112,17 @@ await test('built Worker isolates two identities through real D1 and Durable Obj
         .replace(/^--.*$/gm, '')
         .replace(/\s+/g, ' '),
     );
+    await db.exec(
+      await readFile('migrations/0002_drop_auth_sessions.sql', 'utf8').then((sql) =>
+        sql.replace(/^--.*$/gm, '').replace(/\s+/g, ' '),
+      ),
+    );
+    assert.equal(
+      await db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'auth_sessions'")
+        .first(),
+      null,
+    );
     const storage = new D1ServerStorage(db);
     const compiled = compileSchema(schema);
     assert.equal((await storage.migrateSchema(compiled)).complete, true);
@@ -111,6 +145,34 @@ await test('built Worker isolates two identities through real D1 and Durable Obj
       });
     assert.equal((await me()).status, 401);
     assert.equal((await me('forged')).status, 401);
+    const now = Math.floor(Date.now() / 1000);
+    const claims: Record<string, unknown> = {
+      sub: 'alice',
+      aud: 'test-project',
+      iss: 'https://securetoken.google.com/test-project',
+      iat: now,
+      exp: now + 3600,
+      auth_time: now,
+    };
+    const sign = (payload: Record<string, unknown>, signingKey = privateKey) =>
+      new SignJWT(payload).setProtectedHeader({ alg: 'RS256', kid: 'test-key' }).sign(signingKey);
+    for (const changes of [
+      { aud: 'other' },
+      { iss: 'https://attacker' },
+      { exp: now - 1 },
+      { sub: '*' },
+      { iat: now + 60 },
+      { auth_time: now + 60 },
+      { auth_time: -1 },
+    ])
+      assert.equal((await me(await sign({ ...claims, ...changes }))).status, 401);
+    for (const field of ['sub', 'exp', 'iat', 'auth_time']) {
+      const missing = { ...claims };
+      delete missing[field];
+      assert.equal((await me(await sign(missing))).status, 401);
+    }
+    const foreign = await generateKeyPair('RS256');
+    assert.equal((await me(await sign(claims, foreign.privateKey))).status, 401);
     for (const [bearer, uid] of [
       [alice, 'alice'],
       [bob, 'bob'],

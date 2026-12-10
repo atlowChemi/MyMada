@@ -164,6 +164,14 @@ try {
   }
   const [alice, bob] = identities as [Identity, Identity];
   console.log('Created two disposable anonymous Firebase identities.');
+  assert.equal((await fetch(`${origin}/api/me`)).status, 401);
+  for (const identity of identities) {
+    const response = await fetch(`${origin}/api/me`, {
+      headers: { authorization: `Bearer ${identity.idToken}` },
+    });
+    assert.equal(response.status, 200, `API identity: ${await response.clone().text()}`);
+    assert.deepEqual(await response.json(), { uid: identity.localId });
+  }
   await send(alice, 'acquire', pull(alice.localId));
   assert.ok(logEpoch, 'Server must supply its log epoch.');
   for (const [identity, label] of [

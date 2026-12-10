@@ -13,8 +13,9 @@
   "dependencies": {
     "@syncular/server": "0.112.0",
     "@syncular/server-workers": "0.112.0",
-    "hono": "5.0.0",
-    "jose": "6.3.1"
+    "firebase-admin": "14.6.0",
+    "google-auth-library": "11.4.0",
+    "hono": "5.0.0"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.1",
@@ -23,6 +24,7 @@
     "@types/node": "26.6.11",
     "@types/ws": "8.18.2",
     "cf": "1.0.0",
+    "jose": "6.3.1",
     "miniflare": "5.20261207.1",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
