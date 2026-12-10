@@ -31,7 +31,7 @@ internal fun AppDialogContent(title: String?, modifier: Modifier = Modifier,
         Surface(modifier) {
             Column {
                 if (title != null) Text(title, style = titleStyle,
-                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 8.dp))
+                    modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 8.dp))
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
                     .then(if (title == null) Modifier.padding(top = 24.dp) else Modifier)) { content() }
                 FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
