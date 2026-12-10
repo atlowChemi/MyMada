@@ -26,6 +26,57 @@ class DayNightSettingsTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
+    @Test fun hourClockTouchAndAccessibilityBaseline() {
+        val preferences = context.getSharedPreferences("Settings", 0)
+        for (language in listOf("en", "he")) for (landscape in listOf(false, true)) {
+            instrumentation.runOnMainSync { LocalHelper.setLocale(context, language) }
+            preferences.edit().putBoolean("Mapp", false).putInt("nightStart", 23).commit()
+            ActivityScenario.launch(SettingsPage::class.java).use { scenario ->
+                scenario.onActivity {
+                    it.requestedOrientation = if (landscape) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                        else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                }
+                compose.waitForIdle()
+                scenario.onActivity { it.displayFragment(SettingsAmpm(), R.id.ampm) }
+                compose.onNodeWithTag("nightStart").performScrollTo().performClick()
+                val dialId = com.wdullaer.materialdatetimepicker.R.id.mdtp_time_picker
+                onView(withId(dialId)).inRoot(isDialog()).check(matches(isDisplayed()))
+                for (hour in 0..23) {
+                    val coordinates = androidx.test.espresso.action.CoordinatesProvider { view ->
+                        val location = IntArray(2).also { view.getLocationOnScreen(it) }
+                        val radius = minOf(view.width, view.height) / 2f * .85f *
+                            if (hour == 0 || hour > 12) .60f else .83f
+                        val radians = hour % 12 * Math.PI / 6
+                        floatArrayOf(location[0] + view.width / 2f + radius * kotlin.math.sin(radians).toFloat(),
+                            location[1] + view.height / 2f - radius * kotlin.math.cos(radians).toFloat())
+                    }
+                    onView(withId(dialId)).inRoot(isDialog()).perform(androidx.test.espresso.action.GeneralClickAction(
+                        androidx.test.espresso.action.Tap.SINGLE, coordinates,
+                        androidx.test.espresso.action.Press.FINGER))
+                    scenario.onActivity {
+                        val parent = it.supportFragmentManager.findFragmentById(R.id.frame) as SettingsAmpm
+                        val picker = parent.childFragmentManager.findFragmentByTag("nightStart") as TimePickerDialog
+                        assertEquals("Touch $language landscape=$landscape hour=$hour", hour, picker.selectedTime.hour)
+                    }
+                    if (hour in listOf(0, 7, 12, 23)) capture("clock-baseline-$language-$landscape-$hour")
+                }
+                scenario.onActivity {
+                    val parent = it.supportFragmentManager.findFragmentById(R.id.frame) as SettingsAmpm
+                    val picker = parent.childFragmentManager.findFragmentByTag("nightStart") as TimePickerDialog
+                    val dial = picker.requireView().findViewById<android.view.View>(dialId)
+                    val node = dial.createAccessibilityNodeInfo()
+                    android.util.Log.i("HourClockBaseline", "$language landscape=$landscape bounds=${dial.width}x${dial.height} actions=${node.actionList} description=${node.contentDescription}")
+                    repeat(24) {
+                        assertTrue(dial.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+                        android.util.Log.i("HourClockBaseline", "forward[$it]=${picker.selectedTime.hour}")
+                    }
+                }
+                androidx.test.espresso.Espresso.pressBack()
+                assertEquals("Back must not save the draft", 23, preferences.getInt("nightStart", -1))
+            }
+        }
+    }
+
     @Test fun modeTitleRetainsNativeMetricsInBothLanguages() {
         instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
             android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
