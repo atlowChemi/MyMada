@@ -1,0 +1,7 @@
+<resources>
+    <string name="home_tools">כלי עזר למתנדב</string>
+    <string name="home_reports">דיווחים למוקד</string>
+    <string name="home_test_call">דמה מקרה</string>
+    <string name="home_contact">צור עמנו קשר</string>
+    <string name="home_about">אודות היישומון</string>
+</resources>

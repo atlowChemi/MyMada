@@ -214,11 +214,11 @@ class HomeScreenTest {
             withHomeScenario { scenario ->
                 val labels = mutableMapOf<Int, String>()
                 scenario.onActivity { activity ->
-                    listOf(R.string.test_beep, R.string.TestCallMsg, R.string.title_activity_contact,
+                    listOf(R.string.home_test_call, R.string.TestCallMsg, R.string.home_contact,
                         R.string.plsNoteCon).forEach { labels[it] = activity.getString(it) }
                 }
-                for ((action, message) in listOf(R.string.test_beep to R.string.TestCallMsg,
-                    R.string.title_activity_contact to R.string.plsNoteCon)) {
+                for ((action, message) in listOf(R.string.home_test_call to R.string.TestCallMsg,
+                    R.string.home_contact to R.string.plsNoteCon)) {
                     compose.homeDestination(labels.getValue(action)).performClick()
                     scenario.recreate()
                     compose.onNodeWithText(labels.getValue(message)).assertIsDisplayed()
@@ -236,12 +236,12 @@ class HomeScreenTest {
             withHomeScenario { scenario ->
                 val labels = mutableMapOf<Int, String>()
                 scenario.onActivity { activity ->
-                    listOf(R.string.test_beep, R.string.TestCallMsg, R.string.title_activity_contact,
+                    listOf(R.string.home_test_call, R.string.TestCallMsg, R.string.home_contact,
                         R.string.plsNoteCon).forEach { labels[it] = activity.getString(it) }
                 }
                 repeat(20) { round ->
-                    for ((action, message) in listOf(R.string.test_beep to R.string.TestCallMsg,
-                        R.string.title_activity_contact to R.string.plsNoteCon)) {
+                    for ((action, message) in listOf(R.string.home_test_call to R.string.TestCallMsg,
+                        R.string.home_contact to R.string.plsNoteCon)) {
                         compose.homeDestination(labels.getValue(action)).performClick()
                         compose.onNodeWithText(labels.getValue(message)).assertIsDisplayed()
                         waitForPromptFocus(scenario)
@@ -273,9 +273,9 @@ class HomeScreenTest {
                 assertEquals(if (language == "he") View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR,
                     activity.resources.configuration.layoutDirection)
                 assertEquals(scale, activity.resources.configuration.fontScale, 0.01f)
-                listOf(R.string.app_name, R.string.title_activity_utills_and_tools,
-                    R.string.title_activity_moked_page, R.string.test_beep, R.string.title_activity_contact,
-                    R.string.title_activity_info, R.string.action_settings, R.string.pref_title_enable,
+                listOf(R.string.app_name, R.string.home_tools,
+                    R.string.home_reports, R.string.home_test_call, R.string.home_contact,
+                    R.string.home_about, R.string.action_settings, R.string.pref_title_enable,
                     R.string.TestCallMsg, R.string.plsNoteCon).forEach { labels[it] = activity.getString(it) }
                 val insets = ViewCompat.getRootWindowInsets(activity.window.decorView)!!
                     .getInsets(WindowInsetsCompat.Type.systemBars())
@@ -317,8 +317,8 @@ class HomeScreenTest {
             }
             assertFalse(preferences.getBoolean("Mapp", true))
 
-            for (id in listOf(R.string.title_activity_utills_and_tools, R.string.title_activity_moked_page,
-                R.string.test_beep, R.string.title_activity_contact, R.string.title_activity_info)) {
+            for (id in listOf(R.string.home_tools, R.string.home_reports,
+                R.string.home_test_call, R.string.home_contact, R.string.home_about)) {
                 val node = compose.homeDestination(labels.getValue(id))
                 try {
                     node.assertIsDisplayed()
@@ -336,11 +336,11 @@ class HomeScreenTest {
                 assertTrue(node.fetchSemanticsNode().boundsInRoot.bottom <= bottomLimit)
             }
             scenario.recreate()
-            compose.onNodeWithText(labels.getValue(R.string.title_activity_info)).assertIsDisplayed()
+            compose.onNodeWithText(labels.getValue(R.string.home_about)).assertIsDisplayed()
             detection.assertIsOff()
 
             visit(UtillitiesAndTools::class.java, {
-                compose.homeDestination(labels.getValue(R.string.title_activity_utills_and_tools)).performClick()
+                compose.homeDestination(labels.getValue(R.string.home_tools)).performClick()
             }) {
                 compose.onNodeWithTag("shell-navigation").performClick()
                 compose.waitForShellDrawer(open = true)
@@ -355,9 +355,9 @@ class HomeScreenTest {
                 android.os.Debug.dumpHprofData(java.io.File(context.filesDir, "home-$language-before-about.hprof").path)
             }
             visit(InfoActivityKt::class.java, {
-                compose.homeDestination(labels.getValue(R.string.title_activity_info)).performClick()
+                compose.homeDestination(labels.getValue(R.string.home_about)).performClick()
             })
-            compose.homeDestination(labels.getValue(R.string.title_activity_moked_page)).performClick()
+            compose.homeDestination(labels.getValue(R.string.home_reports)).performClick()
             visit(lockPage::class.java, {
                 // A native destination can pause the Compose owner before Espresso's
                 // post-click idle wait completes. Invoke the real dialog button on main.
@@ -367,12 +367,12 @@ class HomeScreenTest {
                 atlow.chemi.mymada.awaitDialogAction("dialog-positive")
             })
             assertFalse(preferences.getBoolean("realM", true))
-            compose.homeDestination(labels.getValue(R.string.test_beep)).performClick()
+            compose.homeDestination(labels.getValue(R.string.home_test_call)).performClick()
             compose.onNodeWithText(labels.getValue(R.string.TestCallMsg)).assertIsDisplayed()
             waitForPromptFocus(scenario)
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             waitForHomeFocus(scenario)
-            compose.homeDestination(labels.getValue(R.string.title_activity_contact)).performClick()
+            compose.homeDestination(labels.getValue(R.string.home_contact)).performClick()
             compose.onNodeWithText(labels.getValue(R.string.plsNoteCon)).assertIsDisplayed()
             waitForPromptFocus(scenario)
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)

@@ -184,7 +184,7 @@ class AboutScreenTest {
             ActivityScenario.launch(HomePage::class.java).use { home ->
                 lateinit var owner: HomePage
                 home.onActivity { owner = it }
-                compose.homeDestination(title).performClick()
+                compose.homeDestination(owner.getString(R.string.home_about)).performClick()
                 val about = instrumentation.waitForMonitorWithTimeout(monitor, 5_000)
                 assertNotNull(about)
                 compose.onNodeWithText(title).assertIsDisplayed()

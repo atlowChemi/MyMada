@@ -52,7 +52,7 @@ class PlatformSmokeTest {
             screen.onActivity {
                 assertTrue(it.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
                     is androidx.compose.ui.platform.ComposeView)
-                toolsLabel = it.getString(R.string.title_activity_utills_and_tools)
+                toolsLabel = it.getString(R.string.home_tools)
                 settingsLabel = it.getString(R.string.action_settings)
             }
             for (destination in listOf(UtillitiesAndTools::class.java, SettingsPage::class.java)) {

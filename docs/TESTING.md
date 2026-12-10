@@ -1,5 +1,23 @@
 # Build and verify locally
 
+## Home vector cards (#276)
+
+Home uses the five RN icon shapes and localized labels from `199e3d6`, with the
+existing `ic_info` vector reused. The four 960-unit paths retain their original
+coordinates via a translated viewport; artwork is not mirrored in RTL. Cards
+have 10dp corners, 5dp elevation, 80dp red icons and live 28sp Open Sans Hebrew
+labels. The 150dp height is a minimum: text wraps and cards grow rather than
+clipping or shrinking. Negative RN tracking is not copied. Banner/inset policy
+and destination callbacks remain owned by the existing Home screen/actions.
+
+`HomeCardsTest` checks EN/HE at 320dp/600dp and 1x/2x text, text layout/font,
+one labeled button per card, row order and all five callbacks. With `capture=true`
+it saves top/bottom screenshots per configuration for review. Existing Home,
+About, ads and test-call routing checks retain their behavioral assertions and
+use the new Home-specific labels; destination toolbar labels remain unchanged.
+The old `new_*` assets and historical evidence are retained. This is an approved
+visual redesign, not pixel parity with the old artwork or a measured size/speed gain.
+
 ## Custom alert sound vibration (#285)
 
 `CallAlertPlaybackTest` checks alarm audio attributes, muted audio haptic channels
