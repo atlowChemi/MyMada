@@ -36,23 +36,40 @@ class DayNightSettingsTest {
                     it.requestedOrientation = if (landscape) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                         else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 }
-                compose.waitForIdle()
+                compose.waitUntil(5_000) {
+                    var ready = false
+                    scenario.onActivity {
+                        val decor = it.window.decorView
+                        ready = (decor.width > decor.height) == landscape &&
+                            it.resources.configuration.orientation == if (landscape)
+                                android.content.res.Configuration.ORIENTATION_LANDSCAPE else android.content.res.Configuration.ORIENTATION_PORTRAIT
+                    }
+                    ready
+                }
                 scenario.onActivity { it.displayFragment(SettingsAmpm(), R.id.ampm) }
                 compose.onNodeWithTag("nightStart").performScrollTo().performClick()
                 val dialId = com.wdullaer.materialdatetimepicker.R.id.mdtp_time_picker
                 onView(withId(dialId)).inRoot(isDialog()).check(matches(isDisplayed()))
+                capture("clock-baseline-initial-$language-$landscape")
                 for (hour in 0..23) {
                     val coordinates = androidx.test.espresso.action.CoordinatesProvider { view ->
                         val location = IntArray(2).also { view.getLocationOnScreen(it) }
                         val radius = minOf(view.width, view.height) / 2f * .85f *
                             if (hour == 0 || hour > 12) .60f else .83f
                         val radians = hour % 12 * Math.PI / 6
+                        android.util.Log.i("HourClockBaseline", "touch hour=$hour location=${location.toList()} size=${view.width}x${view.height} radius=$radius")
                         floatArrayOf(location[0] + view.width / 2f + radius * kotlin.math.sin(radians).toFloat(),
                             location[1] + view.height / 2f - radius * kotlin.math.cos(radians).toFloat())
                     }
                     onView(withId(dialId)).inRoot(isDialog()).perform(androidx.test.espresso.action.GeneralClickAction(
                         androidx.test.espresso.action.Tap.SINGLE, coordinates,
                         androidx.test.espresso.action.Press.FINGER))
+                    scenario.onActivity {
+                        val parent = it.supportFragmentManager.findFragmentById(R.id.frame) as SettingsAmpm
+                        val picker = parent.childFragmentManager.findFragmentByTag("nightStart") as TimePickerDialog
+                        android.util.Log.i("HourClockBaseline", "selected=${picker.selectedTime.hour} expected=$hour")
+                    }
+                    capture("clock-baseline-touch-$language-$landscape-$hour")
                     scenario.onActivity {
                         val parent = it.supportFragmentManager.findFragmentById(R.id.frame) as SettingsAmpm
                         val picker = parent.childFragmentManager.findFragmentByTag("nightStart") as TimePickerDialog
