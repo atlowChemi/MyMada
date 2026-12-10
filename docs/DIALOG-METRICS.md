@@ -18,8 +18,18 @@ Home tiles also contain rasterized labels inside artwork; their scalable runtime
 labels use the app font, but removing/replacing the raster labels needs a separate
 visual slice. Neither is accepted as a permanent typography exception.
 
-Remaining expanded #258 work: picker typography, Home raster labels, and migration
-of ordinary native/Material3 dialogs to the shared Compose presentation. Coordinate
+Home raster labels are tracked separately in #276; the hour-clock adaptation,
+preserving its face and interaction, is #278.
+
+`ui/AppDialog.kt` now provides one presentation for existing fragment-hosted
+Compose dialogs and screen-owned status/confirmation alerts. `AppDialogContent`
+owns typography, title/body spacing and a wrapping action row; `AppAlertDialog`
+adds only a Compose window and standard body inset. Existing fragment owners
+retain restoration and IME handling. Chat retains its explicit physical-right
+alignment. Long actions wrap rather than overflowing the available width.
+
+Remaining expanded #258 work: migration of ordinary native dialogs and the
+Settings-specific Compose layout to this same presentation. Coordinate
 the typography work with #265; do not close either issue on the extraction alone.
 
 ## Shared corrections

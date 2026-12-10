@@ -40,11 +40,11 @@ class codeRequest : AppCompatActivity() {
                         } }.show(supportFragmentManager, "confirm-request")
                     }
                 }
-                if (state.busy) androidx.compose.material3.AlertDialog(onDismissRequest = {}, confirmButton = {}, text = {
+                if (state.busy) atlow.chemi.mymada.ui.AppAlertDialog(onDismissRequest = {}, confirmButton = {}, text = {
                     androidx.compose.material3.Text(getString(R.string.load))
                 })
                 if (state.message == R.string.emailBad) IntegrationErrorDialog(getString(state.message)) { model.dismiss() }
-                else if (state.message != 0) androidx.compose.material3.AlertDialog(onDismissRequest = {},
+                else if (state.message != 0) atlow.chemi.mymada.ui.AppAlertDialog(onDismissRequest = {},
                     text = { androidx.compose.material3.Text(getString(state.message)) }, confirmButton = {
                         androidx.compose.material3.TextButton(onClick = { model.dismiss() }) { androidx.compose.material3.Text(getString(R.string.ok)) }
                     })

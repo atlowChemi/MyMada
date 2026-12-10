@@ -7,7 +7,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.runtime.mutableStateOf
 import atlow.chemi.mymada.integrations.IntegrationTheme
-import androidx.compose.material3.AlertDialog
+import atlow.chemi.mymada.ui.AppAlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,7 +34,7 @@ class codeC : AppCompatActivity() {
             IntegrationTheme {
                 val state = ui.value
                 ActivationScreen(state.busy) { model.submit(it) }
-                if (state.busy) AlertDialog(onDismissRequest = {}, confirmButton = {}, text = {
+                if (state.busy) AppAlertDialog(onDismissRequest = {}, confirmButton = {}, text = {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         CircularProgressIndicator()
                         Text(getString(R.string.load))
@@ -43,7 +43,7 @@ class codeC : AppCompatActivity() {
                 if (state.message != 0 && !state.activated) IntegrationErrorDialog(getString(state.message, state.code)) {
                     model.dismiss()
                 }
-                if (state.message != 0 && state.activated) AlertDialog(onDismissRequest = {},
+                if (state.message != 0 && state.activated) AppAlertDialog(onDismissRequest = {},
                     text = { Text(getString(state.message, state.code)) }, confirmButton = {
                     TextButton(onClick = {
                         model.dismiss()

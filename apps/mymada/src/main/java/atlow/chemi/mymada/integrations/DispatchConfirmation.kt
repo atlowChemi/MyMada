@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.AppDialogContent
 
 /** Snapshot the approved recipient/body across rotation; only opens the user's SMS composer. */
 class DispatchConfirmation : DialogFragment() {
@@ -53,7 +54,7 @@ class DispatchConfirmation : DialogFragment() {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 IntegrationTheme {
-                    IntegrationDialog(getString(R.string.suc), buttons = {
+                    AppDialogContent(getString(R.string.suc), buttons = {
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     TextButton(onClick = { dismiss() }, modifier = Modifier.testTag("dispatch-cancel")) { Text(getString(R.string.ret), color = colorResource(R.color.OldPrimary)) }

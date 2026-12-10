@@ -1,5 +1,12 @@
 # Build and verify locally
 
+`ChatDialogGeometryTest` checks the shared `AppDialogContent` physical-right chat
+exception, logical-end RTL defaults, and three long actions at 2x font scale with
+a scrolling body. The actions must remain visible, clickable and unclipped, and
+use the app family. Existing activation/request/chat/dispatch tests exercise
+screen-owned alerts through `AppAlertDialog` and fragment-hosted content through
+the same presentation.
+
 `ui/AppTypography.kt` owns the app font and `AppTheme` used by screen roots and
 previews. Material3 1.4 requires explicit typography-role copies; keep those in
 one place. `AppTypographyTest` checks that every role retains its original metrics
