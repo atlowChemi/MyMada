@@ -12,4 +12,4 @@ local.properties
 *.apk
 *.aab
 /captures/
-/app/src/androidTest/assets/ci-fixtures/
+/apps/mymada/src/androidTest/assets/ci-fixtures/

@@ -7,13 +7,13 @@ trap 'rm -f "$key" "$tool" "$RUNNER_TEMP/baseline.apks"; rm -rf "$RUNNER_TEMP"/b
 mkdir -p "$out"
 {
   git rev-parse HEAD
-  git rev-parse HEAD:app
+  git rev-parse HEAD:apps/mymada
   git status --porcelain
   java -version 2>&1
   ./gradlew --version
   cat gradle/wrapper/gradle-wrapper.properties gradle.properties
 } > "$out/toolchain.txt"
-cp app/proguard-rules.pro "$out/app-proguard-rules.pro"
+cp apps/mymada/proguard-rules.pro "$out/app-proguard-rules.pro"
 # Keep the release configuration intact. Only the external mapping upload is excluded.
 args=(:app:assembleRelease :app:bundleRelease :app:testReleaseUnitTest :app:lintRelease
   -x :app:uploadCrashlyticsMappingFileRelease
@@ -22,9 +22,9 @@ printf '%q ' ./gradlew "${args[@]}" > "$out/build-command.txt"
 ./gradlew "${args[@]}" 2>&1 | tee "$out/build.log"
 ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon \
   > "$out/release-runtime-dependencies.txt"
-cp app/build/outputs/apk/release/app-release-unsigned.apk "$out/"
-cp app/build/outputs/bundle/release/app-release.aab "$out/"
-cp -R app/build/outputs/mapping/release "$out/r8"
+cp apps/mymada/build/outputs/apk/release/app-release-unsigned.apk "$out/"
+cp apps/mymada/build/outputs/bundle/release/app-release.aab "$out/"
+cp -R apps/mymada/build/outputs/mapping/release "$out/r8"
 ruby .github/scripts/release-size.rb "$out/app-release-unsigned.apk" "$out/app-release.aab" > "$out/size.json"
 apkanalyzer dex packages --defined-only "$out/app-release-unsigned.apk" > "$out/dex-packages.txt"
 apkanalyzer dex packages --defined-only --proguard-mappings "$out/r8/mapping.txt" \

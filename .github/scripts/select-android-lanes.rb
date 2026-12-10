@@ -83,8 +83,8 @@ end
 def domain(path)
   return 'public-assets' if path.start_with?('public-assets/') || path == '.github/workflows/public-assets.yml'
   return 'docs' if path.match?(%r{\A(?:docs/.*|[^/]+\.md|LICENSE(?:\.[^/]+)?)\z})
-  return 'jvm-tests' if path.start_with?('app/src/test/')
-  source = path[%r{\Aapp/src/(?:main|test)/java/atlow/chemi/mymada/(.+\.kt)\z}, 1]
+  return 'jvm-tests' if path.start_with?('apps/mymada/src/test/')
+  source = path[%r{\Aapps/mymada/src/(?:main|test)/java/atlow/chemi/mymada/(.+\.kt)\z}, 1]
   return nil unless source
   case source
   when %r{\A(?:oxygen/|fragments/OxyCalc\.kt\z)} then 'oxygen'
@@ -113,10 +113,10 @@ def select_lanes(lanes, paths, full_reason: nil)
   paths.each do |path|
     next if %w[docs jvm-tests public-assets].include?(domain(path))
     code_changed = true
-    klass = path[%r{\Aapp/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
-    source = path[%r{\Aapp/src/main/java/atlow/chemi/mymada/(.+)\z}, 1]
-    helper = path[%r{\Aapp/src/androidTest/java/atlow/chemi/mymada/(.+)\z}, 1]
-    helper ||= 'LocalizedComposeTestActivity.kt' if path == 'app/src/debug/java/atlow/chemi/mymada/LocalizedComposeTestActivity.kt'
+    klass = path[%r{\Aapps/mymada/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
+    source = path[%r{\Aapps/mymada/src/main/java/atlow/chemi/mymada/(.+)\z}, 1]
+    helper = path[%r{\Aapps/mymada/src/androidTest/java/atlow/chemi/mymada/(.+)\z}, 1]
+    helper ||= 'LocalizedComposeTestActivity.kt' if path == 'apps/mymada/src/debug/java/atlow/chemi/mymada/LocalizedComposeTestActivity.kt'
     if klass
       owners = test_lanes(lanes, klass)
       return [lanes, "Unassigned test #{path}: full coverage"] if owners.empty?
@@ -178,8 +178,8 @@ end
 def self_test(lanes)
   require 'tmpdir'
   check = ->(condition, label) { raise label unless condition }
-  main = 'app/src/main/java/atlow/chemi/mymada/'
-  android_test = 'app/src/androidTest/java/atlow/chemi/mymada/'
+  main = 'apps/mymada/src/main/java/atlow/chemi/mymada/'
+  android_test = 'apps/mymada/src/androidTest/java/atlow/chemi/mymada/'
   score_paths = %w[tools/ScoreControls.kt tools/apgar/ApgarScreen.kt tools/glasgow/GlasgowScreen.kt]
   scores, = select_lanes(lanes, score_paths.map { |path| main + path } +
     %w[tools/apgar/ApgarScreenTest.kt tools/glasgow/GlasgowScreenTest.kt].map { |path| android_test + path })
@@ -253,11 +253,11 @@ def self_test(lanes)
   mixed_shared, = select_lanes(lanes, [helper, main + 'privacy/PrivacyActivity.kt'])
   check.call((helper_lanes - mixed_shared).empty? &&
     mixed_shared.count { |lane| lane['case'] == 'document-policy-fixtures' } == 1, 'Mixed shared changes must union coverage')
-  check.call(select_lanes(lanes, [helper, 'app/src/main/res/values/styles.xml']).first == lanes,
+  check.call(select_lanes(lanes, [helper, 'apps/mymada/src/main/res/values/styles.xml']).first == lanes,
     'Known helper must not hide a global change')
   check.call(select_lanes(lanes, [android_test + 'integrations/UnknownAssertions.kt']).first == lanes,
     'Unknown helpers must retain full fallback')
-  host_path = 'app/src/debug/java/atlow/chemi/mymada/LocalizedComposeTestActivity.kt'
+  host_path = 'apps/mymada/src/debug/java/atlow/chemi/mymada/LocalizedComposeTestActivity.kt'
   host_lanes, = select_lanes(lanes, [host_path])
   check.call(host_lanes.map { |lane| lane['case'] }.uniq.sort ==
     %w[integrations-legacy-input home-and-integrations chat-theme-alone platform-alone settings-and-history].sort,
@@ -276,7 +276,7 @@ def self_test(lanes)
   HOST_LANES.each do |host, cases|
     Dir.glob("#{android_test}**/*Test.kt").each do |file|
       next unless File.read(file).match?(/\b#{Regexp.escape(host)}\b/)
-      klass = file.delete_prefix('app/src/androidTest/java/').delete_suffix('.kt').tr('/', '.')
+      klass = file.delete_prefix('apps/mymada/src/androidTest/java/').delete_suffix('.kt').tr('/', '.')
       test_lanes(lanes, klass).each do |lane|
         check.call(cases.include?(lane.fetch('case')), "Unmapped #{host} consumer: #{file} in #{lane['case']}")
       end
@@ -328,7 +328,7 @@ def self_test(lanes)
   check.call(select_lanes(lanes, assets).first.empty?, 'Assets and publishing workflow must omit emulators')
   check.call(select_lanes(lanes, assets + [main + 'oxygen/OxygenScreen.kt']).first == oxygen,
     'Assets and publishing workflow must not hide app changes')
-  unit = 'app/src/test/java/atlow/chemi/mymada/tools/apgar/ApgarScoreTest.kt'
+  unit = 'apps/mymada/src/test/java/atlow/chemi/mymada/tools/apgar/ApgarScoreTest.kt'
   check.call(select_lanes(lanes, [unit]).first.empty?, 'JVM-test-only changes must not boot Android')
   check.call(select_lanes(lanes, [unit, main + 'oxygen/OxygenScreen.kt']).first == oxygen,
     'Unit tests must not hide an affected UI change')
@@ -344,20 +344,20 @@ def self_test(lanes)
     'Historical diagnostic images must not add routine device boots')
   mixed, = select_lanes(lanes, ['README.md', main + 'oxygen/OxygenScreen.kt'])
   check.call(mixed == oxygen, 'Docs must not hide code changes')
-  %w[app/build.gradle .github/android-lanes.yml .github/scripts/emulator-smoke.sh app/src/main/AndroidManifest.xml app/src/main/res/values/strings.xml unknown.txt].each do |path|
+  %w[apps/mymada/build.gradle settings.gradle .github/android-lanes.yml .github/scripts/emulator-smoke.sh apps/mymada/src/main/AndroidManifest.xml apps/mymada/src/main/res/values/strings.xml unknown.txt].each do |path|
     check.call(select_lanes(lanes, [path]).first == lanes, "Unsafe fallback: #{path}")
   end
   check.call(select_lanes(lanes, []).first == lanes, 'Empty diff must run full coverage')
   check.call(select_lanes(lanes, nil).first == lanes, 'Missing diff must run full coverage')
   check.call(select_lanes(lanes, ['README.md'], full_reason: 'manual').first == lanes, 'Manual full override')
-  test = 'app/src/androidTest/java/atlow/chemi/mymada/calls/NotificationPermissionTest.kt'
+  test = 'apps/mymada/src/androidTest/java/atlow/chemi/mymada/calls/NotificationPermissionTest.kt'
   check.call(select_lanes(lanes, [test]).first.count { |lane| lane['case'].start_with?('notification-') } == 4, 'Method-selected test variants lost')
-  unknown = 'app/src/androidTest/java/atlow/chemi/mymada/NewTest.kt'
+  unknown = 'apps/mymada/src/androidTest/java/atlow/chemi/mymada/NewTest.kt'
   check.call(select_lanes(lanes, [unknown]).first == lanes, 'Unassigned test must run full coverage')
   expanded = lanes + [{'api' => 37, 'case' => 'new-unmapped-lane'}]
   check.call(select_lanes(expanded, [main + 'oxygen/OxygenScreen.kt']).first == expanded, 'New lanes must not silently disappear')
 
-  check.call(select_lanes(lanes, [main + 'oxygen/OxygenScreen.kt', 'app/src/main/AndroidManifest.xml']).first == lanes,
+  check.call(select_lanes(lanes, [main + 'oxygen/OxygenScreen.kt', 'apps/mymada/src/main/AndroidManifest.xml']).first == lanes,
     'Mixed global and feature changes must retain full fallback')
 
   Dir.mktmpdir('lane-diff') do |dir|
@@ -398,7 +398,7 @@ def self_test(lanes)
       'Stack-parent PR event must retain merge-base semantics')
     # Exercise the actual CLI/report path with a push payload, not only its helper.
     File.symlink(File.expand_path('.github'), File.join(dir, '.github'))
-    file = 'app/src/main/java/atlow/chemi/mymada/oxygen/OxygenScreen.kt'
+    file = 'apps/mymada/src/main/java/atlow/chemi/mymada/oxygen/OxygenScreen.kt'
     require 'fileutils'
     FileUtils.mkdir_p(File.dirname(File.join(dir, file)))
     File.write(File.join(dir, file), '// fixture')

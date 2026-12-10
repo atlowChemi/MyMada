@@ -4,6 +4,23 @@ Android emergency-notification and field-tools app for MDA volunteers. Maintaine
 application and test code is Kotlin; Compose owns feature content, with native
 widgets, WebView, Fragments and Android components retained where needed.
 
+## Repository layout
+
+- `apps/mymada/` — the volunteer Android app, named for the product rather than
+  the platform. Gradle's `:app` project maps here in `settings.gradle`; run the
+  wrapper from the repository root. APKs, bundles and reports are written under
+  `apps/mymada/build/`.
+- `public-assets/` — public PDFs and privacy pages, published independently to R2.
+- `.github/` — repository workflows and their scripts.
+- `docs/` — cross-repository development and testing documentation.
+
+As they are introduced, the admin app and web app belong under `apps/`,
+reusable libraries (including the Android sync bridge) under `packages/`, and
+Workers, server-owned sync schemas and SQL migrations under `services/backend/`.
+Extract shared Compose components when both Android apps use them. Gradle, Cargo
+and the backend's package manager can own their respective builds; run Android
+commands below from the root. See the existing GitHub project for execution order.
+
 ## Development
 
 Use JDK **17**, Android SDK platform **37** (`platforms;android-37.0`), build-tools

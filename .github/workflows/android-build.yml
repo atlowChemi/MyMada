@@ -104,12 +104,12 @@ jobs:
             -Pandroid.experimental.androidTest.builtin_test_platform=true \
             --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx3g'
           # Seed the standalone fixture's plugin graph in the sole cache writer.
-          ./gradlew -p app/src/androidTest/fixtures/call-source assembleDebug --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx2g'
+          ./gradlew -p apps/mymada/src/androidTest/fixtures/call-source assembleDebug --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx2g'
       - name: Share verified fixtures with emulator jobs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-fixtures-${{ github.sha }}
-          path: app/src/androidTest/assets/ci-fixtures/
+          path: apps/mymada/src/androidTest/assets/ci-fixtures/
           if-no-files-found: error
           retention-days: 2
       - name: Run JVM tests and Android Lint
@@ -120,7 +120,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: mikepenz/action-junit-report@4a26df3e2ae132254ba12a53f65a388d0961e786 # v6.7.0
         with:
-          report_paths: app/build/test-results/test*UnitTest/TEST-*.xml
+          report_paths: apps/mymada/build/test-results/test*UnitTest/TEST-*.xml
           annotate_only: true
           require_tests: true
           fail_on_failure: true
@@ -133,10 +133,10 @@ jobs:
         with:
           name: quality-reports-${{ github.sha }}
           path: |
-            app/build/test-results/test*UnitTest/TEST-*.xml
-            app/build/reports/tests/test*UnitTest/
-            app/build/reports/lint-results-*.html
-            app/build/reports/lint-results-*.xml
+            apps/mymada/build/test-results/test*UnitTest/TEST-*.xml
+            apps/mymada/build/reports/tests/test*UnitTest/
+            apps/mymada/build/reports/lint-results-*.html
+            apps/mymada/build/reports/lint-results-*.xml
           if-no-files-found: warn
           retention-days: 2
       - name: Upload debug APKs
@@ -145,8 +145,8 @@ jobs:
         with:
           name: debug-apks-${{ github.sha }}
           path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            apps/mymada/build/outputs/apk/debug/app-debug.apk
+            apps/mymada/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: error
           retention-days: 2
   emulator:
@@ -188,7 +188,7 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ci-fixtures-${{ github.sha }}
-          path: app/src/androidTest/assets/ci-fixtures/
+          path: apps/mymada/src/androidTest/assets/ci-fixtures/
       - name: Prepare emulator tooling and KVM
         run: |
           # No NDK compilation or .NET is used by this Android smoke job.
@@ -202,7 +202,7 @@ jobs:
           bash .github/scripts/download-test-fixtures.sh
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx3g'
           if [[ "$CALL_SOURCE" == true ]]; then
-            ./gradlew -p app/src/androidTest/fixtures/call-source assembleDebug --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx2g'
+            ./gradlew -p apps/mymada/src/androidTest/fixtures/call-source assembleDebug --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx2g'
           fi
           sudo chmod 666 /dev/kvm
           if [ '${{ matrix.api }}' = '24' ]; then
@@ -244,8 +244,8 @@ jobs:
           name: emulator-api${{ matrix.api }}-${{ matrix.case }}-${{ github.sha }}
           path: |
             emulator-evidence/
-            app/build/outputs/androidTest-results/connected/
-            app/build/reports/androidTests/connected/
+            apps/mymada/build/outputs/androidTest-results/connected/
+            apps/mymada/build/reports/androidTests/connected/
           if-no-files-found: warn
           retention-days: 2
   required:

@@ -154,7 +154,7 @@ adb shell settings put secure show_ime_with_hard_keyboard 0
   adb shell getprop ro.build.version.sdk
   adb shell 'getconf PAGE_SIZE || echo PAGE_SIZE_UNAVAILABLE'
   adb shell settings get system font_scale
-  sha256sum app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+  sha256sum apps/mymada/build/outputs/apk/debug/app-debug.apk apps/mymada/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 } > "$out/build-device.txt"
 # Check every lane, not just Vitals. Preserve boot failure evidence via EXIT.
 bash .github/scripts/emulator-health.sh preflight "$out/health"
@@ -178,13 +178,13 @@ if [[ -n ${GRANT_NOTIFICATIONS:-} ]]; then
 fi
 if [[ ${EXTERNAL_AUDIO:-} == true ]]; then
   adb shell mkdir -p /sdcard/Music
-  adb push app/src/main/res/raw/alert.mp3 /sdcard/Music/mymada-ci-external.mp3
+  adb push apps/mymada/src/main/res/raw/alert.mp3 /sdcard/Music/mymada-ci-external.mp3
   adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/mymada-ci-external.mp3
   test_args+=('-Pandroid.testInstrumentationRunnerArguments.externalAudio=true'
     '-Pandroid.testInstrumentationRunnerArguments.externalAudioFixture=true')
 fi
 if [[ ${CALL_SOURCE:-} == true ]]; then
-  adb install --no-streaming app/src/androidTest/fixtures/call-source/build/outputs/apk/debug/call-source-fixture-debug.apk
+  adb install --no-streaming apps/mymada/src/androidTest/fixtures/call-source/build/outputs/apk/debug/call-source-fixture-debug.apk
   if (( $(adb shell getprop ro.build.version.sdk | tr -d '\r') >= 33 )); then
     adb shell pm grant atlow.mymadaadmin android.permission.POST_NOTIFICATIONS
   fi
@@ -240,7 +240,7 @@ for phase in "${phases[@]}"; do
   fi
   status=0
   printf '%q ' ./gradlew :app:connectedDebugAndroidTest "${test_args[@]}" "${phase_args[@]}" > "$out/command-$phase.txt"
-  rm -rf app/build/outputs/androidTest-results/connected
+  rm -rf apps/mymada/build/outputs/androidTest-results/connected
   # Gradle terminates instrumentation on timeout, too early for EXIT cleanup to
   # recover the blocked test's stack. Capture it while the process still exists.
   (
@@ -266,8 +266,8 @@ for phase in "${phases[@]}"; do
   wait "$watchdog" 2>/dev/null || true
   watchdog=''
   mkdir -p "$out/results/$phase"
-  if [[ -d app/build/outputs/androidTest-results/connected ]]; then
-    cp -R app/build/outputs/androidTest-results/connected/. "$out/results/$phase/"
+  if [[ -d apps/mymada/build/outputs/androidTest-results/connected ]]; then
+    cp -R apps/mymada/build/outputs/androidTest-results/connected/. "$out/results/$phase/"
   fi
   if (( status != 0 )); then exit "$status"; fi
   # AGP can return success after a device-install failure without any test results.
