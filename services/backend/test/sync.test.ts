@@ -105,6 +105,21 @@ await test('built Worker isolates two identities through real D1 and Durable Obj
         .sign(privateKey);
     const alice = await token('alice'),
       bob = await token('bob');
+    const me = (bearer?: string) =>
+      mf.dispatchFetch('https://backend/api/me', {
+        headers: bearer ? { authorization: `Bearer ${bearer}`, 'x-syncular-actor': 'forged' } : {},
+      });
+    assert.equal((await me()).status, 401);
+    assert.equal((await me('forged')).status, 401);
+    for (const [bearer, uid] of [
+      [alice, 'alice'],
+      [bob, 'bob'],
+    ]) {
+      const response = await me(bearer);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { uid });
+    }
+    assert.equal((await mf.dispatchFetch('https://backend/api/unknown')).status, 404);
     const send = async (bearer: string, clientId: string, frames: RequestFrame[]) => {
       const bytes = encodeMessage({
         wireVersion: PROTOCOL_WIRE_VERSION,
@@ -275,13 +290,16 @@ await test('built Worker isolates two identities through real D1 and Durable Obj
     socket.close();
     revoked.clear();
     disabled.add('alice');
+    assert.equal((await me(alice)).status, 401);
     assert.equal((await send(alice, 'disabled', pull('alice'))).status, 401);
     assert.equal((await send(bob, 'enabled', pull('bob'))).status, 200);
     disabled.clear();
     revoked.set('alice', Math.floor(Date.now() / 1000) + 1);
+    assert.equal((await me(alice)).status, 401);
     assert.equal((await send(alice, 'revoked', pull('alice'))).status, 401);
     revoked.clear();
     accountStatus = 503;
+    assert.equal((await me(alice)).status, 401);
     assert.equal((await send(alice, 'outage', pull('alice'))).status, 401);
     accountStatus = 200;
     assert.equal((await mf.dispatchFetch('https://backend/setup', { method: 'POST' })).status, 404);

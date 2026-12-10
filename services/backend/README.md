@@ -25,6 +25,14 @@ call Firebase or provision remote resources.
 
 ## Identity and data contract
 
+Hono owns the Worker entrypoint. `GET /api/me` uses the same Firebase
+authentication as sync and returns only `{ "uid": "..." }`; missing, invalid,
+disabled or revoked credentials receive HTTP 401. Unknown `/api/*` routes
+receive HTTP 404. Custom API endpoints belong in this route space and must add
+their own operation-specific authorization; identity alone grants no admin rights.
+Other requests pass directly to Syncular, preserving its binary protocol and
+native WebSocket upgrade handling. The built-Worker test covers both route paths.
+
 Firebase ID tokens are checked against Google's secure-token signing keys,
 RS256, the configured project audience/issuer, subject, expiry, issuance and
 authentication times. Anonymous Firebase users are valid identities. Token
