@@ -22,6 +22,7 @@ import android.view.WindowManager
 import atlow.chemi.mymada.MokedPage
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.calls.CallAlertPlayback
+import atlow.chemi.mymada.calls.callAlertAudioAttributes
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
@@ -83,7 +84,7 @@ class FloatingWidgetService : Service() {
             cleanup(); stopSelf(); return START_NOT_STICKY
         }
         val loop = intent.getBooleanExtra("loop", false)
-        if (intent.getBooleanExtra("vib", true)) vibrator?.vibrate(longArrayOf(0, 900, 200, 900, 200, 900, 200, 900, 200, 900, 200), if (loop) 0 else -1)
+        if (intent.getBooleanExtra("vib", true)) vibrator?.vibrate(longArrayOf(0, 900, 200, 900, 200, 900, 200, 900, 200, 900, 200), if (loop) 0 else -1, callAlertAudioAttributes())
         if (intent.getBooleanExtra("sou", true)) intent.getStringExtra("uri")?.let { uri ->
             playback = CallAlertPlayback(this).also { it.play(Uri.parse(uri), loop) }
         }

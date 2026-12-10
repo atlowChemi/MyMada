@@ -1,11 +1,22 @@
 package atlow.chemi.mymada.calls
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import androidx.annotation.MainThread
+
+internal fun callAlertAudioAttributes(): AudioAttributes = AudioAttributes.Builder()
+    .setUsage(AudioAttributes.USAGE_ALARM)
+    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+    .apply {
+        // The caller owns the waveform; ringtone haptics must not supersede it (#285).
+        if (Build.VERSION.SDK_INT >= 29) setHapticChannelsMuted(true)
+    }
+    .build()
 
 /** One owner's sound only; its window, timer and vibration remain with the caller. */
 @MainThread
@@ -27,7 +38,7 @@ internal class CallAlertPlayback(context: Context) : MediaPlayer.OnCompletionLis
                 audio.setStreamVolume(AudioManager.STREAM_ALARM, preferences.getInt("volumeAppNum", max).coerceIn(0, max), 0)
             }
             next.setDataSource(application, uri)
-            next.setAudioStreamType(AudioManager.STREAM_ALARM)
+            next.setAudioAttributes(callAlertAudioAttributes())
             next.isLooping = loop
             next.setOnCompletionListener(this)
             next.setOnErrorListener(this)
