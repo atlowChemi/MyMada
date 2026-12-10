@@ -2,7 +2,6 @@ package atlow.chemi.mymada.fragments
 
 import android.app.Dialog
 import android.os.Bundle
-import android.widget.TextView
 import android.view.View
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -19,7 +18,6 @@ import androidx.appcompat.widget.AppCompatRadioButton
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import atlow.chemi.mymada.R
-import atlow.chemi.mymada.ui.restoreNativeDialogLineSpacing
 import atlow.chemi.mymada.settings.DayNightSettings
 import atlow.chemi.mymada.settings.*
 import com.wdullaer.materialdatetimepicker.time.TimePickerDialog
@@ -68,20 +66,12 @@ class SettingsAmpm : Fragment(), TimePickerDialog.OnTimeSetListener {
     }
 
     class ModeDialog : DialogFragment() {
-        override fun onStart() {
-            super.onStart()
-            // AlertController shows this native spacer for a list, but not custom Compose content.
-            requireDialog().findViewById<View>(androidx.appcompat.R.id.titleDividerNoCustom).visibility = View.VISIBLE
-            val title = requireDialog().findViewById<TextView>(androidx.appcompat.R.id.alertTitle)
-            title.restoreNativeDialogLineSpacing()
-        }
-
         override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
             val night = requireArguments().getBoolean("night")
             val preferences = requireContext().getSharedPreferences("Settings", 0)
-            return settingsDialog(R.id.compose_mode_dialog, getString(if (night) R.string.notifNight else R.string.notifDay),
-                R.style.SettingsModeDialogTheme) {
-                SettingsDialogContent(cancel = { dismiss() }) {
+            return settingsDialog(R.id.compose_mode_dialog) {
+                SettingsDialogContent(title = getString(if (night) R.string.notifNight else R.string.notifDay),
+                    cancel = { dismiss() }) {
                     resources.getStringArray(R.array.ampm).forEachIndexed { index, text ->
                         val selected = preferences.getInt(if (night) "sleepNight" else "sleepDay", 0) == index
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("mode-$index")

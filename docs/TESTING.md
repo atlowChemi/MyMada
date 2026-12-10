@@ -1,5 +1,14 @@
 # Build and verify locally
 
+The shared-dialog migration replaces the mode title's historical native pixel
+baseline with an explicit Compose contract: localized text, 20sp/22sp title,
+Open Sans Hebrew and no clipping in both languages. This is the approved
+presentation change; mode encoding, selection/recreation and clock tests remain.
+Delay/volume retain their editor geometry, validation, cancellation and saved
+draft tests. Integration error tests now target Compose semantics and still
+verify exact messages, backend call counts, recreation and no unauthorized access;
+they also verify that Back cannot dismiss a confirmation-only error.
+
 `ChatDialogGeometryTest` checks the shared `AppDialogContent` physical-right chat
 exception, logical-end RTL defaults, and three long actions at 2x font scale with
 a scrolling body. The actions must remain visible, clickable and unclipped, and

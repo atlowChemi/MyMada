@@ -28,8 +28,16 @@ adds only a Compose window and standard body inset. Existing fragment owners
 retain restoration and IME handling. Chat retains its explicit physical-right
 alignment. Long actions wrap rather than overflowing the available width.
 
-Remaining expanded #258 work: migration of ordinary native dialogs and the
-Settings-specific Compose layout to this same presentation. Coordinate
+Settings delay/volume/mode dialogs now use that same presentation through
+`SettingsDialogContent`, retaining their stable host IDs, drafts, validation,
+native editor/slider controls and callbacks. Mode titles are Compose rather than
+an AppCompat title with local line-height corrections. Integration validation
+errors also use `AppAlertDialog`, retaining explicit non-cancelability and the
+caller-owned saved error state.
+
+Remaining expanded #258 work: migration of the remaining ordinary native dialogs
+(Home, detection, rating, notification/audio access, choices, dictionary and
+contractions). Coordinate
 the typography work with #265; do not close either issue on the extraction alone.
 
 ## Shared corrections

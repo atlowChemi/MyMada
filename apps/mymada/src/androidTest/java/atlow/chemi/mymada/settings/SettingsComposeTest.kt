@@ -56,7 +56,9 @@ class SettingsComposeTest {
     }
 
     private fun click(tag: String) {
-        compose.onNodeWithTag(tag).performScrollTo().performClick()
+        val node = compose.onNodeWithTag(tag)
+        if (tag != "dialog-cancel" && tag != "dialog-confirm") node.performScrollTo()
+        node.assertIsDisplayed().performClick()
         compose.waitForIdle()
     }
 }
