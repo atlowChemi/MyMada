@@ -34,11 +34,7 @@ class DayNightSettingsTest {
             instrumentation.runOnMainSync { LocalHelper.setLocale(context, language) }
             preferences.edit().putBoolean("Mapp", false).putInt("nightStart", 23).commit()
             ActivityScenario.launch(SettingsPage::class.java).use { scenario ->
-                scenario.onActivity {
-                    it.requestedOrientation = if (landscape) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                        else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                }
-                compose.waitForIdle()
+                orient(scenario, landscape)
                 scenario.onActivity { it.displayFragment(SettingsAmpm(), R.id.ampm) }
                 compose.onNodeWithTag("nightStart").performScrollTo().performClick()
                 compose.onNodeWithTag("hour-dial").assertIsDisplayed()
@@ -72,6 +68,8 @@ class DayNightSettingsTest {
                 scenario.recreate()
                 compose.onNodeWithTag("hour-dial").performKeyInput { pressKey(Key.Nine) }
                 assertHour(19)
+                compose.onNodeWithTag("hour-dial").performKeyInput { pressKey(Key.Nine) }
+                assertHour(19) // A third digit must not silently start a different hour.
                 assertEquals("Draft must not persist", 23, preferences.getInt("nightStart", -1))
                 androidx.test.espresso.Espresso.pressBack()
                 assertEquals("Back must not save the draft", 23, preferences.getInt("nightStart", -1))
@@ -96,6 +94,14 @@ class DayNightSettingsTest {
                 tapHour(0)
                 compose.onNodeWithTag("hour-confirm").performScrollTo().performClick()
                 assertEquals(0, preferences.getInt("nightStart", -1))
+                compose.onNodeWithTag("nightStart").performScrollTo().performClick()
+                compose.onNodeWithTag("hour-dial").performKeyInput {
+                    pressKey(Key.One)
+                    pressKey(Key.Nine)
+                    pressKey(Key.Enter)
+                }
+                compose.onNodeWithTag("hour-picker").assertDoesNotExist()
+                assertEquals(19, preferences.getInt("nightStart", -1))
             }
         }
     }
@@ -125,11 +131,7 @@ class DayNightSettingsTest {
                 val preferences = context.getSharedPreferences("Settings", 0)
                 preferences.edit().putBoolean("Mapp", false).remove("nightEnd").commit()
                 ActivityScenario.launch(SettingsPage::class.java).use { scenario ->
-                    scenario.onActivity {
-                        it.requestedOrientation = if (landscape) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                            else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                    }
-                    compose.waitForIdle()
+                    orient(scenario, landscape)
                     scenario.onActivity { it.displayFragment(SettingsAmpm(), R.id.ampm) }
                     compose.onNodeWithTag("nightEnd").performScrollTo().performClick()
                     assertHour(7)
@@ -154,6 +156,23 @@ class DayNightSettingsTest {
         val angle = hour % 12 * Math.PI / 6
         return Offset(width / 2f + radius * kotlin.math.sin(angle).toFloat(),
             height / 2f - radius * kotlin.math.cos(angle).toFloat())
+    }
+
+    private fun orient(scenario: ActivityScenario<SettingsPage>, landscape: Boolean) {
+        scenario.onActivity {
+            it.requestedOrientation = if (landscape) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        compose.waitUntil(5_000) {
+            var ready = false
+            scenario.onActivity {
+                val decor = it.window.decorView
+                ready = (decor.width > decor.height) == landscape &&
+                    it.resources.configuration.orientation == if (landscape)
+                        android.content.res.Configuration.ORIENTATION_LANDSCAPE else android.content.res.Configuration.ORIENTATION_PORTRAIT
+            }
+            ready
+        }
     }
 
     private fun tapHour(hour: Int) = compose.onNodeWithTag("hour-dial").performTouchInput {
