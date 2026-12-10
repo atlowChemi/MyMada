@@ -11,11 +11,13 @@ widgets, WebView, Fragments and Android components retained where needed.
   wrapper from the repository root. APKs, bundles and reports are written under
   `apps/mymada/build/`.
 - `public-assets/` — public PDFs and privacy pages, published independently to R2.
+- `packages/syncular-android/` — standalone Syncular JNI/Kotlin binding;
+  [native build and tests](packages/syncular-android/README.md).
 - `.github/` — repository workflows and their scripts.
 - `docs/` — cross-repository development and testing documentation.
 
 As they are introduced, the admin app and web app belong under `apps/`,
-reusable libraries (including the Android sync bridge) under `packages/`, and
+reusable libraries under `packages/`, and
 Workers, server-owned sync schemas and SQL migrations under `services/backend/`.
 Extract shared Compose components when both Android apps use them. Gradle, Cargo
 and the backend's package manager can own their respective builds; run Android
