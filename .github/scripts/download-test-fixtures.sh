@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Public versioned GitHub mirror; never contact production Firebase from CI.
 # Hashes pin the actual documents/policies accepted by the local fixture tests.
-out=app/src/androidTest/assets/ci-fixtures
+out=apps/mymada/src/androidTest/assets/ci-fixtures
 mkdir -p "$out"
 base='https://github.com/atlowChemi/MyMada/releases/download/ci-fixtures-v1'
 while read -r hash object name; do

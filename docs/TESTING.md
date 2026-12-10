@@ -711,7 +711,7 @@ Reproduce its build after installing those tools:
 Download both APKs from the run's `debug-apks-<SHA>` artifact
 (retained two days). These are disposable debug-signed builds, not releases.
 
-The Google Services plugin reads checked-in `app/google-services.json` to generate
+The Google Services plugin reads checked-in `apps/mymada/google-services.json` to generate
 build resources; no Firebase credentials or GitHub secrets are supplied. Those
 public client identifiers are **production-connected configuration**, not an offline
 backend fixture. The build job only compiles/packages; the emulator jobs below run
@@ -927,7 +927,7 @@ not duplicate EN/HE functional suites. Full sweeps run these same justified
 contracts, not resurrect exhaustive legacy calculator suites.
 
 Apgar/Glasgow scoring, Pulse count/deadline rules, Vitals range validation and
-Oxygen formula/input boundaries now run as Kotlin JVM tests in `app/src/test`.
+Oxygen formula/input boundaries now run as Kotlin JVM tests in `apps/mymada/src/test`.
 Their assertions are retained; instrumentation keeps Android UI and lifecycle
 checks. A JVM-test-only diff needs build/unit/lint checks, not an emulator.
 
@@ -1028,7 +1028,7 @@ Weekly Monday runs and manual dispatch run the full inventory:
 ```sh
 gh workflow run android-build.yml --ref <branch> -f cache_only=false
 ruby .github/scripts/select-android-lanes.rb --self-test
-printf '%s\0' app/src/main/java/atlow/chemi/mymada/oxygen/OxygenCalculation.kt \
+printf '%s\0' apps/mymada/src/main/java/atlow/chemi/mymada/oxygen/OxygenCalculation.kt \
   | ruby .github/scripts/select-android-lanes.rb --paths
 ```
 
@@ -1207,8 +1207,8 @@ adb -s "$SERIAL" shell svc wifi disable
 adb -s "$SERIAL" shell svc data disable
 adb -s "$SERIAL" shell iptables -S OUTPUT
 adb -s "$SERIAL" shell ip6tables -S OUTPUT
-adb -s "$SERIAL" install -r app/build/outputs/apk/debug/app-debug.apk
-adb -s "$SERIAL" install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb -s "$SERIAL" install -r apps/mymada/build/outputs/apk/debug/app-debug.apk
+adb -s "$SERIAL" install -r apps/mymada/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 
 adb -s "$SERIAL" shell am instrument -w -r --no-window-animation \
   -e class atlow.chemi.mymada.ToolsBackNavigationTest,atlow.chemi.mymada.settings.SettingsNavigationTest \
@@ -1291,7 +1291,7 @@ fail setup. The build job shares the verified files through a two-day GitHub art
 with emulator jobs, which recheck the hashes without downloading from the mirror.
 Run `bash .github/scripts/download-test-fixtures-test.sh /absolute/fixture/directory`
 to verify corrupt-response rejection and the network-free cache path. The
-ignored `app/src/androidTest/assets/ci-fixtures/` directory is packaged only in the
+ignored `apps/mymada/src/androidTest/assets/ci-fixtures/` directory is packaged only in the
 test APK. `retainedFixture` copies these to the app's external test files when no
 local fixture exists. No production application asset or emulator networking is
 added. The policy hashes match the previously accepted authentic fixtures.
@@ -1466,7 +1466,7 @@ diagnostics. Timer/deadline/beep assertions are unchanged.
 Build the offline notification source fixture:
 
 ```sh
-./gradlew -p app/src/androidTest/fixtures/call-source assembleDebug
+./gradlew -p apps/mymada/src/androidTest/fixtures/call-source assembleDebug
 ```
 
 Its package `atlow.mymadaadmin` has no INTERNET permission. `SummaryNotificationTest`
@@ -1622,9 +1622,9 @@ Use Android's [official alignment checks](https://developer.android.com/guide/pr
 No NDK is needed to compile app-owned code; inspection of packaged libraries is separate:
 
 ```sh
-"$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 app/build/outputs/apk/debug/app-debug.apk
-"$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk
-unzip app/build/outputs/bundle/release/app-release.aab 'base/lib/*' -d "<empty-inspection-directory>"
+"$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 apps/mymada/build/outputs/apk/debug/app-debug.apk
+"$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 apps/mymada/build/outputs/apk/release/app-release-unsigned.apk
+unzip apps/mymada/build/outputs/bundle/release/app-release.aab 'base/lib/*' -d "<empty-inspection-directory>"
 # Repeat for each arm64-v8a/x86_64 library: every LOAD alignment >= 2**14.
 "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/<host>/bin/llvm-objdump" -p "<library.so>" | grep LOAD
 adb -s "$SERIAL" shell getprop ro.build.version.sdk

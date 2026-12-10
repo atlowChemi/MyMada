@@ -22,7 +22,7 @@ on:
       - '.github/scripts/release-persistence.sh'
       - '.github/scripts/release-features.sh'
       - '.github/scripts/release-ui.rb'
-      - 'app/**'
+      - 'apps/mymada/**'
       - 'build.gradle'
       - 'gradle.properties'
       - 'gradle/**'
@@ -68,17 +68,17 @@ jobs:
           name: release-baseline-${{ github.sha }}
           path: |
             release-baseline/
-            app/build/reports/lint-results-release.*
-            app/build/test-results/testReleaseUnitTest/
+            apps/mymada/build/reports/lint-results-release.*
+            apps/mymada/build/test-results/testReleaseUnitTest/
           if-no-files-found: error
           retention-days: 30
       - name: Prepare offline release feature fixtures
         run: |
           bash .github/scripts/download-test-fixtures.sh
-          ./gradlew -p app/src/androidTest/fixtures/call-source assembleDebug --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx2g'
+          ./gradlew -p apps/mymada/src/androidTest/fixtures/call-source assembleDebug --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx2g'
           mkdir -p release-fixtures/documents
-          cp app/src/androidTest/fixtures/call-source/build/outputs/apk/debug/*.apk release-fixtures/call-source.apk
-          cp app/src/androidTest/assets/ci-fixtures/*.pdf release-fixtures/documents/
+          cp apps/mymada/src/androidTest/fixtures/call-source/build/outputs/apk/debug/*.apk release-fixtures/call-source.apk
+          cp apps/mymada/src/androidTest/assets/ci-fixtures/*.pdf release-fixtures/documents/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-fixtures-${{ github.sha }}

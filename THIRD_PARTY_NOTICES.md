@@ -7,8 +7,8 @@ third-party components. Dependencies retain their respective licenses.
 
 Bundled copies:
 
-- `app/src/main/assets/fonts/opensanshebrew.ttf`
-- `app/src/main/res/font/opensans_hebrew.ttf`
+- `apps/mymada/src/main/assets/fonts/opensanshebrew.ttf`
+- `apps/mymada/src/main/res/font/opensans_hebrew.ttf`
 
 Both files contain the following copyright and license metadata:
 
@@ -17,7 +17,7 @@ Both files contain the following copyright and license metadata:
 >
 > Licensed under the Apache License, Version 2.0
 
-The license is included in `app/src/main/assets/licenses/Apache-2.0.txt`, which
+The license is included in `apps/mymada/src/main/assets/licenses/Apache-2.0.txt`, which
 is also packaged in the application.
 
 Upstream: <https://github.com/google/fonts/tree/main/apache/opensanshebrew>.
