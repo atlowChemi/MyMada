@@ -88,7 +88,9 @@ class DayNightSettingsTest {
                     val event = android.view.MotionEvent.obtain(downTime, android.os.SystemClock.uptimeMillis(),
                         action, 16 * metrics.density, metrics.heightPixels / 2f, 0)
                     event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
-                    try { assertTrue(instrumentation.uiAutomation.injectInputEvent(event, true)) }
+                    // API24 may lose the input target when this gesture dismisses the window.
+                    // Assert the resulting dismissal and unchanged preference below.
+                    try { instrumentation.uiAutomation.injectInputEvent(event, true) }
                     finally { event.recycle() }
                 }
                 compose.onNodeWithTag("hour-picker").assertDoesNotExist()
