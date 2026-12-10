@@ -13,10 +13,14 @@ pnpm backend:test
 pnpm --filter @mymada/backend dev
 ```
 
-`check` runs pinned **tsrs 7.1.0-rc.3**, not `tsc`. `test` builds with **cf 1.0.0**
+`check` runs Oxfmt and `oxlint --type-aware --type-check`, with pinned
+**tsrs 7.1.0-rc.3** as Oxlint's type-aware backend. `pnpm --filter @mymada/backend format`
+applies formatting. All maintained backend TypeScript (source, tests, scripts and
+configuration) is included; the standalone JavaScript comparison harness has its
+own manual command. `test` builds with **cf 1.0.0**
 and runs Node tests against the resulting Worker in Miniflare/workerd, using
 isolated D1, R2 and SQLite Durable Objects. Tests generate disposable signing
-keys and replace Google's JWKS response only in the test runtime. They never
+keys and replace Google's JWKS/account-lookup responses only in the test runtime. They never
 call Firebase or provision remote resources.
 
 ## Identity and data contract
@@ -25,6 +29,25 @@ Firebase ID tokens are checked against Google's secure-token signing keys,
 RS256, the configured project audience/issuer, subject, expiry, issuance and
 authentication times. Anonymous Firebase users are valid identities. Token
 claims do not grant approval or administrator privileges.
+
+Every authentication and scope resolution also calls Firebase `accounts:lookup`,
+checks the returned UID and disabled state, and compares the token's `auth_time`
+with `validSince`. New anonymous accounts omit `validSince`, meaning no revocation
+boundary yet. Failed/unavailable lookups grant no access. No successful
+account-state result is cached.
+
+Syncular limits authentication contexts to 256 bytes. `auth_sessions` stores the
+bearer token privately under its SHA-256 digest with its JWT expiry; only the
+digest goes in the context. Expired entries cannot authorize and are deleted on
+the next successful authentication. The table is not part of the sync schema.
+Never log tokens or expose this table to clients.
+
+The coordinator refreshes existing socket registrations before incoming requests
+and messages, and at each 30-second heartbeat alarm, including after hibernation.
+Idle revocation therefore has alarm/lookup latency, not an instantaneous
+disconnect guarantee. A revoked socket loses its grants; subsequent sync rounds
+return `sync.auth_required`. The connection may remain open for control messages.
+Per-socket lookups are deliberately uncached and currently linear in socket count.
 
 The server chooses partition `synthetic-v1` and derives the sole allowed
 `owner_id` from the verified subject. Syncular checks old and new row scopes.
@@ -38,6 +61,7 @@ Its versioned `D1ServerStorage.ensureSchema`/`migrateSchema` owns internal SQL
 migrations; the schema is versioned in `src/schema.ts`. The integration test
 applies that migration twice before sending requests. There is no HTTP `/setup`
 or admin endpoint. Product-table/data migrations belong here when introduced.
+The host-owned `migrations/0001_auth_sessions.sql` must be applied separately.
 
 ## Configuration and acceptance boundary
 
@@ -49,24 +73,57 @@ Local checks cover forged/expired/wrong-project tokens, own-record push/pull,
 cross-user creation/overwrite/delete/read attempts, wildcard requests and forged
 internal headers. Scope resolution also refuses an expired authentication context.
 
-This foundation is **not production authentication acceptance**: ID-token
-signature validation does not check account disablement or refresh-token
-revocation. Live revocation (including existing WebSockets), real Firebase
-two-identity staging acceptance, token refresh, reconnect/conflict acceptance,
-and deployment remain required. Historical ownership, volunteer approval and
-admin policy are tracked in the existing feature issues. No legacy data migration
-is included.
+Staging is deployed at <https://mymada-backend-staging.chemiatlow.workers.dev>:
+Worker `mymada-backend-staging`, D1 `mymada-backend-staging-sync`,
+private R2 `mymada-backend-staging-segments`, and `Coordinator` Durable Objects.
+It uses Firebase project `project-3918384647339420127` and a separate API key
+restricted to Identity Toolkit and Secure Token APIs, stored as the
+`FIREBASE_API_KEY` Worker secret. No Firebase admin credential is deployed.
+
+The December 10 acceptance run passed real anonymous two-identity push/pull,
+cross-user read/write rejection, WebSocket delivery/reconnect, refresh-token
+exchange, disabled-account denial on HTTP and an existing socket, and revoked
+ID/refresh-token denial. The successful run removed its records and both Auth
+identities. Earlier failed runs can leave synthetic sync history in staging.
+
+This is **not production migration acceptance**. Conflict/background/device
+acceptance, app credential-refresh integration and feature-specific authorization
+remain. Historical ownership, volunteer approval and admin policy are tracked in
+the existing feature issues. No legacy data migration is included.
+
+## Deploy and repeat staging acceptance
+
+```sh
+pnpm --filter @mymada/backend exec cf deploy --mode staging --secrets-file /private/path/staging-secrets.json
+pnpm --filter @mymada/backend exec cf d1 migrations apply 9bf2b78b-99a0-4386-8ebc-721c56673885 --mode staging
+```
+
+The secrets file contains only `FIREBASE_API_KEY`. For local development put that
+key in ignored `.dev.vars` and apply the SQL migration to the local D1 binding
+using `cf d1 migrations apply <local-database-id> --local --mode development`.
+
+`pnpm --filter @mymada/backend test:staging` is an explicit remote test, never a CI
+step. Set `FIREBASE_API_KEY`, `FIREBASE_ADMIN_ACCESS_TOKEN` (a short-lived operator
+OAuth token with Firebase Auth permissions), and `STAGING_IDENTITY_JOURNAL`
+(a private file path outside the repository). It creates exactly two anonymous
+users, exercises only synthetic records, disables/revokes those users, and deletes
+them in `finally`. The private journal permits cleanup after interruption; it
+contains credentials and must not be committed or attached to a PR. No emails
+are sent, and existing users are not test targets.
 
 ## Tooling decision
 
 Use pnpm + Cloudflare `cf` with its Vite build adapter. `cf` delegates bundling;
 the adapter produces deployable Build Output and supports explicit modes.
-Type checking is a separate `tsrs` command.
+Oxfmt and Oxlint/tsrs provide the check pipeline; they do not bundle the Worker.
+CI uses pinned `pnpm/setup` for pnpm, Node and frozen-lockfile installation.
 
 - [Cloudflare CLI GA/recommended default, December 8, 2026](https://developers.cloudflare.com/changelog/post/2026-12-08-general-availability/)
 - [`cf` build tools, modes and prebuilt deployments](https://developers.cloudflare.com/cf/projects/)
 - [Void's Cloudflare integration](https://github.com/voidzero-dev/void/blob/main/docs/integrations/cloudflare.md)
 - [`tsrs` installation and compatibility](https://github.com/oxc-project/tsrs)
+- [Oxlint type-aware linting and type checking with tsrs](https://oxc.rs/docs/guide/usage/linter/type-aware.html)
+- [JWT package comparison and reproduction](bench/jwt-comparison/README.md)
 
 Void supports Workers/D1/R2/Durable Objects and adds resource inference and
 provisioning conventions. Direct `cf` configuration fits this standalone Syncular
