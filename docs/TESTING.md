@@ -61,6 +61,13 @@ Recipient downloading/authorization remains #239/#8 work.
 
 ## Emulator selection reporting
 
+Changes confined to `packages/syncular-android/**` and its dedicated workflow
+select no MyMada emulator lanes while the app has no dependency on the package.
+The Syncular workflow runs its own native builds and compatibility tests.
+The selector self-test requires updating this exemption when MyMada adds the
+dependency. Mixed app changes retain their affected lanes; shared build and
+selector changes retain full coverage.
+
 Changes confined to `public-assets/**` and `.github/workflows/public-assets.yml`
 select no emulator lanes. Mixed app changes retain their usual selection; the
 asset workflow handles PDF validation and publishing previews independently.
