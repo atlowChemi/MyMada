@@ -82,7 +82,7 @@ end
 
 def domain(path)
   return 'backend' if path.start_with?('services/backend/') ||
-    %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .github/workflows/backend.yml].include?(path)
+    %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml].include?(path)
   # No MyMada consumer yet; remove this exemption when adding the dependency.
   return 'standalone-syncular' if path.start_with?('packages/syncular-android/') || path == '.github/workflows/syncular-android.yml'
   return 'public-assets' if path.start_with?('public-assets/') || path == '.github/workflows/public-assets.yml'
@@ -350,7 +350,7 @@ def self_test(lanes)
     'Standalone bridge must not hide shared build changes')
   check.call(select_lanes(lanes, ['packages/unknown/library.kt']).first == lanes,
     'Unknown packages must retain full fallback')
-  backend = %w[services/backend/src/index.ts package.json pnpm-lock.yaml pnpm-workspace.yaml .github/workflows/backend.yml]
+  backend = %w[services/backend/src/index.ts package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml]
   check.call(select_lanes(lanes, backend).first.empty? && !android_required?(backend + ['README.md']),
     'Backend-only changes must skip every Android job')
   check.call(select_lanes(lanes, backend + [main + 'oxygen/OxygenScreen.kt']).first == oxygen &&

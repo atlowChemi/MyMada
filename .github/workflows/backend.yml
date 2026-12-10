@@ -7,6 +7,7 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
+      - '.nvmrc'
       - '.github/workflows/backend.yml'
   push:
     branches: [master]
@@ -15,6 +16,7 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
+      - '.nvmrc'
       - '.github/workflows/backend.yml'
   workflow_dispatch:
 
@@ -36,7 +38,6 @@ jobs:
           persist-credentials: false
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
-          runtime: node@26.15.0
           require-lockfile: true
       - name: Check formatting, type-aware lint and types with tsrs
         run: pnpm backend:check

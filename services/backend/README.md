@@ -123,7 +123,8 @@ are sent, and existing users are not test targets.
 Use pnpm + Cloudflare `cf` with its Vite build adapter. `cf` delegates bundling;
 the adapter produces deployable Build Output and supports explicit modes.
 Oxfmt and Oxlint/tsrs provide the check pipeline; they do not bundle the Worker.
-CI uses pinned `pnpm/setup` for pnpm, Node and frozen-lockfile installation.
+CI uses pinned `pnpm/setup` for pnpm, Node and frozen-lockfile installation,
+automatically reading the Node version from the root `.nvmrc`.
 
 - [Cloudflare CLI GA/recommended default, December 8, 2026](https://developers.cloudflare.com/changelog/post/2026-12-08-general-availability/)
 - [`cf` build tools, modes and prebuilt deployments](https://developers.cloudflare.com/cf/projects/)
