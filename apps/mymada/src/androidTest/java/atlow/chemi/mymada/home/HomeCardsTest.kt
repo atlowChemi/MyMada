@@ -3,6 +3,7 @@ package atlow.chemi.mymada.home
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -92,7 +93,7 @@ class HomeCardsTest {
         if (InstrumentationRegistry.getArguments().getString("capture") != "true") return
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
-        val bitmap = instrumentation.uiAutomation.takeScreenshot()
+        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
         try {
             File(context.filesDir, "home-cards-$name.png").outputStream().use {
                 bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
