@@ -18,6 +18,18 @@ they do not establish spoken TalkBack output. Attribution is in
 `THIRD_PARTY_NOTICES.md` and packaged license/notice assets. Size comparisons use
 matching optimized unsigned release builds, separately from source simplification.
 
+Local size comparison (same JDK 17/SDK 37, R8 and resource shrinking enabled):
+
+| Artifact | Original (`b96f9386`) | Compose (`268a354f`) | Reduction |
+| --- | ---: | ---: | ---: |
+| Unsigned release APK | 7,641,898 bytes | 7,401,165 bytes | 240,733 bytes (3.15%) |
+| Release AAB | 14,781,548 bytes | 14,647,438 bytes | 134,110 bytes (0.91%) |
+
+Command: `./gradlew :app:assembleRelease :app:bundleRelease -x
+:app:uploadCrashlyticsMappingFileRelease`. These are local artifact sizes, not
+Play download-size estimates. `268a354f` was rebased to `7fc135d8` without changing
+the implementation.
+
 ## Shared fragment Compose host (#259)
 
 `fragments/FragmentContent.kt` is the former `settingsContent` helper, moved and

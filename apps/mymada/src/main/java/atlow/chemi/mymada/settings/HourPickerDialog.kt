@@ -132,7 +132,7 @@ private val clockFont = FontFamily(Font(R.font.opensans_hebrew))
             }
         }
         @Composable fun actions() {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 8.dp, bottom = 8.dp),
+            FlowRow(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 8.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = cancel, modifier = Modifier.testTag("hour-cancel").heightIn(min = 48.dp)) {
                     Text(stringResource(android.R.string.cancel).uppercase(locale), color = accent, fontFamily = clockFont, fontSize = 14.sp)
