@@ -10,6 +10,8 @@ shared `AppDialogActions` and `AppDialogButton` retain their normal app styling
 and 48dp minimum while sitting beside the header in landscape. The clock owns
 body scrolling and omits the ordinary top inset because its header is edge-to-edge.
 There is no private font definition or duplicate action-row implementation.
+The landscape title sits horizontally above the blue hour display, as requested
+during phone review; both orientations reuse the same heading.
 `HourClockTest` checks all 24 hit positions, ring boundaries, angular snapping
 and drag/tap rejection independently of the drawing. `DayNightSettingsTest`
 exercises actual taps/drags, Android accessibility progress actions, hardware

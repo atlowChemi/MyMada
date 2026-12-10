@@ -25,7 +25,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -138,6 +137,11 @@ class HourPickerDialog : DialogFragment() {
         Modifier.width(width).heightIn(max = (configuration.screenHeightDp - 48).coerceAtLeast(1).dp).testTag("hour-picker"),
         scrollContent = false, bodyTopPadding = 0.dp, buttons = null) {
     Column(Modifier.fillMaxWidth().background(Color.White).verticalScroll(rememberScrollState())) {
+        @Composable fun heading() {
+            Text(title.uppercase(locale), color = Color.White, fontFamily = AppFont, fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("hour-title").fillMaxWidth().background(darkAccent).padding(8.dp))
+        }
         @Composable fun header(modifier: Modifier) {
             Box(modifier.background(accent), contentAlignment = Alignment.Center) {
                 Text(selected, color = Color.White, fontFamily = AppFont, fontSize = 54.sp,
@@ -158,13 +162,11 @@ class HourPickerDialog : DialogFragment() {
         }
         if (landscape) {
             val height = dialSize + 40.dp
-            val titleWidth = (30 * configuration.fontScale.coerceAtLeast(1f)).dp
             Row(Modifier.heightIn(min = height)) {
-                Box(Modifier.width(titleWidth).height(height).background(darkAccent), contentAlignment = Alignment.Center) {
-                    Text(title.uppercase(locale), color = Color.White, fontFamily = AppFont, fontSize = 12.sp,
-                        textAlign = TextAlign.Center, modifier = Modifier.requiredWidth(height).rotate(-90f))
+                Column(Modifier.width(width - dialSize).height(height)) {
+                    heading()
+                    header(Modifier.fillMaxWidth().weight(1f))
                 }
-                header(Modifier.width(width - dialSize - titleWidth).height(height))
                 Column(Modifier.width(dialSize), verticalArrangement = Arrangement.spacedBy((-16).dp)) {
                     dial()
                     // The original landscape footer overlaps the dial's unused bottom margin.
@@ -172,8 +174,7 @@ class HourPickerDialog : DialogFragment() {
                 }
             }
         } else {
-            Text(title.uppercase(locale), color = Color.White, fontFamily = AppFont, fontSize = 12.sp,
-                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().background(darkAccent).padding(8.dp))
+            heading()
             header(Modifier.fillMaxWidth().heightIn(min = 96.dp))
             dial()
             actions()

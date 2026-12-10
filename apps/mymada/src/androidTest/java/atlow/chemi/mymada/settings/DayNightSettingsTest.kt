@@ -37,6 +37,7 @@ class DayNightSettingsTest {
             for ((key, default) in listOf("nightStart" to 23, "nightEnd" to 7)) {
                 compose.onNodeWithTag(key).performScrollTo().performClick()
                 assertHour(preferences.getInt(key, default))
+                assertHeadingAboveHour()
                 scenario.recreate()
                 compose.onNodeWithTag("hour-picker").assertIsDisplayed()
                 assertHour(preferences.getInt(key, default))
@@ -59,6 +60,7 @@ class DayNightSettingsTest {
                 compose.onNodeWithTag("hour-dial").assertIsDisplayed()
                 assertDialSize(landscape)
                 assertSharedClockPresentation()
+                assertHeadingAboveHour()
                 for (hour in 0..23) {
                     tapHour(hour)
                     assertHour(hour)
@@ -216,8 +218,14 @@ class DayNightSettingsTest {
         compose.onNodeWithTag("hour-value").assertTextEquals("%02d".format(hour))
     }
 
+    private fun assertHeadingAboveHour() {
+        val heading = compose.onNodeWithTag("hour-title").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val value = compose.onNodeWithTag("hour-value").fetchSemanticsNode().boundsInRoot
+        assertTrue("Title must sit above the hour display in both orientations", heading.bottom <= value.top)
+    }
+
     private fun assertSharedClockPresentation() {
-        for (tag in listOf("hour-value", "hour-cancel", "hour-confirm")) {
+        for (tag in listOf("hour-title", "hour-value", "hour-cancel", "hour-confirm")) {
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             compose.onNodeWithTag(tag).performSemanticsAction(
                 androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
