@@ -13,10 +13,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.AppDialogContent
 
 @Composable
 fun ChatDialogScreen(editingName: Boolean, draft: String, update: (String) -> Unit, invalid: Boolean, ready: Boolean, confirm: () -> Unit) {
-    IntegrationDialog(stringResource(if (editingName) R.string.writeName else R.string.plsNote),
+    AppDialogContent(stringResource(if (editingName) R.string.writeName else R.string.plsNote),
         Modifier.testTag(if (editingName) "chat-name-dialog" else "chat-disclaimer-dialog"),
         // Published chat forces only its lone action to the physical right in both locales.
         actionArrangement = Arrangement.Absolute.Right, buttons = {
@@ -25,8 +26,7 @@ fun ChatDialogScreen(editingName: Boolean, draft: String, update: (String) -> Un
         if (editingName) IntegrationField(draft, update, label = stringResource(R.string.name),
             error = if (invalid) stringResource(if (draft.trim().isEmpty()) R.string.emailNameNone else R.string.chatNameNum) else null,
             modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 14.dp).testTag("chat-name-draft"),
-            inputMinHeight = 48.dp,
-            textStyle = androidx.compose.ui.text.TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif))
+            inputMinHeight = 48.dp)
         else Text(stringResource(R.string.contactMsg), modifier = Modifier.padding(horizontal = 24.dp))
     }
 }

@@ -25,21 +25,19 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.AppDialogContent
 
 @Composable
 fun TeamMemberScreen(name: String, updateName: (String) -> Unit, role: Int, updateRole: (Int) -> Unit,
     invalid: Boolean, onCancel: () -> Unit, onSave: () -> Unit) {
-    val font = FontFamily(Font(R.font.opensans_hebrew))
+    val font = atlow.chemi.mymada.ui.AppFont
     val direction = LocalLayoutDirection.current
     val largeFont = LocalDensity.current.fontScale > 1f
     // Compose backports nonlinear scaling; match this device's native TextView conversion.
     val titlePx = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
         20f, LocalContext.current.resources.displayMetrics).roundToInt().toFloat()
     val titleSize = with(LocalDensity.current) { titlePx.toSp() }
-    // Native FontsOverride also supplied the alert title and floating label, not just the input.
-    val typography = MaterialTheme.typography
-    MaterialTheme(typography = typography.copy(bodyLarge = typography.bodyLarge.copy(fontFamily = font))) {
-    IntegrationDialog(stringResource(R.string.Nteam), modifier = Modifier.testTag("member-dialog"),
+    AppDialogContent(stringResource(R.string.Nteam), modifier = Modifier.testTag("member-dialog"),
         titleStyle = TextStyle(fontFamily = font, fontSize = titleSize,
             platformStyle = PlatformTextStyle(includeFontPadding = false)), buttons = {
         TextButton(onClick = onCancel, modifier = Modifier.testTag("member-cancel")) {
@@ -73,7 +71,7 @@ fun TeamMemberScreen(name: String, updateName: (String) -> Unit, role: Int, upda
         }
         // Native places the name on the left in both locales; large text retains a stacked form.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            // IntegrationDialog already supplies 8dp below the title; native custom content adds 10dp total.
+            // AppDialogContent supplies 8dp below the title; custom content adds 10dp total.
             if (largeFont) Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 15.dp)) {
                 nameField(Modifier.fillMaxWidth())
                 roleField(Modifier.fillMaxWidth())
@@ -82,6 +80,5 @@ fun TeamMemberScreen(name: String, updateName: (String) -> Unit, role: Int, upda
                 roleField(Modifier.weight(1f))
             }
         }
-    }
     }
 }

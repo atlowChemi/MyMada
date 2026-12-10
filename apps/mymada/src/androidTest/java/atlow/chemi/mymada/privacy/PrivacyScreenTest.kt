@@ -146,10 +146,7 @@ class PrivacyScreenTest {
                 onPrivacyActivity { settingsLabel = it.getString(R.string.action_settings) }
                 compose.onNodeWithContentDescription(settingsLabel).performClick()
                 compose.selectShellDestination(R.id.language)
-                androidx.test.espresso.Espresso.onView(
-                    androidx.test.espresso.matcher.ViewMatchers.withText(if (target == "en") "English" else "עברית"))
-                    .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
-                    .perform(androidx.test.espresso.action.ViewActions.click())
+                compose.onNodeWithText(if (target == "en") "English" else "עברית").performClick()
                 compose.waitUntil(10_000) {
                     var changed = false
                     instrumentation.runOnMainSync {

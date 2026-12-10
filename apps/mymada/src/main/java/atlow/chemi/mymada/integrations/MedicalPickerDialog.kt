@@ -62,10 +62,11 @@ class MedicalPickerDialog : DialogFragment() {
             setContent {
                 IntegrationTheme {
                     val keyboard = LocalSoftwareKeyboardController.current
-                    Surface {
-                        Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp - 48).dp)) {
-                            Text(stringResource(R.string.medical_picker_title), style = TextStyle(fontSize = 20.sp, lineHeight = 22.sp),
-                                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 16.dp))
+                    atlow.chemi.mymada.ui.AppDialogContent(stringResource(R.string.medical_picker_title),
+                        Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp - 48).dp),
+                        scrollContent = false, buttons = {
+                            atlow.chemi.mymada.ui.AppDialogButton(R.string.ok, "medical-done") { publish(); dismiss() }
+                        }) {
                             IntegrationField(query, { query = it }, label = stringResource(R.string.search),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag("medical-query"))
@@ -86,7 +87,7 @@ class MedicalPickerDialog : DialogFragment() {
                                             else -> "#6b7177"
                                         }))
                                         if (code.id == "sep") Surface(color = color) {
-                                            Text(code.name, style = TextStyle(fontSize = 14.sp, lineHeight = 18.sp,
+                                            Text(code.name, style = TextStyle(fontFamily = atlow.chemi.mymada.ui.AppFont, fontSize = 14.sp, lineHeight = 18.sp,
                                                 platformStyle = PlatformTextStyle(includeFontPadding = true)), textAlign = TextAlign.Center,
                                                 modifier = Modifier.fillMaxWidth().padding(vertical = 17.dp))
                                         } else Row(Modifier.fillMaxWidth().testTag("medical-code-${code.id}").toggleable(code.id in selected, role = Role.Checkbox) {
@@ -102,12 +103,6 @@ class MedicalPickerDialog : DialogFragment() {
                                     }
                                 }
                             }
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End) {
-                                    TextButton(onClick = { publish(); dismiss() }, modifier = Modifier.testTag("medical-done")) {
-                                        Text(stringResource(R.string.ok), fontWeight = FontWeight.Normal)
-                                    }
-                                }
-                        }
                     }
                 }
             }

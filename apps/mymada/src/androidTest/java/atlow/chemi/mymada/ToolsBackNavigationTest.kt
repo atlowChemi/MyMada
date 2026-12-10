@@ -223,11 +223,8 @@ class ToolsBackNavigationTest {
         prefs.edit().putBoolean("Mapp", false).putStringSet("Tools", setOf("dict", "contrac")).commit()
         ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
             compose.onNodeWithTag("shell-action-${R.id.action_delete}").performClick()
-            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText(context.getString(R.string.ContracDeleteEmpty)))
-                .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
-                .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()))
-            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button1))
-                .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(androidx.test.espresso.action.ViewActions.click())
+            compose.onNodeWithText(context.getString(R.string.ContracDeleteEmpty)).assertIsDisplayed()
+            compose.onNodeWithTag("dialog-positive").performClick()
             open()
             destination(R.id.dictionary).performScrollTo().performClick()
             compose.onNodeWithTag("shell-action-${R.id.app_bar_search}").performClick()
@@ -301,9 +298,7 @@ class ToolsBackNavigationTest {
         try {
             ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
                 compose.onNodeWithTag("shell-detection").performClick()
-                androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button1))
-                    .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
-                    .perform(androidx.test.espresso.action.ViewActions.click())
+                awaitDialogAction("dialog-positive")
                 instrumentation.uiAutomation.waitForIdle(500, 5000)
                 // Idle alone can occur before the external Settings window opens.
                 compose.waitUntil(10000) {

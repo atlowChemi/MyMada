@@ -1,0 +1,125 @@
+name: Syncular Android binding
+
+on:
+  pull_request:
+    paths:
+      - 'packages/syncular-android/**'
+      - '.github/workflows/syncular-android.yml'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle/**'
+      - 'gradle.properties'
+  push:
+    branches: [master]
+    paths:
+      - 'packages/syncular-android/**'
+      - '.github/workflows/syncular-android.yml'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle/**'
+      - 'gradle.properties'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: syncular-android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '17.0.17+10'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          cmdline-tools-version: '16111833'
+          accept-android-sdk-licenses: false
+          packages: ''
+      - name: Build pinned native libraries for all four ABIs
+        env:
+          CARGO_BUILD_JOBS: '2'
+        run: |
+          bash .github/scripts/install-sdk.sh
+          sdkmanager 'ndk;30.0.16248370'
+          rustup toolchain install 1.98.0 --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+          rustup default 1.98.0
+          export SYNCULAR_SOURCE="$RUNNER_TEMP/syncular"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
+          git init "$SYNCULAR_SOURCE"
+          git -C "$SYNCULAR_SOURCE" remote add origin https://github.com/syncular/syncular.git
+          git -C "$SYNCULAR_SOURCE" fetch --depth=1 origin 60c0851d20fdd3b8342b859f3d9f9c0a6799d2f8
+          git -C "$SYNCULAR_SOURCE" checkout --detach FETCH_HEAD
+          bash packages/syncular-android/build-native.sh
+      - name: Build AAR, test APK and lint
+        run: |
+          ./gradlew :syncular-android:assembleRelease :syncular-android:assembleDebugAndroidTest :syncular-android:lintDebug :syncular-android:lintRelease --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx3g'
+          "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 packages/syncular-android/build/outputs/apk/androidTest/debug/*.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: syncular-android
+          path: |
+            packages/syncular-android/build/outputs/aar/*.aar
+            packages/syncular-android/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
+
+  runtime:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: '24'
+            target: google_apis
+            arch: x86
+          - image: '24'
+            target: google_apis
+            arch: x86_64
+          - image: '37.0'
+            target: google_apis_ps16k
+            arch: x86_64
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: syncular-android
+          path: binding
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          cmdline-tools-version: '16111833'
+      - name: Prepare isolated emulator
+        run: |
+          sudo rm -rf "${ANDROID_HOME:?}/ndk" /usr/share/dotnet
+          sudo chmod 666 /dev/kvm
+          rm -rf "${ANDROID_HOME:?}/cmdline-tools/latest"
+          ln -s 16111833 "$ANDROID_HOME/cmdline-tools/latest"
+          mkdir -p "$HOME/.android"
+          echo 'GLDMA = off' >> "$HOME/.android/advancedFeatures.ini"
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: '37.0'
+          system-image-api-level: ${{ matrix.image }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          ram-size: 2048M
+          disk-size: 2G
+          emulator-options: -no-window -accel on -gpu swangle -no-snapshot -noaudio -no-boot-anim -no-metrics
+          script: |
+            adb shell 'getconf PAGESIZE || grep -m1 KernelPageSize /proc/self/smaps'
+            adb install binding/apk/androidTest/debug/syncular-android-debug-androidTest.apk
+            adb shell am instrument -w dev.mymada.syncular.test/androidx.test.runner.AndroidJUnitRunner | tee binding-tests.txt
+            grep -Eq '^OK \([0-9]+ tests?\)' binding-tests.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: binding-tests-${{ matrix.image }}-${{ matrix.arch }}
+          path: binding-tests.txt

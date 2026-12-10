@@ -34,6 +34,7 @@
         <item name="android:windowBackground">@drawable/ic_bgg</item>
         <item name="fontFamily">@font/opensans_hebrew</item>
         <item name="android:fontFamily">@font/opensans_hebrew</item>
+        <item name="toolbarStyle">@style/AppToolbar</item>
 
         <item name="android:textColorHint">@color/ColorAqua</item>
         <item name="colorControlNormal">@color/ColorBlue</item>
@@ -118,8 +119,17 @@
     </style>
 
     <style name="AppTheme.AppBarOverlay" parent="ThemeOverlay.AppCompat.Dark.ActionBar">
-        <item name="fontFamily">@null</item>
-        <item name="android:fontFamily">@null</item>
+        <item name="fontFamily">@font/opensans_hebrew</item>
+        <item name="android:fontFamily">@font/opensans_hebrew</item>
+        <item name="toolbarStyle">@style/AppToolbar</item>
+    </style>
+
+    <style name="AppToolbar" parent="Widget.AppCompat.Toolbar">
+        <item name="titleTextAppearance">@style/AppToolbarTitle</item>
+    </style>
+    <style name="AppToolbarTitle" parent="TextAppearance.Widget.AppCompat.Toolbar.Title">
+        <item name="fontFamily">@font/opensans_hebrew</item>
+        <item name="android:fontFamily">@font/opensans_hebrew</item>
     </style>
 
     <style name="AppTheme.PopupOverlay" parent="ThemeOverlay.AppCompat.Light" />
@@ -132,8 +142,8 @@
 
     <style name="AlertDialogStyle" parent="Theme.AppCompat.Light.Dialog.Alert">
         <!-- Used for the buttons -->
-        <item name="fontFamily">sans-serif</item>
-        <item name="android:fontFamily">sans-serif</item>
+        <item name="fontFamily">@font/opensans_hebrew</item>
+        <item name="android:fontFamily">@font/opensans_hebrew</item>
         <item name="colorAccent">@color/ColorAqua</item>
         <item name="colorControlNormal">@color/Ocean</item>
         <item name="colorControlActivated">@color/ColorAqua</item>

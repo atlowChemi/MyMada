@@ -74,8 +74,8 @@ variants << [root + 'tools.pulse.PulseScreenTest#timerAndSingleBeepSurviveSwitch
 %w[
   integrations.IntegrationFieldErrorTest#hostRetainsSelectedLocaleAfterRecreation
   settings.AdvancedSettingsTest#delayFieldRetainsNativeGeometryInBothLanguages
-  settings.DayNightSettingsTest#modeTitleRetainsNativeMetricsInBothLanguages
-  settings.ContractionRecoveryTest#recoveryDeleteAndEmptyDeleteUseNativeAlertWidth
+  settings.DayNightSettingsTest#modeTitleUsesSharedPresentationInBothLanguages
+  settings.ContractionRecoveryTest#recoveryDeleteAndEmptyDeleteUseSharedDialog
   ToolsBackNavigationTest#lockedLandscapeDrawerLeavesOnBack
   integrations.ActivationIntegrationTest#coldApprovalHasValidatedIntentAndCannotGrantFromPayloadAlone
 ].each { |test| [24, 37].each { |api| variants << [root + test, api, {}] } }

@@ -81,6 +81,8 @@ def test_lanes(lanes, klass)
 end
 
 def domain(path)
+  # No MyMada consumer yet; remove this exemption when adding the dependency.
+  return 'standalone-syncular' if path.start_with?('packages/syncular-android/') || path == '.github/workflows/syncular-android.yml'
   return 'public-assets' if path.start_with?('public-assets/') || path == '.github/workflows/public-assets.yml'
   return 'docs' if path.match?(%r{\A(?:docs/.*|[^/]+\.md|LICENSE(?:\.[^/]+)?)\z})
   return 'jvm-tests' if path.start_with?('apps/mymada/src/test/')
@@ -111,7 +113,7 @@ def select_lanes(lanes, paths, full_reason: nil)
   consumers = []
   code_changed = false
   paths.each do |path|
-    next if %w[docs jvm-tests public-assets].include?(domain(path))
+    next if %w[docs jvm-tests public-assets standalone-syncular].include?(domain(path))
     code_changed = true
     klass = path[%r{\Aapps/mymada/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
     source = path[%r{\Aapps/mymada/src/main/java/atlow/chemi/mymada/(.+)\z}, 1]
@@ -140,7 +142,7 @@ def select_lanes(lanes, paths, full_reason: nil)
       return [lanes, "Shared or unrecognized path #{path}: full coverage"]
     end
   end
-  return [[], 'Documentation/public-assets/JVM-test-only: emulator lanes omitted; build/JVM/lint still required'] unless code_changed
+  return [[], 'Documentation/public-assets/JVM-tests/standalone-package only: emulator lanes omitted; build/JVM/lint still required'] unless code_changed
   selected.concat(lanes.select { |lane| lane['api'] == 37 && BASELINE.include?(lane.fetch('case')) })
   reason = 'Affected groups plus primary API37 smoke; legacy only for explicit consumers'
   reason += "; verified consumers: #{consumers.uniq.join(', ')}" unless consumers.empty?
@@ -328,6 +330,18 @@ def self_test(lanes)
   check.call(select_lanes(lanes, assets).first.empty?, 'Assets and publishing workflow must omit emulators')
   check.call(select_lanes(lanes, assets + [main + 'oxygen/OxygenScreen.kt']).first == oxygen,
     'Assets and publishing workflow must not hide app changes')
+  bridge = %w[packages/syncular-android/bridge.c packages/syncular-android/build.gradle
+    packages/syncular-android/src/main/java/dev/mymada/syncular/SyncularClient.kt
+    .github/workflows/syncular-android.yml]
+  check.call(!File.read('apps/mymada/build.gradle').include?('syncular-android'),
+    'MyMada now references Syncular: remove the standalone exemption and map its consumers')
+  check.call(select_lanes(lanes, bridge).first.empty?, 'Standalone bridge must omit MyMada emulators')
+  check.call(select_lanes(lanes, bridge + [main + 'oxygen/OxygenScreen.kt']).first == oxygen,
+    'Standalone bridge must not hide app changes')
+  check.call(select_lanes(lanes, bridge + ['settings.gradle']).first == lanes,
+    'Standalone bridge must not hide shared build changes')
+  check.call(select_lanes(lanes, ['packages/unknown/library.kt']).first == lanes,
+    'Unknown packages must retain full fallback')
   unit = 'apps/mymada/src/test/java/atlow/chemi/mymada/tools/apgar/ApgarScoreTest.kt'
   check.call(select_lanes(lanes, [unit]).first.empty?, 'JVM-test-only changes must not boot Android')
   check.call(select_lanes(lanes, [unit, main + 'oxygen/OxygenScreen.kt']).first == oxygen,

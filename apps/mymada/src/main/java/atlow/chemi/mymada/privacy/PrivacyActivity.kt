@@ -59,7 +59,7 @@ open class PrivacyActivity : PrivacyDetectionActivity() {
                 webView?.onResume()
                 onPauseOrDispose { webView?.onPause() }
             }
-            MaterialTheme {
+            atlow.chemi.mymada.ui.AppTheme {
                 PrivacyScreen(loading, detecting, ::finish, {
                     onOptionsItemSelected(detection)
                     detecting = detection.isChecked
@@ -138,11 +138,11 @@ internal fun PrivacyScreen(
 @Preview(name = "Hebrew RTL large text", locale = "he", fontScale = 1.5f, showBackground = true)
 @Composable
 private fun PrivacyPreview() {
-    MaterialTheme { PrivacyScreen(false, true, {}, {}, {}) { Text("Privacy policy / מדיניות פרטיות") } }
+    atlow.chemi.mymada.ui.AppTheme { PrivacyScreen(false, true, {}, {}, {}) { Text("Privacy policy / מדיניות פרטיות") } }
 }
 
 @Preview(name = "Loading", locale = "en", showBackground = true)
 @Composable
 private fun PrivacyLoadingPreview() {
-    MaterialTheme { PrivacyScreen(true, false, {}, {}, {}) {} }
+    atlow.chemi.mymada.ui.AppTheme { PrivacyScreen(true, false, {}, {}, {}) {} }
 }

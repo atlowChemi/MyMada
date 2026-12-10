@@ -47,6 +47,54 @@ dialog; the proposed 220dp landscape dial keeps those actions reachable.
 The maintainer approved that landscape correction on 2026-12-10; it is an
 intentional usability change rather than pixel parity with the clipped baseline.
 
+## Complete shared-dialog migration
+
+Application source has no AppCompat alert constructors. Fragment-owned prompts
+use a plain ComponentDialog with AppDialogContent; screen-owned prompts use
+AppAlertDialog with that same content. Clock implementation/tests belong to #281.
+
+Retained tests now find Compose titles/actions rather than native button IDs.
+Historical native window-width/button-height assertions are replaced by the
+approved shared presentation's minimum-48dp actionable controls, exact localized
+messages, bundled font, wrapping/no clipping and RTL positioning. Native editor,
+caption and slider assertions remain; persistence, confirmation/cancellation,
+input, external permission results, real test-call dispatch and recreation
+assertions remain. Rating now covers all three actions after recreation with an
+intercepted market intent. Accessibility actions are used in non-idling audio
+tests instead of casting restored dialogs to AlertDialog.
+
+`recoveryDeleteAndEmptyDeleteUseSharedDialog` retains the previous API24/API37
+assignments. No new emulator groups or retries are introduced.
+
+Dialog fixtures wait for window focus before sending system Back; Compose
+visibility alone does not establish input focus. Choice/audio-access fixtures
+grant unrelated overlay permission to avoid stacking a second prompt.
+Shared body text fills its paragraph's measured width, and shared action
+controls have an explicit 48dp minimum height. No-clipping and action-size
+assertions remain enabled.
+
+The shared-dialog migration replaces the mode title's historical native pixel
+baseline with an explicit Compose contract: localized text, 20sp/22sp title,
+Open Sans Hebrew and no clipping in both languages. This is the approved
+presentation change; mode encoding, selection/recreation and clock tests remain.
+Delay/volume retain their editor geometry, validation, cancellation and saved
+draft tests. Integration error tests now target Compose semantics and still
+verify exact messages, backend call counts, recreation and no unauthorized access;
+they also verify that Back cannot dismiss a confirmation-only error.
+
+`ChatDialogGeometryTest` checks the shared `AppDialogContent` physical-right chat
+exception, logical-end RTL defaults, and three long actions at 2x font scale with
+a scrolling body. The actions must remain visible, clickable and unclipped, and
+use the app family. Existing activation/request/chat/dispatch tests exercise
+screen-owned alerts through `AppAlertDialog` and fragment-hosted content through
+the same presentation.
+
+`ui/AppTypography.kt` owns the app font and `AppTheme` used by screen roots and
+previews. Material3 1.4 requires explicit typography-role copies; keep those in
+one place. `AppTypographyTest` checks that every role retains its original metrics
+and weight while using Open Sans Hebrew. Integration screens retain their palette
+and tracking overrides on top of this same typography.
+
 ## Shared fragment Compose host (#259)
 
 `fragments/FragmentContent.kt` is the former `settingsContent` helper, moved and
@@ -71,6 +119,28 @@ but retains its inline host to avoid overlapping the concurrent dialog audit
 (#258). Activity XML hosts and Compose-owned dialogs have different ownership.
 None needs a generalized host API for this cleanup. This removes source duplication only;
 APK-size and runtime effects require separate measurements under #86.
+
+## Shared native dialog metrics
+
+See [the dialog audit](DIALOG-METRICS.md) for adjusted and unadjusted callers,
+intentional exceptions and unresolved visual consistency gaps. Existing Home,
+Settings choice/mode/sound, Contractions and Dictionary regressions cover the
+shared native corrections. Settings choice also checks negative-only action
+minima against an independent native reference and retained title spacing.
+
+### Approved app typography
+
+Open Sans Hebrew replaces historical system-font differences in app-owned text.
+`AppTypographyTest` requires the bundled family in every Material role while
+retaining sizes, weights, line heights and letter spacing. Existing toolbar,
+dialog-message, Settings sound/delay, Dictionary and Vitals assertions now require
+that family. Independent natural-height references replace obsolete fixed 43px
+system-caption baselines; input, layout, accessibility and callback assertions
+remain required. Old screenshots remain historical evidence, not the desired font
+specification. Hosted verification of this visual change is pending.
+
+The time-picker's hardcoded clock font and Home's baked-in artwork labels remain
+explicit follow-up work in #258; runtime-theme coverage does not prove those fixed.
 
 ## Shared tool catalog
 
@@ -107,6 +177,13 @@ This is source deduplication, not a measured APK-size or runtime improvement.
 Recipient downloading/authorization remains #239/#8 work.
 
 ## Emulator selection reporting
+
+Changes confined to `packages/syncular-android/**` and its dedicated workflow
+select no MyMada emulator lanes while the app has no dependency on the package.
+The Syncular workflow runs its own native builds and compatibility tests.
+The selector self-test requires updating this exemption when MyMada adds the
+dependency. Mixed app changes retain their affected lanes; shared build and
+selector changes retain full coverage.
 
 Changes confined to `public-assets/**` and `.github/workflows/public-assets.yml`
 select no emulator lanes. Mixed app changes retain their usual selection; the

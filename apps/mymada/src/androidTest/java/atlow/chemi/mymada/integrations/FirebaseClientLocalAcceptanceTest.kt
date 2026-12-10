@@ -69,7 +69,7 @@ class FirebaseClientLocalAcceptanceTest {
             compose.onNodeWithText(context.getString(R.string.load)).assertIsDisplayed()
             capture("request-token-pending")
             main { token.setException(IllegalStateException("local token failure")) }
-            onView(withText(R.string.emailBad)).inRoot(isDialog()).check(matches(isDisplayed()))
+            compose.onNodeWithTag("integration-error-message").assertTextEquals(context.getString(R.string.emailBad)).assertIsDisplayed()
             capture("request-token-error")
             assertEquals(0, requests)
             assertEquals("prior-identity", preferences.getString(ActivationContract.KEY, null))
@@ -86,7 +86,7 @@ class FirebaseClientLocalAcceptanceTest {
             }
             capture("request-write-pending")
             main { write.setException(IllegalStateException("local write rejection")) }
-            onView(withText(R.string.emailBad)).inRoot(isDialog()).check(matches(isDisplayed()))
+            compose.onNodeWithTag("integration-error-message").assertTextEquals(context.getString(R.string.emailBad)).assertIsDisplayed()
             capture("request-write-error")
             main {
                 model.dismiss()

@@ -105,10 +105,10 @@ class Target37VisualTest {
                     // Compare full shaped text, not an ellipsized toolbar line.
                     val expectedTitle = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                         textSize = titleSize
-                        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                        typeface = font
                     }
                     val layout = layouts.single()
-                    assertEquals("Compose title keeps native medium glyph metrics ($language, landscape=$landscape, ellipsized=${layout.isLineEllipsized(0)})",
+                    assertEquals("Compose title uses approved app glyph metrics ($language, landscape=$landscape, ellipsized=${layout.isLineEllipsized(0)})",
                         android.text.Layout.getDesiredWidth(title, expectedTitle),
                         layout.multiParagraph.intrinsics.maxIntrinsicWidth, 1f)
                     capture(scenario, "oxygen-$language-${if (landscape) "landscape" else "portrait"}")
@@ -129,7 +129,7 @@ class Target37VisualTest {
                         scenario.onActivity {
                             val message = dialog.findViewById<TextView>(android.R.id.message)!!
                             val expected = Paint(message.paint).apply {
-                                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                                typeface = font
                             }
                             assertEquals(expected.measureText(message.text.toString()),
                                 message.paint.measureText(message.text.toString()), .01f)

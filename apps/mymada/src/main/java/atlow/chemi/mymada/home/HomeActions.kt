@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.core.app.PendingIntentCompat
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.DialogFragment
@@ -21,6 +20,11 @@ import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import java.lang.ref.WeakReference
+import atlow.chemi.mymada.ui.*
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
 class HomeActions(private val activity: FragmentActivity,
     initializeAds: (android.content.Context) -> Unit = { MobileAds.initialize(it) {} },
@@ -72,38 +76,39 @@ class HomeActions(private val activity: FragmentActivity,
     class ActionPrompt : DialogFragment() {
         override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
             val activity = requireActivity()
-            return AlertDialog.Builder(requireContext(), R.style.AlertDialogStyle).apply {
-                when (requireArguments().getString("kind")) {
-                    "test" -> setMessage(R.string.TestCallMsg)
-                        .setPositiveButton(R.string.TestCallSMS) { _, _ -> testCall(activity, 3) }
-                        .setNegativeButton(R.string.TestCallApp) { _, _ -> testCall(activity, 1) }
-                    "contact" -> setTitle(R.string.plsNote).setMessage(R.string.plsNoteCon)
-                        .setNegativeButton(R.string.plsNoteConCode) { _, _ -> launch(activity, codeRequest::class.java) }
-                        .setPositiveButton(R.string.title_activity_contact) { _, _ -> launch(activity, contactChatActivity::class.java) }
-                    "dispatch" -> setMessage(R.string.debug_dispatch_prompt)
-                        .setPositiveButton(R.string.debug_lock) { _, _ ->
-                            activity.getSharedPreferences("Settings", 0).edit().putBoolean("realM", false).apply()
-                            launch(activity, lockPage::class.java)
-                        }.setNegativeButton(R.string.debug_dispatch) { _, _ ->
-                            activity.getSharedPreferences("Settings", 0).edit().putBoolean("realM", true).apply()
-                            launch(activity, MokedPage::class.java)
-                        }
-                }
-            }.create()
-        }
-        override fun onStart() {
-            super.onStart()
-            val dialog = requireDialog() as AlertDialog
-            dialog.restoreHomeActionMinimumHeight(requireActivity())
-            val font = Typeface.createFromAsset(requireContext().assets, "fonts/opensanshebrew.ttf")
-            dialog.findViewById<TextView>(android.R.id.message)?.typeface = font
-            dialog.findViewById<TextView>(android.R.id.title)?.typeface = font
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).typeface = font
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
-                typeface = font
-                if (requireArguments().getString("kind") != "dispatch") setTextColor(ContextCompat.getColor(context, R.color.OldPrimary))
+            val kind = requireArguments().getString("kind")
+            val message = when (kind) {
+                "test" -> R.string.TestCallMsg
+                "contact" -> R.string.plsNoteCon
+                else -> R.string.debug_dispatch_prompt
             }
-            (dialog.getButton(AlertDialog.BUTTON_POSITIVE).parent as View).layoutDirection = resources.configuration.layoutDirection
+            val negative = when (kind) {
+                "test" -> R.string.TestCallApp
+                "contact" -> R.string.plsNoteConCode
+                else -> R.string.debug_dispatch
+            }
+            val positive = when (kind) {
+                "test" -> R.string.TestCallSMS
+                "contact" -> R.string.title_activity_contact
+                else -> R.string.debug_lock
+            }
+            fun choose(positiveAction: Boolean) {
+                when (kind) {
+                    "test" -> testCall(activity, if (positiveAction) 3 else 1)
+                    "contact" -> launch(activity, if (positiveAction) contactChatActivity::class.java else codeRequest::class.java)
+                    "dispatch" -> {
+                        activity.getSharedPreferences("Settings", 0).edit().putBoolean("realM", !positiveAction).apply()
+                        launch(activity, if (positiveAction) lockPage::class.java else MokedPage::class.java)
+                    }
+                }
+                dismiss()
+            }
+            return composeDialog {
+                AppDialogContent(if (kind == "contact") getString(R.string.plsNote) else null, buttons = {
+                    AppDialogButton(negative, "dialog-negative") { choose(false) }
+                    AppDialogButton(positive, "dialog-positive") { choose(true) }
+                }) { Text(getString(message), Modifier.padding(horizontal = 24.dp)) }
+            }
         }
         companion object {
             fun show(activity: FragmentActivity, kind: String) {

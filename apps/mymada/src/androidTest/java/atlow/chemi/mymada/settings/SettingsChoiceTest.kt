@@ -3,6 +3,8 @@ package atlow.chemi.mymada.settings
 import android.graphics.Bitmap
 import android.view.KeyEvent
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
@@ -26,6 +28,10 @@ class SettingsChoiceTest {
     private val context = instrumentation.targetContext
 
     @Test fun nativeChoiceFontAndCancelSurviveRecreation() {
+        // This fixture exercises choices, not the separate overlay-permission prompt.
+        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+        }
         val preferences = context.getSharedPreferences("Settings", 0)
         preferences.edit().putBoolean("Mapp", false).putInt("merhav", 4).commit()
         val language = preferences.getString("lng", null)
@@ -33,36 +39,23 @@ class SettingsChoiceTest {
             for (region in listOf(true, false)) {
                 scenario.onActivity { SettingsChoiceDialog.show(it, region) }
                 scenario.recreate()
-                if (region) scenario.onActivity {
-                    val dialog = (it.supportFragmentManager.findFragmentByTag("settings-choice") as SettingsChoiceDialog)
-                        .requireDialog() as androidx.appcompat.app.AlertDialog
-                    val labels = if (it.resources.configuration.locales[0].language == "en")
+                if (region) {
+                    val labels = if (LocalHelper.onAttach(context).resources.configuration.locales[0].language == "en")
                         listOf("Jerusalem", "Ayalon", "Asher", "Gilboa", "Dan", "Jordan",
                             "Yarkon", "Carmel", "Lachish", "Negev", "Sharon", "Moked 4")
                     else listOf("ירושלים", "איילון", "אשר", "גלבוע", "דן", "ירדן",
                         "ירקון", "כרמל", "לכיש", "נגב", "שרון", "מוקד 4")
-                    assertEquals(labels, (0 until dialog.listView.adapter.count).map { index ->
-                        dialog.listView.adapter.getItem(index).toString()
-                    })
-                    assertEquals(4, dialog.listView.checkedItemPosition)
+                    labels.forEachIndexed { index, label ->
+                        compose.onNodeWithTag("choice-$index").performScrollTo().assertTextContains(label)
+                    }
+                    compose.onNodeWithTag("choice-4").performScrollTo().assertIsSelected()
                 }
-                if (!region && android.os.Build.VERSION.SDK_INT >= 33) onView(withText("English"))
-                    .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).check { view, error ->
-                        if (error != null) throw error
-                        assertFalse((view as android.widget.TextView).isFallbackLineSpacing)
-                    }
-                onView(androidx.test.espresso.matcher.ViewMatchers.withId(androidx.appcompat.R.id.alertTitle))
-                    .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).check { view, error ->
-                        if (error != null) throw error
-                        val title = view as android.widget.TextView
-                        assertEquals(androidx.core.content.res.ResourcesCompat.getFont(title.context, R.font.opensans_hebrew), title.typeface)
-                    }
-                onView(androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button2))
-                    .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).check { view, error ->
-                        if (error != null) throw error
-                        if (android.os.Build.VERSION.SDK_INT == 37 && view.resources.displayMetrics.density == 2.625f &&
-                            view.resources.configuration.fontScale == 1f) assertEquals(126, view.height)
-                    }.perform(click())
+                if (!region) compose.onNodeWithText("English").assertIsDisplayed()
+                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                compose.onNodeWithTag("dialog-title").assertIsDisplayed()
+                    .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                assertEquals(atlow.chemi.mymada.ui.AppFont, layouts.single().layoutInput.style.fontFamily)
+                compose.onNodeWithTag("dialog-negative").assertHeightIsAtLeast(48.dp).assertIsDisplayed().performClick()
                 assertEquals(4, preferences.getInt("merhav", -1))
                 assertEquals(language, preferences.getString("lng", null))
             }
@@ -107,7 +100,7 @@ class SettingsChoiceTest {
                     open(R.id.language)
                     awaitDialog()
                     capture("settings-language-$before")
-                    onView(withText(if (target == "he") "עברית" else "English")).perform(click())
+                    compose.onNodeWithText(if (target == "he") "עברית" else "English").performClick()
                     compose.waitUntil(5_000) {
                         var language = ""
                         withSettings { language = it.resources.configuration.locales[0].language }
@@ -157,7 +150,7 @@ class SettingsChoiceTest {
                     withSettings { it.recreate() }
                     awaitDialog()
                     capture("settings-region-$target")
-                    onView(withText(if (target == "en") "Dan" else "דן")).perform(click())
+                    compose.onNodeWithTag("choice-4").performScrollTo().assertTextContains(if (target == "en") "Dan" else "דן").performClick()
                     assertEquals(4, context.getSharedPreferences("Settings", 0).getInt("merhav", -1))
                     assertTrue(context.getSharedPreferences("Settings", 0).getBoolean("pickedMoked", false))
                     // Language/region actions retain the drawer, unlike the old direct menu callback fixture.
@@ -216,14 +209,9 @@ class SettingsChoiceTest {
             }
             focused
         }
-        withSettings {
-            val dialog = it.supportFragmentManager.fragments.filterIsInstance<SettingsChoiceDialog>().single()
-                .requireDialog() as androidx.appcompat.app.AlertDialog
-            val bounds = android.graphics.Rect()
-            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).getGlobalVisibleRect(bounds)
-            assertEquals(it.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL,
-                bounds.centerX() < it.resources.displayMetrics.widthPixels / 2)
-        }
+        val bounds = compose.onNodeWithTag("dialog-negative").assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+        withSettings { assertEquals(it.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL,
+            bounds.center.x < it.resources.displayMetrics.widthPixels / 2) }
     }
 
     private fun capture(name: String) {

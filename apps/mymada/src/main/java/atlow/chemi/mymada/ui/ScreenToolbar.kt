@@ -1,6 +1,5 @@
 package atlow.chemi.mymada.ui
 
-import android.graphics.Typeface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -11,7 +10,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -25,7 +23,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,7 +33,6 @@ import atlow.chemi.mymada.R
 @Composable
 internal fun ScreenToolbar(title: String, detecting: Boolean, onBack: () -> Unit,
     onDetection: () -> Unit, onSettings: () -> Unit) {
-    val titleFont = remember { FontFamily(Typeface.create("sans-serif-medium", Typeface.NORMAL)) }
     Row(Modifier.shadow(4.dp).background(colorResource(R.color.ColorPrimary)).statusBarsPadding()
         .testTag("information-toolbar").height(56.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -44,7 +41,7 @@ internal fun ScreenToolbar(title: String, detecting: Boolean, onBack: () -> Unit
                 stringResource(androidx.appcompat.R.string.abc_action_bar_up_description), tint = Color.White)
         }
         Text(title, Modifier.weight(1f).padding(start = 16.dp), color = Color.White,
-            style = TextStyle(fontSize = 20.sp, fontFamily = titleFont,
+            style = TextStyle(fontSize = 20.sp, fontFamily = AppFont, fontWeight = FontWeight.Medium,
                 platformStyle = PlatformTextStyle(includeFontPadding = true)),
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         DetectionActions(detecting, onDetection, onSettings)

@@ -7,7 +7,6 @@ import android.text.BoringLayout
 import android.util.TypedValue
 import android.view.View
 import androidx.appcompat.widget.AppCompatTextView
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.appcompat.widget.SwitchCompat
 import androidx.compose.foundation.background
@@ -41,13 +40,17 @@ import androidx.fragment.app.DialogFragment
 import androidx.core.content.res.ResourcesCompat
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.fragments.fragmentContent
+import atlow.chemi.mymada.ui.AppDialogContent
+import atlow.chemi.mymada.ui.AppDialogButton
 
-/** Native alert window/insets and optional title; choices and actions remain Compose. */
-internal fun DialogFragment.settingsDialog(id: Int, title: String? = null, theme: Int = R.style.AlertDialogStyle,
-    content: @Composable () -> Unit): android.app.Dialog =
-    AlertDialog.Builder(requireContext(), theme)
-        .setTitle(title)
-        .setView(fragmentContent(id, content)).create()
+/** Settings actions compose on the shared app dialog presentation. */
+@Composable internal fun SettingsDialogContent(title: String? = null, cancel: () -> Unit,
+    confirmLabel: Int? = null, confirm: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    AppDialogContent(title, Modifier.testTag("settings-dialog"), buttons = {
+        AppDialogButton(R.string.ret, "dialog-cancel", onClick = cancel)
+        if (confirmLabel != null) AppDialogButton(confirmLabel, "dialog-confirm", onClick = confirm)
+    }, content = content)
+}
 
 @Composable internal fun SharedPreferences.observeSettings(): Map<String, *> {
     var values by remember(this) { mutableStateOf(all) }
@@ -59,7 +62,6 @@ internal fun DialogFragment.settingsDialog(id: Int, title: String? = null, theme
     }
     return values
 }
-
 @Composable internal fun SettingsText(text: String, size: Int, modifier: Modifier = Modifier, color: Color = Color.Black, minLines: Int = 1) {
     val pixels = with(LocalDensity.current) { size.sp.roundToPx().toFloat() }
     Box(modifier.semantics { this.text = AnnotatedString(text) }, propagateMinConstraints = true) {
@@ -146,22 +148,5 @@ internal fun settingsSwitch(context: Context) = SwitchCompat(ContextThemeWrapper
         .testTag(tag).clickable(onClick = onClick).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         SettingsText(stringResource(title), 22, Modifier.weight(1f))
         SettingsText(">", 30)
-    }
-}
-
-@Composable internal fun SettingsDialogContent(title: String? = null, cancel: () -> Unit,
-    confirmLabel: Int? = null, confirm: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    val locale = LocalConfiguration.current.locales[0]
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-        if (title != null) SettingsText(title, 18, Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 8.dp))
-        content()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.widthIn(min = 64.dp).heightIn(min = 48.dp).testTag("dialog-cancel").clickable(onClick = cancel).padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                SettingsText(stringResource(R.string.ret).uppercase(locale), 14, color = colorResource(R.color.ColorAqua))
-            }
-            if (confirmLabel != null) Box(Modifier.widthIn(min = 64.dp).heightIn(min = 48.dp).testTag("dialog-confirm").clickable(onClick = confirm).padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                SettingsText(stringResource(confirmLabel).uppercase(locale), 14, color = colorResource(R.color.ColorAqua))
-            }
-        }
     }
 }

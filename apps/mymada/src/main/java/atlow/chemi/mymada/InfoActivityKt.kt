@@ -20,7 +20,6 @@ import androidx.compose.runtime.setValue
 import atlow.chemi.mymada.settings.DetectionControls
 import atlow.chemi.mymada.settings.DetectionStateEffect
 import atlow.chemi.mymada.about.AboutScreen
-import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.recieversAndServices.SMSMonitorService
@@ -48,7 +47,7 @@ class InfoActivityKt : AppCompatActivity() {
         val preferences = getSharedPreferences("Settings", 0)
         setContent {
             DetectionStateEffect(preferences, detect) { detecting = it }
-            MaterialTheme {
+            atlow.chemi.mymada.ui.AppTheme {
                 AboutScreen(detecting, ::finish, {
                     onOptionsItemSelected(detect)
                     detecting = detect.isChecked

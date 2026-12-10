@@ -6,7 +6,6 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.widget.EditText
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.doAfterTextChanged
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.*
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputLayout
 
@@ -62,7 +62,7 @@ internal fun DictionaryScreen(model: DictionaryModel, query: String, addRequest:
             model.consumeSuccess()
         }
     }
-    MaterialTheme {
+    atlow.chemi.mymada.ui.AppTheme {
         Column(Modifier.fillMaxSize()) {
             val status = when {
                 model.readError -> R.string.dictionary_read_error
@@ -82,7 +82,7 @@ internal fun DictionaryScreen(model: DictionaryModel, query: String, addRequest:
                         AndroidView(factory = { context ->
                             AppCompatTextView(context).apply {
                                 textSize = 16f
-                                typeface = Typeface.DEFAULT_BOLD
+                                setTypeface(androidx.core.content.res.ResourcesCompat.getFont(context, R.font.opensans_hebrew), Typeface.BOLD)
                                 setTextColor(android.graphics.Color.BLACK)
                                 gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
                                 importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -103,34 +103,39 @@ internal fun DictionaryScreen(model: DictionaryModel, query: String, addRequest:
     }
 }
 
-/** Native rendering retains published geometry/fonts; Compose owns saved state and lifetime. */
+/** Details and editors share the app dialog; native fields retain their input/IME behavior. */
 @Composable
 private fun DictionaryDetails(name: String, definition: String, edit: () -> Unit, dismiss: () -> Unit) {
-    val context = LocalContext.current
-    DisposableEffect(name, definition) {
-        val dialog = AlertDialog.Builder(context, R.style.AlertDialogStyle).setTitle(name).setMessage(definition)
-            .setPositiveButton(R.string.editDictionary) { _, _ -> edit() }
-            .setNeutralButton(R.string.dictionary_close) { _, _ -> dismiss() }.create()
-        dialog.setOnCancelListener { dismiss() }
-        dialog.show()
-        dialog.nativeDictionaryTitleAndButtons()
-        dialog.findViewById<TextView>(android.R.id.message)?.typeface = Typeface.createFromAsset(context.assets, "fonts/opensanshebrew.ttf")
-        onDispose { dialog.dismiss() }
-    }
+    AppAlertDialog(onDismissRequest = dismiss, title = name,
+        text = { Text(definition) },
+        confirmButton = { AppDialogButton(R.string.editDictionary, "dialog-positive", onClick = edit) },
+        dismissButton = { AppDialogButton(R.string.dictionary_close, "dialog-neutral", onClick = dismiss) })
 }
 
 @Composable
 private fun DictionaryEditor(edit: Boolean, name: String, definition: String, originalName: String,
     originalDefinition: String, sending: Boolean, failed: Boolean, onName: (String) -> Unit,
     onDefinition: (String) -> Unit, dismiss: () -> Unit, submit: () -> Unit) {
-    val context = LocalContext.current
-    val currentSubmit by rememberUpdatedState(submit)
-    val currentDismiss by rememberUpdatedState(dismiss)
+    var nameError by rememberSaveable { mutableIntStateOf(0) }
+    var definitionError by rememberSaveable { mutableIntStateOf(0) }
+    val currentName by rememberUpdatedState(onName)
+    val currentDefinition by rememberUpdatedState(onDefinition)
     val pendingText = stringResource(R.string.dictionary_pending)
     val failureText = stringResource(R.string.dictionary_write_error)
     val resources = androidx.compose.ui.platform.LocalResources.current
-    var dialog by remember { mutableStateOf<AlertDialog?>(null) }
-    DisposableEffect(Unit) {
+    AppAlertDialog(onDismissRequest = dismiss,
+        title = stringResource(if (edit) R.string.dictionary_edit_title else R.string.dictionary_add_title),
+        dismissButton = { AppDialogButton(R.string.ret, "dialog-negative", onClick = dismiss) },
+        confirmButton = {
+            AppDialogButton(if (edit) R.string.dictionary_save else R.string.dictionary_add, "dialog-positive", enabled = !sending) {
+                val n = name.trim(); val d = definition.trim()
+                val unchanged = edit && n == originalName && d == originalDefinition
+                nameError = when { n.isEmpty() -> R.string.dictionary_term_required; unchanged -> R.string.dictionary_term_unchanged; else -> 0 }
+                definitionError = when { d.isEmpty() -> R.string.dictionary_definition_required; unchanged -> R.string.dictionary_definition_unchanged; else -> 0 }
+                if (nameError == 0 && definitionError == 0) submit()
+            }
+        }, text = {
+        AndroidView(factory = { context ->
         val content = LayoutInflater.from(context).inflate(R.layout.new_word_dialog, null)
         val term = content.findViewById<EditText>(R.id.wordName)
         val meaning = content.findViewById<EditText>(R.id.wordDefinition)
@@ -147,69 +152,38 @@ private fun DictionaryEditor(edit: Boolean, name: String, definition: String, or
         termLayout.typeface = font
         meaningLayout.typeface = font
         term.setText(name); meaning.setText(definition)
-        term.doAfterTextChanged { onName(it.toString()) }
-        meaning.doAfterTextChanged { onDefinition(it.toString()) }
-        val alert = AlertDialog.Builder(context, R.style.AlertDialogStyle)
-            .setTitle(if (edit) R.string.dictionary_edit_title else R.string.dictionary_add_title).setView(content)
-            .setNegativeButton(R.string.ret) { _, _ -> currentDismiss() }
-            .setPositiveButton(if (edit) R.string.dictionary_save else R.string.dictionary_add, null).create()
-        alert.setOnCancelListener { currentDismiss() }
-        alert.show()
-        alert.nativeDictionaryTitleAndButtons()
-        alert.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-            val n = term.text.toString().trim(); val d = meaning.text.toString().trim()
-            val unchanged = edit && n == originalName && d == originalDefinition
-            termLayout.error = when { n.isEmpty() -> resources.getString(R.string.dictionary_term_required); unchanged -> resources.getString(R.string.dictionary_term_unchanged); else -> null }
-            meaningLayout.error = when { d.isEmpty() -> resources.getString(R.string.dictionary_definition_required); unchanged -> resources.getString(R.string.dictionary_definition_unchanged); else -> null }
+        term.doAfterTextChanged { currentName(it.toString()) }
+        meaning.doAfterTextChanged { currentDefinition(it.toString()) }
+        content
+        }, update = { content ->
+            val term = content.findViewById<EditText>(R.id.wordName)
+            val meaning = content.findViewById<EditText>(R.id.wordDefinition)
+            val termLayout = content.findViewById<TextInputLayout>(R.id.nameTil)
+            val meaningLayout = content.findViewById<TextInputLayout>(R.id.definitionTil)
+            if (term.text.toString() != name) term.setText(name)
+            if (meaning.text.toString() != definition) meaning.setText(definition)
+            term.isEnabled = !sending
+            meaning.isEnabled = !sending
+            termLayout.error = nameError.takeIf { it != 0 }?.let(resources::getString)
+            meaningLayout.error = definitionError.takeIf { it != 0 }?.let(resources::getString)
             for (layout in listOf(termLayout, meaningLayout)) {
                 layout.isErrorEnabled = layout.error != null
                 // Material's new caption top inset was absent from the published dialog.
                 val caption = layout.findViewById<TextView>(com.google.android.material.R.id.textinput_error)
-                // Native error TextAppearance uses named sans-serif, not the globally replaced defaults.
-                caption?.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                caption?.apply {
+                    typeface = androidx.core.content.res.ResourcesCompat.getFont(content.context, R.font.opensans_hebrew)
+                    if (android.os.Build.VERSION.SDK_INT >= 35) setLocalePreferredLineHeightForMinimumUsed(false)
+                }
                 layout.isExpandedHintEnabled = layout.error == null
                 ((caption?.parent as? android.view.View)?.parent as? android.view.View)?.let { area ->
                     area.setPaddingRelative(area.paddingStart, 0, area.paddingEnd, area.paddingBottom)
                 }
             }
-            if (n.isNotEmpty() && d.isNotEmpty() && !unchanged) currentSubmit()
-        }
-        dialog = alert
-        onDispose { alert.dismiss(); dialog = null }
-    }
-    SideEffect {
-        dialog?.getButton(DialogInterface.BUTTON_POSITIVE)?.isEnabled = !sending
-        dialog?.findViewById<EditText>(R.id.wordName)?.isEnabled = !sending
-        dialog?.findViewById<EditText>(R.id.wordDefinition)?.isEnabled = !sending
-        dialog?.findViewById<TextInputLayout>(R.id.definitionTil)?.helperText = when {
+        meaningLayout.helperText = when {
             sending -> pendingText
             failed -> failureText
             else -> null
         }
-    }
-}
-
-private fun AlertDialog.nativeDictionaryTitleAndButtons() {
-    // Keep the historical dialog typeface local; shared dialogs have separate acceptance.
-    val font = Typeface.createFromAsset(context.assets, "fonts/opensanshebrew.ttf")
-    findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.typeface = font
-    // Reuse the Contractions correction: target35's screen-height qualifiers include system bars.
-    val legacyMinimum = if (android.os.Build.VERSION.SDK_INT >= 35) {
-        val metrics = context.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics
-        val bars = metrics.windowInsets.getInsetsIgnoringVisibility(
-            android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
-        val legacy = android.content.res.Configuration(context.resources.configuration).apply {
-            screenHeightDp = ((metrics.bounds.height() - bars.top - bars.bottom) / context.resources.displayMetrics.density).toInt()
-        }
-        val theme = androidx.appcompat.view.ContextThemeWrapper(context.createConfigurationContext(legacy), R.style.AlertDialogStyle)
-        val attributes = theme.obtainStyledAttributes(null, intArrayOf(android.R.attr.minHeight), androidx.appcompat.R.attr.buttonBarButtonStyle, 0)
-        val minimum = attributes.getDimensionPixelSize(0, getButton(DialogInterface.BUTTON_POSITIVE).minHeight)
-        attributes.recycle()
-        minimum
-    } else null
-    for (button in listOf(DialogInterface.BUTTON_POSITIVE, DialogInterface.BUTTON_NEGATIVE, DialogInterface.BUTTON_NEUTRAL))
-        getButton(button)?.apply {
-            typeface = font
-            legacyMinimum?.let { minHeight = it; minimumHeight = it }
-        }
+        }, modifier = Modifier.fillMaxWidth())
+    })
 }

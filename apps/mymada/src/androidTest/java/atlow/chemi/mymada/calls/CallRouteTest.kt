@@ -579,9 +579,8 @@ class CallRouteTest {
                 scenario.onActivity {
                     HomeActions.ActionPrompt.show(it, "test")
                     it.supportFragmentManager.executePendingTransactions()
-                    val prompt = it.supportFragmentManager.findFragmentByTag("home-action:test") as HomeActions.ActionPrompt
-                    (prompt.requireDialog() as AlertDialog).getButton(button).performClick()
                 }
+                atlow.chemi.mymada.awaitDialogAction(if (button == AlertDialog.BUTTON_POSITIVE) "dialog-positive" else "dialog-negative")
                 instrumentation.waitForIdleSync()
             }
             choose(AlertDialog.BUTTON_POSITIVE)

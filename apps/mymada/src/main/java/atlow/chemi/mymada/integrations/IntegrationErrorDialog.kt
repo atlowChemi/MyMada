@@ -1,25 +1,24 @@
 package atlow.chemi.mymada.integrations
 
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.window.DialogProperties
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.AppAlertDialog
 
-/** The published local-error window, owned by the caller's saved error state. */
+/** Caller-owned saved error state; only confirmation dismisses the error. */
 @Composable
 internal fun IntegrationErrorDialog(message: String, onConfirm: () -> Unit) {
-    val context = LocalContext.current
-    val confirm by rememberUpdatedState(onConfirm)
-    DisposableEffect(context, message) {
-        val dialog = AlertDialog.Builder(context, R.style.AlertDialogStyle)
-            .setTitle(R.string.err)
-            .setMessage(message)
-            .setCancelable(false)
-            .setNegativeButton(R.string.ok) { _, _ -> confirm() }
-            .show()
-        onDispose { dialog.dismiss() }
-    }
+    AppAlertDialog(onDismissRequest = {}, title = stringResource(R.string.err),
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        text = { Text(message, Modifier.testTag("integration-error-message")) },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag("integration-error-confirm")) {
+                Text(stringResource(R.string.ok))
+            }
+        })
 }

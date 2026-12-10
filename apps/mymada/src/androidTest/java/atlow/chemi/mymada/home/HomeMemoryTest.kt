@@ -37,7 +37,7 @@ class HomeMemoryTest {
         ActivityScenario.launch(HomePage::class.java).use { home ->
             var settings = ""
             home.onActivity { settings = it.getString(id(it, "title_activity_settings", "string")) }
-            visit(SettingsPage::class.java) { onView(withText(settings)).perform(click()) }
+            visit(SettingsPage::class.java) { compose.onNodeWithText(settings).performClick() }
             home.moveToState(Lifecycle.State.CREATED)
             context.getSharedPreferences("Settings", 0).edit().putString("lng", "he")
                 .putBoolean("WasLangChanged", true).commit()
@@ -49,7 +49,7 @@ class HomeMemoryTest {
         ActivityScenario.launch(HomePage::class.java).use { home ->
             var privacy = ""
             home.onActivity { privacy = it.getString(id(it, "title_activity_privacy", "string")) }
-            visit(atlow.chemi.mymada.PrivacyActivity::class.java) { onView(withText(privacy)).perform(click()) }
+            visit(atlow.chemi.mymada.PrivacyActivity::class.java) { compose.onNodeWithText(privacy).performClick() }
         }
         for (language in listOf("he", "en")) verifyRoute(language)
     }

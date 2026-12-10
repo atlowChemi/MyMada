@@ -109,7 +109,7 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
         activity.setContent {
             var detecting by remember { mutableStateOf(preferences.getBoolean("Mapp", false)) }
             DetectionStateEffect(preferences) { detecting = it }
-            MaterialTheme {
+            atlow.chemi.mymada.ui.AppTheme {
                 val drawer = rememberDrawerState(DrawerValue.Closed)
                 val openingOrOpen = drawer.targetValue == DrawerValue.Open
                 val scope = rememberCoroutineScope()
@@ -117,7 +117,6 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
                 val titleSize = with(LocalDensity.current) {
                     dimensionResource(androidx.appcompat.R.dimen.abc_text_size_title_material_toolbar).toSp()
                 }
-                val titleFont = remember { FontFamily(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)) }
                 BackHandler(!locked && drawer.isOpen) {
                     if (atlow.chemi.mymada.BuildConfig.DEBUG) android.util.Log.d("ShellBack",
                         "drawer back received current=${drawer.currentValue} target=${drawer.targetValue}")
@@ -155,7 +154,8 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
                         }
                         else {
                         Text(title, Modifier.weight(1f).padding(start = 16.dp), style = nativeTextMetrics, color = Color.White, fontSize = titleSize,
-                            fontFamily = titleFont, letterSpacing = 0.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            fontFamily = atlow.chemi.mymada.ui.AppFont, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                            letterSpacing = 0.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (tools) {
                             DetectionActions(detecting,
                                 { onSelect(menu.findItem(R.id.one)) },

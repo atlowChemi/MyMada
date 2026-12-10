@@ -37,7 +37,12 @@ class AdvancedSettingsTest {
         assertTrue(android.provider.Settings.canDrawOverlays(context))
     }
 
-    private fun clickRow(tag: String) = compose.onNodeWithTag(tag).performScrollTo().performClick()
+    private fun clickRow(tag: String) {
+        val node = compose.onNodeWithTag(tag)
+        // Shared dialog actions stay visible outside the scrolling body.
+        if (tag != "dialog-cancel" && tag != "dialog-confirm") node.performScrollTo()
+        node.assertIsDisplayed().performClick()
+    }
     @Test fun delayFieldRetainsNativeGeometryInBothLanguages() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
@@ -87,7 +92,7 @@ class AdvancedSettingsTest {
             onView(withId(com.google.android.material.R.id.textinput_error)).inRoot(isDialog()).check { view, error ->
                 if (error != null) throw error
                 val caption = view as android.widget.TextView
-                assertEquals(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL), caption.typeface)
+                assertEquals(androidx.core.content.res.ResourcesCompat.getFont(caption.context, R.font.opensans_hebrew), caption.typeface)
                 assertEquals(0, (caption.parent.parent as android.view.View).paddingTop)
             }
             capture("delay-invalid-caption")
@@ -190,7 +195,7 @@ class AdvancedSettingsTest {
                     scenario.onActivity {
                         val parent = it.supportFragmentManager.findFragmentById(R.id.frame) as SettingsAdvanced
                         val dialog = (parent.childFragmentManager.findFragmentByTag("volume") as SettingsAdvanced.VolumeDialog)
-                            .requireDialog() as AlertDialog
+                            .requireDialog()
                         val slider = dialog.findViewById<SeekBar>(R.id.VolumeSeekBar)!!
                         slider.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id,
                             android.os.Bundle().apply { putFloat(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 0f) })

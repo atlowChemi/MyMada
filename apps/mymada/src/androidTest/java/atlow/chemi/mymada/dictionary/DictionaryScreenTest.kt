@@ -7,6 +7,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.ViewModel
@@ -71,13 +74,10 @@ class DictionaryScreenTest {
                 if (!captionsOnly) capture("empty-$language")
                 compose.onNodeWithTag("shell-action-${R.id.app_bar_word_add}").performClick()
                 capture("add-$language")
-                onView(withId(androidx.appcompat.R.id.alertTitle)).inRoot(isDialog())
-                    .check(matches(withText(if (language == "en") "Add term" else "הוספת מילה")))
-                onView(withId(android.R.id.button1)).inRoot(isDialog())
-                    .check(matches(withText(if (language == "en") "Add" else "הוסף")))
-                onView(withId(android.R.id.button2)).inRoot(isDialog())
-                    .check(matches(withText(if (language == "en") "Cancel" else "ביטול")))
-                onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click())
+                compose.onNodeWithTag("dialog-title").assertTextEquals(if (language == "en") "Add term" else "הוספת מילה")
+                compose.onNodeWithTag("dialog-positive").assertTextEquals(if (language == "en") "Add" else "הוסף")
+                compose.onNodeWithTag("dialog-negative").assertTextEquals(if (language == "en") "Cancel" else "ביטול")
+                compose.onNodeWithTag("dialog-positive").performClick()
                 assertEquals(0, source.writes.size)
                 onView(withId(R.id.nameTil)).inRoot(isDialog()).check { view, error ->
                     if (error != null) throw error
@@ -87,13 +87,13 @@ class DictionaryScreenTest {
                 assertCaptionMetrics()
                 capture("required-$language")
                 if (captionsOnly) {
-                    onView(withId(android.R.id.button2)).inRoot(isDialog()).perform(click())
+                    compose.onNodeWithTag("dialog-negative").performClick()
                     scenario.onActivity { source.emit(listOf(alpha)) }
                     compose.onNodeWithText("Alpha").performClick()
                     compose.waitForIdle()
-                    onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click())
+                    compose.onNodeWithTag("dialog-positive").performClick()
                     compose.waitForIdle()
-                    onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click())
+                    compose.onNodeWithTag("dialog-positive").performClick()
                     assertEquals("Validation never submits", 0, source.writes.size)
                     assertCaptionMetrics()
                     capture("unchanged-edit-$language")
@@ -104,20 +104,20 @@ class DictionaryScreenTest {
                 scenario.recreate()
                 onView(withId(R.id.wordName)).inRoot(isDialog()).check(matches(withText("  New term  ")))
                 onView(withId(R.id.wordDefinition)).inRoot(isDialog()).check(matches(withText("  New meaning  ")))
-                onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click())
-                onView(withId(android.R.id.button1)).inRoot(isDialog()).check(matches(isNotEnabled()))
+                compose.onNodeWithTag("dialog-positive").performClick()
+                compose.onNodeWithTag("dialog-positive").assertIsNotEnabled()
                 assertEquals(1, source.writes.size)
                 val addition = source.writes.single()
                 assertFalse(addition.edit)
                 assertEquals(mapOf("key" to addition.key, "name" to "New term", "definition" to "New meaning", "approved" to false), addition.fields)
                 capture("pending-$language")
                 scenario.recreate()
-                onView(withId(android.R.id.button1)).inRoot(isDialog()).check(matches(isNotEnabled()))
+                compose.onNodeWithTag("dialog-positive").assertIsNotEnabled()
                 scenario.onActivity { source.complete(Exception("fixture permission denied")) }
-                onView(withId(android.R.id.button1)).inRoot(isDialog()).check(matches(isEnabled()))
+                compose.onNodeWithTag("dialog-positive").assertIsEnabled()
                 onView(withId(R.id.wordName)).inRoot(isDialog()).check(matches(withText("  New term  ")))
                 capture("write-error-$language")
-                onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click())
+                compose.onNodeWithTag("dialog-positive").performClick()
                 assertEquals(addition, source.writes.last())
                 scenario.onActivity { source.complete(null) }
                 compose.waitForIdle()
@@ -133,15 +133,12 @@ class DictionaryScreenTest {
                 onView(withId(androidx.appcompat.R.id.search_src_text)).check(matches(withText("meaning")))
                 compose.onNodeWithText("Alpha").performClick()
                 capture("details-$language")
-                onView(withId(android.R.id.button3)).inRoot(isDialog())
-                    .check(matches(withText(if (language == "en") "Close" else "סגור")))
-                onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click())
+                compose.onNodeWithTag("dialog-neutral").assertTextEquals(if (language == "en") "Close" else "סגור")
+                compose.onNodeWithTag("dialog-positive").performClick()
                 capture("edit-$language")
-                onView(withId(androidx.appcompat.R.id.alertTitle)).inRoot(isDialog())
-                    .check(matches(withText(if (language == "en") "Edit term" else "עריכת מילה")))
-                onView(withId(android.R.id.button1)).inRoot(isDialog())
-                    .check(matches(withText(if (language == "en") "Save" else "שמור")))
-                onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click())
+                compose.onNodeWithTag("dialog-title").assertTextEquals(if (language == "en") "Edit term" else "עריכת מילה")
+                compose.onNodeWithTag("dialog-positive").assertTextEquals(if (language == "en") "Save" else "שמור")
+                compose.onNodeWithTag("dialog-positive").performClick()
                 assertEquals(2, source.writes.size) // unchanged edit is rejected
                 onView(withId(R.id.definitionTil)).inRoot(isDialog()).check { view, error ->
                     if (error != null) throw error
@@ -151,7 +148,7 @@ class DictionaryScreenTest {
                 assertCaptionMetrics()
                 capture("unchanged-edit-$language")
                 onView(withId(R.id.wordName)).inRoot(isDialog()).perform(replaceText("Changed"), closeSoftKeyboard())
-                onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click())
+                compose.onNodeWithTag("dialog-positive").performClick()
                 assertEquals(Write("a", true, mapOf("newName" to "Changed")), source.writes.last())
                 scenario.onActivity { source.complete(null); source.emit(listOf(beta)) }
                 compose.onNodeWithText("Alpha").assertDoesNotExist()
@@ -219,7 +216,7 @@ class DictionaryScreenTest {
                     assertEquals("Native populated editable text retains fallback height", 113, edit.height)
             }
             val caption = view.findViewById<android.widget.TextView>(com.google.android.material.R.id.textinput_error)
-            val font = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+            val font = androidx.core.content.res.ResourcesCompat.getFont(view.context, R.font.opensans_hebrew)
             assertEquals("Final error font must survive TextAppearance", font, caption.typeface)
             val area = caption.parent.parent as android.view.View
             assertEquals("Native indicator has no top inset", 0, area.paddingTop)
@@ -233,10 +230,8 @@ class DictionaryScreenTest {
                 android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
             assertEquals("Native caption metrics ${caption.paint.fontMetricsInt}; min=${caption.minHeight}/${caption.minimumHeight}",
                 reference.measuredHeight, caption.height)
-            if (android.os.Build.VERSION.SDK_INT == 24 && view.resources.configuration.fontScale == 1f &&
-                view.resources.displayMetrics.densityDpi == 420 &&
-                view.resources.configuration.locales[0].language in listOf("he", "iw"))
-                assertEquals("Retained native API24 required/unchanged caption reference", 43, caption.height)
+            // The approved app font replaces the old 43px system-font caption baseline.
+            // The independent measured reference above still requires the full text height.
         }
     }
 

@@ -14,6 +14,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
@@ -49,6 +53,34 @@ class HomeScreenTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val preferences = context.getSharedPreferences("Settings", 0)
+
+    @Test fun ratingActionsRestoreAndPreserveOptOutPolicy() {
+        val prefs = context.getSharedPreferences("rate_app", 0)
+        val original = prefs.getBoolean("dontshowagain", false)
+        val existed = prefs.contains("dontshowagain")
+        val monitor = instrumentation.addMonitor(
+            android.content.IntentFilter(android.content.Intent.ACTION_VIEW).apply { addDataScheme("market") },
+            android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED, null), true)
+        try {
+            ActivityScenario.launch(InfoActivityKt::class.java).use { scenario ->
+                for (action in listOf("dialog-neutral", "dialog-negative", "dialog-positive")) {
+                    prefs.edit().putBoolean("dontshowagain", false).commit()
+                    scenario.onActivity {
+                        atlow.chemi.mymada.helpers.rateUs.RatingDialog().show(it.supportFragmentManager, "rate-app")
+                        it.supportFragmentManager.executePendingTransactions()
+                    }
+                    scenario.recreate()
+                    atlow.chemi.mymada.awaitDialogAction(action)
+                    instrumentation.waitForIdleSync()
+                    assertEquals(action != "dialog-neutral", prefs.getBoolean("dontshowagain", false))
+                }
+                assertEquals("Only Rate opens the market", 1, monitor.hits)
+            }
+        } finally {
+            instrumentation.removeMonitor(monitor)
+            prefs.edit().apply { if (existed) putBoolean("dontshowagain", original) else remove("dontshowagain") }.commit()
+        }
+    }
 
     private fun withHomeScenario(block: (ActivityScenario<HomePage>) -> Unit) {
         val monitor = ActivityLifecycleMonitorRegistry.getInstance()
@@ -139,7 +171,7 @@ class HomeScreenTest {
         }
     }
 
-    @Test fun homePromptActionsKeepNativeMinimumAfterRecreationAndFontScaling() {
+    @Test fun homePromptActionsKeepSharedMinimumAfterRecreationAndFontScaling() {
         for ((language, scale) in listOf("en" to 1f, "he" to 1.5f)) {
             prepare(language, scale)
             withHomeScenario { scenario ->
@@ -156,30 +188,11 @@ class HomeScreenTest {
                         scenario.onActivity { activity ->
                             val alert = activity.supportFragmentManager.fragments
                                 .filterIsInstance<androidx.fragment.app.DialogFragment>().single()
-                                .requireDialog() as androidx.appcompat.app.AlertDialog
-                            // Independent reference: inflate the native button style in the pre-edge-to-edge viewport.
-                            val config = android.content.res.Configuration(activity.resources.configuration)
-                            if (android.os.Build.VERSION.SDK_INT >= 35) {
-                                val decor = activity.window.decorView
-                                val bars = ViewCompat.getRootWindowInsets(decor)!!.getInsetsIgnoringVisibility(
-                                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-                                config.screenHeightDp = ((decor.height - bars.top - bars.bottom) /
-                                    activity.resources.displayMetrics.density).toInt()
-                            }
-                            val theme = androidx.appcompat.view.ContextThemeWrapper(
-                                activity.createConfigurationContext(config), R.style.AlertDialogStyle)
-                            val reference = androidx.appcompat.widget.AppCompatButton(theme, null,
-                                androidx.appcompat.R.attr.buttonBarButtonStyle)
-                            for (which in intArrayOf(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE,
-                                androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)) {
-                                val button = alert.getButton(which)
-                                assertEquals(reference.minHeight, button.minHeight)
-                                assertEquals(reference.minimumHeight, button.minimumHeight)
-                                assertTrue(button.height >= button.minHeight)
-                                assertTrue(button.isShown)
-                                assertTrue(button.isClickable)
-                            }
+                                .requireDialog()
                             assertEquals(scale, alert.context.resources.configuration.fontScale, .01f)
+                        }
+                        for (tag in listOf("dialog-positive", "dialog-negative")) {
+                            compose.onNodeWithTag(tag).assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp)
                         }
                     }
                     // Dismiss without navigating or emitting a test call; callbacks/order remain covered above.
@@ -208,7 +221,8 @@ class HomeScreenTest {
                     R.string.title_activity_contact to R.string.plsNoteCon)) {
                     compose.homeDestination(labels.getValue(action)).performClick()
                     scenario.recreate()
-                    onView(withText(labels.getValue(message))).inRoot(isDialog()).check(matches(isDisplayed()))
+                    compose.onNodeWithText(labels.getValue(message)).assertIsDisplayed()
+                    waitForPromptFocus(scenario)
                     instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
                     waitForHomeFocus(scenario)
                 }
@@ -229,9 +243,12 @@ class HomeScreenTest {
                     for ((action, message) in listOf(R.string.test_beep to R.string.TestCallMsg,
                         R.string.title_activity_contact to R.string.plsNoteCon)) {
                         compose.homeDestination(labels.getValue(action)).performClick()
-                        onView(withText(labels.getValue(message))).inRoot(isDialog()).check { view, failure ->
-                            if (failure != null) throw failure
-                            val params = view.rootView.layoutParams as android.view.WindowManager.LayoutParams
+                        compose.onNodeWithText(labels.getValue(message)).assertIsDisplayed()
+                        waitForPromptFocus(scenario)
+                        scenario.onActivity { activity ->
+                            val view = activity.supportFragmentManager.fragments.filterIsInstance<HomeActions.ActionPrompt>()
+                                .single().requireDialog().window!!.decorView
+                            val params = view.layoutParams as android.view.WindowManager.LayoutParams
                             assertTrue(view.hasWindowFocus())
                             assertEquals(android.view.WindowManager.LayoutParams.TYPE_APPLICATION, params.type)
                         }
@@ -294,14 +311,8 @@ class HomeScreenTest {
             detection.assertIsOn().performClick().assertIsOff()
             if (atlow.chemi.mymada.calls.ListenerAccess.selected(context) == null) {
                 waitForPromptFocus(scenario)
-                scenario.onActivity { activity ->
-                    val prompt = activity.supportFragmentManager.fragments
-                        .filterIsInstance<atlow.chemi.mymada.settings.DetectionControls.Prompt>().single()
-                    val dialog = prompt.requireDialog() as androidx.appcompat.app.AlertDialog
-                    val decline = dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)
-                    assertEquals(activity.getString(R.string.dialog_no), decline.text.toString())
-                    assertTrue(decline.performClick())
-                }
+                compose.onNodeWithTag("dialog-negative").assertTextEquals(
+                    atlow.chemi.mymada.helpers.LocalHelper.onAttach(context).getString(R.string.dialog_no)).performClick()
                 waitForHomeFocus(scenario)
             }
             assertFalse(preferences.getBoolean("Mapp", true))
@@ -351,22 +362,18 @@ class HomeScreenTest {
                 // A native destination can pause the Compose owner before Espresso's
                 // post-click idle wait completes. Invoke the real dialog button on main.
                 waitForPromptFocus(scenario)
-                scenario.onActivity { activity ->
-                    val dialog = activity.supportFragmentManager.fragments
-                        .filterIsInstance<HomeActions.ActionPrompt>().single().requireDialog() as androidx.appcompat.app.AlertDialog
-                    val button = dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
-                    assertEquals(button.context.getString(R.string.debug_lock), button.text.toString())
-                    assertTrue(button.performClick())
-                }
+                compose.onNodeWithTag("dialog-positive").assertTextEquals(
+                    atlow.chemi.mymada.helpers.LocalHelper.onAttach(context).getString(R.string.debug_lock))
+                atlow.chemi.mymada.awaitDialogAction("dialog-positive")
             })
             assertFalse(preferences.getBoolean("realM", true))
             compose.homeDestination(labels.getValue(R.string.test_beep)).performClick()
-            onView(withText(labels.getValue(R.string.TestCallMsg))).inRoot(isDialog()).check(matches(isDisplayed()))
+            compose.onNodeWithText(labels.getValue(R.string.TestCallMsg)).assertIsDisplayed()
             waitForPromptFocus(scenario)
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             waitForHomeFocus(scenario)
             compose.homeDestination(labels.getValue(R.string.title_activity_contact)).performClick()
-            onView(withText(labels.getValue(R.string.plsNoteCon))).inRoot(isDialog()).check(matches(isDisplayed()))
+            compose.onNodeWithText(labels.getValue(R.string.plsNoteCon)).assertIsDisplayed()
             waitForPromptFocus(scenario)
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             compose.onNodeWithText(labels.getValue(R.string.app_name)).assertIsDisplayed()
@@ -447,13 +454,13 @@ class HomeScreenTest {
                     }
                     focused
                 }
-                onView(withText(message)).inRoot(isDialog()).check(matches(isDisplayed()))
+                compose.onNodeWithText(message).assertIsDisplayed()
                 scenario.onActivity {
                     assertEquals(1, it.supportFragmentManager.fragments.filterIsInstance<HomePrompt>().size)
                 }
-                onView(withText(cancel)).inRoot(isDialog()).perform(click())
+                compose.onNodeWithTag("dialog-negative").assertTextEquals(cancel).performClick()
                 scenario.recreate()
-                onView(withText(message)).check(doesNotExist())
+                compose.onNodeWithText(message).assertDoesNotExist()
             }
         }
     }
@@ -481,7 +488,7 @@ class HomeScreenTest {
                 val prompts = it.supportFragmentManager.fragments.filterIsInstance<HomePrompt>()
                 assertEquals(2, prompts.size)
                 assertEquals(listOf(onboarding, importance), prompts.map { prompt ->
-                    prompt.requireDialog().findViewById<android.widget.TextView>(android.R.id.message).text.toString()
+                    prompt.getString(prompt.requireArguments().getInt("message"))
                 })
             }
             compose.waitUntil(5_000) {
@@ -492,10 +499,10 @@ class HomeScreenTest {
                 }
                 focused
             }
-            onView(withText(importance)).inRoot(isDialog()).check(matches(isDisplayed()))
-            onView(withText(cancel)).inRoot(isDialog()).perform(click())
-            onView(withText(onboarding)).inRoot(isDialog()).check(matches(isDisplayed()))
-            onView(withText(cancel)).inRoot(isDialog()).perform(click())
+            compose.onNodeWithText(importance).assertIsDisplayed()
+            atlow.chemi.mymada.awaitDialogAction("dialog-negative")
+            compose.onNodeWithText(onboarding).assertIsDisplayed()
+            atlow.chemi.mymada.awaitDialogAction("dialog-negative")
         }
     }
 
@@ -503,8 +510,8 @@ class HomeScreenTest {
         prepare("en")
         preferences.edit().putBoolean("oldU", false).commit()
         withHomeScenario { scenario ->
-            onView(withText(R.string.newSettings)).inRoot(isDialog()).check(matches(isDisplayed()))
-            visit(SettingsPage::class.java, { onView(withText(R.string.title_activity_settings)).inRoot(isDialog()).perform(click()) })
+            compose.onNodeWithText(context.getString(R.string.newSettings)).assertIsDisplayed()
+            visit(SettingsPage::class.java, { atlow.chemi.mymada.awaitDialogAction("dialog-positive") })
             // Settings' locale contract: Home recreates on return using the persisted selection.
             scenario.moveToState(Lifecycle.State.CREATED)
             instrumentation.runOnMainSync { atlow.chemi.mymada.helpers.LocalHelper.setLocale(context, "he") }
@@ -516,8 +523,8 @@ class HomeScreenTest {
         prepare("en")
         preferences.edit().putBoolean("privacy", false).commit()
         withHomeScenario {
-            onView(withText(R.string.privacyMsg)).inRoot(isDialog()).check(matches(isDisplayed()))
-            visit(PrivacyActivity::class.java, { onView(withText(R.string.title_activity_privacy)).inRoot(isDialog()).perform(click()) })
+            compose.onNodeWithText(context.getString(R.string.privacyMsg)).assertIsDisplayed()
+            visit(PrivacyActivity::class.java, { atlow.chemi.mymada.awaitDialogAction("dialog-positive") })
         }
     }
 }
