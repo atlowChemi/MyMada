@@ -2,6 +2,7 @@ package atlow.chemi.mymada.tools.apgar
 
 import android.graphics.Bitmap
 import android.widget.Spinner
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.*
 import androidx.test.core.app.ActivityScenario
@@ -10,6 +11,9 @@ import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.ViewMatchers.*
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.UtillitiesAndTools
 import atlow.chemi.mymada.fragments.ApgarCalc
@@ -63,8 +67,28 @@ class ApgarScreenTest {
                     onData(equalTo(labels[field][restoredChoices[field]])).perform(click())
                 }
                 assertScore(format, 6)
+                lateinit var oldHost: ComposeView
+                lateinit var oldOwner: LifecycleOwner
+                scenario.onActivity {
+                    val fragment = it.supportFragmentManager.findFragmentById(R.id.frame)!!
+                    oldHost = fragment.requireView() as ComposeView
+                    oldOwner = fragment.viewLifecycleOwner
+                    assertEquals(R.id.compose_apgar, oldHost.id)
+                    assertSame(oldOwner, oldHost.findViewTreeLifecycleOwner())
+                    assertTrue(oldHost.hasComposition)
+                }
                 scenario.recreate()
                 assertScore(format, 6)
+                scenario.onActivity {
+                    val fragment = it.supportFragmentManager.findFragmentById(R.id.frame)!!
+                    val host = fragment.requireView() as ComposeView
+                    assertEquals(Lifecycle.State.DESTROYED, oldOwner.lifecycle.currentState)
+                    assertFalse("Destroyed view retained its composition", oldHost.hasComposition)
+                    assertNotSame(oldHost, host)
+                    assertEquals(R.id.compose_apgar, host.id)
+                    assertSame(fragment.viewLifecycleOwner, host.findViewTreeLifecycleOwner())
+                    assertTrue(host.hasComposition)
+                }
                 compose.onNode(hasText(title) and !hasTestTag("shell-destination-${R.id.apgarCalc}")).assertIsDisplayed()
                 for (field in 0..4) onView(withTagValue(`is`("apgar-choice-$field"))).check { view, error ->
                     if (error != null) throw error

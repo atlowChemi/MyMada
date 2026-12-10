@@ -8,8 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.documents.DocumentKind
@@ -36,9 +34,5 @@ class BlsProtocoles : Fragment() {
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View =
-        ComposeView(requireContext()).apply {
-            id = R.id.compose_documents
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { key(current) { DocumentsScreen(DocumentKind.entries[current]) } }
-        }
+        fragmentContent(R.id.compose_documents) { key(current) { DocumentsScreen(DocumentKind.entries[current]) } }
 }

@@ -26,7 +26,7 @@ import atlow.chemi.mymada.settings.*
 import com.wdullaer.materialdatetimepicker.time.TimePickerDialog
 
 class SettingsAmpm : Fragment(), TimePickerDialog.OnTimeSetListener {
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?) = settingsContent(R.id.compose_day_night) {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?) = fragmentContent(R.id.compose_day_night) {
         val values = requireContext().getSharedPreferences("Settings", 0).observeSettings()
         val sounds = resources.getStringArray(R.array.ampm)
         SettingsList {

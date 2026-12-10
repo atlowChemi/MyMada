@@ -32,7 +32,7 @@ import atlow.chemi.mymada.settings.*
 import com.google.android.material.textfield.TextInputLayout
 
 class SettingsAdvanced : Fragment() {
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?) = settingsContent(R.id.compose_advanced) {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?) = fragmentContent(R.id.compose_advanced) {
         val preferences = requireContext().getSharedPreferences("Settings", 0)
         val values = preferences.observeSettings()
         SettingsList {

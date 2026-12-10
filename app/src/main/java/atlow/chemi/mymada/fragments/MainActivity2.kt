@@ -24,10 +24,8 @@ import atlow.chemi.mymada.integrations.TeamScreen
 class MainActivity2 : Fragment() {
     private var members by mutableStateOf<List<Volunteer>>(emptyList())
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View =
-        ComposeView(requireContext()).apply {
-            id = R.id.recycler_view
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { IntegrationTheme {
+        fragmentContent(R.id.recycler_view) {
+            IntegrationTheme {
                 var emptyError by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                 TeamScreen(members, onEdit = { index ->
                     if (childFragmentManager.findFragmentByTag("team-member") == null)
@@ -42,7 +40,7 @@ class MainActivity2 : Fragment() {
                 if (emptyError) atlow.chemi.mymada.integrations.IntegrationErrorDialog(getString(R.string.SendNoNames)) {
                     emptyError = false
                 }
-            } }
+            }
         }
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)

@@ -1,5 +1,30 @@
 # Build and verify locally
 
+## Shared fragment Compose host (#259)
+
+`fragments/FragmentContent.kt` is the former `settingsContent` helper, moved and
+renamed without changing its ID, context, composition strategy or content setup.
+Four Settings fragments and the Settings dialog wrapper retain it; Apgar,
+Glasgow, Oxygen, Vitals, Dictionary, Documents and all three dispatch fragments
+now reuse it with their existing IDs. Screen content, themes and state owners
+remain caller-owned.
+
+`ApgarScreenTest.choicesRecreationAndBackInBothLanguages` checks the stable host ID,
+view lifecycle ownership, old-composition disposal and new composition alongside
+restored choices and fresh callbacks in EN/HE. Existing Glasgow/Oxygen/Vitals,
+Dictionary/Documents, dispatch/team and Settings tests cover their real content,
+drafts and recreation. Run those groups on the API24/API37 CI matrix; the shared
+host path deliberately uses the selector's full-coverage fallback.
+
+Audit dispositions: Pulse's pre-content focus setup and SettingsTools' captured
+host for Snackbar remain local. Metronome, Contractions, team-member, chat-name,
+activation-request and dispatch-confirmation dialogs have ID-less hosts; adding
+IDs would change their saved-state contract. MedicalPickerDialog is equivalent
+but retains its inline host to avoid overlapping the concurrent dialog audit
+(#258). Activity XML hosts and Compose-owned dialogs have different ownership.
+None needs a generalized host API for this cleanup. This removes source duplication only;
+APK-size and runtime effects require separate measurements under #86.
+
 ## Shared tool catalog
 
 `ToolCatalogTest` independently fixes the nine persisted `Tools` keys, label IDs
