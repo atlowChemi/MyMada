@@ -61,7 +61,7 @@ internal fun DialogFragment.composeDialog(id: Int = R.id.compose_app_dialog,
 
 @Composable
 internal fun AppDialogButton(label: Int, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.testTag(tag)) {
+    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag(tag)) {
         Text(stringResource(label))
     }
 }

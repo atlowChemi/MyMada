@@ -112,7 +112,10 @@ class ContractionRecoveryTest {
                     .assertTextEquals(LocalHelper.onAttach(context).getString(message)).assertIsDisplayed()
                     .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
                 assertEquals(atlow.chemi.mymada.ui.AppFont, layouts.single().layoutInput.style.fontFamily)
-                assertFalse("Dialog text must wrap without clipping", layouts.single().hasVisualOverflow)
+                val layout = layouts.single()
+                assertFalse("Dialog text must wrap without clipping: message=$message size=${layout.size} " +
+                    "paragraph=${layout.multiParagraph.width}x${layout.multiParagraph.height} " +
+                    "constraints=${layout.layoutInput.constraints} lines=${layout.lineCount}", layout.hasVisualOverflow)
                 compose.onNodeWithTag("dialog-positive").assertIsDisplayed()
                     .assertHeightIsAtLeast(androidx.compose.ui.unit.Dp(48f))
                 if (message == R.string.ContracDeleteEmpty) compose.onNodeWithTag("dialog-negative").assertDoesNotExist()

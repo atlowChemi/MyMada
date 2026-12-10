@@ -28,6 +28,10 @@ class SettingsChoiceTest {
     private val context = instrumentation.targetContext
 
     @Test fun nativeChoiceFontAndCancelSurviveRecreation() {
+        // This fixture exercises choices, not the separate overlay-permission prompt.
+        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+        }
         val preferences = context.getSharedPreferences("Settings", 0)
         preferences.edit().putBoolean("Mapp", false).putInt("merhav", 4).commit()
         val language = preferences.getString("lng", null)

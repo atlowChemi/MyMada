@@ -243,6 +243,15 @@ class HomeScreenTest {
                         R.string.title_activity_contact to R.string.plsNoteCon)) {
                         compose.homeDestination(labels.getValue(action)).performClick()
                         compose.onNodeWithText(labels.getValue(message)).assertIsDisplayed()
+                        // A drawn Compose tree can precede the window-manager focus callback.
+                        compose.waitUntil(5_000) {
+                            var focused = false
+                            scenario.onActivity { activity ->
+                                focused = activity.supportFragmentManager.fragments.filterIsInstance<HomeActions.ActionPrompt>()
+                                    .singleOrNull()?.dialog?.window?.decorView?.hasWindowFocus() == true
+                            }
+                            focused
+                        }
                         scenario.onActivity { activity ->
                             val view = activity.supportFragmentManager.fragments.filterIsInstance<HomeActions.ActionPrompt>()
                                 .single().requireDialog().window!!.decorView

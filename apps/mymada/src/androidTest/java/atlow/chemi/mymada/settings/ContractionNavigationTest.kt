@@ -73,7 +73,7 @@ class ContractionNavigationTest {
                         }
                         focused
                     }
-                    onView(withText(if (rn) "עברית" else "English")).perform(click())
+                    compose.onNodeWithText(if (rn) "עברית" else "English").assertIsDisplayed().performClick()
                     await<SettingsPage>(language)
                     // The rendered language route retains its drawer through locale recreation.
                     compose.waitForShellDrawer(true)
