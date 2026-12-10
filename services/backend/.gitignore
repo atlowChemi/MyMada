@@ -2,4 +2,5 @@ node_modules/
 .cloudflare/
 .dev.vars*
 .env*
+!.env.example
 dist/

@@ -73,9 +73,19 @@ sockets using old token-hash contexts must reconnect with a valid ID token.
 
 ## Configuration and acceptance boundary
 
-`development` and `staging` have separate Worker/database/bucket names.
-The default build explicitly selects staging; production is not configured.
-`cf build` validates locally without credentials or deployment.
+`development`, `staging` and `production` have separate Worker/database/bucket
+names derived from the mode. Development runs locally; `pnpm backend:build`
+and tests explicitly use development. Configuration without a mode also defaults
+to development. Remote builds/deployments explicitly select `--mode staging` or
+`--mode production`.
+
+Copy `.env.example` to the ignored `.env.<mode>` file for local use. Vite loads
+those settings, with process environment variables taking precedence. Remote
+environments require `CLOUDFLARE_ACCOUNT_ID`, `FIREBASE_PROJECT_ID` and
+`BACKEND_D1_ID`; configuration contains no account/project/database IDs.
+Development uses local D1 and defaults to the non-live `demo-mymada` project.
+Set a real project and the runtime secret in `.dev.vars` to use live Auth locally.
+The compatibility date and entrypoint remain versioned code/runtime choices.
 
 Local checks cover forged/expired/wrong-project tokens, own-record push/pull,
 cross-user creation/overwrite/delete/read attempts, wildcard requests and forged
@@ -105,9 +115,12 @@ the existing feature issues. No legacy data migration is included.
 
 ## Deploy and repeat staging acceptance
 
+Export `BACKEND_D1_ID` for the migration command; the CLI loads the other
+deployment settings from `.env.staging` or process environment variables.
+
 ```sh
 pnpm --filter @mymada/backend exec cf deploy --mode staging --secrets-file /private/path/staging-secrets.json
-pnpm --filter @mymada/backend exec cf d1 migrations apply 9bf2b78b-99a0-4386-8ebc-721c56673885 --mode staging
+pnpm --filter @mymada/backend exec cf d1 migrations apply "$BACKEND_D1_ID" --mode staging
 ```
 
 The SDK version requires `FIREBASE_SERVICE_ACCOUNT`, a JSON-string secret with
@@ -129,13 +142,49 @@ table removes old stored credentials and prevents rolling back to the old
 token-handle implementation without recreating its schema.
 
 `pnpm --filter @mymada/backend test:staging` is an explicit remote test, never a CI
-step. Set `FIREBASE_API_KEY`, `FIREBASE_ADMIN_ACCESS_TOKEN` (a short-lived operator
+step. It loads `.env.staging` if present. Set `BACKEND_URL`, `FIREBASE_PROJECT_ID`,
+`FIREBASE_API_KEY`, `FIREBASE_ADMIN_ACCESS_TOKEN` (a short-lived operator
 OAuth token with Firebase Auth permissions), and `STAGING_IDENTITY_JOURNAL`
 (a private file path outside the repository). It creates exactly two anonymous
 users, exercises only synthetic records, disables/revokes those users, and deletes
 them in `finally`. The private journal permits cleanup after interruption; it
 contains credentials and must not be committed or attached to a PR. No emails
 are sent, and existing users are not test targets.
+
+## Production deployment on merge
+
+The default branch is `master`. Every push to it (including a merge) runs backend
+checks and then deploys production; PR runs only check the code. Manual workflow
+dispatch on `master` can repeat deployment. Deployments are serialized and are
+not cancelled mid-flight by a newer push.
+
+The `backend-production` GitHub environment allows only `master`, with no manual
+approval gate. It supplies these settings:
+
+| Type     | Name                       | Purpose                                                               |
+| -------- | -------------------------- | --------------------------------------------------------------------- |
+| Variable | `CLOUDFLARE_ACCOUNT_ID`    | Target Cloudflare account                                             |
+| Variable | `BACKEND_D1_ID`            | Production database UUID                                              |
+| Variable | `FIREBASE_PROJECT_ID`      | Firebase identity project                                             |
+| Variable | `BACKEND_URL`              | Production endpoint for the post-deploy check                         |
+| Secret   | `CLOUDFLARE_API_TOKEN`     | Account-scoped Workers Scripts, D1 and R2 edit; Account Settings read |
+| Secret   | `FIREBASE_SERVICE_ACCOUNT` | Dedicated production Auth-reader credential                           |
+
+The job validates settings, applies SQL migrations, deploys via `cf` with the
+Firebase credential supplied through a temporary secrets file, and verifies that
+unauthenticated `/api/me` returns 401. The secrets file is removed on exit.
+Future schema migrations must remain compatible with the running Worker until
+deployment completes.
+
+Production resources are `mymada-backend-production-sync` (D1) and private
+`mymada-backend-production-segments` (R2). The first successful post-merge job
+deploys `mymada-backend-production` and its Coordinator Durable Objects.
+The dedicated production service account has only `firebaseauth.users.get`,
+separate from staging's credential. Both currently use the existing Firebase
+identity project; their Cloudflare data stores are separate.
+
+Deploying this backend does not yet connect the Android apps or migrate their
+legacy records. Feature acceptance still follows the existing issues.
 
 ## Tooling decision
 

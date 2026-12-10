@@ -11,13 +11,6 @@ on:
       - '.github/workflows/backend.yml'
   push:
     branches: [master]
-    paths:
-      - 'services/backend/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - '.nvmrc'
-      - '.github/workflows/backend.yml'
   workflow_dispatch:
 
 permissions:
@@ -25,7 +18,7 @@ permissions:
 
 concurrency:
   group: backend-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -43,3 +36,77 @@ jobs:
         run: pnpm backend:check
       - name: Build with cf and test the Worker
         run: pnpm backend:test
+
+  deploy:
+    name: Deploy production backend
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: backend-production
+      url: ${{ vars.BACKEND_URL }}
+    concurrency:
+      group: backend-production
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      BACKEND_D1_ID: ${{ vars.BACKEND_D1_ID }}
+      BACKEND_URL: ${{ vars.BACKEND_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          require-lockfile: true
+      - name: Validate deployment settings
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          node --input-type=module <<'JS'
+          for (const name of ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN',
+            'FIREBASE_PROJECT_ID', 'BACKEND_D1_ID', 'BACKEND_URL', 'FIREBASE_SERVICE_ACCOUNT']) {
+            if (!process.env[name]) throw new Error(`Missing production setting: ${name}`);
+          }
+          const credential = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+          if (credential.project_id !== process.env.FIREBASE_PROJECT_ID) {
+            throw new Error('Production Firebase credential/project mismatch');
+          }
+          JS
+      - name: Apply production migrations
+        run: pnpm --filter @mymada/backend exec cf d1 migrations apply "$BACKEND_D1_ID" --mode production
+      - name: Deploy production Worker
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/backend-secrets.json"' EXIT
+          node --input-type=module <<'JS'
+          import { writeFile } from 'node:fs/promises';
+          await writeFile(`${process.env.RUNNER_TEMP}/backend-secrets.json`,
+            JSON.stringify({ FIREBASE_SERVICE_ACCOUNT: process.env.FIREBASE_SERVICE_ACCOUNT }),
+            { mode: 0o600 });
+          JS
+          pnpm --filter @mymada/backend deploy:production --secrets-file "$RUNNER_TEMP/backend-secrets.json"
+      - name: Verify production requires authentication
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { setTimeout } from 'node:timers/promises';
+          for (let attempt = 0; ; attempt++) {
+            try {
+              const response = await fetch(new URL('/api/me', process.env.BACKEND_URL), {
+                signal: AbortSignal.timeout(20_000),
+              });
+              assert.equal(response.status, 401);
+              assert.deepEqual(await response.json(), { error: 'auth_required' });
+              break;
+            } catch (error) {
+              if (attempt === 4) throw error;
+              await setTimeout(3_000);
+            }
+          }
+          JS

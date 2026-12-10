@@ -1,11 +1,22 @@
 import { bindings, defineConfig, exports } from 'cf/config';
+import { loadEnv } from 'vite';
 
 export default defineConfig(({ mode }) => {
-  if (mode !== 'development' && mode !== 'staging') {
-    throw new Error('Select development or staging; production is not configured.');
+  const environment = mode ?? 'development';
+  if (!['development', 'staging', 'production'].includes(environment)) {
+    throw new Error(`Unknown backend environment: ${environment}`);
   }
-  const name = `mymada-backend-${mode}`;
+  const env = loadEnv(environment, import.meta.dirname, '');
+  const local = environment === 'development';
+  const projectId = env.FIREBASE_PROJECT_ID ?? (local ? 'demo-mymada' : undefined);
+  if (!projectId || (!local && (!env.BACKEND_D1_ID || !env.CLOUDFLARE_ACCOUNT_ID))) {
+    throw new Error(
+      `Set FIREBASE_PROJECT_ID, BACKEND_D1_ID and CLOUDFLARE_ACCOUNT_ID for ${environment}.`,
+    );
+  }
+  const name = `mymada-backend-${environment}`;
   return {
+    accountId: env.CLOUDFLARE_ACCOUNT_ID,
     worker: {
       name,
       entrypoint: './src/index.ts',
@@ -13,11 +24,11 @@ export default defineConfig(({ mode }) => {
       env: {
         DB: bindings.d1({
           name: `${name}-sync`,
-          ...(mode === 'staging' ? { id: '9bf2b78b-99a0-4386-8ebc-721c56673885' } : {}),
+          ...(!local ? { id: env.BACKEND_D1_ID } : {}),
         }),
         SEGMENTS: bindings.r2({ name: `${name}-segments` }),
         COORDINATOR: bindings.durableObject({ worker: name, exportName: 'Coordinator' }),
-        FIREBASE_PROJECT_ID: bindings.text('project-3918384647339420127'),
+        FIREBASE_PROJECT_ID: bindings.text(projectId),
         FIREBASE_SERVICE_ACCOUNT: bindings.secret(),
       },
       exports: {

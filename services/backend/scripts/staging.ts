@@ -14,14 +14,14 @@ import {
 } from '@syncular/core';
 import { schema } from '../src/schema.ts';
 
-const origin = 'https://mymada-backend-staging.chemiatlow.workers.dev';
-const project = 'project-3918384647339420127';
+const origin = process.env.BACKEND_URL ?? '';
+const project = process.env.FIREBASE_PROJECT_ID ?? '';
 const key = process.env.FIREBASE_API_KEY;
 const admin = process.env.FIREBASE_ADMIN_ACCESS_TOKEN;
 const journal = process.env.STAGING_IDENTITY_JOURNAL;
 assert.ok(
-  key && admin && journal,
-  'Set FIREBASE_API_KEY, FIREBASE_ADMIN_ACCESS_TOKEN and a private STAGING_IDENTITY_JOURNAL path.',
+  key && admin && journal && origin && project,
+  'Set BACKEND_URL, FIREBASE_PROJECT_ID, FIREBASE_API_KEY, FIREBASE_ADMIN_ACCESS_TOKEN and a private STAGING_IDENTITY_JOURNAL path.',
 );
 type Identity = { localId: string; idToken: string; refreshToken: string };
 const identities: Identity[] = [];
@@ -166,7 +166,7 @@ try {
   console.log('Created two disposable anonymous Firebase identities.');
   assert.equal((await fetch(`${origin}/api/me`)).status, 401);
   for (const identity of identities) {
-    const response = await fetch(`${origin}/api/me`, {
+    const response: Response = await fetch(`${origin}/api/me`, {
       headers: { authorization: `Bearer ${identity.idToken}` },
     });
     assert.equal(response.status, 200, `API identity: ${await response.clone().text()}`);

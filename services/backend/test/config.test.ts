@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import config from '../cloudflare.config.ts';
+
+await test('deployment environments use supplied settings and separate resources', () => {
+  const settings = {
+    FIREBASE_PROJECT_ID: 'deployment-test-project',
+    CLOUDFLARE_ACCOUNT_ID: 'test-account',
+    BACKEND_D1_ID: 'test-database',
+  };
+  const previous = Object.fromEntries(Object.keys(settings).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, settings);
+  try {
+    const local = config({ mode: undefined, isPreview: false });
+    assert.equal(local.worker.name, 'mymada-backend-development');
+    assert.equal('id' in local.worker.env.DB, false);
+    for (const mode of ['staging', 'production']) {
+      const result = config({ mode, isPreview: false });
+      assert.equal(result.accountId, settings.CLOUDFLARE_ACCOUNT_ID);
+      assert.equal(result.worker.env.DB.id, settings.BACKEND_D1_ID);
+      assert.equal(result.worker.env.FIREBASE_PROJECT_ID.value, settings.FIREBASE_PROJECT_ID);
+      assert.equal(result.worker.env.SEGMENTS.name, `mymada-backend-${mode}-segments`);
+      assert.equal(result.worker.env.COORDINATOR.worker, result.worker.name);
+    }
+    assert.throws(() => config({ mode: 'typo', isPreview: false }), /Unknown backend environment/);
+    process.env.BACKEND_D1_ID = '';
+    assert.throws(() => config({ mode: 'production', isPreview: false }), /BACKEND_D1_ID/);
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
