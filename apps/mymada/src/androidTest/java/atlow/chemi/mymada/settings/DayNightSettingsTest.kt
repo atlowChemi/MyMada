@@ -40,6 +40,7 @@ class DayNightSettingsTest {
                 compose.onNodeWithTag("nightStart").performScrollTo().performClick()
                 compose.onNodeWithTag("hour-dial").assertIsDisplayed()
                 assertDialSize(landscape)
+                assertSharedClockPresentation()
                 for (hour in 0..23) {
                     tapHour(hour)
                     assertHour(hour)
@@ -146,6 +147,7 @@ class DayNightSettingsTest {
                     scenario.recreate()
                     assertHour(12)
                     compose.onNodeWithTag("hour-confirm").performScrollTo().assertIsDisplayed()
+                    assertSharedClockPresentation()
                     capture("clock-compose-large-$language-$landscape")
                     compose.onNodeWithTag("hour-confirm").performClick()
                     assertEquals(12, preferences.getInt("nightEnd", -1))
@@ -194,6 +196,18 @@ class DayNightSettingsTest {
         compose.onNodeWithTag("hour-dial").assert(SemanticsMatcher.expectValue(
             SemanticsProperties.ProgressBarRangeInfo, androidx.compose.ui.semantics.ProgressBarRangeInfo(hour.toFloat(), 0f..23f, 22)))
         compose.onNodeWithTag("hour-value").assertTextEquals("%02d".format(hour))
+    }
+
+    private fun assertSharedClockPresentation() {
+        for (tag in listOf("hour-value", "hour-cancel", "hour-confirm")) {
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            compose.onNodeWithTag(tag).performSemanticsAction(
+                androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertEquals(atlow.chemi.mymada.ui.AppFont, layouts.single().layoutInput.style.fontFamily)
+        }
+        for (tag in listOf("hour-cancel", "hour-confirm")) {
+            compose.onNodeWithTag(tag).assertHeightIsAtLeast(48.dp).assertHasClickAction()
+        }
     }
 
     @Test fun modeTitleUsesSharedPresentationInBothLanguages() {

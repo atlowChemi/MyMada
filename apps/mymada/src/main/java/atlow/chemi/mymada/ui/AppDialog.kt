@@ -10,6 +10,7 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -27,10 +28,11 @@ import atlow.chemi.mymada.integrations.IntegrationTheme
 @Composable
 internal fun AppDialogContent(title: String?, modifier: Modifier = Modifier,
     scrollContent: Boolean = true,
+    bodyTopPadding: Dp = if (title == null) 24.dp else 0.dp,
     actionArrangement: Arrangement.Horizontal = Arrangement.End,
     titleStyle: TextStyle = TextStyle(fontFamily = AppFont, fontSize = 20.sp, lineHeight = 22.sp,
         platformStyle = PlatformTextStyle(includeFontPadding = false)),
-    buttons: @Composable RowScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    buttons: (@Composable RowScope.() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
     IntegrationTheme {
     val type = MaterialTheme.typography
     MaterialTheme(typography = type.copy(
@@ -43,13 +45,20 @@ internal fun AppDialogContent(title: String?, modifier: Modifier = Modifier,
                     modifier = Modifier.fillMaxWidth().testTag("dialog-title").padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 8.dp))
                 Column(Modifier.weight(1f, fill = false)
                     .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    .then(if (title == null) Modifier.padding(top = 24.dp) else Modifier)) { content() }
-                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = actionArrangement) { buttons() }
+                    .padding(top = bodyTopPadding)) { content() }
+                if (buttons != null) AppDialogActions(actionArrangement, buttons)
             }
         }
     }
     }
+}
+
+/** Shared actions can also sit alongside a specialized body, such as the landscape clock. */
+@Composable
+internal fun AppDialogActions(actionArrangement: Arrangement.Horizontal = Arrangement.End,
+    buttons: @Composable RowScope.() -> Unit) {
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = actionArrangement) { buttons() }
 }
 
 /** FragmentManager retains identity/state; ComponentDialog supplies only the window. */

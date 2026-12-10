@@ -4,12 +4,19 @@
 
 `settings/HourPickerDialog.kt` retains the VERSION_2 two-ring clock from
 MaterialDateTimePicker 4.2.3 using Kotlin/Compose and Open Sans Hebrew.
+It uses shared `AppFont`, the `composeDialog` window and `AppDialogContent`
+presentation. Its specialized colored header/dial remain custom content; the
+shared `AppDialogActions` and `AppDialogButton` retain their normal app styling
+and 48dp minimum while sitting beside the header in landscape. The clock owns
+body scrolling and omits the ordinary top inset because its header is edge-to-edge.
+There is no private font definition or duplicate action-row implementation.
 `HourClockTest` checks all 24 hit positions, ring boundaries, angular snapping
 and drag/tap rejection independently of the drawing. `DayNightSettingsTest`
 exercises actual taps/drags, Android accessibility progress actions, hardware
 keys, restored numeric drafts, confirm/cancel/Back/outside dismissal, both
 preference keys and default hours. Its large-text check uses system font scale
 2.0 and restores the original setting in `finally`.
+Both clock tests also assert the shared header/action font and action minimums.
 
 The original library fixture is retained in commit `b96f9386`, with screenshot
 prefix `clock-baseline-`; replacement captures use `clock-compose-`. Keep their
