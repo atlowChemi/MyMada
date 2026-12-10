@@ -19,6 +19,13 @@ tests instead of casting restored dialogs to AlertDialog.
 `recoveryDeleteAndEmptyDeleteUseSharedDialog` retains the previous API24/API37
 assignments. No new emulator groups or retries are introduced.
 
+Dialog fixtures wait for window focus before sending system Back; Compose
+visibility alone does not establish input focus. Choice/audio-access fixtures
+grant unrelated overlay permission to avoid stacking a second prompt.
+Shared body text fills its paragraph's measured width, and shared action
+controls have an explicit 48dp minimum height. No-clipping and action-size
+assertions remain enabled.
+
 The shared-dialog migration replaces the mode title's historical native pixel
 baseline with an explicit Compose contract: localized text, 20sp/22sp title,
 Open Sans Hebrew and no clipping in both languages. This is the approved

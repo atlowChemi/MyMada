@@ -24,6 +24,10 @@ class SoundSettingsTest {
     @Test fun permissionExplanationRestoresAndCancelChangesOnlyItsOwnGroup() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
+        // Keep the unrelated overlay-permission prompt out of the audio-access fixture.
+        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+        }
         val permission = if (android.os.Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO
             else android.Manifest.permission.READ_EXTERNAL_STORAGE
         // Revoke before starting instrumentation: revoking a grant here kills the test process.
