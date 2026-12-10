@@ -1,5 +1,23 @@
 # Build and verify locally
 
+## Hour-only Settings clock (#278)
+
+`settings/HourPickerDialog.kt` retains the VERSION_2 two-ring clock from
+MaterialDateTimePicker 4.2.3 using Kotlin/Compose and Open Sans Hebrew.
+`HourClockTest` checks all 24 hit positions, ring boundaries, angular snapping
+and drag/tap rejection independently of the drawing. `DayNightSettingsTest`
+exercises actual taps/drags, Android accessibility progress actions, hardware
+keys, restored numeric drafts, confirm/cancel/Back/outside dismissal, both
+preference keys and default hours. Its large-text check uses system font scale
+2.0 and restores the original setting in `finally`.
+
+The original library fixture is retained in commit `b96f9386`, with screenshot
+prefix `clock-baseline-`; replacement captures use `clock-compose-`. Keep their
+run artifacts separately. Accessibility-node actions verify the Android contract;
+they do not establish spoken TalkBack output. Attribution is in
+`THIRD_PARTY_NOTICES.md` and packaged license/notice assets. Size comparisons use
+matching optimized unsigned release builds, separately from source simplification.
+
 ## Shared fragment Compose host (#259)
 
 `fragments/FragmentContent.kt` is the former `settingsContent` helper, moved and

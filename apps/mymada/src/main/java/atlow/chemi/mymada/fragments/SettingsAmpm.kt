@@ -23,16 +23,15 @@ import androidx.fragment.app.Fragment
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.settings.DayNightSettings
 import atlow.chemi.mymada.settings.*
-import com.wdullaer.materialdatetimepicker.time.TimePickerDialog
 
-class SettingsAmpm : Fragment(), TimePickerDialog.OnTimeSetListener {
+class SettingsAmpm : Fragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?) = fragmentContent(R.id.compose_day_night) {
         val values = requireContext().getSharedPreferences("Settings", 0).observeSettings()
         val sounds = resources.getStringArray(R.array.ampm)
         SettingsList {
             SettingsHeading(R.string.pref_header_ampm)
-            SettingsRow("nightStart", R.string.nightStart, getString(R.string.nightStartDesc), top = 8) { time("nightStart", 23, R.string.nightStart) }
-            SettingsRow("nightEnd", R.string.nightEnd, getString(R.string.nightEndDesc), top = 8) { time("nightEnd", 7, R.string.nightEnd) }
+            SettingsRow("nightStart", R.string.nightStart, getString(R.string.nightStartDesc), top = 8) { time("nightStart", 23) }
+            SettingsRow("nightEnd", R.string.nightEnd, getString(R.string.nightEndDesc), top = 8) { time("nightEnd", 7) }
             SettingsRow("sleepDay", R.string.notifDay, sounds[values["sleepDay"] as? Int ?: 0], top = 8) { mode(false) }
             SettingsRow("sleepNight", R.string.notifNight, sounds[values["sleepNight"] as? Int ?: 0], top = 8, divider = false) { mode(true) }
         }
@@ -42,30 +41,20 @@ class SettingsAmpm : Fragment(), TimePickerDialog.OnTimeSetListener {
         requireActivity().setTitle(R.string.pref_header_ampm)
     }
 
-    override fun onResume() {
-        super.onResume()
-        // The picker restores its dial state, but its callback is not serialized.
-        childFragmentManager.fragments.filterIsInstance<TimePickerDialog>().forEach { it.setOnTimeSetListener(this) }
-    }
-
     private fun mode(night: Boolean) {
         ModeDialog().apply { arguments = Bundle().apply { putBoolean("night", night) } }
             .show(childFragmentManager, "mode")
     }
 
-    private fun time(key: String, default: Int, title: Int) {
+    private fun time(key: String, default: Int) {
+        if (childFragmentManager.findFragmentByTag(key) != null) return
         val hour = requireContext().getSharedPreferences("Settings", 0).getInt(key, default)
-        TimePickerDialog.newInstance(this, hour, 25, 0, true).apply {
-            enableMinutes(false)
-            setTitle(this@SettingsAmpm.getString(title))
+        HourPickerDialog().apply {
+            arguments = Bundle().apply {
+                putString("key", key)
+                putInt("hour", hour.takeIf { it in 0..23 } ?: default)
+            }
         }.show(childFragmentManager, key)
-    }
-
-    override fun onTimeSet(dialog: TimePickerDialog, hourOfDay: Int, minute: Int, second: Int) {
-        val key = dialog.tag
-        require(key == "nightStart" || key == "nightEnd")
-        require(hourOfDay in 0..23)
-        requireContext().getSharedPreferences("Settings", 0).edit().putInt(key, hourOfDay).apply()
     }
 
     class ModeDialog : DialogFragment() {

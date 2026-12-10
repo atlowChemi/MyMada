@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="hour_clock">בחירת שעה בשעון</string>
+    <string name="hour_next">השעה הבאה</string>
+    <string name="hour_previous">השעה הקודמת</string>
     <string name="app_name">דיווחי מגן דוד אדום</string>
     <string name="smsMoni">הפעלת האפליקציה ברקע</string>
     <string name="notiMoni">זיהוי התראות ברקע</string>

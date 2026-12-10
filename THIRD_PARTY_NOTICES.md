@@ -24,3 +24,22 @@ Upstream: <https://github.com/google/fonts/tree/main/apache/opensanshebrew>.
 The bundled files are identical to each other, but are not byte-identical to
 the current upstream Regular font; attribution above comes from the bundled
 files themselves.
+
+## MaterialDateTimePicker hour clock
+
+The hour-clock implementation under
+`apps/mymada/src/main/java/atlow/chemi/mymada/settings/` adapts the VERSION_2
+24-hour dial geometry, ring selection and layout from
+[MaterialDateTimePicker v4.2.3](https://github.com/wdullaer/MaterialDateTimePicker/tree/v4.2.3).
+Upstream sources: `RadialSelectorView.java`, `RadialPickerLayout.java`,
+`RadialTextsView.java`, `CircleView.java`, `TimePickerDialog.java` and the
+`mdtp_time_picker_dialog_v2` layouts/dimensions.
+
+Copyright (C) 2013 The Android Open Source Project.
+Copyright (C) 2016 Wouter Dullaert.
+Licensed under Apache-2.0; the complete license is packaged at
+`apps/mymada/src/main/assets/licenses/Apache-2.0.txt`.
+
+Changes: Kotlin/Compose, hour-only selection, Open Sans Hebrew text, accessible
+24-hour controls and caller-owned Settings persistence. Unused date, minute,
+second and AM/PM functionality is not copied.
