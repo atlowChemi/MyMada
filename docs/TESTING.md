@@ -1,5 +1,19 @@
 # Build and verify locally
 
+## Custom alert sound vibration (#285)
+
+`CallAlertPlaybackTest` checks alarm audio attributes, muted audio haptic channels
+on API29+, and the existing playback/loop/volume cleanup behavior. Both popup and
+overlay waveforms use explicit alarm attributes. Hardware acceptance is pending:
+on the affected phone, select “meet”, enable vibration and disable vibration by
+phone status. Test normal/vibrate/silent modes, with looping off and on, in both
+popup and floating-widget routes. Expect five 900ms pulses with 200ms gaps, or
+that pattern repeated until stopped. Also check default sound and vibration off.
+Capture `adb -s <serial> shell dumpsys vibrator_manager`: the app waveform should
+have ALARM usage and must not be `cancelled_superseded` by audio-associated haptics.
+Explicit audio haptic muting may still need an OEM-specific follow-up; emulator
+playback checks alone cannot establish physical-device acceptance.
+
 ## Complete shared-dialog migration
 
 Application source has no AppCompat alert constructors. Fragment-owned prompts

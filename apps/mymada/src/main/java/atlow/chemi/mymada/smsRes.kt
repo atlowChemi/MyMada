@@ -20,6 +20,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import atlow.chemi.mymada.calls.CallAlerts
 import atlow.chemi.mymada.calls.CallAlertPlayback
+import atlow.chemi.mymada.calls.callAlertAudioAttributes
 import atlow.chemi.mymada.calls.CallEvent
 import atlow.chemi.mymada.calls.CallText
 import atlow.chemi.mymada.calls.CallPopupScreen
@@ -64,7 +65,7 @@ class smsRes : AppCompatActivity() {
         vibrator = getSystemService(Vibrator::class.java)
         val decision = CallAlerts.decide(preferences.all, event.type, now.get(Calendar.HOUR_OF_DAY), audio?.ringerMode ?: -1, false)
         val loop = preferences.getBoolean("loop", false)
-        if (decision.popupVibrate) vibrator?.vibrate(longArrayOf(0, 900, 200, 900, 200, 900, 200, 900, 200, 900, 200), if (loop) 0 else -1)
+        if (decision.popupVibrate) vibrator?.vibrate(longArrayOf(0, 900, 200, 900, 200, 900, 200, 900, 200, 900, 200), if (loop) 0 else -1, callAlertAudioAttributes())
         if (decision.sound) {
             playback = CallAlertPlayback(this).also {
                 it.play(Uri.parse(if (decision.customSound) decision.ringtone else "android.resource://$packageName/${R.raw.alert}"), loop)

@@ -1,8 +1,10 @@
 package atlow.chemi.mymada.calls
 
 import android.media.AudioManager
+import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
 import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.R
 import org.junit.Assert.*
@@ -43,6 +45,10 @@ class CallAlertPlaybackTest {
     }
 
     @Test fun completionFailureAndLoopStopRestoreVolume() = fixture { owner, original, selected ->
+        val attributes = callAlertAudioAttributes()
+        assertEquals(AudioAttributes.USAGE_ALARM, attributes.usage)
+        assertEquals(AudioAttributes.CONTENT_TYPE_SONIFICATION, attributes.contentType)
+        if (Build.VERSION.SDK_INT >= 29) assertTrue(attributes.areHapticChannelsMuted())
         instrumentation.runOnMainSync {
             owner.play(alert, false)
             val completed = requireNotNull(player(owner))
