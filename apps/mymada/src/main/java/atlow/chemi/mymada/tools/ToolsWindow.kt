@@ -109,7 +109,7 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
         activity.setContent {
             var detecting by remember { mutableStateOf(preferences.getBoolean("Mapp", false)) }
             DetectionStateEffect(preferences) { detecting = it }
-            MaterialTheme(typography = atlow.chemi.mymada.ui.AppTypography) {
+            atlow.chemi.mymada.ui.AppTheme {
                 val drawer = rememberDrawerState(DrawerValue.Closed)
                 val openingOrOpen = drawer.targetValue == DrawerValue.Open
                 val scope = rememberCoroutineScope()

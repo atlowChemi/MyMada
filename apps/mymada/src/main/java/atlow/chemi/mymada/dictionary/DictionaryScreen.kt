@@ -63,7 +63,7 @@ internal fun DictionaryScreen(model: DictionaryModel, query: String, addRequest:
             model.consumeSuccess()
         }
     }
-    MaterialTheme(typography = atlow.chemi.mymada.ui.AppTypography) {
+    atlow.chemi.mymada.ui.AppTheme {
         Column(Modifier.fillMaxSize()) {
             val status = when {
                 model.readError -> R.string.dictionary_read_error

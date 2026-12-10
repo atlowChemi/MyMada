@@ -1,12 +1,20 @@
 package atlow.chemi.mymada.ui
 
 import androidx.compose.material3.Typography
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import atlow.chemi.mymada.R
 
 /** One family for app-owned text; retain Material's sizes, weights and line heights. */
 internal val AppFont = FontFamily(Font(R.font.opensans_hebrew))
+@Composable
+internal fun AppTheme(content: @Composable () -> Unit) {
+    MaterialTheme(typography = AppTypography, content = content)
+}
+
+// Material3 1.4 has no default-font-family constructor; keep the role mapping here.
 internal val AppTypography = Typography().let {
     it.copy(
         displayLarge = it.displayLarge.copy(fontFamily = AppFont),

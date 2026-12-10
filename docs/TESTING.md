@@ -1,5 +1,11 @@
 # Build and verify locally
 
+`ui/AppTypography.kt` owns the app font and `AppTheme` used by screen roots and
+previews. Material3 1.4 requires explicit typography-role copies; keep those in
+one place. `AppTypographyTest` checks that every role retains its original metrics
+and weight while using Open Sans Hebrew. Integration screens retain their palette
+and tracking overrides on top of this same typography.
+
 ## Shared fragment Compose host (#259)
 
 `fragments/FragmentContent.kt` is the former `settingsContent` helper, moved and

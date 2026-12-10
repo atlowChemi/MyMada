@@ -92,7 +92,7 @@ object HomeContent {
                     banner.pause()
                 }
             }
-            MaterialTheme(typography = atlow.chemi.mymada.ui.AppTypography) {
+            atlow.chemi.mymada.ui.AppTheme {
                 HomeScreen(detecting, {
                     activity.onOptionsItemSelected(detection)
                     detecting = detection.isChecked
@@ -204,5 +204,5 @@ private fun HomeTile(label: Int, image: Int, position: Int, height: Float, fontS
 @Preview(name = "English landscape", locale = "en", widthDp = 640, heightDp = 360)
 @Composable
 private fun HomePreview() {
-    MaterialTheme(typography = atlow.chemi.mymada.ui.AppTypography) { HomeScreen(false, {}, {}, {}) }
+    atlow.chemi.mymada.ui.AppTheme { HomeScreen(false, {}, {}, {}) }
 }

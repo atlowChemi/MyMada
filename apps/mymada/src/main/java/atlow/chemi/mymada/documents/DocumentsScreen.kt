@@ -61,7 +61,7 @@ internal fun DocumentsScreen(kind: DocumentKind,
             loading = false
         }
     }
-    MaterialTheme(typography = atlow.chemi.mymada.ui.AppTypography) {
+    atlow.chemi.mymada.ui.AppTheme {
         Column(Modifier.fillMaxSize().then(if (document != null) Modifier.background(Color.White) else Modifier)) {
             if (loading && document == null) {
                 Box(Modifier.fillMaxSize().testTag("documentLoading"), contentAlignment = Alignment.Center) {
