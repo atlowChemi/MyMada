@@ -53,7 +53,7 @@ internal fun AppAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Compos
             dismissButton?.invoke()
             confirmButton()
         }) {
-            Box(Modifier.padding(horizontal = 24.dp)) { text() }
+            Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp), propagateMinConstraints = true) { text() }
         }
     }
 }
