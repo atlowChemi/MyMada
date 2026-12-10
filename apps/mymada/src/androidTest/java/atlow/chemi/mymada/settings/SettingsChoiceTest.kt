@@ -56,10 +56,34 @@ class SettingsChoiceTest {
                         if (error != null) throw error
                         val title = view as android.widget.TextView
                         assertEquals(androidx.core.content.res.ResourcesCompat.getFont(title.context, R.font.opensans_hebrew), title.typeface)
+                        if (android.os.Build.VERSION.SDK_INT >= 35) assertFalse(title.isLocalePreferredLineHeightForMinimumUsed)
+                        if (android.os.Build.VERSION.SDK_INT >= 33) assertEquals(
+                            android.text.BoringLayout.isBoring(title.text, title.paint) == null || title.lineCount > 1,
+                            title.isFallbackLineSpacing)
                     }
                 onView(androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button2))
                     .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).check { view, error ->
                         if (error != null) throw error
+                        // Independently inflate the button in the activity's content viewport.
+                        // This negative-only dialog must keep its themed minimum after recreation.
+                        val button = view as android.widget.Button
+                        scenario.onActivity { activity ->
+                            val config = android.content.res.Configuration(activity.resources.configuration)
+                            if (android.os.Build.VERSION.SDK_INT >= 35) {
+                                val decor = activity.window.decorView
+                                val bars = androidx.core.view.ViewCompat.getRootWindowInsets(decor)!!
+                                    .getInsetsIgnoringVisibility(androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                                        androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+                                config.screenHeightDp = ((decor.height - bars.top - bars.bottom) /
+                                    activity.resources.displayMetrics.density).toInt()
+                            }
+                            val theme = androidx.appcompat.view.ContextThemeWrapper(
+                                activity.createConfigurationContext(config), R.style.SettingsNativeAlertTheme)
+                            val reference = androidx.appcompat.widget.AppCompatButton(theme, null,
+                                androidx.appcompat.R.attr.buttonBarButtonStyle)
+                            assertEquals(reference.minHeight, button.minHeight)
+                            assertEquals(reference.minimumHeight, button.minimumHeight)
+                        }
                         if (android.os.Build.VERSION.SDK_INT == 37 && view.resources.displayMetrics.density == 2.625f &&
                             view.resources.configuration.fontScale == 1f) assertEquals(126, view.height)
                     }.perform(click())

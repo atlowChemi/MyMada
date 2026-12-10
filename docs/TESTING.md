@@ -25,6 +25,14 @@ but retains its inline host to avoid overlapping the concurrent dialog audit
 None needs a generalized host API for this cleanup. This removes source duplication only;
 APK-size and runtime effects require separate measurements under #86.
 
+## Shared native dialog metrics
+
+See [the dialog audit](DIALOG-METRICS.md) for adjusted and unadjusted callers,
+intentional exceptions and unresolved visual consistency gaps. Existing Home,
+Settings choice/mode/sound, Contractions and Dictionary regressions cover the
+shared native corrections. Settings choice also checks negative-only action
+minima against an independent native reference and retained title spacing.
+
 ## Shared tool catalog
 
 `ToolCatalogTest` independently fixes the nine persisted `Tools` keys, label IDs

@@ -8,6 +8,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentActivity
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.restoreNativeActionMinimumHeight
+import atlow.chemi.mymada.ui.restoreNativeDialogLineSpacing
 import atlow.chemi.mymada.helpers.LocalHelper
 import java.util.Locale
 
@@ -68,32 +70,9 @@ class SettingsChoiceDialog : DialogFragment() {
 
 /** Target29 used locale-independent minimums and fallback spacing only for wrapped text. */
 internal fun restoreNativeAlertTextMetrics(alert: AlertDialog) {
-    if (Build.VERSION.SDK_INT >= 35) {
-        // Target35 counts system bars in screenHeightDp, selecting AppCompat's taller h720dp actions.
-        val context = alert.context
-        val metrics = context.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics
-        val bars = metrics.windowInsets.getInsetsIgnoringVisibility(
-            android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
-        val legacy = android.content.res.Configuration(context.resources.configuration).apply {
-            screenHeightDp = ((metrics.bounds.height() - bars.top - bars.bottom) / context.resources.displayMetrics.density).toInt()
-        }
-        val theme = androidx.appcompat.view.ContextThemeWrapper(context.createConfigurationContext(legacy), R.style.SettingsNativeAlertTheme)
-        val attributes = theme.obtainStyledAttributes(null, intArrayOf(android.R.attr.minHeight), androidx.appcompat.R.attr.buttonBarButtonStyle, 0)
-        val minimum = attributes.getDimensionPixelSize(0, 0)
-        attributes.recycle()
-        listOfNotNull(alert.getButton(AlertDialog.BUTTON_NEGATIVE), alert.getButton(AlertDialog.BUTTON_POSITIVE)).forEach {
-            it.minHeight = minimum
-            it.minimumHeight = minimum
-        }
-    }
+    alert.restoreNativeActionMinimumHeight(theme = R.style.SettingsNativeAlertTheme, fallback = 0)
     listOfNotNull(alert.findViewById<TextView>(androidx.appcompat.R.id.alertTitle),
         alert.getButton(AlertDialog.BUTTON_NEGATIVE), alert.getButton(AlertDialog.BUTTON_POSITIVE)).forEach { text ->
-        if (Build.VERSION.SDK_INT >= 35) text.setLocalePreferredLineHeightForMinimumUsed(false)
-        if (Build.VERSION.SDK_INT >= 33) {
-            fun updateSpacing() = text.setFallbackLineSpacing(
-                android.text.BoringLayout.isBoring(text.text, text.paint) == null || text.lineCount > 1)
-            updateSpacing()
-            text.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateSpacing() }
-        }
+        text.restoreNativeDialogLineSpacing()
     }
 }

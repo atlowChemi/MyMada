@@ -14,6 +14,7 @@ import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentActivity
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import atlow.chemi.mymada.*
+import atlow.chemi.mymada.ui.restoreNativeActionMinimumHeight
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
@@ -94,7 +95,7 @@ class HomeActions(private val activity: FragmentActivity,
         override fun onStart() {
             super.onStart()
             val dialog = requireDialog() as AlertDialog
-            dialog.restoreHomeActionMinimumHeight(requireActivity())
+            dialog.restoreNativeActionMinimumHeight(requireActivity())
             val font = Typeface.createFromAsset(requireContext().assets, "fonts/opensanshebrew.ttf")
             dialog.findViewById<TextView>(android.R.id.message)?.typeface = font
             dialog.findViewById<TextView>(android.R.id.title)?.typeface = font
