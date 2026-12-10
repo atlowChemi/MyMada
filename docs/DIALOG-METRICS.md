@@ -12,8 +12,9 @@ All maintained app-owned dialogs now use `ui/AppDialog.kt`:
 - Home, detection, notification permission, audio access, rating and region/language
   choices use this same content. Dictionary details/edit/add and contraction
   recovery/delete/empty-delete now use `AppAlertDialog`.
-- Delay, volume and day/night mode call the shared content directly; the
-  Settings-specific dialog wrappers and unused native metrics helper are removed.
+- Delay, volume and day/night mode use `SettingsDialogContent`, a thin wrapper
+  sharing Settings actions over `AppDialogContent`. The unused native metrics
+  helper is removed.
 - The medical picker supplies its search field and bounded `LazyColumn` as custom
   content with `scrollContent=false`; its catalog owns scrolling. Immediate
   selection publication, order, query/selection restoration and IME resize remain.

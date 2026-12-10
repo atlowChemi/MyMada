@@ -71,10 +71,8 @@ class SettingsAmpm : Fragment(), TimePickerDialog.OnTimeSetListener {
             val night = requireArguments().getBoolean("night")
             val preferences = requireContext().getSharedPreferences("Settings", 0)
             return composeDialog(R.id.compose_mode_dialog) {
-                AppDialogContent(getString(if (night) R.string.notifNight else R.string.notifDay),
-                    Modifier.testTag("settings-dialog"), buttons = {
-                        AppDialogButton(R.string.ret, "dialog-cancel") { dismiss() }
-                    }) {
+                SettingsDialogContent(title = getString(if (night) R.string.notifNight else R.string.notifDay),
+                    cancel = { dismiss() }) {
                     resources.getStringArray(R.array.ampm).forEachIndexed { index, text ->
                         val selected = preferences.getInt(if (night) "sleepNight" else "sleepDay", 0) == index
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("mode-$index")

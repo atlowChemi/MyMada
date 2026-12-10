@@ -40,6 +40,17 @@ import androidx.fragment.app.DialogFragment
 import androidx.core.content.res.ResourcesCompat
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.fragments.fragmentContent
+import atlow.chemi.mymada.ui.AppDialogContent
+import atlow.chemi.mymada.ui.AppDialogButton
+
+/** Settings actions compose on the shared app dialog presentation. */
+@Composable internal fun SettingsDialogContent(title: String? = null, cancel: () -> Unit,
+    confirmLabel: Int? = null, confirm: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    AppDialogContent(title, Modifier.testTag("settings-dialog"), buttons = {
+        AppDialogButton(R.string.ret, "dialog-cancel", onClick = cancel)
+        if (confirmLabel != null) AppDialogButton(confirmLabel, "dialog-confirm", onClick = confirm)
+    }, content = content)
+}
 
 @Composable internal fun SharedPreferences.observeSettings(): Map<String, *> {
     var values by remember(this) { mutableStateOf(all) }
