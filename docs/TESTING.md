@@ -17,6 +17,10 @@ keys, restored numeric drafts, confirm/cancel/Back/outside dismissal, both
 preference keys and default hours. Its large-text check uses system font scale
 2.0 and restores the original setting in `finally`.
 Both clock tests also assert the shared header/action font and action minimums.
+`hourDialogsOpenAndRestoreWithoutChangingPreferences` is a non-mutating device
+smoke check for both entry rows and recreation. It covers the shared-host
+integration regression: `STYLE_NO_TITLE` requested a window feature after
+`composeDialog` installed content; the clock now uses `STYLE_NORMAL`.
 
 The original library fixture is retained in commit `b96f9386`, with screenshot
 prefix `clock-baseline-`; replacement captures use `clock-compose-`. Keep their

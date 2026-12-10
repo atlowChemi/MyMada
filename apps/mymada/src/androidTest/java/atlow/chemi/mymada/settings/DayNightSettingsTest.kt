@@ -29,6 +29,24 @@ class DayNightSettingsTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
+    @Test fun hourDialogsOpenAndRestoreWithoutChangingPreferences() {
+        val preferences = context.getSharedPreferences("Settings", 0)
+        val before = preferences.all.filterKeys { it == "nightStart" || it == "nightEnd" }
+        ActivityScenario.launch(SettingsPage::class.java).use { scenario ->
+            scenario.onActivity { it.displayFragment(SettingsAmpm(), R.id.ampm) }
+            for ((key, default) in listOf("nightStart" to 23, "nightEnd" to 7)) {
+                compose.onNodeWithTag(key).performScrollTo().performClick()
+                assertHour(preferences.getInt(key, default))
+                scenario.recreate()
+                compose.onNodeWithTag("hour-picker").assertIsDisplayed()
+                assertHour(preferences.getInt(key, default))
+                compose.onNodeWithTag("hour-cancel").performScrollTo().performClick()
+                compose.onNodeWithTag("hour-picker").assertDoesNotExist()
+                assertEquals(before, preferences.all.filterKeys { it == "nightStart" || it == "nightEnd" })
+            }
+        }
+    }
+
     @Test fun hourClockTouchDragAccessibilityAndKeyboard() {
         val preferences = context.getSharedPreferences("Settings", 0)
         for (language in listOf("en", "he")) for (landscape in listOf(false, true)) {

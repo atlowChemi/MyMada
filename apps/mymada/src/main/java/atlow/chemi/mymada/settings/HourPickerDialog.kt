@@ -63,7 +63,9 @@ class HourPickerDialog : DialogFragment() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        setStyle(STYLE_NO_TITLE, 0)
+        // composeDialog installs content in onCreateDialog; STYLE_NO_TITLE would
+        // request a window feature afterwards in DialogFragment.setupDialog.
+        setStyle(STYLE_NORMAL, R.style.AlertDialogStyle)
         require(requireArguments().getString("key") in listOf("nightStart", "nightEnd"))
         hour = state?.getInt("hour") ?: requireArguments().getInt("hour")
         require(hour in 0..23)
