@@ -20,6 +20,7 @@ import com.wdullaer.materialdatetimepicker.time.TimePickerDialog
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
+import kotlin.math.roundToInt
 
 class DayNightSettingsTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -58,8 +59,10 @@ class DayNightSettingsTest {
                             if (hour == 0 || hour > 12) .60f else .83f
                         val radians = hour % 12 * Math.PI / 6
                         android.util.Log.i("HourClockBaseline", "touch hour=$hour location=${location.toList()} size=${view.width}x${view.height} radius=$radius")
-                        floatArrayOf(location[0] + view.width / 2f + radius * kotlin.math.sin(radians).toFloat(),
-                            location[1] + view.height / 2f - radius * kotlin.math.cos(radians).toFloat())
+                        // Upstream asin(opposite / hypotenuse) can exceed 1 through float rounding
+                        // on a fractional vertical-axis tap, mapping midnight to 21. Use pixel centers.
+                        floatArrayOf((location[0] + view.width / 2f + radius * kotlin.math.sin(radians).toFloat()).roundToInt().toFloat(),
+                            (location[1] + view.height / 2f - radius * kotlin.math.cos(radians).toFloat()).roundToInt().toFloat())
                     }
                     onView(withId(dialId)).inRoot(isDialog()).perform(androidx.test.espresso.action.GeneralClickAction(
                         androidx.test.espresso.action.Tap.SINGLE, coordinates,
