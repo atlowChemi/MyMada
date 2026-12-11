@@ -38,6 +38,11 @@ class SoundSettingsTest {
             .putString("NuRi", "content://original/tone").commit()
         context.getSharedPreferences("permissionStatus", 0).edit().putBoolean(permission, true).commit()
         ActivityScenario.launch(SettingsPage::class.java).use { scenario ->
+            // Configured custom sounds need access even with detection off.
+            compose.onNodeWithTag("permission-audio").assertExists()
+            compose.onNodeWithTag("dialog-negative").performClick()
+            compose.onNodeWithTag("permission-guide").assertDoesNotExist()
+            assertTrue(preferences.getBoolean("NappT4", false))
             scenario.onActivity {
                 it.displayFragment(SettingsNotificationsSounds(), R.id.soundAndVib)
             }
