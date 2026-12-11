@@ -10,6 +10,8 @@ import android.os.*
 import android.provider.Settings
 import android.service.quicksettings.TileService
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import androidx.core.app.PendingIntentCompat
 import androidx.core.app.ServiceCompat
@@ -138,7 +140,8 @@ class MetroService : Service() {
     companion object {
         private const val STOP = "metronome.stop"
         const val STATE_CHANGED = "atlow.chemi.mymada.metronome.STATE_CHANGED"
-        @JvmField @Volatile var running = false
+        // Glance keeps its composition alive between broadcasts; observe playback changes.
+        var running by androidx.compose.runtime.mutableStateOf(false)
 
         @JvmStatic fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, MetroService::class.java))
