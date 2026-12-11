@@ -1,0 +1,16 @@
+<resources>
+    <item name="toolbar" type="id" />
+    <item name="viewpager" type="id" />
+    <item name="nameTil" type="id" />
+    <item name="definitionTil" type="id" />
+    <item name="wordName" type="id" />
+    <item name="wordDefinition" type="id" />
+    <item name="root_container" type="id" />
+    <item name="collapse_view" type="id" />
+    <item name="close_floating_view" type="id" />
+    <item name="floating_widget_image_view" type="id" />
+    <item name="close_expanded_view" type="id" />
+    <item name="open_activity_button" type="id" />
+    <item name="remove_relativelayout" type="id" />
+    <item name="remove_img" type="id" />
+</resources>

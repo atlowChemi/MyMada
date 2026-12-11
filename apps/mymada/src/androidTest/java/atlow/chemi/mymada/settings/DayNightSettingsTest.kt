@@ -171,6 +171,8 @@ class DayNightSettingsTest {
                     capture("clock-compose-large-$language-$landscape")
                     compose.onNodeWithTag("hour-confirm").performClick()
                     assertEquals(12, preferences.getInt("nightEnd", -1))
+                    // Finish the stop transition before API24's finish-after-visible teardown.
+                    scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
                 }
             }
         } finally {

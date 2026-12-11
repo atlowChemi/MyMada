@@ -124,6 +124,9 @@ class ContractionRecoveryTest {
                 choose(R.string.ok)
                 compose.waitForIdle()
             }
+            // API24 can leave finish-after-visible pending when close() follows a
+            // dialog dismissal. Complete the stop transition before requesting destroy.
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         }
     }
 

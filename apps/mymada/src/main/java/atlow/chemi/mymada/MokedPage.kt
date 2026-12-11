@@ -7,6 +7,9 @@ import android.os.Build
 import android.os.Bundle
 import android.view.MenuItem
 import android.view.View
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
 import androidx.compose.foundation.background
@@ -37,10 +40,11 @@ class MokedPage : AppCompatActivity() {
     private var selected by mutableIntStateOf(1)
     private var prompt by mutableStateOf(false)
     private lateinit var detection: MenuItem
+    private lateinit var pager: ViewPager
     private fun page(index: Int) = if (SettingsPage.isRTL()) 2 - index else index
     fun selectPage(index: Int, smooth: Boolean = false) {
         require(index in 0..2)
-        findViewById<ViewPager>(R.id.viewpager).setCurrentItem(page(index), smooth)
+        pager.setCurrentItem(page(index), smooth)
     }
     val currentPage: Int get() = selected
     private val preferences by lazy { getSharedPreferences("Settings", 0) }
@@ -57,12 +61,12 @@ class MokedPage : AppCompatActivity() {
         }
         val label = packageManager.getActivityInfo(componentName, PackageManager.GET_META_DATA).labelRes
         if (label != 0) setTitle(label)
-        setContentView(R.layout.activity_moked_page)
+        enableEdgeToEdge()
         val menu = PopupMenu(this, View(this)).menu
         menuInflater.inflate(R.menu.popup_menu, menu)
         detection = menu.findItem(R.id.one).apply { isCheckable = true }
         prompt = savedInstanceState?.getBoolean("dispatch-region-prompt") ?: !preferences.getBoolean("pickedMoked", false)
-        val pager = findViewById<ViewPager>(R.id.viewpager)
+        pager = ViewPager(this).apply { id = R.id.viewpager }
         // Native pager is the fragment-state/swipe bridge. Host bars and prompt are Compose.
         // The outer CoordinatorLayout owns system bars; prevent pre-R redispatch loops.
         if (Build.VERSION.SDK_INT < 30) pager.setOnApplyWindowInsetsListener { _, insets -> insets.consumeSystemWindowInsets().consumeStableInsets() }
@@ -78,7 +82,9 @@ class MokedPage : AppCompatActivity() {
         pager.addOnPageChangeListener(object : ViewPager.SimpleOnPageChangeListener() {
             override fun onPageSelected(position: Int) { selected = page(position) }
         })
-        findViewById<ComposeView>(R.id.dispatch_header).setContent {
+        setContent {
+          Column(Modifier.fillMaxSize().background(colorResource(R.color.ColorPrimary))
+              .windowInsetsPadding(WindowInsets.safeDrawing)) {
             var detecting by remember { mutableStateOf(preferences.getBoolean("Mapp", false)) }
             DetectionStateEffect(preferences, detection) { detecting = it }
             atlow.chemi.mymada.integrations.IntegrationTheme {
@@ -123,6 +129,8 @@ class MokedPage : AppCompatActivity() {
                         startActivity(Intent(this@MokedPage, SettingsPage::class.java).putExtra("pickMoked", true))
                     }) { Text(getString(R.string.goToSet)) } })
             }
+            AndroidView(factory = { pager }, modifier = Modifier.fillMaxWidth().weight(1f))
+          }
         }
     }
     override fun onSaveInstanceState(outState: Bundle) {

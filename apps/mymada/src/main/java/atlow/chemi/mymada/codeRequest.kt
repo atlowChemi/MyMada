@@ -3,6 +3,7 @@ package atlow.chemi.mymada
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import atlow.chemi.mymada.ui.activityContent
 import android.view.Menu
 import android.view.MenuItem
 import androidx.appcompat.app.AppCompatActivity
@@ -22,12 +23,9 @@ class codeRequest : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setTitle(R.string.title_activity_code)
-        setContentView(R.layout.activity_code_request)
-        setSupportActionBar(findViewById<Toolbar>(R.id.toolbar))
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
         model = ViewModelProvider(this)[ActivationModel::class.java]
         val ui = androidx.compose.runtime.mutableStateOf(model.state.value!!)
-        findViewById<androidx.compose.ui.platform.ComposeView>(R.id.activation_request_content).setContent {
+        activityContent {
             DetectionStateEffect(getSharedPreferences("Settings", 0)) { enabled ->
                 detection?.let { DetectionControls.render(it, enabled) }
             }

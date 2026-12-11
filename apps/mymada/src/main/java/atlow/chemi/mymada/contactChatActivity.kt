@@ -3,6 +3,7 @@ package atlow.chemi.mymada
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import atlow.chemi.mymada.ui.activityContent
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -27,13 +28,10 @@ class contactChatActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         // Resize the weighted conversation above the IME instead of panning the toolbar away.
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        setContentView(R.layout.activity_contact_chat)
         setTitle(R.string.title_activity_contact)
-        setSupportActionBar(findViewById<Toolbar>(R.id.toolbar))
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
         model = ViewModelProvider(this)[ChatModel::class.java]
         val ui = androidx.compose.runtime.mutableStateOf(model.state.value!!)
-        findViewById<androidx.compose.ui.platform.ComposeView>(R.id.chat_content).setContent {
+        activityContent {
             DetectionStateEffect(getSharedPreferences("Settings", 0)) { enabled ->
                 detection?.let { DetectionControls.render(it, enabled) }
             }

@@ -139,6 +139,10 @@
         <item name="colorControlActivated">@color/ColorAqua</item>
     </style>
 
+    <style name="OxygenSpinnerTheme">
+        <item name="spinnerStyle">@style/Widget.AppCompat.Spinner.Underlined</item>
+    </style>
+
     <style name="AlertDialogStyle" parent="Theme.AppCompat.Light.Dialog.Alert">
         <!-- Used for the buttons -->
         <item name="fontFamily">@font/opensans_hebrew</item>

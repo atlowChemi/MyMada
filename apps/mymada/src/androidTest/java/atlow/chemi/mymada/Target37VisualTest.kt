@@ -30,12 +30,20 @@ class Target37VisualTest {
     private val context = instrumentation.targetContext
 
     @Test fun activationLayoutsKeepToolbarBelowStatusBar() {
-        for (layout in listOf(R.layout.activity_not_mada, R.layout.activity_code_c, R.layout.activity_code_request)) {
-            ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
+        for (screen in listOf(lockPage::class.java, codeC::class.java, codeRequest::class.java)) {
+            ActivityScenario.launch(screen).use { scenario ->
                 compose.waitForIdle()
-                scenario.onActivity { it.setContentView(layout) }
-                compose.waitForIdle()
-                capture(scenario, "activation-layout-$layout")
+                if (screen == codeRequest::class.java) {
+                    compose.onNodeWithTag("activation-request-confirm").assertIsDisplayed().performClick()
+                }
+                if (screen == lockPage::class.java) {
+                    for (tag in listOf("volunteer-official", "volunteer-code", "volunteer-request")) {
+                        compose.onNodeWithTag(tag).assertIsDisplayed().assertHasClickAction()
+                    }
+                    scenario.recreate()
+                    compose.onNodeWithTag("volunteer-code").assertIsDisplayed().assertHasClickAction()
+                }
+                capture(scenario, "activation-${screen.simpleName}")
             }
         }
     }

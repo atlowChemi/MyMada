@@ -43,7 +43,9 @@ internal fun OxygenScreen() {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val inputs: @Composable ColumnScope.() -> Unit = {
             AndroidView(factory = { context ->
-                (LayoutInflater.from(context).inflate(R.layout.oxygen_tank_selector, null) as Spinner).apply {
+                androidx.appcompat.widget.AppCompatSpinner(
+                    androidx.appcompat.view.ContextThemeWrapper(context, R.style.OxygenSpinnerTheme),
+                    null, androidx.appcompat.R.attr.spinnerStyle, Spinner.MODE_DROPDOWN).apply {
                     id = R.id.OxyTypeS
                     adapter = ArrayAdapter(context, android.R.layout.simple_spinner_item,
                         resources.getStringArray(R.array.oxySizes)).apply {
