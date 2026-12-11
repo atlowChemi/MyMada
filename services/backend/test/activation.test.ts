@@ -15,7 +15,10 @@ await test('activation SQL enforces history, atomic decisions, fixed expiry and 
   try {
     db.exec('PRAGMA foreign_keys = ON');
     db.exec(migration);
-    const now = Date.now();
+    const now = Math.floor(Date.now() / 1000) * 1000;
+    let clock = now;
+    // Freeze the SQL clock to exercise the exact expiry boundary without sleeping.
+    db.function('unixepoch', (_mode: unknown) => clock / 1000);
     const submit = (id: string, uid: string, created = now) =>
       db
         .prepare(`INSERT INTO access_requests
@@ -43,7 +46,7 @@ await test('activation SQL enforces history, atomic decisions, fixed expiry and 
         .run(id, 'b'.repeat(64), value.repeat(64));
 
     submit('one', 'alice');
-    assert.throws(() => submit('duplicate', 'alice'), /UNIQUE/);
+    assert.throws(() => submit('duplicate', 'alice'), /active_request_exists/);
     submit('other', 'bob');
     assert.throws(() => credentials('one'), /approved/);
     assert.equal(reject('one').changes, 1);
@@ -51,16 +54,16 @@ await test('activation SQL enforces history, atomic decisions, fixed expiry and 
     submit('two', 'alice');
     assert.equal(approve('two').changes, 1);
     credentials('two');
-    assert.throws(() => submit('three', 'alice'), /UNIQUE/);
+    assert.throws(() => submit('three', 'alice'), /active_request_exists/);
     assert.throws(
       () => db.prepare("UPDATE access_requests SET status='expired' WHERE id='two'").run(),
-      /not_expired/,
+      /invalid_request_transition/,
     );
     assert.throws(
       () =>
         db
           .prepare(
-            "UPDATE access_requests SET status='activated', activated_at=?, expires_at=expires_at+1 WHERE id='two'",
+            "UPDATE access_requests SET activated_at=?, expires_at=expires_at+1 WHERE id='two'",
           )
           .run(now),
       /immutable/,
@@ -69,7 +72,7 @@ await test('activation SQL enforces history, atomic decisions, fixed expiry and 
       () =>
         db
           .prepare(
-            "UPDATE access_requests SET installation_uid='mallory', status='activated', activated_at=? WHERE id='two'",
+            "UPDATE access_requests SET installation_uid='mallory', activated_at=? WHERE id='two'",
           )
           .run(now),
       /immutable/,
@@ -78,14 +81,18 @@ await test('activation SQL enforces history, atomic decisions, fixed expiry and 
     // A failed transaction rolls back both the state transition and its companion writes.
     db.exec('BEGIN');
     db.prepare(
-      "UPDATE access_requests SET status='activated', activated_at=? WHERE id='two' AND status='approved'",
+      "UPDATE access_requests SET activated_at=? WHERE id='two' AND status='approved' AND activated_at IS NULL",
     ).run(now);
     assert.throws(() => credentials('two'), /approved|UNIQUE/);
     db.exec('ROLLBACK');
     assert.equal(status('two'), 'approved');
+    assert.equal(
+      db.prepare("SELECT activated_at FROM access_requests WHERE id='two'").get()?.activated_at,
+      null,
+    );
     db.exec('BEGIN');
     db.prepare(
-      "UPDATE access_requests SET status='activated', activated_at=? WHERE id='two' AND status='approved'",
+      "UPDATE access_requests SET activated_at=? WHERE id='two' AND status='approved' AND activated_at IS NULL",
     ).run(now);
     db.prepare(
       "UPDATE activation_credentials SET consumed_at=? WHERE request_id='two' AND consumed_at IS NULL",
@@ -94,7 +101,7 @@ await test('activation SQL enforces history, atomic decisions, fixed expiry and 
     assert.equal(
       db
         .prepare(
-          "UPDATE access_requests SET status='activated', activated_at=? WHERE id='two' AND status='approved'",
+          "UPDATE access_requests SET activated_at=? WHERE id='two' AND status='approved' AND activated_at IS NULL",
         )
         .run(now).changes,
       0,
@@ -110,22 +117,24 @@ await test('activation SQL enforces history, atomic decisions, fixed expiry and 
       () => db.exec("UPDATE access_requests SET status='rejected' WHERE id='two'"),
       /invalid_request_transition/,
     );
-    assert.throws(() => submit('after-activation', 'alice'), /UNIQUE/);
+    assert.equal(
+      db.prepare("SELECT activated_at FROM access_requests WHERE id='two'").get()?.activated_at,
+      now,
+    );
+    assert.throws(
+      () => db.exec("UPDATE access_requests SET activated_at=NULL WHERE id='two'"),
+      /invalid_request_transition/,
+    );
+    assert.throws(() => submit('after-activation', 'alice'), /active_request_exists/);
 
     submit('old', 'carol', now - ttl - 10000);
     approve('old', now - ttl - 10000);
     assert.throws(
-      () =>
-        db
-          .prepare("UPDATE access_requests SET status='activated', activated_at=? WHERE id='old'")
-          .run(now - 20000),
+      () => db.prepare("UPDATE access_requests SET activated_at=? WHERE id='old'").run(now - 20000),
       /request_expired/,
     );
-    db.exec('BEGIN');
-    db.exec("UPDATE access_requests SET status='expired' WHERE id='old' AND status='approved'");
     submit('retry', 'carol');
-    db.exec('COMMIT');
-    assert.equal(status('old'), 'expired');
+    assert.equal(status('old'), 'approved'); // Reapplication never rewrites old history.
     assert.equal(status('retry'), 'pending');
     assert.equal(
       db.prepare("SELECT count(*) AS n FROM access_requests WHERE installation_uid='carol'").get()
@@ -136,6 +145,18 @@ await test('activation SQL enforces history, atomic decisions, fixed expiry and 
       () => db.exec("UPDATE access_requests SET status='pending' WHERE id='old'"),
       /invalid_request_transition/,
     );
+    submit('boundary', 'dave', now - ttl);
+    approve('boundary', now - ttl);
+    assert.throws(
+      () => db.prepare("UPDATE access_requests SET activated_at=? WHERE id='boundary'").run(now),
+      /request_expired/,
+    );
+    submit('boundary-retry', 'dave');
+    submit('not-yet', 'eve', now - ttl + 1);
+    approve('not-yet', now - ttl + 1);
+    assert.throws(() => submit('too-early', 'eve'), /active_request_exists/);
+    clock = now + ttl + 1;
+    assert.throws(() => submit('still-activated', 'alice'), /active_request_exists/);
   } finally {
     db.close();
   }
@@ -178,12 +199,14 @@ await test('D1 accepts the migration and rolls back conflicting batched requests
       (id,installation_uid,name,email,reason,status,created_at)
       VALUES (?, 'same-installation', 'Test', 'a@example.test', 'Test', 'pending', ?)`)
         .bind(id, Date.now());
-    await assert.rejects(db.batch([insert('first'), insert('second')]), /UNIQUE/);
+    await assert.rejects(db.batch([insert('first'), insert('second')]), /active_request_exists/);
     assert.equal(await db.prepare('SELECT count(*) FROM access_requests').first('count(*)'), 0);
-    await insert('first').run();
-    await assert.rejects(insert('second').run(), /UNIQUE/);
+    const results = await Promise.allSettled([insert('first').run(), insert('second').run()]);
+    assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
+    assert.equal(results.filter((result) => result.status === 'rejected').length, 1);
+    const winner = await db.prepare('SELECT id FROM access_requests').first<string>('id');
     await assert.rejects(
-      db.prepare("UPDATE access_requests SET status='activated' WHERE id='first'").run(),
+      db.prepare('UPDATE access_requests SET activated_at=0 WHERE id=?').bind(winner).run(),
       /invalid_request_transition/,
     );
   } finally {

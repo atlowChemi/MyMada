@@ -18,16 +18,22 @@ database ID for staging deployments.
 
 ## States and invariants
 
-New requests start `pending`. An administrator may change them to `approved` or
-`rejected`; approved requests may become `activated` or `expired`. Terminal rows
-are immutable through updates. Approval fixes issuance and expiry (72 hours,
+Persist only the review decision: `pending`, `approved`, or `rejected`.
+Activation is derived from `activated_at IS NOT NULL`; it is not another status.
+An administrator can review a pending request once. An unactivated approved row
+can receive its activation timestamp once. Rejected and activated rows are
+immutable through updates. Approval fixes issuance and expiry (72 hours,
 milliseconds), so resending never extends it. An activated installation cannot
 submit again. No revocation state exists.
 
-The partial unique index permits one pending, approved or activated row per
-installation. Reapplication first expires due approvals and then inserts a new
-row **in one D1 batch transaction**; a background expiry sweep is not required.
-Rejected/expired rows remain in history. Email is deliberately not unique.
+Expiry is derived as `status = 'approved' AND activated_at IS NULL AND expires_at <= now`;
+it is not a stored status. **Activation takes precedence over expiry**, permanently.
+An insert trigger checks for pending, activated or unexpired
+approved requests inside the write transaction. Concurrent submissions cannot
+both succeed. Reapplication inserts a new row without modifying the old approval;
+no expiry sweep or lazy expiry write is required. Read APIs should present an
+expired approval as expired. Rejected and expired requests remain in history.
+Email is deliberately not unique.
 
 Legacy rows have unique original keys, nullable original creation times, no UID,
 and status `rejected` regardless of the original flags. `legacy_record` retains
@@ -51,7 +57,8 @@ record on conflict, not silently overwrite changed source data.
   is implemented with the provider/delivery slice, before review is exposed.
 - Redemption (#299): verify the current authenticated owner, credential,
   expiry and attempt limit on the server. Conditional activation and credential
-  consumption commit in one transaction. Require the expected affected-row
+  consumption commit in one transaction; update the request only where
+  `status = 'approved' AND activated_at IS NULL`. Require the expected affected-row
   counts; a repeated successful owner redemption returns already-activated.
   Database lifecycle checks are not credential validation or authorization.
 - Credentials are private verifiers only: keyed SHA-256 for a short code, digest

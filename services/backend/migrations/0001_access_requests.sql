@@ -6,7 +6,7 @@ CREATE TABLE access_requests (
   name TEXT NOT NULL,
   email TEXT NOT NULL,
   reason TEXT NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'expired', 'activated')),
+  status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected')),
   created_at INTEGER CHECK (created_at >= 0),
   reviewed_at INTEGER,
   reviewed_by TEXT,
@@ -40,22 +40,31 @@ CREATE TABLE access_requests (
   CHECK (
     (status IN ('pending', 'rejected') AND issued_at IS NULL AND expires_at IS NULL AND activated_at IS NULL)
     OR
-    (status IN ('approved', 'expired', 'activated') AND issued_at IS NOT NULL
+    (status = 'approved' AND issued_at IS NOT NULL
       AND issued_at >= reviewed_at AND expires_at IS NOT NULL
       AND expires_at = issued_at + 259200000
-      AND ((status = 'activated' AND activated_at IS NOT NULL
-              AND activated_at >= issued_at AND activated_at < expires_at)
-           OR (status <> 'activated' AND activated_at IS NULL)))
+      AND (activated_at IS NULL
+           OR (activated_at >= issued_at AND activated_at < expires_at)))
   )
 ) STRICT;
 
--- Activated installations cannot apply again. Expire due approvals in the same
--- transaction before inserting a new request; never depend on a scheduled sweep.
-CREATE UNIQUE INDEX access_requests_one_active
-  ON access_requests(installation_uid)
-  WHERE status IN ('pending', 'approved', 'activated');
 CREATE INDEX access_requests_history ON access_requests(installation_uid, created_at);
 CREATE INDEX access_requests_queue ON access_requests(status, created_at);
+
+-- Expiry is derived, never persisted. This check runs inside the insert's write
+-- transaction, so concurrent submissions cannot both pass it.
+CREATE TRIGGER access_requests_one_active
+BEFORE INSERT ON access_requests
+WHEN NEW.legacy_key IS NULL AND EXISTS (
+  SELECT 1 FROM access_requests
+  WHERE installation_uid = NEW.installation_uid
+    AND (status = 'pending'
+      OR (status = 'approved' AND
+        (activated_at IS NOT NULL OR expires_at > unixepoch('subsec') * 1000)))
+)
+BEGIN
+  SELECT RAISE(ABORT, 'active_request_exists');
+END;
 
 CREATE TRIGGER access_requests_initial_state
 BEFORE INSERT ON access_requests
@@ -75,16 +84,15 @@ BEGIN
     THEN RAISE(ABORT, 'request_identity_is_immutable') END;
   SELECT CASE WHEN NOT (
     (OLD.status = 'pending' AND NEW.status IN ('approved', 'rejected'))
-    OR (OLD.status = 'approved' AND NEW.status IN ('activated', 'expired'))
+    OR (OLD.status = 'approved' AND NEW.status = 'approved'
+      AND OLD.activated_at IS NULL AND NEW.activated_at IS NOT NULL)
   ) THEN RAISE(ABORT, 'invalid_request_transition') END;
   SELECT CASE WHEN OLD.status = 'approved' AND (
     NEW.reviewed_at IS NOT OLD.reviewed_at OR NEW.reviewed_by IS NOT OLD.reviewed_by
     OR NEW.decision_reason IS NOT OLD.decision_reason
     OR NEW.issued_at IS NOT OLD.issued_at OR NEW.expires_at IS NOT OLD.expires_at
   ) THEN RAISE(ABORT, 'approval_is_immutable') END;
-  SELECT CASE WHEN NEW.status = 'expired' AND NEW.expires_at > unixepoch('subsec') * 1000
-    THEN RAISE(ABORT, 'request_not_expired') END;
-  SELECT CASE WHEN NEW.status = 'activated' AND NEW.expires_at <= unixepoch('subsec') * 1000
+  SELECT CASE WHEN NEW.activated_at IS NOT NULL AND NEW.expires_at <= unixepoch('subsec') * 1000
     THEN RAISE(ABORT, 'request_expired') END;
 END;
 
@@ -100,7 +108,7 @@ CREATE TRIGGER activation_credentials_approved_only
 BEFORE INSERT ON activation_credentials
 WHEN NEW.consumed_at IS NOT NULL OR NOT EXISTS (
   SELECT 1 FROM access_requests
-  WHERE id = NEW.request_id AND status = 'approved' AND legacy_key IS NULL
+  WHERE id = NEW.request_id AND status = 'approved' AND activated_at IS NULL AND legacy_key IS NULL
 )
 BEGIN
   SELECT RAISE(ABORT, 'credentials_require_approved_request');
@@ -115,6 +123,6 @@ BEGIN
     THEN RAISE(ABORT, 'invalid_credential_update') END;
   SELECT CASE WHEN NEW.consumed_at IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM access_requests
-    WHERE id = NEW.request_id AND status = 'activated' AND activated_at = NEW.consumed_at
+    WHERE id = NEW.request_id AND status = 'approved' AND activated_at = NEW.consumed_at
   ) THEN RAISE(ABORT, 'credential_consumption_requires_activation') END;
 END;
