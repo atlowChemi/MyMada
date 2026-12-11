@@ -233,7 +233,7 @@ def self_test(lanes)
     225 => %w[MokedPage.kt home/HomeContent.kt tools/ToolsWindow.kt ui/ScreenToolbar.kt]
   }
   selections = slices.to_h do |number, files|
-    paths = files.map { |file| main + file } + ['docs/TESTING.md']
+    paths = files.map { |file| main + file } + ['AGENTS.md']
     if number == 224
       paths += %w[ActivationIntegrationTest ChatIntegrationTest NativeDetectionAssertions].map do |name|
         android_test + "integrations/#{name}.kt"
@@ -334,7 +334,7 @@ def self_test(lanes)
     check.call(vitals.any? { |lane| lane['case'] == name }, "Image variant lost: #{name}")
   end
   check.call(vitals.any? { |lane| lane['case'] == 'home-and-integrations' }, 'Medical integration consumer lost')
-  docs, = select_lanes(lanes, ['docs/TESTING.md', 'README.md'])
+  docs, = select_lanes(lanes, ['AGENTS.md', 'README.md'])
   check.call(docs.empty?, 'Docs-only must omit emulators')
   assets = ['public-assets/als[1].pdf', 'public-assets/privacy.html', '.github/workflows/public-assets.yml']
   check.call(select_lanes(lanes, assets).first.empty?, 'Assets and publishing workflow must omit emulators')

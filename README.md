@@ -43,7 +43,7 @@ JAVA_HOME="<JDK17>" ANDROID_HOME="<SDK37>" ./gradlew \
   --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx3g'
 ```
 
-Before installing or launching, follow [device isolation and focused testing](docs/TESTING.md).
+Before installing or launching, follow the [local testing precautions](AGENTS.md#local-testing-pitfalls).
 The checked-in Firebase configuration is not authorization for production traffic.
 Debug builds use an automatically generated local debug key and demo ad IDs.
 Different signing keys cannot update an existing installation in place; use an
@@ -53,8 +53,7 @@ owned disposable emulator for development.
 
 - [Historical migration decisions](https://github.com/atlowChemi/MyMada/issues/19#issuecomment-6624636403)
   are archived in the closed assessment issue; current behavior lives in code and tests.
-- [Testing guide](docs/TESTING.md): build/lint, isolated fixtures, mocked-client
-  limits, packaging, upgrades and visual verification.
+- [Agent guidance](AGENTS.md): workflow rules and non-obvious testing precautions.
 - [GitHub project](https://github.com/users/atlowChemi/projects/1): execution order
   and prerequisites; [assessment #19](https://github.com/atlowChemi/MyMada/issues/19)
   and [parity #35](https://github.com/atlowChemi/MyMada/issues/35) own feature decisions
