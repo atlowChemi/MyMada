@@ -26,7 +26,7 @@ sound settings retain group-specific cancellation and ringtone persistence check
 Grant fixtures are distinct from actual system-UI interaction and do not establish
 OEM-specific Settings layout or physical-device acceptance.
 
-## Accumulated Android CI verification (#294)
+## Accumulated component CI and release completion (#294)
 
 Master pushes select lanes from the last successful ancestor **push run of
 android-build.yml**, not from the latest push's `before` SHA. Thus a backend-only
@@ -35,7 +35,7 @@ planner queries Actions history with its read-only token, examines up to ten
 100-run pages, and checks ancestry locally. PRs retain merge-base selection;
 manual/cache-only runs cannot become push baselines.
 
-For rollout, only commits containing `android-verified-base.rb` qualify: older
+For rollout, only commits containing `component-ci.rb` qualify: older
 green runs used the incomplete diff rule. The first post-fix master run therefore
 uses full coverage. Missing/API-invalid history, unavailable ancestors or the
 history search limit also fall back to full coverage. Successful backend-only
@@ -43,15 +43,47 @@ skips qualify only after this accumulated comparison has excluded Android work.
 `lane-selection.json` and the job summary record the comparison policy, base/head
 SHAs, changed paths and fallback reason.
 
-This is a MyMada workflow baseline, not a repository-wide marker. Backend already
-runs its full check/build/test sequence on master pushes; Syncular selects native
-builds from pinned inputs and runs its component checks, rather than selecting
-test lanes from the last push diff. Their concurrency groups are separate.
-Future incremental component pipelines need their own verified baselines.
+The shared helper queries each component's own workflow history. Backend and
+Syncular now plan on every master push, including unrelated changes. Their
+planners select full component work when accumulated paths affect that component,
+including shared tooling; otherwise only the planner runs. PR/manual executions
+always run the component. Each job summary records base/head, paths and reason.
+
+For backend, a successful workflow includes build/tests, deployment and the
+production authentication smoke check. For Syncular, it includes build/runtime
+checks and, when native inputs require rebuilding, content-addressed publication
+and creation/reuse of the checksum-update PR plus dispatching its checks.
+It does not mean the checksum PR was merged or its dispatched runs passed.
+A failed release leaves the old workflow baseline in place: the next master
+push retries its accumulated component changes. Release planners collect paths
+touched across the commit range, including reverted changes: a failed deployment
+may already have changed production, so a source revert still needs deployment.
+Existing checksum verification
+and PR reuse make publication retries idempotent. The native input selector still
+decides whether rebuilding/publishing the bundle is necessary.
+
+Master workflow runs and release jobs are not canceled mid-release. Backend's
+production lock and Syncular's publication lock serialize side effects.
+Inside the lock, immediately before release work, the current master SHA is
+checked against the run SHA. A stale or unverifiable revision fails rather than
+reporting a successful skipped release. If master advances after that check, the
+current release may finish; the later release waits for the lock and supersedes
+it. A delayed older run cannot overwrite the newer release. Pending runs may be
+coalesced by GitHub concurrency; their changes remain in the accumulated diff.
+Manual retries remain available when there is no subsequent push.
+
+These are component-scoped workflow baselines, not a repository-wide marker.
+The first successful post-rollout push establishes each component's baseline.
+Future incremental component pipelines need their own workflow selection and
+completion criteria.
 
 Run `ruby .github/scripts/select-android-lanes.rb --self-test` for local checks.
 Its temporary Git histories cover canceled/failed runs, unrelated latest changes,
 pagination, non-ancestors, excluded run types, legacy baselines and API failure.
+Also run `ruby .github/scripts/component-ci.rb --self-test` for component
+isolation, failed-release carry-forward, no-change skips, manual execution,
+release ordering guards and workflow wiring. No deployment is performed by these
+tests; hosted verification and the first post-merge release remain separate.
 
 ## Home vector cards (#276)
 

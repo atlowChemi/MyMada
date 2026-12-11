@@ -3,7 +3,7 @@ require 'json'
 require 'open3'
 require 'yaml'
 require_relative 'android-shards'
-require_relative 'android-verified-base'
+require_relative 'component-ci'
 
 # Shared with the full-inventory checker; method-specific exclusions do not
 # exclude the rest of a class.
@@ -158,7 +158,7 @@ def android_required?(paths, full_reason: nil)
     paths.all? { |path| %w[backend docs].include?(domain(path)) })
 end
 
-def event_diff(event_name, event, directory = '.', verified_base: method(:android_verified_base))
+def event_diff(event_name, event, directory = '.', verified_base: method(:verified_component_base))
   case event_name
   when 'pull_request'
     base = event.fetch('pull_request').fetch('base').fetch('sha')
@@ -469,7 +469,7 @@ def self_test(lanes)
     end
     git.call('init', '-q')
     legacy = commit.call('README.md')
-    verified = commit.call('.github/scripts/android-verified-base.rb')
+    verified = commit.call('.github/scripts/component-ci.rb')
     home = 'apps/mymada/src/main/java/atlow/chemi/mymada/home/HomeActions.kt'
     canceled = commit.call(home)
     backend = 'services/backend/src/index.ts'
@@ -486,7 +486,7 @@ def self_test(lanes)
       run.call(canceled, 'cancelled'),
       run.call(canceled, 'failure'), run.call(canceled, 'success', 'workflow_dispatch'),
       run.call(canceled, 'success', 'pull_request')] : [run.call(verified)] }
-    resolver = ->(head, directory) { android_verified_base(head, directory, fetch_page: fetch) }
+    resolver = ->(head, directory) { verified_component_base(head, directory, fetch_page: fetch) }
     base, head, paths = event_diff('push', {'before' => canceled, 'after' => current}, dir,
       verified_base: resolver)
     check.call(base == verified && head == current && paths.sort == [home, backend].sort,
@@ -496,7 +496,7 @@ def self_test(lanes)
     check.call(!android_required?(backend_only), 'Verified Android baseline permits backend-only skip')
     [->(_) { [] }, ->(_) { [run.call(legacy)] }, ->(_) { raise 'API unavailable' }].each do |failure|
       begin
-        android_verified_base(current, dir, fetch_page: failure)
+        verified_component_base(current, dir, fetch_page: failure)
         raise 'Unsafe baseline accepted'
       rescue RuntimeError => error
         raise if error.message == 'Unsafe baseline accepted'

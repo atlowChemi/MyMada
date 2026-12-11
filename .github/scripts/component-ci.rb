@@ -1,0 +1,180 @@
+require 'json'
+require 'open3'
+
+# Workflow-scoped: a green backend or PR run is not Android verification.
+def verified_component_base(head, directory = '.', workflow: 'android-build.yml', fetch_page: nil)
+  fetch_page ||= lambda do |page|
+    repository = ENV.fetch('GITHUB_REPOSITORY')
+    output, error, status = Open3.capture3('gh', 'api',
+      "repos/#{repository}/actions/workflows/#{workflow}/runs?branch=master&event=push&status=success&per_page=100&page=#{page}")
+    raise "Actions history unavailable: #{error}" unless status.success?
+    JSON.parse(output).fetch('workflow_runs')
+  end
+  (1..10).each do |page|
+    runs = fetch_page.call(page)
+    runs.each do |run|
+      next unless run['event'] == 'push' && run['head_branch'] == 'master' &&
+        run['conclusion'] == 'success' && run['status'] == 'completed'
+      sha = run.fetch('head_sha')
+      next unless sha.match?(/\A[0-9a-f]{40,64}\z/) && sha != head
+      next unless system('git', '-C', directory, 'merge-base', '--is-ancestor', sha, head,
+        out: File::NULL, err: File::NULL)
+      # Bootstrap with full coverage: pre-fix runs did not carry canceled work.
+      next unless system('git', '-C', directory, 'cat-file', '-e',
+        "#{sha}:.github/scripts/component-ci.rb", out: File::NULL, err: File::NULL)
+      return sha
+    end
+    break if runs.empty?
+  end
+  raise "No completed #{workflow} ancestor found in available run history"
+end
+
+def component_paths_required?(component, paths)
+  paths.any? do |path|
+    shared = path == '.github/scripts/component-ci.rb'
+    case component
+    when 'backend'
+      shared || path.start_with?('services/backend/') ||
+        %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml].include?(path)
+    when 'syncular-android'
+      shared || path.start_with?('packages/syncular-android/', 'gradle/') ||
+        %w[build.gradle settings.gradle gradle.properties gradlew gradlew.bat
+           .github/workflows/syncular-android.yml .github/scripts/install-sdk.sh].include?(path)
+    else
+      raise "Unknown component: #{component}"
+    end
+  end
+end
+
+def component_plan(component, event_name, head, directory = '.', resolver: method(:verified_component_base))
+  report = {component: component, head: head, base: nil, paths: nil, required: true}
+  unless event_name == 'push'
+    return report.merge(reason: 'Full component work for PR/manual execution')
+  end
+  begin
+    base = resolver.call(head, directory, workflow: "#{component}.yml")
+    # A failed deployment may already have changed production. Even a later
+    # source revert must redeploy; an endpoint-only diff would hide that work.
+    paths, error, status = Open3.capture3('git', '-C', directory, 'log',
+      '--format=', '--diff-merges=first-parent', '--name-only', '--no-renames', '-z', "#{base}..#{head}", '--')
+    raise "Diff unavailable: #{error}" unless status.success?
+    paths = paths.split("\0").reject(&:empty?).uniq
+    report.merge(base: base, paths: paths, required: component_paths_required?(component, paths),
+      reason: 'Accumulated changes since completed component workflow')
+  rescue StandardError => error
+    report.merge(reason: "Full component work: #{error.message}")
+  end
+end
+
+def require_current_release!(expected, actual)
+  raise 'Superseded release revision; unfinished work remains for a newer run' unless
+    expected.match?(/\A[0-9a-f]{40,64}\z/) && expected == actual
+end
+
+def component_ci_self_test
+  require 'tmpdir'
+  require 'fileutils'
+  require 'yaml'
+  check = ->(condition, message) { raise message unless condition }
+  Dir.mktmpdir('component-ci') do |dir|
+    git = lambda do |*args|
+      output, error, status = Open3.capture3('git', '-C', dir, '-c', 'user.name=CI test',
+        '-c', 'user.email=ci@example.invalid', *args)
+      raise error unless status.success?
+      output.strip
+    end
+    commit = lambda do |path|
+      FileUtils.mkdir_p(File.dirname(File.join(dir, path)))
+      File.write(File.join(dir, path), 'fixture')
+      git.call('add', '.')
+      git.call('commit', '-qm', path)
+      git.call('rev-parse', 'HEAD')
+    end
+    git.call('init', '-q')
+    baseline = commit.call('.github/scripts/component-ci.rb')
+    backend = commit.call('services/backend/src/index.ts')
+    syncular = commit.call('packages/syncular-android/build.gradle')
+    head = commit.call('docs/example.md')
+    completed = {'event' => 'push', 'head_branch' => 'master', 'status' => 'completed',
+      'conclusion' => 'success', 'head_sha' => baseline}
+    requested = []
+    resolver = lambda do |sha, directory, workflow:|
+      requested << workflow
+      verified_component_base(sha, directory, workflow: workflow,
+        fetch_page: ->(_) { [completed.merge('head_sha' => syncular, 'conclusion' => 'failure'), completed] })
+    end
+    %w[backend syncular-android].each do |component|
+      report = component_plan(component, 'push', head, dir, resolver: resolver)
+      check.call(report[:required] && report[:base] == baseline,
+        "#{component}: failed release must carry work across a docs-only push")
+      check.call(requested.last == "#{component}.yml", 'Baseline must be workflow-scoped')
+      caught_up = component_plan(component, 'push', head, dir,
+        resolver: ->(*, **) { syncular })
+      check.call(!caught_up[:required], 'Completed releases permit unrelated-push skip')
+      fallback = component_plan(component, 'push', head, dir,
+        resolver: ->(*, **) { raise 'API failure' })
+      check.call(fallback[:required] && fallback[:base].nil?, 'API failure must run full component')
+      manual = component_plan(component, 'workflow_dispatch', head, dir,
+        resolver: ->(*, **) { raise 'Manual run must not query baseline' })
+      check.call(manual[:required], 'Manual retry must run component')
+    end
+    check.call(!component_plan('syncular-android', 'push', backend, dir,
+      resolver: ->(*, **) { baseline })[:required], 'Backend changes must not require Syncular')
+    check.call(!component_plan('backend', 'push', syncular, dir,
+      resolver: ->(*, **) { backend })[:required], 'Syncular changes must not require backend')
+    git.call('rm', 'services/backend/src/index.ts')
+    git.call('commit', '-qm', 'revert failed backend release')
+    reverted = git.call('rev-parse', 'HEAD')
+    check.call(component_plan('backend', 'push', reverted, dir,
+      resolver: ->(*, **) { baseline })[:required],
+      'A source revert must recover potentially partial deployment side effects')
+    require_current_release!(head, head)
+    begin
+      require_current_release!(backend, head)
+      raise 'Stale release accepted'
+    rescue RuntimeError => error
+      raise if error.message == 'Stale release accepted'
+    end
+  end
+  %w[backend syncular-android].each do |component|
+    config = YAML.load_file(".github/workflows/#{component}.yml")
+    triggers = config.fetch('on', config[true])
+    check.call(!triggers.fetch('push').key?('paths'), 'Every master push must plan unfinished work')
+    jobs = config.fetch('jobs')
+    build = component == 'backend' ? 'check' : 'build'
+    release = component == 'backend' ? 'deploy' : 'publish'
+    check.call(jobs.dig(build, 'needs') == 'plan' &&
+      jobs.dig(build, 'if') == "needs.plan.outputs.required == 'true'", 'Build must obey plan')
+    check.call(jobs.dig(release, 'concurrency', 'cancel-in-progress') == false,
+      'Release lock must not cancel side effects')
+    steps = jobs.fetch(release).fetch('steps')
+    guard = steps.index { |s| s['run'] == 'ruby .github/scripts/component-ci.rb --require-current' }
+    effect = steps.index { |s| s['name'] == (component == 'backend' ? 'Deploy production Worker' : 'Publish tested content-addressed bundle') }
+    check.call(guard && effect && guard < effect, 'Stale guard must precede release side effects')
+    check.call(component_paths_required?(component, ['.github/scripts/component-ci.rb']),
+      'Shared planner changes must verify every component')
+  end
+  puts 'Component baseline, release retry, isolation and workflow checks passed'
+end
+
+if $PROGRAM_NAME == __FILE__
+  if ARGV == ['--self-test']
+    component_ci_self_test
+    exit
+  end
+  if ARGV == ['--require-current']
+    output, error, status = Open3.capture3('gh', 'api',
+      "repos/#{ENV.fetch('GITHUB_REPOSITORY')}/git/ref/heads/master", '--jq', '.object.sha')
+    abort "Cannot verify release head: #{error}" unless status.success?
+    require_current_release!(ENV.fetch('GITHUB_SHA'), output.strip)
+    exit
+  end
+  component = ARGV.fetch(0)
+  abort 'Expected backend or syncular-android' unless %w[backend syncular-android].include?(component)
+  report = component_plan(component, ENV.fetch('GITHUB_EVENT_NAME'), ENV.fetch('GITHUB_SHA'))
+  json = JSON.pretty_generate(report)
+  puts json
+  File.write('component-selection.json', json + "\n")
+  File.open(ENV.fetch('GITHUB_OUTPUT'), 'a') { |file| file.puts "required=#{report.fetch(:required)}" } if ENV['GITHUB_OUTPUT']
+  File.open(ENV.fetch('GITHUB_STEP_SUMMARY'), 'a') { |file| file.puts "## Component selection\n\n```json\n#{json}\n```" } if ENV['GITHUB_STEP_SUMMARY']
+end

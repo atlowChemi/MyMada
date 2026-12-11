@@ -9,6 +9,7 @@ on:
       - 'pnpm-workspace.yaml'
       - '.nvmrc'
       - '.github/workflows/backend.yml'
+      - '.github/scripts/component-ci.rb'
   push:
     branches: [master]
   workflow_dispatch:
@@ -21,8 +22,30 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  plan:
+    name: Select unfinished backend work
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      required: ${{ steps.plan.outputs.required }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select work since completed deployment
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ruby .github/scripts/component-ci.rb --self-test
+          ruby .github/scripts/component-ci.rb backend
   check:
     name: Backend typecheck, build and tests
+    needs: plan
+    if: needs.plan.outputs.required == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -62,6 +85,10 @@ jobs:
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           require-lockfile: true
+      - name: Reject superseded deployment under the production lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ruby .github/scripts/component-ci.rb --require-current
       - name: Validate deployment settings
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
