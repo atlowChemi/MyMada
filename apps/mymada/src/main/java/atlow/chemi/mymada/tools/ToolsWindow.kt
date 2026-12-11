@@ -52,11 +52,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.iterator
 import atlow.chemi.mymada.R
-import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.settings.DetectionStateEffect
 import atlow.chemi.mymada.ui.DetectionActions
 import kotlinx.coroutines.launch
-import java.util.Locale
 import kotlin.math.hypot
 
 /** Compose owns navigation; FragmentManager still owns each feature and its saved state. */
@@ -68,15 +66,6 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
     private var featureMenu by mutableStateOf<Menu?>(null)
     private var feature: Fragment? = null
     private var searchExpanded by mutableStateOf(false)
-
-    fun onResume() {
-        val changed = preferences.getBoolean("WasLangChanged", false)
-        val language = Locale.forLanguageTag(LocalHelper.getLanguage(activity)).language
-        if (changed || activity.resources.configuration.locales[0].language != language) {
-            preferences.edit().putBoolean("WasLangChanged", false).apply()
-            activity.recreate()
-        }
-    }
 
     fun install(tools: Boolean, onSelect: (MenuItem) -> Boolean, onReady: () -> Unit) {
         val attributes = activity.obtainStyledAttributes(intArrayOf(androidx.appcompat.R.attr.actionBarSize))

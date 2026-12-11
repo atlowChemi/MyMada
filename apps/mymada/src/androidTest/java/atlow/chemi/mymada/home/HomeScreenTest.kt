@@ -515,10 +515,9 @@ class HomeScreenTest {
             // Settings' locale contract: Home recreates on return using the persisted selection.
             scenario.moveToState(Lifecycle.State.CREATED)
             instrumentation.runOnMainSync { atlow.chemi.mymada.helpers.LocalHelper.setLocale(context, "he") }
-            preferences.edit().putString("lng", "he").putBoolean("WasLangChanged", true).commit()
             scenario.moveToState(Lifecycle.State.RESUMED)
             compose.onNodeWithText("ניסוי דיווחי מד\"א").assertIsDisplayed()
-            assertFalse(preferences.getBoolean("WasLangChanged", true))
+            assertEquals("he", preferences.getString("lng", null))
         }
         prepare("en")
         preferences.edit().putBoolean("privacy", false).commit()
