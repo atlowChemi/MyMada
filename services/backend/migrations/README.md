@@ -2,9 +2,19 @@
 
 `0001_access_requests.sql` is the first application migration (#297 / #245).
 It creates private D1 tables alongside Syncular's own storage; it does not modify
-the synthetic sync schema or expose a new API. Apply it through the D1 migration
-runner before enabling the future request API. Track applied migration filenames;
-do not blindly rerun DDL. This PR does not apply a production migration.
+the synthetic sync schema or expose a new API. The production deployment job runs
+`cf d1 migrations apply "$BACKEND_D1_ID" --mode production --dir migrations` before
+uploading the Worker. `cf` records applied filenames in `d1_migrations`; repeated
+deployments apply only pending files. A migration failure stops deployment.
+PR checks exercise this same runner against isolated local D1, including a second
+no-op run and rollback/retry after a failed migration.
+
+Merging this PR applies the schema during production deployment, but imports no
+legacy records. Keep migrations backward-compatible with the currently running
+Worker: schema changes precede code deployment, and a later Worker upload failure
+does not undo a successfully applied migration. Never edit an applied migration;
+add a new numbered file. Use the same command with `--mode staging` and the staging
+database ID for staging deployments.
 
 ## States and invariants
 
