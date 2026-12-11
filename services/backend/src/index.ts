@@ -8,11 +8,16 @@ import {
 import { authenticate, type AuthConfig } from './auth.ts';
 import { resolveScopes, schema } from './schema.ts';
 import { Hono } from 'hono';
+import { admin } from './admin.ts';
+import { requests } from './requests.ts';
+import { profile } from './profile.ts';
+import { devices } from './devices.ts';
 
 interface Env extends AuthConfig {
   DB: D1Database;
   SEGMENTS: R2Bucket;
   COORDINATOR: DurableObjectNamespace;
+  ACTIVATION_KEY?: string;
 }
 
 const config = (env: Env, storage: D1ServerStorage) => ({
@@ -85,6 +90,10 @@ app.get('/api/me', async (context) => {
   return context.json({ uid: identity.actorId });
 });
 // Reserve custom API routes; pass the sync protocol and WebSocket upgrade through unchanged.
+app.route('/api/admin', admin);
+app.route('/api/requests', requests);
+app.route('/api/profile', profile);
+app.route('/api/devices', devices);
 app.all('/api/*', (context) => context.json({ error: 'not_found' }, 404));
 app.all('*', (context) => sync(context.req.raw, context.env, context.executionCtx));
 

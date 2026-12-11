@@ -57,7 +57,7 @@ Per-socket lookups are deliberately uncached and currently linear in socket coun
 The server chooses partition `synthetic-v1` and derives the sole allowed
 `owner_id` from the verified subject. Syncular checks old and new row scopes.
 Client identity headers, requested scopes and row IDs do not grant authority.
-The only table is `private_notes(id, owner_id, text)`, for synthetic data.
+The only synced table is `private_notes(id, owner_id, text)`, for synthetic data.
 Each partition's Durable Object serializes D1 sync rounds. R2 holds private
 bootstrap segments; it is separate from the public assets bucket.
 
@@ -65,7 +65,9 @@ Syncular 0.112.0 remains protocol-compatible with the standalone Android binding
 Its versioned `D1ServerStorage.ensureSchema`/`migrateSchema` owns internal SQL
 migrations; the schema is versioned in `src/schema.ts`. The integration test
 applies that migration twice before sending requests. There is no HTTP `/setup`
-or admin endpoint. Product-table/data migrations belong here when introduced.
+endpoint. Private APIs use `/api/requests`, `/api/profile`, `/api/devices` and
+`/api/admin/{codes,permissions}`; their tables are not synced.
+Versioned SQL migrations run before production deployment.
 
 ## Configuration and acceptance boundary
 
@@ -81,6 +83,9 @@ environments require `CLOUDFLARE_ACCOUNT_ID`, `FIREBASE_PROJECT_ID` and
 `BACKEND_D1_ID`; configuration contains no account/project/database IDs.
 Development uses local D1 and defaults to the non-live `demo-mymada` project.
 Set a real project and the runtime secret in `.dev.vars` to use live Auth locally.
+Approvals require `ACTIVATION_KEY` (32 random bytes, base64 encoded), supplied as
+an environment secret at deploy time and a runtime secret locally. Without it,
+approvals return 503. Keep this key stable: it protects queued activation material.
 The compatibility date and entrypoint remain versioned code/runtime choices.
 
 Local checks cover forged/expired/wrong-project tokens, own-record push/pull,
