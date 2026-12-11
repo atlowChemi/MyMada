@@ -81,6 +81,8 @@ def test_lanes(lanes, klass)
 end
 
 def domain(path)
+  return 'backend' if path.start_with?('services/backend/') ||
+    %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml].include?(path)
   # No MyMada consumer yet; remove this exemption when adding the dependency.
   return 'standalone-syncular' if path.start_with?('packages/syncular-android/') || path == '.github/workflows/syncular-android.yml'
   return 'public-assets' if path.start_with?('public-assets/') || path == '.github/workflows/public-assets.yml'
@@ -113,7 +115,7 @@ def select_lanes(lanes, paths, full_reason: nil)
   consumers = []
   code_changed = false
   paths.each do |path|
-    next if %w[docs jvm-tests public-assets standalone-syncular].include?(domain(path))
+    next if %w[docs jvm-tests public-assets standalone-syncular backend].include?(domain(path))
     code_changed = true
     klass = path[%r{\Aapps/mymada/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
     source = path[%r{\Aapps/mymada/src/main/java/atlow/chemi/mymada/(.+)\z}, 1]
@@ -142,11 +144,17 @@ def select_lanes(lanes, paths, full_reason: nil)
       return [lanes, "Shared or unrecognized path #{path}: full coverage"]
     end
   end
-  return [[], 'Documentation/public-assets/JVM-tests/standalone-package only: emulator lanes omitted; build/JVM/lint still required'] unless code_changed
+  return [[], 'No app runtime changes: emulator lanes omitted; see android_required for build/JVM/lint selection'] unless code_changed
   selected.concat(lanes.select { |lane| lane['api'] == 37 && BASELINE.include?(lane.fetch('case')) })
   reason = 'Affected groups plus primary API37 smoke; legacy only for explicit consumers'
   reason += "; verified consumers: #{consumers.uniq.join(', ')}" unless consumers.empty?
   [lanes.select { |lane| selected.include?(lane) }, reason]
+end
+
+def android_required?(paths, full_reason: nil)
+  return true if full_reason || paths.nil? || paths.empty?
+  !(paths.any? { |path| domain(path) == 'backend' } &&
+    paths.all? { |path| %w[backend docs].include?(domain(path)) })
 end
 
 def event_diff(event_name, event, directory = '.')
@@ -342,6 +350,15 @@ def self_test(lanes)
     'Standalone bridge must not hide shared build changes')
   check.call(select_lanes(lanes, ['packages/unknown/library.kt']).first == lanes,
     'Unknown packages must retain full fallback')
+  backend = %w[services/backend/src/index.ts package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml]
+  check.call(select_lanes(lanes, backend).first.empty? && !android_required?(backend + ['README.md']),
+    'Backend-only changes must skip every Android job')
+  check.call(select_lanes(lanes, backend + [main + 'oxygen/OxygenScreen.kt']).first == oxygen &&
+    android_required?(backend + [main + 'oxygen/OxygenScreen.kt']), 'Backend must not hide mixed app changes')
+  [nil, [], ['README.md'], backend + ['settings.gradle'], backend + ['unknown.txt']].each do |paths|
+    check.call(android_required?(paths), "Unexpected Android build exclusion: #{paths}")
+  end
+  check.call(android_required?(backend, full_reason: 'manual'), 'Full sweeps must still build Android')
   unit = 'apps/mymada/src/test/java/atlow/chemi/mymada/tools/apgar/ApgarScoreTest.kt'
   check.call(select_lanes(lanes, [unit]).first.empty?, 'JVM-test-only changes must not boot Android')
   check.call(select_lanes(lanes, [unit, main + 'oxygen/OxygenScreen.kt']).first == oxygen,
@@ -448,8 +465,20 @@ def self_test(lanes)
     ['success', 'cancelled', 'true', false], ['success', 'skipped', 'true', false],
     ['cancelled', 'skipped', '', false], ['success', 'skipped', '', false]
   ].each do |build, emulator, has_lanes, expected|
-    _, _, status = Open3.capture3({'BUILD_RESULT' => build, 'EMULATOR_RESULT' => emulator, 'HAS_LANES' => has_lanes}, 'bash', '-e', '-c', gate)
+    _, _, status = Open3.capture3({'PLAN_RESULT' => 'success', 'ANDROID_REQUIRED' => 'true',
+      'BUILD_RESULT' => build, 'EMULATOR_RESULT' => emulator, 'HAS_LANES' => has_lanes}, 'bash', '-e', '-c', gate)
     check.call(status.success? == expected, "Required-check gate: #{[build, emulator, has_lanes]}")
+  end
+  [
+    ['success', 'false', 'skipped', 'skipped', 'false', true],
+    ['failure', 'false', 'skipped', 'skipped', 'false', false],
+    ['success', '', 'skipped', 'skipped', 'false', false],
+    ['success', 'false', 'failure', 'skipped', 'false', false],
+    ['success', 'false', 'skipped', 'skipped', 'true', false]
+  ].each do |plan, required, build, emulator, has_lanes, expected|
+    _, _, status = Open3.capture3({'PLAN_RESULT' => plan, 'ANDROID_REQUIRED' => required,
+      'BUILD_RESULT' => build, 'EMULATOR_RESULT' => emulator, 'HAS_LANES' => has_lanes}, 'bash', '-e', '-c', gate)
+    check.call(status.success? == expected, 'Backend-only required-check gate must fail closed')
   end
   puts "Affected-lane selection, git diff and required-check tests passed (#{lanes.size} canonical lanes)"
 end
@@ -477,12 +506,14 @@ if $PROGRAM_NAME == __FILE__
     end
   end
   selected, reason = select_lanes(lanes, paths, full_reason: full_reason)
+  android_required = android_required?(paths, full_reason: full_reason)
+  reason = 'Backend-only change: Android build, JVM tests, lint and emulators omitted' unless android_required
   if ENV['GITHUB_EVENT_NAME'] == 'workflow_dispatch' && ENV['CACHE_ONLY'] == 'true'
     selected = []
     reason = 'Explicit cache-only dispatch: not an instrumentation acceptance run'
   end
   names = ->(items) { items.map { |lane| "api#{lane.fetch('api')}/#{lane.fetch('case')}" } }
-  report = {base: base, head: head, reason: reason, paths: paths, selected: names.call(selected), omitted: names.call(lanes - selected)}
+  report = {base: base, head: head, reason: reason, android_required: android_required, paths: paths, selected: names.call(selected), omitted: names.call(lanes - selected)}
   shards = android_shards(selected)
   report[:shards] = shards.map { |s| {name: s['case'], seconds: s['seconds'], groups: names.call(s['groups'])} }
   report[:baseline] = names.call(selected.select { |lane| lane['api'] == 37 && BASELINE.include?(lane.fetch('case')) })
@@ -501,6 +532,7 @@ if $PROGRAM_NAME == __FILE__
     File.open(ENV.fetch('GITHUB_OUTPUT'), 'a') do |file|
       file.puts "matrix=#{JSON.generate({'include' => shards})}"
       file.puts "has_lanes=#{!selected.empty?}"
+      file.puts "android_required=#{android_required}"
     end
   end
   if ENV['GITHUB_STEP_SUMMARY']

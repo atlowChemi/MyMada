@@ -26,6 +26,44 @@ sound settings retain group-specific cancellation and ringtone persistence check
 Grant fixtures are distinct from actual system-UI interaction and do not establish
 OEM-specific Settings layout or physical-device acceptance.
 
+## Home vector cards (#276)
+
+Home uses the five RN icon shapes and localized labels from `199e3d6`, with the
+existing `ic_info` vector reused. The four 960-unit paths retain their original
+coordinates via a translated viewport; artwork is not mirrored in RTL. Cards
+have 10dp corners, 5dp elevation, 80dp red icons and live 20sp Open Sans Hebrew
+labels, reduced after maintainer review to keep normal-size Hebrew on one line.
+The 150dp height is a minimum: text wraps and cards grow rather than
+clipping or shrinking. Negative RN tracking is not copied. Banner/inset policy
+and destination callbacks remain owned by the existing Home screen/actions.
+
+`HomeCardsTest` checks EN/HE at 320dp/600dp and 1x/2x text, text layout/font,
+one labeled button per card, row order and all five callbacks. With `capture=true`
+it saves top/bottom screenshots per configuration for review. Existing Home,
+About, ads and test-call routing checks retain their behavioral assertions and
+use the new Home-specific labels; destination toolbar labels remain unchanged.
+The old `new_*` assets and historical evidence are retained. This is an approved
+visual redesign, not pixel parity with the old artwork or a measured size/speed gain.
+
+## Obsolete UI audit (#260): adapter/build slice
+
+- View binding is disabled: neither application nor test sources consume generated
+  bindings. Compile both APKs to check this boundary without stale generated files.
+- AndroidX Preference has no screen/widget consumers; Settings uses Compose and
+  Android `SharedPreferences`. Remove the direct dependency and its unused
+  `preferenceTheme` overlay entry (caught by clean resource linking).
+- `contactChatActivity` hosts `ChatScreen`; no caller constructs `ChatAdapter`.
+  Remove that unused adapter. Keep `chat_layout` and its resource IDs as retained
+  native reference material, rather than deleting resources solely from a name search.
+- `mCodeAdapt` is constructed only by `MedicalPickerTest`. Keep its independent
+  native behavior reference in `androidTest`, with its existing package and row
+  resource. Production uses `MedicalPickerDialog`.
+- Keep Material Views (native text fields and captions), CardView/ConstraintLayout
+  (XML consumers), and RecyclerView (including `HomeMemoryTest`'s legacy probe).
+  Historical layouts, font assets and Home artwork need their own usage/evidence
+  review before removal. This slice does not establish an APK/runtime gain; #86
+  owns matching release measurements.
+
 ## Hour-only Settings clock (#278)
 
 `settings/HourPickerDialog.kt` retains the VERSION_2 two-ring clock from
@@ -1254,6 +1292,14 @@ Emulator artifacts expire after two days; selection reports after seven.
 Preserve needed incident evidence before expiry. Documentation-only PRs still
 run build/JVM/lint and must pass `Android CI`, but intentionally have no emulator
 artifacts or videos.
+
+Backend-only changes (`services/backend/**`, root pnpm manifests/lockfile, or
+`.github/workflows/backend.yml`, optionally with documentation) skip Android
+build/JVM/lint and emulator jobs. The lightweight plan must succeed and explicitly
+report `android_required=false`; `Android CI` then accepts only those expected
+skips. Mixed app/shared/unknown changes, unavailable diffs and manual/scheduled
+full sweeps retain Android checks. The backend has independent tsrs/build/runtime
+checks in `.github/workflows/backend.yml`.
 
 The default branch's **Main branch** ruleset requires `Android CI` from the
 GitHub Actions app. Existing review and bypass settings remain in force.
