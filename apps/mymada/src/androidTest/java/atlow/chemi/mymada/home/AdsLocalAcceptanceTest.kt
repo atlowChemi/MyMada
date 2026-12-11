@@ -57,8 +57,8 @@ class AdsLocalAcceptanceTest {
                     val slot = compose.onNodeWithTag("homeBanner").fetchSemanticsNode().boundsInRoot
                     assertTrue(creative.top >= slot.top && creative.bottom <= slot.bottom)
                 }
-                for ((label, destination) in listOf(atlow.chemi.mymada.R.string.title_activity_info to "inf",
-                    atlow.chemi.mymada.R.string.title_activity_contact to "con")) {
+                for ((label, destination) in listOf(atlow.chemi.mymada.R.string.home_about to "inf",
+                    atlow.chemi.mymada.R.string.home_contact to "con")) {
                     val before = destinations.size
                     compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(context.getString(label)))
                     compose.onNodeWithText(context.getString(label)).performClick()

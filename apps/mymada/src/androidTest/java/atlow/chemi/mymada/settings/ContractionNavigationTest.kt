@@ -82,7 +82,7 @@ class ContractionNavigationTest {
                     Espresso.pressBack()
                     await<HomePage>(language)
                     var tools = ""
-                    resumed<HomePage> { tools = it.getString(R.string.title_activity_utills_and_tools) }
+                    resumed<HomePage> { tools = it.getString(R.string.home_tools) }
                     compose.onNodeWithText(tools).performClick()
                     await<UtillitiesAndTools>(language, focus = false)
                     var ok = ""

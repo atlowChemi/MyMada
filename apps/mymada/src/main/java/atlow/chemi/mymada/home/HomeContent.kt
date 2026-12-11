@@ -9,6 +9,9 @@ import androidx.appcompat.widget.AppCompatTextView
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +19,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +28,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,20 +41,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.cardview.widget.CardView
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import atlow.chemi.mymada.HomePage
@@ -112,8 +115,6 @@ internal fun HomeScreen(
     onDestination: (String) -> Unit,
     banner: @Composable () -> Unit = {},
 ) {
-    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-    val fontScale = LocalDensity.current.fontScale
     val appTitle = stringResource(R.string.app_name)
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory = { View(it).apply { setBackgroundResource(R.drawable.ic_bgg) } },
@@ -142,22 +143,25 @@ internal fun HomeScreen(
                         modifier = Modifier.fillMaxWidth().height(130.dp))
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
-                        modifier = Modifier.fillMaxSize().padding(start = 11.dp, end = 11.dp, top = 22.dp, bottom = 10.dp),
+                        modifier = Modifier.fillMaxSize().testTag("homeCards"),
+                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         item(key = "tol", span = { GridItemSpan(maxLineSpan) }) {
-                            HomeTile(R.string.title_activity_utills_and_tools, R.drawable.new_tol, 0, screenWidth.value * .409f, fontScale) { onDestination("tol") }
+                            HomeTile(R.string.home_tools, R.drawable.ic_home_tools) { onDestination("tol") }
                         }
                         item(key = "mok") {
-                            HomeTile(R.string.title_activity_moked_page, R.drawable.new_mok, 1, screenWidth.value * .4f, fontScale) { onDestination("mok") }
+                            HomeTile(R.string.home_reports, R.drawable.ic_home_reports) { onDestination("mok") }
                         }
                         item(key = "tes") {
-                            HomeTile(R.string.test_beep, R.drawable.new_tes, 2, screenWidth.value * .4f, fontScale) { onDestination("tes") }
+                            HomeTile(R.string.home_test_call, R.drawable.ic_home_test_call) { onDestination("tes") }
                         }
                         item(key = "con") {
-                            HomeTile(R.string.title_activity_contact, R.drawable.new_con, 3, screenWidth.value * .4f, fontScale) { onDestination("con") }
+                            HomeTile(R.string.home_contact, R.drawable.ic_home_contact) { onDestination("con") }
                         }
                         item(key = "inf") {
-                            HomeTile(R.string.title_activity_info, R.drawable.new_inf, 4, screenWidth.value * .4f, fontScale) { onDestination("inf") }
+                            HomeTile(R.string.home_about, R.drawable.ic_info) { onDestination("inf") }
                         }
                     }
                 }
@@ -170,32 +174,20 @@ internal fun HomeScreen(
 }
 
 @Composable
-private fun HomeTile(label: Int, image: Int, position: Int, height: Float, fontScale: Float, onClick: () -> Unit) {
+private fun HomeTile(label: Int, image: Int, onClick: () -> Unit) {
     val title = stringResource(label)
-    val density = LocalDensity.current.density
-    // Match the original RecyclerView's physical offsets, including its full-span first item.
-    Column(Modifier.absolutePadding(left = if (position % 2 == 0) 7.dp else 3.5.dp,
-        right = if (position % 2 == 0) 3.5.dp else 7.dp,
-        top = if (position == 0) 7.dp else 0.dp, bottom = 7.dp).semantics {
-            role = Role.Button
-            text = AnnotatedString(title)
-        }.clickable(onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().height(height.dp).shadow(5.dp, RoundedCornerShape(27.dp), clip = false)) {
-            AndroidView(factory = { context ->
-                CardView(context).apply {
-                    radius = 27 * density
-                    // Compose owns the shadow: native child elevation is not drawn reliably on API 24.
-                    cardElevation = 0f
-                    setCardBackgroundColor(android.graphics.Color.WHITE)
-                    addView(View(context).apply { setBackgroundResource(image) },
-                        android.widget.FrameLayout.LayoutParams(-1, -1))
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                }
-            }, modifier = Modifier.fillMaxSize())
-        }
-        // Original artwork contains raster text. Supply scalable text when the user requests larger fonts.
-        if (fontScale > 1f) Text(title, modifier = Modifier.fillMaxWidth().background(Color.White).padding(8.dp).clearAndSetSemantics {},
-            color = Color.Black, style = MaterialTheme.typography.titleMedium)
+    val shape = RoundedCornerShape(10.dp)
+    Column(Modifier.fillMaxWidth().shadow(5.dp, shape).clip(shape).background(Color.White)
+        .clickable(role = Role.Button, onClick = onClick)
+        .heightIn(min = 150.dp).padding(horizontal = 8.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
+        Icon(painterResource(image), contentDescription = null,
+            modifier = Modifier.size(80.dp), tint = Color(0xFFBD0000))
+        // Grow with wrapped/scaled text rather than clipping to the RN reference height.
+        Text(title, modifier = Modifier.fillMaxWidth(), color = Color.Black,
+            style = MaterialTheme.typography.headlineSmall, fontSize = 20.sp,
+            lineHeight = 28.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
     }
 }
 

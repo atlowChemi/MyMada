@@ -83,7 +83,7 @@ class AboutMemoryTest {
             lateinit var homeOwner: HomePage
             home.onActivity {
                 homeOwner = it
-                aboutLabel = it.getString(R.string.title_activity_info)
+                aboutLabel = it.getString(R.string.home_about)
             }
             compose.onNode(hasText(aboutLabel)).performScrollTo()
             compose.waitForIdle()

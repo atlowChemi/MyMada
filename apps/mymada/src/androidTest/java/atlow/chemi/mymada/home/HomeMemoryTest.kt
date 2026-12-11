@@ -8,7 +8,6 @@ import android.view.View
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
@@ -97,7 +96,8 @@ class HomeMemoryTest {
         var native = false
         var text = ""
         home.onActivity { activity ->
-            text = activity.getString(id(activity, label, "string"))
+            val cardLabel = id(activity, if (position == 0) "home_tools" else "home_about", "string")
+            text = activity.getString(if (cardLabel != 0) cardLabel else id(activity, label, "string"))
             val rvId = id(activity, "rv", "id")
             val rv = if (rvId == 0) null else activity.findViewById<RecyclerView>(rvId)
             native = rv != null
@@ -109,7 +109,7 @@ class HomeMemoryTest {
             val holder = rv.findViewHolderForAdapterPosition(position)
             assertNotNull(holder)
             holder!!.itemView.findViewById<View>(id(activity, "buttonChange", "id")).performClick()
-        } else compose.onNodeWithText(text).performScrollTo().performClick()
+        } else compose.homeDestination(text).performClick()
     }
 
     private fun visit(destination: Class<out Activity>, click: () -> Unit) {

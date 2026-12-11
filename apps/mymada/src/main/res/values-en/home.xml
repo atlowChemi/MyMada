@@ -1,0 +1,7 @@
+<resources>
+    <string name="home_tools">Utilities &amp; Tools</string>
+    <string name="home_reports">Reports</string>
+    <string name="home_test_call">Test Call</string>
+    <string name="home_contact">Contact Us</string>
+    <string name="home_about">About The App</string>
+</resources>
