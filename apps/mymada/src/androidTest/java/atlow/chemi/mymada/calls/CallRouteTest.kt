@@ -560,7 +560,7 @@ class CallRouteTest {
         val changed = if (original == 1) 2 else 1
         settings.edit().putBoolean("win", true).putBoolean("NsouT1", true).putBoolean("NvibT1", false)
             .putBoolean("NappT1", true).putString("NuRiT1", "file:///missing-call-fixture.ogg")
-            .putBoolean("volumeApp", true).putInt("volumeAppNum", changed).commit()
+            .putBoolean("loop", true).putBoolean("volumeApp", true).putInt("volumeAppNum", changed).commit()
         try {
             ActivityScenario.launch<smsRes>(CallEvent(1, "בדיקת שמע", null).popupIntent(context, 0, true)).use { scenario ->
                 fun assertFallback() = scenario.onActivity {
