@@ -15,7 +15,8 @@
 - Preserve every existing feature family. When native and RN behavior disagree,
   use the assessment in #19 and ask about unresolved product behavior rather than
   treating a missing feature or an implementation bug as the specification.
-- Add focused local tests and update documentation alongside each migration.
+- Add focused local tests alongside each migration. Update documentation only when
+  its durable instructions change, not to narrate the implementation.
 - Do not add Python tooling to this repository. Prefer Android/Kotlin tests and
   standard Android SDK/NDK tools. Do not introduce new Java application code.
 
@@ -31,6 +32,56 @@
   revision was installed; later commits have not been tested on that phone.
 - The maintainer's phone can reject ADB permission/app-op changes. If it does, ask
   for the manual Settings change and verify the resulting grants read-only.
+
+## Documentation policy
+
+- Put test commands/results, CI investigations, screenshots and acceptance receipts
+  in the owning PR or issue, not a repository-wide testing journal. Do not recreate
+  `docs/TESTING.md` or move its chronology into another file.
+- Keep `AGENTS.md` for short, durable instructions and non-obvious pitfalls.
+  Do not append per-PR summaries, run IDs, completed-work logs or inventories that
+  agents can read from code, tests and workflow configuration.
+
+## Local testing pitfalls
+
+- Checked-in Firebase configuration connects to production; demo ads and injected
+  callbacks do not isolate SDK traffic. Run automated app checks on an owned,
+  disposable emulator with host isolation established before boot and guest IPv4
+  and IPv6 OUTPUT blocked before app launch. Wi-Fi/data toggles are insufficient.
+  `.github/scripts/emulator-smoke.sh isolate` modifies the host and SDK executable:
+  use it only on disposable CI runners, never a shared workstation.
+- Use existing client injection seams for offline checks. Never approve a real
+  SMS composer or fabricate backend unread data. Live-service checks need separately
+  authorized nonproduction services/accounts; fake callbacks prove client behavior only.
+- For local Gradle builds use `--max-workers=2 '-Dorg.gradle.jvmargs=-Xmx3g'`.
+  Local release builds exclude only `:app:uploadCrashlyticsMappingFileRelease`;
+  use a 4g heap if R8 needs it. Disposable signing does not prove Play upgrade compatibility.
+- Select focused instrumentation with `-e class <fully-qualified-Class#method>`;
+  do not run the entire connected suite for one check. On API37,
+  `--no-window-animation` avoids invisible Dim Layer touch interference, but does
+  not establish animated-window visual acceptance.
+- Permission tests must begin in their specified grant state; revoking runtime
+  permission during instrumentation can kill its process. Grant listener access
+  after instrumentation starts and revoke before teardown to avoid stale API24 binds.
+- Animated offline WebViews can prevent Espresso/ActivityScenario idle waits.
+  Reuse existing main-thread/WebView visual callbacks and lifecycle-monitor waits;
+  wait for actual window focus before Back or input, rather than adding sleeps or
+  weakening assertions. Native editor IME tests need real View input, not just
+  Compose semantics clicks.
+- Keep installed-entry-point, receiver/widget and upgrade regressions even when
+  their names refer to retired RN migration work. They protect installed contracts.
+- Match visual comparisons by artifact, state, locale, IME, orientation and actual
+  font scale, then inspect the images. Native API24 Hebrew references can require
+  system Hebrew, not just the app language. Semantics alone do not prove painting,
+  window removal or spoken TalkBack output; audio writes do not prove audibility.
+- Preserve needed CI failure artifacts before their short retention expires.
+  Selected/omitted lanes and skipped JUnit cases are not execution evidence.
+  Validate stack updates in batches: the emulator concurrency cap is per workflow.
+- Treat SHA-verified hardlinked evidence archives as immutable; write fresh outputs
+  rather than modifying their inodes. Restore shared-device settings after fixtures.
+- If a Play commit response is lost, inspect Play before attempting another release.
+  Upload validation, review submission, publication and Play-signed upgrades are
+  separate outcomes.
 
 ## UI changes
 
