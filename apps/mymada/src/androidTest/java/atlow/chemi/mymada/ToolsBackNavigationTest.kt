@@ -366,22 +366,58 @@ class ToolsBackNavigationTest {
     }
 
     @Test fun changedLocaleRecreatesThePausedShellWithoutLosingItsDestination() {
-        instrumentation.runOnMainSync { LocalHelper.setLocale(context, "en") }
-        prefs.edit().putBoolean("Mapp", false).putStringSet("Tools", setOf("apgar")).commit()
-        ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
-            compose.waitForIdle()
-            scenario.moveToState(Lifecycle.State.CREATED)
-            instrumentation.runOnMainSync { LocalHelper.setLocale(context, "he") }
-            scenario.moveToState(Lifecycle.State.RESUMED)
-            compose.waitUntil(10000) {
-                var ready = false
-                scenario.onActivity { ready = it.hasWindowFocus() && it.resources.configuration.locales[0].language in listOf("he", "iw") }
-                ready
+        val previousLanguage = LocalHelper.getLanguage(context)
+        try {
+            for (host in listOf(UtillitiesAndTools::class.java, SettingsPage::class.java)) {
+                instrumentation.runOnMainSync { LocalHelper.setLocale(context, "en") }
+                prefs.edit().putBoolean("Mapp", false).putStringSet("Tools", setOf("apgar"))
+                    .putBoolean("WasLangChanged", true).commit()
+                ActivityScenario.launch(host).use { scenario ->
+                    compose.waitForIdle()
+                    val selected = if (host == SettingsPage::class.java) R.id.advanced else R.id.apgarCalc
+                    if (host == SettingsPage::class.java) {
+                        open()
+                        destination(selected).performClick()
+                        compose.waitForIdle()
+                    }
+                    var original: android.app.Activity? = null
+                    scenario.onActivity {
+                        original = it
+                        if (host == UtillitiesAndTools::class.java)
+                            it.window.decorView.findViewWithTag<android.widget.Spinner>("apgar-choice-0").setSelection(2)
+                    }
+                    compose.waitForIdle()
+                    scenario.moveToState(Lifecycle.State.CREATED)
+                    scenario.moveToState(Lifecycle.State.RESUMED)
+                    compose.waitForIdle()
+                    // A leftover legacy flag must not recreate an already-localized host.
+                    scenario.onActivity { assertSame(original, it) }
+                    assertTrue(prefs.getBoolean("WasLangChanged", false))
+                    scenario.moveToState(Lifecycle.State.CREATED)
+                    instrumentation.runOnMainSync { LocalHelper.setLocale(context, "he") }
+                    scenario.moveToState(Lifecycle.State.RESUMED)
+                    compose.waitUntil(10000) {
+                        var ready = false
+                        scenario.onActivity { ready = it.hasWindowFocus() && it.resources.configuration.locales[0].language in listOf("he", "iw") }
+                        ready
+                    }
+                    compose.waitForIdle()
+                    scenario.onActivity {
+                        assertNotSame(original, it)
+                        assertEquals(android.view.View.LAYOUT_DIRECTION_RTL, it.resources.configuration.layoutDirection)
+                        val fragment = it.supportFragmentManager.findFragmentById(R.id.frame)
+                        assertTrue(if (host == SettingsPage::class.java) fragment is SettingsAdvanced else fragment is ApgarCalc)
+                        if (host == UtillitiesAndTools::class.java)
+                            assertEquals(2, it.window.decorView.findViewWithTag<android.widget.Spinner>("apgar-choice-0").selectedItemPosition)
+                    }
+                    assertEquals("he", prefs.getString("lng", null))
+                    open()
+                    destination(selected).assertIsSelected()
+                }
             }
-            compose.waitForIdle()
-            scenario.onActivity { assertTrue(it.supportFragmentManager.findFragmentById(R.id.frame) is ApgarCalc) }
-            open()
-            destination(R.id.apgarCalc).assertIsSelected()
+        } finally {
+            prefs.edit().remove("WasLangChanged").commit()
+            instrumentation.runOnMainSync { LocalHelper.setLocale(context, previousLanguage) }
         }
     }
 }

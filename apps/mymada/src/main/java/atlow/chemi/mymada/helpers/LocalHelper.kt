@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
-import androidx.core.app.LocaleManagerCompat
 import java.util.Locale
 
 /** Keep the installed native locale API while importing RN application locales at startup. */
@@ -13,10 +12,14 @@ object LocalHelper {
     @JvmStatic fun onAttachApplication(context: Context): Context {
         if (Build.VERSION.SDK_INT < 33) return onAttach(context)
         val manager = context.getSystemService(LocaleManager::class.java)
-        // Existing RN/framework selection wins; import native-only selection if absent.
-        val saved = context.getSharedPreferences("Settings", 0).getString("lng", null)
-        if (manager.applicationLocales.isEmpty && saved != null) {
-            manager.applicationLocales = LocaleList.forLanguageTags(saved)
+        // Import once: an empty framework selection afterward means "System default".
+        val preferences = context.getSharedPreferences("Settings", 0)
+        if (!preferences.getBoolean("frameworkLocaleImported", false)) {
+            val saved = preferences.getString("lng", null)
+            if (manager.applicationLocales.isEmpty && saved != null) {
+                manager.applicationLocales = LocaleList.forLanguageTags(saved)
+            }
+            preferences.edit().putBoolean("frameworkLocaleImported", true).commit()
         }
         // Never pin Application to a createConfigurationContext override on API33+.
         return context
@@ -49,13 +52,17 @@ object LocalHelper {
 
     private fun language(context: Context, defaultLanguage: String): String {
         if (Build.VERSION.SDK_INT >= 33) {
-            LocaleManagerCompat.getApplicationLocales(context)[0]?.let { return it.toLanguageTag() }
+            val manager = context.getSystemService(LocaleManager::class.java)
+            return (manager.applicationLocales[0] ?: manager.systemLocales[0]).toLanguageTag()
         }
         return context.getSharedPreferences("Settings", 0).getString("lng", defaultLanguage) ?: defaultLanguage
     }
 
     private fun localized(context: Context, language: String): Context =
         context.createConfigurationContext(Configuration(context.resources.configuration).apply {
-            setLocale(Locale.forLanguageTag(language))
+            val manager = if (Build.VERSION.SDK_INT >= 33) context.getSystemService(LocaleManager::class.java) else null
+            // Keep the entire system list so Android can match a supported secondary language.
+            if (Build.VERSION.SDK_INT >= 33 && manager != null && manager.applicationLocales.isEmpty) setLocales(manager.systemLocales)
+            else setLocale(Locale.forLanguageTag(language))
         })
 }

@@ -38,8 +38,7 @@ class HomeMemoryTest {
             home.onActivity { settings = it.getString(id(it, "title_activity_settings", "string")) }
             visit(SettingsPage::class.java) { compose.onNodeWithText(settings).performClick() }
             home.moveToState(Lifecycle.State.CREATED)
-            context.getSharedPreferences("Settings", 0).edit().putString("lng", "he")
-                .putBoolean("WasLangChanged", true).commit()
+            instrumentation.runOnMainSync { atlow.chemi.mymada.helpers.LocalHelper.setLocale(context, "he") }
             home.moveToState(Lifecycle.State.RESUMED)
             compose.waitForIdle()
         }
@@ -54,6 +53,7 @@ class HomeMemoryTest {
     }
 
     private fun prepare(language: String) {
+        instrumentation.runOnMainSync { atlow.chemi.mymada.helpers.LocalHelper.setLocale(context, language) }
         context.getSharedPreferences("Settings", 0).edit().clear().putString("lng", language)
             .putBoolean("privacy", true).putBoolean("oldU", true).putBoolean("Mapp", false)
             .putStringSet("Tools", setOf("metro", "oxy")).commit()

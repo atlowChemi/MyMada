@@ -56,11 +56,6 @@ class UtillitiesAndTools : AppCompatActivity() {
         if (::shell.isInitialized) shell.title = title?.toString().orEmpty()
     }
 
-    override fun onResume() {
-        super.onResume()
-        shell.onResume()
-    }
-
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt("destination", shell.selected)
         super.onSaveInstanceState(outState)

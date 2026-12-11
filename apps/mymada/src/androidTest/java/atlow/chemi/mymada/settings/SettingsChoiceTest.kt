@@ -83,6 +83,76 @@ class SettingsChoiceTest {
         } finally { preferences.edit().clear().commit() }
     }
 
+    @Test fun frameworkLanguageAndSystemDefaultRemainAuthoritative() {
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 33)
+        val manager = context.getSystemService(android.app.LocaleManager::class.java)
+        val previousLocales = manager.applicationLocales
+        val preferences = context.getSharedPreferences("Settings", 0)
+        val previousLanguage = preferences.getString("lng", null)
+        val supported = android.app.LocaleConfig(context).supportedLocales!!
+        assertEquals(setOf("he", "en"), (0 until supported.size()).map {
+            supported[it].toLanguageTag()
+        }.toSet())
+        preferences.edit().putBoolean("Mapp", false).commit()
+        try {
+            // A native-only upgrade imports its saved choice once.
+            instrumentation.runOnMainSync {
+                manager.applicationLocales = android.os.LocaleList.getEmptyLocaleList()
+                preferences.edit().putString("lng", "en").remove("frameworkLocaleImported").commit()
+                LocalHelper.onAttachApplication(context)
+            }
+            assertEquals("en", manager.applicationLocales.toLanguageTags())
+            ActivityScenario.launch(SettingsPage::class.java).use { scenario ->
+                // Android Settings changes the framework choice without updating our old key.
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                instrumentation.runOnMainSync {
+                    manager.applicationLocales = android.os.LocaleList.forLanguageTags("he")
+                }
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                compose.waitUntil(5_000) {
+                    var ready = false
+                    scenario.onActivity { ready = it.hasWindowFocus() &&
+                        it.resources.configuration.locales[0].language == java.util.Locale.forLanguageTag("he").language }
+                    ready
+                }
+                scenario.onActivity { SettingsChoiceDialog.show(it, false) }
+                compose.onNodeWithTag("choice-0").assertIsSelected()
+                compose.onNodeWithText("English").performClick()
+                compose.waitUntil(5_000) { manager.applicationLocales.toLanguageTags() == "en" }
+
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                instrumentation.runOnMainSync {
+                    manager.applicationLocales = android.os.LocaleList.getEmptyLocaleList()
+                    // Repeat the startup attachment path: it must not re-import stale "lng".
+                    LocalHelper.onAttachApplication(context)
+                    LocalHelper.onAttachApplication(context)
+                }
+                assertTrue(manager.applicationLocales.isEmpty)
+                assertEquals(manager.systemLocales[0].toLanguageTag(), LocalHelper.getLanguage(context))
+                assertEquals(manager.systemLocales, LocalHelper.onAttach(context).resources.configuration.locales)
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                compose.waitUntil(5_000) {
+                    var ready = false
+                    scenario.onActivity { ready = it.hasWindowFocus() &&
+                        it.resources.configuration.locales[0].language == manager.systemLocales[0].language }
+                    ready
+                }
+                scenario.onActivity { SettingsChoiceDialog.show(it, false) }
+                compose.onNodeWithTag("choice-0").assertIsNotSelected()
+                compose.onNodeWithTag("choice-1").assertIsNotSelected()
+                // Even when the system language is English, choosing English pins it explicitly.
+                compose.onNodeWithText("English").performClick()
+                compose.waitUntil(5_000) { manager.applicationLocales.toLanguageTags() == "en" }
+                assertEquals("en", preferences.getString("lng", null))
+            }
+        } finally {
+            instrumentation.runOnMainSync {
+                manager.applicationLocales = previousLocales
+                preferences.edit().putString("lng", previousLanguage).commit()
+            }
+        }
+    }
+
     @Test fun offlineLocaleSelectionRefreshesSettingsAndHomeAndRestoresRegionDialog() {
         val previousLocales = androidx.core.app.LocaleManagerCompat.getApplicationLocales(context).toLanguageTags()
         instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {

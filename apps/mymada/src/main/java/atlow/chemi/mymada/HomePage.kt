@@ -51,10 +51,6 @@ class HomePage : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         detection?.let { DetectionControls.render(it, preferences.getBoolean("Mapp", false)) }
-        if (preferences.getBoolean("WasLangChanged", false)) {
-            preferences.edit().putBoolean("WasLangChanged", false).apply()
-            recreate()
-        }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {

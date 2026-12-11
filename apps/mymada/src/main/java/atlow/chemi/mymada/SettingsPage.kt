@@ -49,11 +49,6 @@ class SettingsPage : AppCompatActivity() {
         preferences.edit().putBoolean("oldU", true).apply()
     }
 
-    override fun onResume() {
-        super.onResume()
-        shell.onResume()
-    }
-
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt("destination", selected)
         super.onSaveInstanceState(outState)
