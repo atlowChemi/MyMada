@@ -7,8 +7,24 @@ module yet.
 
 ## Build
 
-Use Rust **1.98.0**, NDK **30.0.16248370**, and the root Android prerequisites.
-Native output is generated locally, never committed.
+Normal builds use the root Android prerequisites and download a SHA-256-pinned
+four-ABI ZIP from GitHub Packages (Maven), cached by Gradle for offline reuse.
+Native bundles do not create entries on the app's Releases page.
+
+GitHub requires authentication even for public Maven packages. Set
+`githubPackagesUser` and `githubPackagesToken` in your private
+`~/.gradle/gradle.properties` (a classic PAT with `read:packages`), or supply
+`GITHUB_ACTOR` and `GITHUB_TOKEN`. CI uses its built-in token with `packages: read`.
+Fork workflows may need package access granted or a local source build.
+
+```sh
+./gradlew :syncular-android:assembleRelease :syncular-android:testNativeBundleVerification
+```
+
+For native changes, use Rust **1.98.0** and NDK **30.0.16248370**.
+Native output is generated locally, never committed. The pinned input hash covers
+the bridge and build script, which pins upstream (including Cargo.lock), tools,
+API level and flags. A stale pin fails rather than using incompatible libraries.
 
 ```sh
 git clone https://github.com/syncular/syncular.git /your/cache/syncular
@@ -17,12 +33,28 @@ rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-andro
 export SYNCULAR_SOURCE=/your/cache/syncular
 export ANDROID_NDK_HOME=/your/sdk/ndk/30.0.16248370
 bash packages/syncular-android/build-native.sh
-./gradlew :syncular-android:assembleRelease :syncular-android:assembleDebugAndroidTest :syncular-android:lint
+./gradlew :syncular-android:assembleRelease :syncular-android:assembleDebugAndroidTest :syncular-android:lint -PsyncularNativeSource=local
 ```
 
 The AAR contains ARM64, ARMv7, x86 and x86_64 libraries; builds fail if any are
 missing. Cargo uses upstream's locked dependencies. The build supports macOS and
 Linux. Both 64-bit Rust cores and JNI bridges must satisfy 16 KB ELF alignment.
+
+### Publish a native version
+
+Dispatch **Syncular Android binding** with `rebuild_native=true` on the reviewed
+branch. It builds all four ABIs, packages a reproducible ZIP, verifies corruption
+and input mismatch rejection, builds the AAR/test APK, and runs the emulator
+matrix before publishing `dev.mymada:syncular-android-native:<archive-sha256>@zip`.
+The publishing job alone receives `packages: write`.
+
+Download the run's `native-bundle` artifact and copy its
+`native-bundle.properties` into this directory in the update PR. Then run the
+normal build to verify authenticated package download. Never overwrite a version:
+changed bytes require a new checksum/version. GitHub release immutability does
+not apply to Maven packages; the committed SHA-256 detects replaced bytes.
+The archive includes the upstream license; transitive license review remains
+required before app distribution.
 
 Run instrumentation only on an isolated disposable device:
 
