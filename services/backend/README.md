@@ -65,7 +65,8 @@ Syncular 0.112.0 remains protocol-compatible with the standalone Android binding
 Its versioned `D1ServerStorage.ensureSchema`/`migrateSchema` owns internal SQL
 migrations; the schema is versioned in `src/schema.ts`. The integration test
 applies that migration twice before sending requests. There is no HTTP `/setup`
-endpoint. Private access APIs live under `/api/access`; their tables are not synced.
+endpoint. Private APIs use `/api/requests`, `/api/profile`, `/api/devices` and
+`/api/admin/{codes,permissions}`; their tables are not synced.
 Versioned SQL migrations run before production deployment.
 
 ## Configuration and acceptance boundary

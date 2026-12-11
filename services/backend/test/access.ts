@@ -26,12 +26,16 @@ export async function testAccessApi(
     'admin_permissions:delete',
   ];
   const seed = (uid: string, grants: string[]) =>
-    db
-      .prepare('INSERT INTO admin_permissions(firebase_uid,grants) VALUES (?,?)')
-      .bind(uid, JSON.stringify(grants))
-      .run();
+    db.batch([
+      db.prepare('INSERT INTO users(firebase_uid) VALUES (?)').bind(uid),
+      ...grants.map((grant) =>
+        db
+          .prepare('INSERT INTO user_permissions(user_uid,permission) VALUES (?,?)')
+          .bind(uid, grant),
+      ),
+    ]);
   const call = async (uid: string | null, path: string, method = 'GET', body?: unknown) =>
-    mf.dispatchFetch(`https://backend/api/access${path}`, {
+    mf.dispatchFetch(`https://backend/api${path}`, {
       method,
       headers: {
         ...(uid ? { authorization: `Bearer ${await token(uid)}` } : {}),
@@ -96,7 +100,7 @@ export async function testAccessApi(
       assert.equal(own.legacy_record, undefined);
       assert.equal(
         (
-          await call('request-owner', `/admin/requests/${data.id}/review`, 'POST', {
+          await call('request-owner', `/admin/codes/${data.id}/review`, 'POST', {
             decision: 'approved',
           })
         ).status,
@@ -123,7 +127,7 @@ export async function testAccessApi(
       const decision = { decision: 'approved' };
       const response = await call(
         'review-admin',
-        `/admin/requests/${data.id}/review`,
+        `/admin/codes/${data.id}/review`,
         'POST',
         decision,
       );
@@ -141,12 +145,12 @@ export async function testAccessApi(
         72 * 60 * 60 * 1000,
       );
       assert.equal(
-        (await call('review-admin', `/admin/requests/${data.id}/review`, 'POST', decision)).status,
+        (await call('review-admin', `/admin/codes/${data.id}/review`, 'POST', decision)).status,
         200,
       );
       assert.equal(
         (
-          await call('review-other', `/admin/requests/${data.id}/review`, 'POST', {
+          await call('review-other', `/admin/codes/${data.id}/review`, 'POST', {
             decision: 'rejected',
           })
         ).status,
@@ -196,13 +200,16 @@ export async function testAccessApi(
       );
       assert.match(clear.code, /^\d{4}$/);
       assert.match(clear.token, /^[A-Za-z0-9_-]{43}$/);
-      await db
-        .prepare('DELETE FROM admin_permissions WHERE firebase_uid=?')
-        .bind('review-admin')
-        .run();
-      assert.equal((await call('review-admin', '/admin/requests')).status, 403);
+      await db.batch(
+        ['codes:approve', 'codes:view'].map((grant) =>
+          db
+            .prepare('DELETE FROM user_permissions WHERE user_uid=? AND permission=?')
+            .bind('review-admin', grant),
+        ),
+      );
+      assert.equal((await call('review-admin', '/admin/codes')).status, 403);
       assert.equal(
-        (await call('review-admin', `/admin/requests/${data.id}/review`, 'POST', decision)).status,
+        (await call('review-admin', `/admin/codes/${data.id}/review`, 'POST', decision)).status,
         403,
       );
     },
@@ -216,11 +223,11 @@ export async function testAccessApi(
       const data = request();
       await call('decision-owner', '/requests', 'POST', data);
       const results = await Promise.all([
-        call('decision-admin', `/admin/requests/${data.id}/review`, 'POST', {
+        call('decision-admin', `/admin/codes/${data.id}/review`, 'POST', {
           decision: 'rejected',
           reason: 'Not eligible',
         }),
-        call('decision-other', `/admin/requests/${data.id}/review`, 'POST', {
+        call('decision-other', `/admin/codes/${data.id}/review`, 'POST', {
           decision: 'rejected',
           reason: 'Different',
         }),
@@ -249,6 +256,7 @@ export async function testAccessApi(
     async () => {
       await seed('permission-admin', all);
       await seed('permission-limited', ['admin_permissions:view', 'admin_permissions:add']);
+      await seed('permission-target', []);
       const put = (actor: string, grants: string[], target = 'permission-target') =>
         call(actor, `/admin/permissions/${target}`, 'PUT', { permissions: grants });
       assert.equal((await put('permission-admin', [], 'permission-admin')).status, 403);
@@ -260,9 +268,9 @@ export async function testAccessApi(
       assert.equal((await put('permission-admin', ['codes:view', 'codes:approve'])).status, 200);
       assert.equal((await put('permission-admin', ['codes:approve'])).status, 400);
       assert.equal((await put('permission-limited', [])).status, 403);
-      assert.equal((await call('permission-target', '/admin/requests')).status, 200);
+      assert.equal((await call('permission-target', '/admin/codes')).status, 200);
       assert.equal((await put('permission-admin', [])).status, 200);
-      assert.equal((await call('permission-target', '/admin/requests')).status, 403);
+      assert.equal((await call('permission-target', '/admin/codes')).status, 403);
       assert.deepEqual(
         await (await call('permission-admin', '/admin/permissions/permission-target')).json(),
         { uid: 'permission-target', permissions: [] },
@@ -280,8 +288,8 @@ export async function testAccessApi(
       const data = request();
       await call('atomic-owner', '/requests', 'POST', data);
       const reviews = await Promise.all([
-        call('atomic-admin', `/admin/requests/${data.id}/review`, 'POST', { decision: 'approved' }),
-        call('atomic-admin', `/admin/requests/${data.id}/review`, 'POST', { decision: 'approved' }),
+        call('atomic-admin', `/admin/codes/${data.id}/review`, 'POST', { decision: 'approved' }),
+        call('atomic-admin', `/admin/codes/${data.id}/review`, 'POST', { decision: 'approved' }),
       ]);
       assert.deepEqual(
         reviews.map((r) => r.status),
@@ -304,7 +312,7 @@ export async function testAccessApi(
       try {
         assert.equal(
           (
-            await call('atomic-admin', `/admin/requests/${failed.id}/review`, 'POST', {
+            await call('atomic-admin', `/admin/codes/${failed.id}/review`, 'POST', {
               decision: 'approved',
             })
           ).status,
@@ -327,6 +335,133 @@ export async function testAccessApi(
       } finally {
         await db.prepare('DROP TRIGGER fail_email').run();
       }
+    },
+  );
+  cases[cases.length] = t.test('profiles are private and cannot assign permissions', async () => {
+    assert.equal((await call(null, '/profile')).status, 401);
+    assert.deepEqual(await (await call('profile-owner', '/profile')).json(), {
+      uid: 'profile-owner',
+      name: null,
+      email: null,
+    });
+    const profile = { name: 'Example', email: 'profile@example.test' };
+    assert.equal(
+      (await call('profile-owner', '/profile', 'PUT', { ...profile, permissions: all })).status,
+      400,
+    );
+    assert.equal((await call('profile-owner', '/profile', 'PUT', profile)).status, 200);
+    assert.deepEqual(await (await call('profile-owner', '/profile')).json(), {
+      uid: 'profile-owner',
+      ...profile,
+    });
+    assert.deepEqual(await (await call('profile-other', '/profile')).json(), {
+      uid: 'profile-other',
+      name: null,
+      email: null,
+    });
+    assert.equal((await call('profile-owner', '/admin/codes')).status, 403);
+  });
+
+  cases[cases.length] = t.test(
+    'device registration supports multiple installations, rotation and owner-only removal',
+    async () => {
+      const first = crypto.randomUUID();
+      const second = crypto.randomUUID();
+      const register = (uid: string | null, id: string, token: string) =>
+        call(uid, `/devices/${id}`, 'PUT', { token });
+      assert.equal((await register(null, first, 'device-token-a')).status, 401);
+      assert.equal((await register('device-owner', 'invalid', 'device-token-a')).status, 400);
+      assert.equal((await register('device-owner', first, 'with spaces')).status, 400);
+      assert.equal((await register('device-owner', first, 'device-token-a')).status, 200);
+      assert.equal((await register('device-owner', second, 'device-token-b')).status, 200);
+      assert.equal((await register('device-owner', first, 'device-token-a')).status, 200);
+      assert.equal((await register('device-attacker', first, 'attacker-token')).status, 409);
+      assert.equal(
+        (await register('device-attacker', crypto.randomUUID(), 'device-token-a')).status,
+        409,
+      );
+      assert.equal((await register('device-owner', first, 'device-token-b')).status, 409);
+      assert.equal(
+        await db
+          .prepare('SELECT fcm_token FROM user_devices WHERE installation_id=?')
+          .bind(first)
+          .first('fcm_token'),
+        'device-token-a',
+      );
+      assert.equal((await register('device-owner', first, 'rotated-device-token')).status, 200);
+      assert.equal((await call('device-attacker', `/devices/${first}`, 'DELETE')).status, 204);
+      assert.equal(
+        await db
+          .prepare('SELECT count(*) AS n FROM user_devices WHERE user_uid=?')
+          .bind('device-owner')
+          .first('n'),
+        2,
+      );
+      assert.equal((await call('device-owner', `/devices/${first}`, 'DELETE')).status, 204);
+      assert.equal((await call('device-owner', `/devices/${first}`, 'DELETE')).status, 204);
+      assert.equal(
+        await db
+          .prepare('SELECT count(*) AS n FROM user_devices WHERE user_uid=?')
+          .bind('device-owner')
+          .first('n'),
+        1,
+      );
+    },
+  );
+
+  cases[cases.length] = t.test(
+    'normalized grants enforce prerequisites and roll back a failed replacement',
+    async () => {
+      await seed('grant-admin', all);
+      await seed('grant-target', []);
+      const put = (permissions: string[]) =>
+        call('grant-admin', '/admin/permissions/grant-target', 'PUT', { permissions });
+      await db
+        .prepare(`CREATE TRIGGER fail_grant BEFORE INSERT ON user_permissions
+      WHEN NEW.user_uid='grant-target' AND NEW.permission='codes:approve'
+      BEGIN SELECT RAISE(ABORT, 'injected_failure'); END`)
+        .run();
+      try {
+        assert.equal((await put(['codes:approve', 'codes:view'])).status, 500);
+        assert.equal(
+          await db
+            .prepare("SELECT count(*) AS n FROM user_permissions WHERE user_uid='grant-target'")
+            .first('n'),
+          0,
+        );
+        assert.equal(
+          await db
+            .prepare("SELECT permissions_revision FROM users WHERE firebase_uid='grant-target'")
+            .first('permissions_revision'),
+          '',
+        );
+      } finally {
+        await db.prepare('DROP TRIGGER fail_grant').run();
+      }
+      assert.equal((await put([...all].reverse())).status, 200);
+      await assert.rejects(
+        db
+          .prepare(
+            "DELETE FROM user_permissions WHERE user_uid='grant-target' AND permission='codes:view'",
+          )
+          .run(),
+        /missing_permission_prerequisite/,
+      );
+      await assert.rejects(
+        db
+          .prepare(
+            "UPDATE user_permissions SET permission='codes:view' WHERE user_uid='grant-target' AND permission='codes:approve'",
+          )
+          .run(),
+        /replace_permission/,
+      );
+      assert.equal((await put([])).status, 200);
+      assert.equal(
+        await db
+          .prepare("SELECT count(*) AS n FROM user_permissions WHERE user_uid='grant-target'")
+          .first('n'),
+        0,
+      );
     },
   );
   await Promise.all(cases);

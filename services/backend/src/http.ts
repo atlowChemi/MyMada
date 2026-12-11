@@ -1,0 +1,63 @@
+import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { HTTPException } from 'hono/http-exception';
+import { authenticate, type AuthConfig } from './auth.ts';
+
+export interface ApiBindings extends AuthConfig {
+  DB: D1Database;
+  // 32 random bytes, base64 encoded. Required for approvals; never returned.
+  ACTIVATION_KEY?: string;
+}
+export type ApiEnv = { Bindings: ApiBindings; Variables: { uid: string } };
+
+export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function fail(status: 400 | 403 | 404 | 409 | 503, error: string): never {
+  throw new HTTPException(status, { res: Response.json({ error }, { status }) });
+}
+
+export function object(value: unknown, keys: string[]): Record<string, unknown> {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    Object.keys(value).some((key) => !keys.includes(key))
+  )
+    fail(400, 'invalid_payload');
+  return value as Record<string, unknown>;
+}
+
+export function text(value: unknown, max: number): string {
+  if (
+    typeof value !== 'string' ||
+    !value.trim() ||
+    value.trim().length > max ||
+    value.split('').some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)
+  )
+    fail(400, 'invalid_payload');
+  return value.trim();
+}
+
+export function authenticatedRoutes() {
+  const app = new Hono<ApiEnv>();
+  app.use(
+    '*',
+    bodyLimit({ maxSize: 8192, onError: (c) => c.json({ error: 'payload_too_large' }, 413) }),
+  );
+  app.use('*', async (c, next) => {
+    const identity = await authenticate(c.req.raw, c.env);
+    if (!identity) return c.json({ error: 'auth_required' }, 401);
+    c.set('uid', identity.actorId);
+    await c.env.DB.prepare('INSERT INTO users(firebase_uid) VALUES (?) ON CONFLICT DO NOTHING')
+      .bind(identity.actorId)
+      .run();
+    await next();
+  });
+  app.onError((error, c) => {
+    if (error instanceof HTTPException) return error.getResponse();
+    if (error instanceof SyntaxError) return c.json({ error: 'invalid_json' }, 400);
+    // Never log request payloads, SQL parameters or activation material.
+    return c.json({ error: 'internal_error' }, 500);
+  });
+  return app;
+}
