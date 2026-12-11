@@ -188,12 +188,8 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
                                 id = R.id.frame
                                 doOnAttach {
                                     val manager = activity.supportFragmentManager
-                                    // Rebind restored fragments through supported transactions once the
-                                    // programmatic container is reachable from the activity's view tree.
-                                    manager.findFragmentById(id)?.let { restored ->
-                                        manager.beginTransaction().detach(restored).commitNow()
-                                        manager.beginTransaction().attach(restored).commitNow()
-                                    }
+                                    // Attach restored views without destroying child-dialog draft state.
+                                    manager.onContainerAvailable(this)
                                     onReady()
                                 }
                             }

@@ -208,7 +208,7 @@ internal fun dictionaryFields(context: android.content.Context) =
                     setLines(if (editId == R.id.wordDefinition) 5 else 1)
                     setSingleLine(true)
                     setHint(hint)
-                }, android.view.ViewGroup.LayoutParams(-1, -2))
-            }, android.view.ViewGroup.LayoutParams(-1, -2))
+                }, android.widget.LinearLayout.LayoutParams(-1, -2))
+            }, android.widget.LinearLayout.LayoutParams(-1, -2))
         }
     }
