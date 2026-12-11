@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 import { Miniflare } from 'miniflare';
 
 const migration = readFileSync(
@@ -10,7 +10,7 @@ const migration = readFileSync(
 );
 const ttl = 72 * 60 * 60 * 1000;
 
-function activationDatabase(t: TestContext) {
+await test('activation SQL lifecycle', { concurrency: true }, async (t) => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.exec('PRAGMA foreign_keys = ON');
@@ -51,56 +51,52 @@ function activationDatabase(t: TestContext) {
         "UPDATE access_requests SET activated_at=? WHERE id=? AND status='approved' AND activated_at IS NULL",
       )
       .run(now, id);
-  return {
-    db,
-    now,
-    submit,
-    approve,
-    reject,
-    status,
-    credentials,
-    activate,
-    setClock: (value: number) => {
-      clock = value;
+  const arr: Promise<void>[] = [];
+  arr[arr.length] = t.test(
+    'pending and unexpired approved requests block duplicate submissions',
+    () => {
+      submit('duplicate-request', 'duplicate-user');
+      assert.throws(() => submit('duplicate-retry', 'duplicate-user'), /active_request_exists/);
+      submit('other-request', 'other-user');
+      approve('duplicate-request');
+      assert.throws(() => submit('duplicate-retry', 'duplicate-user'), /active_request_exists/);
     },
-  };
-}
-
-await test('activation SQL lifecycle', { concurrency: true }, async (t) => {
-  await Promise.all([
-    t.test('pending and unexpired approved requests block duplicate submissions', (t) => {
-      const { submit, approve } = activationDatabase(t);
-      submit('one', 'alice');
-      assert.throws(() => submit('duplicate', 'alice'), /active_request_exists/);
-      submit('other', 'bob');
-      approve('one');
-      assert.throws(() => submit('duplicate', 'alice'), /active_request_exists/);
-    }),
-    t.test('rejection permits reapplication and cannot be overwritten by another review', (t) => {
-      const { db, submit, reject, approve, status } = activationDatabase(t);
-      submit('one', 'alice');
-      assert.equal(reject('one').changes, 1);
-      assert.equal(approve('one').changes, 0);
-      submit('two', 'alice');
-      assert.equal(status('one'), 'rejected');
-      assert.equal(status('two'), 'pending');
-      assert.equal(db.prepare('SELECT count(*) AS n FROM access_requests').get()?.n, 2);
-    }),
-    t.test('credentials require approval and approval fixes ownership and expiry', (t) => {
-      const { db, now, submit, approve, credentials } = activationDatabase(t);
-      submit('one', 'alice');
-      assert.throws(() => credentials('one'), /approved/);
-      assert.equal(approve('one').changes, 1);
-      credentials('one');
+  );
+  arr[arr.length] = t.test(
+    'rejection permits reapplication and cannot be overwritten by another review',
+    () => {
+      submit('rejected-request', 'rejected-user');
+      assert.equal(reject('rejected-request').changes, 1);
+      assert.equal(approve('rejected-request').changes, 0);
+      submit('rejected-retry', 'rejected-user');
+      assert.equal(status('rejected-request'), 'rejected');
+      assert.equal(status('rejected-retry'), 'pending');
+      assert.equal(
+        db
+          .prepare(
+            "SELECT count(*) AS n FROM access_requests WHERE installation_uid='rejected-user'",
+          )
+          .get()?.n,
+        2,
+      );
+    },
+  );
+  arr[arr.length] = t.test(
+    'credentials require approval and approval fixes ownership and expiry',
+    () => {
+      submit('immutable-request', 'immutable-user');
+      assert.throws(() => credentials('immutable-request'), /approved/);
+      assert.equal(approve('immutable-request').changes, 1);
+      credentials('immutable-request', 'a');
       assert.throws(
-        () => db.exec("UPDATE access_requests SET status='expired' WHERE id='one'"),
+        () => db.exec("UPDATE access_requests SET status='expired' WHERE id='immutable-request'"),
         /invalid_request_transition/,
       );
       assert.throws(
         () =>
           db
             .prepare(
-              "UPDATE access_requests SET activated_at=?, expires_at=expires_at+1 WHERE id='one'",
+              "UPDATE access_requests SET activated_at=?, expires_at=expires_at+1 WHERE id='immutable-request'",
             )
             .run(now),
         /immutable/,
@@ -109,107 +105,148 @@ await test('activation SQL lifecycle', { concurrency: true }, async (t) => {
         () =>
           db
             .prepare(
-              "UPDATE access_requests SET installation_uid='mallory', activated_at=? WHERE id='one'",
+              "UPDATE access_requests SET installation_uid='mallory', activated_at=? WHERE id='immutable-request'",
             )
             .run(now),
         /immutable/,
       );
-    }),
-    t.test('rollback restores approval after a companion write fails during activation', (t) => {
-      const { db, submit, approve, credentials, activate, status } = activationDatabase(t);
-      submit('one', 'alice');
-      approve('one');
-      credentials('one');
+    },
+  );
+  arr[arr.length] = t.test(
+    'rollback restores approval after a companion write fails during activation',
+    () => {
+      submit('rollback-request', 'rollback-user');
+      approve('rollback-request');
+      credentials('rollback-request', 'c');
       db.exec('BEGIN');
-      activate('one');
-      assert.throws(() => credentials('one'), /approved|UNIQUE/);
-      db.exec('ROLLBACK');
-      assert.equal(status('one'), 'approved');
+      try {
+        activate('rollback-request');
+        assert.throws(() => credentials('rollback-request', 'c'), /approved|UNIQUE/);
+      } finally {
+        db.exec('ROLLBACK');
+      }
+      assert.equal(status('rollback-request'), 'approved');
       assert.equal(
-        db.prepare("SELECT activated_at FROM access_requests WHERE id='one'").get()?.activated_at,
+        db.prepare("SELECT activated_at FROM access_requests WHERE id='rollback-request'").get()
+          ?.activated_at,
         null,
       );
       assert.equal(
-        db.prepare("SELECT consumed_at FROM activation_credentials WHERE request_id='one'").get()
-          ?.consumed_at,
+        db
+          .prepare(
+            "SELECT consumed_at FROM activation_credentials WHERE request_id='rollback-request'",
+          )
+          .get()?.consumed_at,
         null,
       );
-    }),
-    t.test('activation and credential consumption commit once and reject replay', (t) => {
-      const { db, now, submit, approve, credentials, activate } = activationDatabase(t);
-      submit('one', 'alice');
-      approve('one');
-      credentials('one');
+    },
+  );
+  arr[arr.length] = t.test(
+    'activation and credential consumption commit once and reject replay',
+    () => {
+      submit('replay-request', 'replay-user');
+      approve('replay-request');
+      credentials('replay-request', 'd');
       db.exec('BEGIN');
-      assert.equal(activate('one').changes, 1);
-      db.prepare(
-        "UPDATE activation_credentials SET consumed_at=? WHERE request_id='one' AND consumed_at IS NULL",
-      ).run(now);
-      db.exec('COMMIT');
-      assert.equal(activate('one').changes, 0);
+      try {
+        assert.equal(activate('replay-request').changes, 1);
+        db.prepare(
+          "UPDATE activation_credentials SET consumed_at=? WHERE request_id='replay-request' AND consumed_at IS NULL",
+        ).run(now);
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+      assert.equal(activate('replay-request').changes, 0);
       assert.equal(
-        db.prepare("SELECT activated_at FROM access_requests WHERE id='one'").get()?.activated_at,
+        db.prepare("SELECT activated_at FROM access_requests WHERE id='replay-request'").get()
+          ?.activated_at,
         now,
       );
       assert.equal(
-        db.prepare("SELECT consumed_at FROM activation_credentials WHERE request_id='one'").get()
-          ?.consumed_at,
+        db
+          .prepare(
+            "SELECT consumed_at FROM activation_credentials WHERE request_id='replay-request'",
+          )
+          .get()?.consumed_at,
         now,
       );
       assert.throws(
         () =>
           db
-            .prepare("UPDATE activation_credentials SET consumed_at=? WHERE request_id='one'")
+            .prepare(
+              "UPDATE activation_credentials SET consumed_at=? WHERE request_id='replay-request'",
+            )
             .run(now),
         /invalid_credential/,
       );
-    }),
-    t.test('activation is permanent even after the original credential expiry', (t) => {
-      const { db, now, submit, approve, activate, setClock } = activationDatabase(t);
-      submit('one', 'alice');
-      approve('one');
-      activate('one');
+    },
+  );
+  arr[arr.length] = t.test(
+    'activation is permanent even after the original credential expiry',
+    () => {
+      submit('permanent-request', 'permanent-user');
+      approve('permanent-request');
+      activate('permanent-request');
       assert.throws(
-        () => db.exec("UPDATE access_requests SET status='rejected' WHERE id='one'"),
+        () => db.exec("UPDATE access_requests SET status='rejected' WHERE id='permanent-request'"),
         /invalid_request_transition/,
       );
       assert.throws(
-        () => db.exec("UPDATE access_requests SET activated_at=NULL WHERE id='one'"),
+        () => db.exec("UPDATE access_requests SET activated_at=NULL WHERE id='permanent-request'"),
         /invalid_request_transition/,
       );
-      assert.throws(() => submit('after-activation', 'alice'), /active_request_exists/);
-      setClock(now + ttl + 1);
-      assert.throws(() => submit('still-activated', 'alice'), /active_request_exists/);
-    }),
-    t.test('expired approvals permit reapplication without rewriting history', (t) => {
-      const { db, now, submit, approve, status } = activationDatabase(t);
-      submit('old', 'alice', now - ttl - 10000);
+      assert.throws(() => submit('after-activation', 'permanent-user'), /active_request_exists/);
+      // Sub-tests use synchronous SQLite calls; restore the clock before yielding.
+      try {
+        clock = now + ttl + 1;
+        assert.throws(() => submit('still-activated', 'permanent-user'), /active_request_exists/);
+      } finally {
+        clock = now;
+      }
+    },
+  );
+  arr[arr.length] = t.test(
+    'expired approvals permit reapplication without rewriting history',
+    () => {
+      submit('old', 'expired-user', now - ttl - 10000);
       approve('old', now - ttl - 10000);
       assert.throws(
         () =>
           db.prepare("UPDATE access_requests SET activated_at=? WHERE id='old'").run(now - 20000),
         /request_expired/,
       );
-      submit('retry', 'alice');
+      submit('retry', 'expired-user');
       assert.equal(status('old'), 'approved');
       assert.equal(status('retry'), 'pending');
-      assert.equal(db.prepare('SELECT count(*) AS n FROM access_requests').get()?.n, 2);
+      assert.equal(
+        db
+          .prepare(
+            "SELECT count(*) AS n FROM access_requests WHERE installation_uid='expired-user'",
+          )
+          .get()?.n,
+        2,
+      );
       assert.throws(
         () => db.exec("UPDATE access_requests SET status='pending' WHERE id='old'"),
         /invalid_request_transition/,
       );
-    }),
-    t.test('expiry permits reapplication exactly at 72 hours, not one millisecond earlier', (t) => {
-      const { now, submit, approve, activate } = activationDatabase(t);
-      submit('boundary', 'alice', now - ttl);
+    },
+  );
+  arr[arr.length] = t.test(
+    'expiry permits reapplication exactly at 72 hours, not one millisecond earlier',
+    () => {
+      submit('boundary', 'boundary-user', now - ttl);
       approve('boundary', now - ttl);
       assert.throws(() => activate('boundary'), /request_expired/);
-      submit('boundary-retry', 'alice');
-      submit('not-yet', 'bob', now - ttl + 1);
+      submit('boundary-retry', 'boundary-user');
+      submit('not-yet', 'not-yet-user', now - ttl + 1);
       approve('not-yet', now - ttl + 1);
-      assert.throws(() => submit('too-early', 'bob'), /active_request_exists/);
-    }),
-  ]);
+      assert.throws(() => submit('too-early', 'not-yet-user'), /active_request_exists/);
+    },
+  );
+  await Promise.all(arr);
 });
 
 await test('D1 accepts the migration and rolls back conflicting batched requests', async () => {
