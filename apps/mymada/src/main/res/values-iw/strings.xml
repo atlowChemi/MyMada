@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="permission_guide_title">הרשאות וגישה חסרות</string>
+    <string name="permission_guide_title">הרשאות חסרות</string>
     <string name="permission_guide_notifications">התראות: הצגת התראות קריאה והודעה על מצב הזיהוי.</string>
     <string name="permission_guide_listener">גישה להתראות: זיהוי קריאות מהיישומון הרשמי של מד״א. יש לאפשר ל־„%1$s” לקרוא התראות בהגדרות Android.</string>
     <string name="permission_guide_overlay">הצגה מעל יישומים: הצגת התראות קריאה גם כשיישומון אחר פתוח. יש לאשר ל־„%1$s” את ההרשאה במסך הבא.</string>
