@@ -26,8 +26,14 @@ class SettingsChoiceDialog : DialogFragment() {
         val activity = requireActivity()
         val region = requireArguments().getBoolean("region")
         val preferences = activity.getSharedPreferences("Settings", 0)
-        val language = Locale.forLanguageTag(LocalHelper.getLanguage(activity)).language
-        val selected = if (region) preferences.getInt("merhav", 0) else if (language == "he" || language == "iw") 0 else 1
+        val language = if (Build.VERSION.SDK_INT >= 33)
+            activity.getSystemService(android.app.LocaleManager::class.java).applicationLocales[0]?.language
+        else Locale.forLanguageTag(LocalHelper.getLanguage(activity)).language
+        val selected = if (region) preferences.getInt("merhav", 0) else when (language) {
+            "he", "iw" -> 0
+            "en" -> 1
+            else -> -1
+        }
         val choices = if (region) resources.getStringArray(R.array.region) else arrayOf("עברית", "English")
         return composeDialog {
             AppDialogContent(getString(if (region) R.string.pref_title_region else R.string.pref_title_lang),
