@@ -52,7 +52,7 @@ HOST_LANES = {
     sound-settings home-and-integrations document-policy-fixtures platform-alone platform-after-metronome],
   'MokedPage' => %w[integrations-hebrew home-and-integrations navigation-and-compatibility call-regressions],
   'contactChatActivity' => %w[integrations-legacy-input integrations-platform integrations-hebrew navigation-and-compatibility home-and-integrations chat-theme-alone],
-  'codeRequest' => %w[integrations-platform integrations-hebrew home-and-integrations]
+  'codeRequest' => %w[integrations-platform integrations-hebrew home-and-integrations navigation-and-compatibility]
 }.freeze
 SOURCE_HOSTS = {
   'HomePage.kt' => %w[HomePage],
