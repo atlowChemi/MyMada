@@ -36,13 +36,27 @@ def checkArchive = { File archive, String expectedSha, String expectedInputs ->
 }
 def localBuild = providers.gradleProperty('syncularNativeSource').orNull == 'local'
 def pinFile = file(providers.gradleProperty('syncularNativeLock').getOrElse('native-bundle.properties'))
+def matchingPin = { Properties pin, String hash ->
+    (pin.sha256 ==~ /[a-f0-9]{64}/) && pin.inputsSha256 == hash
+}
 def readPin = {
     def pin = new Properties()
     pinFile.withInputStream { pin.load(it) }
-    if (!(pin.sha256 ==~ /[a-f0-9]{64}/) || pin.inputsSha256 != inputHash()) {
+    if (!matchingPin(pin, inputHash())) {
         throw new GradleException('Native pin is stale; build/test a candidate bundle and update native-bundle.properties')
     }
     pin
+}
+tasks.register('selectNativeBuild') {
+    doLast {
+        def pin = new Properties()
+        if (pinFile.exists()) pinFile.withInputStream { pin.load(it) }
+        def rebuild = providers.gradleProperty('forceNativeRebuild').getOrElse('false') == 'true' ||
+            !matchingPin(pin, inputHash())
+        def output = layout.buildDirectory.file('native-selection.properties').get().asFile
+        output.parentFile.mkdirs()
+        output.text = "rebuild=${rebuild}\n"
+    }
 }
 def packageUser = providers.environmentVariable('GITHUB_ACTOR').orElse(providers.gradleProperty('githubPackagesUser'))
 def packageToken = providers.environmentVariable('GITHUB_TOKEN').orElse(providers.gradleProperty('githubPackagesToken'))
@@ -175,6 +189,13 @@ tasks.register('testNativeBundleVerification') {
     dependsOn 'prepareNativeLibraries'
     doLast {
         def pin = readPin()
+        assert matchingPin(pin, inputHash())
+        assert !matchingPin(pin, '0' * 64)
+        assert !matchingPin(new Properties(), inputHash())
+        def invalid = new Properties()
+        invalid.putAll(pin)
+        invalid.sha256 = 'invalid'
+        assert !matchingPin(invalid, inputHash())
         def archive = resolveArchive()
         checkArchive(archive, pin.sha256, inputHash())
         def rejects = { Closure operation ->

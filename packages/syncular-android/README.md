@@ -42,15 +42,23 @@ Linux. Both 64-bit Rust cores and JNI bridges must satisfy 16 KB ELF alignment.
 
 ### Publish a native version
 
-Dispatch **Syncular Android binding** with `rebuild_native=true` on the reviewed
-branch. It builds all four ABIs, packages a reproducible ZIP, verifies corruption
-and input mismatch rejection, builds the AAR/test APK, and runs the emulator
-matrix before publishing `dev.mymada:syncular-android-native:<archive-sha256>@zip`.
-The publishing job alone receives `packages: write`.
+CI compares the current native input hash (`bridge.c` and `build-native.sh`) with
+the committed pin. Matching inputs reuse the package; missing, invalid or stale
+pins automatically build and test a candidate for all four ABIs. Kotlin-only and
+checksum-update PRs reuse the package. Manual `rebuild_native=true` is only a
+force-rebuild override.
 
-Download the run's `native-bundle` artifact and copy its
-`native-bundle.properties` into this directory in the update PR. Then run the
-normal build to verify authenticated package download. Never overwrite a version:
+PRs test candidates without publishing. After merge, the `master` workflow builds
+and tests the candidate, then publishes
+`dev.mymada:syncular-android-native:<archive-sha256>@zip` and opens a checksum-update
+PR. Only this trusted job receives package/repository write permissions. Existing
+package versions are downloaded and checked rather than overwritten on retries.
+The bot explicitly dispatches binding checks and Android build/tests/lint on its
+pin branch because `GITHUB_TOKEN`-created PRs do not trigger PR workflows.
+Review and merge the pin PR to make ordinary local builds reuse the new package;
+until then, changed native inputs require a local source build.
+
+Never overwrite a version:
 changed bytes require a new checksum/version. GitHub release immutability does
 not apply to Maven packages; the committed SHA-256 detects replaced bytes.
 The archive includes the upstream license; transitive license review remains
