@@ -114,10 +114,9 @@ class AdvancedSettingsTest {
                 val owner = activity.supportFragmentManager.findFragmentById(R.id.frame) as SettingsAdvanced
                 val dialog = (owner.childFragmentManager.findFragmentByTag("volume") as SettingsAdvanced.VolumeDialog).requireDialog()
                 val slider = dialog.findViewById<SeekBar>(R.id.VolumeSeekBar)
-                val native = activity.layoutInflater.inflate(R.layout.volume_dialog, null).findViewById<SeekBar>(R.id.VolumeSeekBar)
                 for (attribute in intArrayOf(androidx.appcompat.R.attr.colorControlNormal,
                         androidx.appcompat.R.attr.colorControlActivated, androidx.appcompat.R.attr.colorAccent)) {
-                    val expected = native.context.obtainStyledAttributes(intArrayOf(attribute))
+                    val expected = activity.obtainStyledAttributes(intArrayOf(attribute))
                     val actual = slider.context.obtainStyledAttributes(intArrayOf(attribute))
                     assertEquals(expected.getColor(0, 0), actual.getColor(0, 0))
                     expected.recycle(); actual.recycle()

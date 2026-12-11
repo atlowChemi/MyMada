@@ -8,4 +8,7 @@
     <item name="compose_volume_dialog" type="id" />
     <item name="compose_delay_dialog" type="id" />
     <item name="compose_audio_access" type="id" />
+    <item name="VolumeSeekBar" type="id" />
+    <item name="shabatTil" type="id" />
+    <item name="shabatT" type="id" />
 </resources>

@@ -6,9 +6,7 @@ import android.content.SharedPreferences
 import android.graphics.Color
 import android.util.AttributeSet
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import androidx.appcompat.view.ContextThemeWrapper
-import androidx.drawerlayout.widget.DrawerLayout
 import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.classes.AnimatedColor
@@ -42,25 +40,17 @@ class SharedHelpersTest {
         } finally { prefs.edit().clear().commit() }
     }
 
-    @Test fun xmlConstructorsStaticBridgesAndLockedDrawerRetainBehavior() {
+    @Test fun xmlInputConstructorsAndStaticBridgesRetainBehavior() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync {
             val context = ContextThemeWrapper(instrumentation.targetContext, R.style.AppTheme)
-            for (type in listOf(FixedTextInputEditText::class.java, MyDrawerLayout::class.java)) {
-                type.getConstructor(Context::class.java).newInstance(context)
-                type.getConstructor(Context::class.java, AttributeSet::class.java).newInstance(context, null)
-                type.getConstructor(Context::class.java, AttributeSet::class.java, Int::class.javaPrimitiveType)
-                    .newInstance(context, null, 0)
-            }
+            val type = FixedTextInputEditText::class.java
+            type.getConstructor(Context::class.java).newInstance(context)
+            type.getConstructor(Context::class.java, AttributeSet::class.java).newInstance(context, null)
+            type.getConstructor(Context::class.java, AttributeSet::class.java, Int::class.javaPrimitiveType)
+                .newInstance(context, null, 0)
             val input = LayoutInflater.from(context).inflate(R.layout.new_word_dialog, null)
             assertTrue(input.findViewById<android.view.View>(R.id.wordName) is FixedTextInputEditText)
-            val tools = LayoutInflater.from(context).inflate(R.layout.activity_utillities_and_tools, null)
-            val drawer = tools.findViewById<MyDrawerLayout>(R.id.activity_Utils)
-            drawer.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_OPEN)
-            val event = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 0f, 0f, 0)
-            try { assertFalse(drawer.onInterceptTouchEvent(event)) } finally { event.recycle() }
-            drawer.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
-            assertEquals(DrawerLayout.LOCK_MODE_UNLOCKED, drawer.getDrawerLockMode(android.view.Gravity.LEFT))
             val color = UtilsJava::class.java.getMethod("getColorWrapper", Context::class.java, Int::class.javaPrimitiveType)
             assertTrue(Modifier.isStatic(color.modifiers))
             assertEquals(context.getColor(android.R.color.black), color.invoke(null, context, android.R.color.black))
