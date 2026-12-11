@@ -13,9 +13,8 @@ import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentActivity
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import atlow.chemi.mymada.*
-import com.google.android.gms.ads.AdError
+import atlow.chemi.mymada.ads.adNavigationCallback
 import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
@@ -51,15 +50,9 @@ class HomeActions(private val activity: FragmentActivity,
                 val current = ad
                 ad = null
                 if (current == null) afterAd(destination) else {
-                    val reference = WeakReference(this)
-                    current.fullScreenContentCallback = object : FullScreenContentCallback() {
-                        override fun onAdFailedToShowFullScreenContent(error: AdError) = onAdDismissedFullScreenContent()
-                        override fun onAdDismissedFullScreenContent() {
-                            reference.get()?.takeUnless { it.activity.isDestroyed || it.activity.isFinishing }?.let {
-                                loadAd(it)
-                                it.afterAd(destination)
-                            }
-                        }
+                    current.fullScreenContentCallback = adNavigationCallback(this, { it.activity }) {
+                        loadAd(it)
+                        it.afterAd(destination)
                     }
                     current.show(activity)
                 }
