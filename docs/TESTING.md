@@ -26,6 +26,33 @@ sound settings retain group-specific cancellation and ringtone persistence check
 Grant fixtures are distinct from actual system-UI interaction and do not establish
 OEM-specific Settings layout or physical-device acceptance.
 
+## Accumulated Android CI verification (#294)
+
+Master pushes select lanes from the last successful ancestor **push run of
+android-build.yml**, not from the latest push's `before` SHA. Thus a backend-only
+push still tests Home changes whose earlier run was canceled or failed. The
+planner queries Actions history with its read-only token, examines up to ten
+100-run pages, and checks ancestry locally. PRs retain merge-base selection;
+manual/cache-only runs cannot become push baselines.
+
+For rollout, only commits containing `android-verified-base.rb` qualify: older
+green runs used the incomplete diff rule. The first post-fix master run therefore
+uses full coverage. Missing/API-invalid history, unavailable ancestors or the
+history search limit also fall back to full coverage. Successful backend-only
+skips qualify only after this accumulated comparison has excluded Android work.
+`lane-selection.json` and the job summary record the comparison policy, base/head
+SHAs, changed paths and fallback reason.
+
+This is a MyMada workflow baseline, not a repository-wide marker. Backend already
+runs its full check/build/test sequence on master pushes; Syncular selects native
+builds from pinned inputs and runs its component checks, rather than selecting
+test lanes from the last push diff. Their concurrency groups are separate.
+Future incremental component pipelines need their own verified baselines.
+
+Run `ruby .github/scripts/select-android-lanes.rb --self-test` for local checks.
+Its temporary Git histories cover canceled/failed runs, unrelated latest changes,
+pagination, non-ancestors, excluded run types, legacy baselines and API failure.
+
 ## Home vector cards (#276)
 
 Home uses the five RN icon shapes and localized labels from `199e3d6`, with the

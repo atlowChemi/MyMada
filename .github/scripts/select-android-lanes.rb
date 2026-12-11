@@ -3,6 +3,7 @@ require 'json'
 require 'open3'
 require 'yaml'
 require_relative 'android-shards'
+require_relative 'android-verified-base'
 
 # Shared with the full-inventory checker; method-specific exclusions do not
 # exclude the rest of a class.
@@ -157,7 +158,7 @@ def android_required?(paths, full_reason: nil)
     paths.all? { |path| %w[backend docs].include?(domain(path)) })
 end
 
-def event_diff(event_name, event, directory = '.')
+def event_diff(event_name, event, directory = '.', verified_base: method(:android_verified_base))
   case event_name
   when 'pull_request'
     base = event.fetch('pull_request').fetch('base').fetch('sha')
@@ -169,6 +170,7 @@ def event_diff(event_name, event, directory = '.')
     # A force-push must not silently ignore changes removed from the old branch.
     raise 'Non-fast-forward or unavailable push base' unless
       system('git', '-C', directory, 'merge-base', '--is-ancestor', base, head, out: File::NULL, err: File::NULL)
+    base = verified_base.call(head, directory)
     [base, head, changed_paths(base, head, directory)]
   else
     raise "Unsupported diff event: #{event_name}"
@@ -408,8 +410,8 @@ def self_test(lanes)
     head = git.call('rev-parse', 'HEAD')
     check.call(changed_paths(base, head, dir).sort == ['new name.kt', 'old name.kt'], 'Rename paths lost')
     event = {'before' => base, 'after' => head}
-    check.call(event_diff('push', event, dir) == [base, head, changed_paths(base, head, dir)],
-      'Master push must compare its previous commit, not always run full coverage')
+    check.call(event_diff('push', event, dir, verified_base: ->(*) { base }) == [base, head, changed_paths(base, head, dir)],
+      'Master push must compare its verified commit')
     [base, '0' * 40, '--all'].each do |invalid|
       begin
         event_diff('push', {'before' => head, 'after' => invalid}, dir)
@@ -427,7 +429,7 @@ def self_test(lanes)
     pr = {'pull_request' => {'base' => {'sha' => pr_base}, 'head' => {'sha' => head}}}
     check.call(event_diff('pull_request', pr, dir).last.sort == ['new name.kt', 'old name.kt'],
       'Stack-parent PR event must retain merge-base semantics')
-    # Exercise the actual CLI/report path with a push payload, not only its helper.
+    # Exercise the actual CLI/report path without external API access.
     File.symlink(File.expand_path('.github'), File.join(dir, '.github'))
     file = 'apps/mymada/src/main/java/atlow/chemi/mymada/oxygen/OxygenScreen.kt'
     require 'fileutils'
@@ -437,17 +439,71 @@ def self_test(lanes)
     git.call('commit', '-qm', 'oxygen change')
     push_head = git.call('rev-parse', 'HEAD')
     payload = File.join(dir, 'event.json')
-    File.write(payload, JSON.generate({'before' => pr_base, 'after' => push_head}))
-    env = {'GITHUB_EVENT_NAME' => 'push', 'GITHUB_EVENT_PATH' => payload,
+    File.write(payload, JSON.generate({'pull_request' => {'base' => {'sha' => pr_base}, 'head' => {'sha' => push_head}}}))
+    env = {'GITHUB_EVENT_NAME' => 'pull_request', 'GITHUB_EVENT_PATH' => payload,
       'GITHUB_OUTPUT' => nil, 'GITHUB_STEP_SUMMARY' => nil}
     output, error, status = Open3.capture3(env, 'ruby', File.expand_path(__FILE__), chdir: dir)
-    check.call(status.success?, "Push selector CLI failed: #{error}")
+    check.call(status.success?, "PR selector CLI failed: #{error}")
     report = JSON.parse(output)
     check.call(report.fetch('selected').sort == %w[api37/oxygen-hebrew api37/platform-alone api37/tools-ui],
-      'Push CLI must report only affected primary batches and baseline')
+      'PR CLI must report only affected primary batches and baseline')
     check.call(report.fetch('base') == pr_base && report.fetch('head') == push_head &&
       report.fetch('paths') == [file] && report.fetch('causes').first.fetch('lanes').sort == %w[api37/oxygen-hebrew api37/tools-ui],
-      'Push report lost provenance or per-file causes')
+      'PR report lost provenance or per-file causes')
+  end
+
+  Dir.mktmpdir('verified-base') do |dir|
+    require 'fileutils'
+    git = lambda do |*args|
+      out, err, status = Open3.capture3('git', '-C', dir, '-c', 'user.name=CI test',
+        '-c', 'user.email=ci@example.invalid', *args)
+      raise err unless status.success?
+      out.strip
+    end
+    commit = lambda do |path|
+      FileUtils.mkdir_p(File.dirname(File.join(dir, path)))
+      File.write(File.join(dir, path), 'fixture')
+      git.call('add', '.')
+      git.call('commit', '-qm', path)
+      git.call('rev-parse', 'HEAD')
+    end
+    git.call('init', '-q')
+    legacy = commit.call('README.md')
+    verified = commit.call('.github/scripts/android-verified-base.rb')
+    home = 'apps/mymada/src/main/java/atlow/chemi/mymada/home/HomeActions.kt'
+    canceled = commit.call(home)
+    backend = 'services/backend/src/index.ts'
+    current = commit.call(backend)
+    git.call('checkout', '--detach', legacy)
+    unrelated = commit.call('other-branch.txt')
+    git.call('checkout', '--detach', current)
+    run = ->(sha, conclusion = 'success', event = 'push') {
+      {'head_sha' => sha, 'conclusion' => conclusion, 'event' => event,
+        'head_branch' => 'master', 'status' => 'completed'}
+    }
+    fetch = ->(page) { page == 1 ? [run.call(unrelated), run.call(current),
+      run.call('f' * 40), run.call(canceled).merge('head_branch' => 'other'),
+      run.call(canceled, 'cancelled'),
+      run.call(canceled, 'failure'), run.call(canceled, 'success', 'workflow_dispatch'),
+      run.call(canceled, 'success', 'pull_request')] : [run.call(verified)] }
+    resolver = ->(head, directory) { android_verified_base(head, directory, fetch_page: fetch) }
+    base, head, paths = event_diff('push', {'before' => canceled, 'after' => current}, dir,
+      verified_base: resolver)
+    check.call(base == verified && head == current && paths.sort == [home, backend].sort,
+      'Backend push must carry canceled Android changes across history pages')
+    check.call(android_required?(paths), 'Accumulated Android changes must require Android')
+    backend_only = changed_paths(canceled, current, dir)
+    check.call(!android_required?(backend_only), 'Verified Android baseline permits backend-only skip')
+    [->(_) { [] }, ->(_) { [run.call(legacy)] }, ->(_) { raise 'API unavailable' }].each do |failure|
+      begin
+        android_verified_base(current, dir, fetch_page: failure)
+        raise 'Unsafe baseline accepted'
+      rescue RuntimeError => error
+        raise if error.message == 'Unsafe baseline accepted'
+        check.call(select_lanes(lanes, nil, full_reason: error.message).first == lanes &&
+          android_required?(nil, full_reason: error.message), 'Baseline errors require full coverage')
+      end
+    end
   end
 
   jobs = YAML.load_file('.github/workflows/android-build.yml').fetch('jobs')
@@ -514,6 +570,9 @@ if $PROGRAM_NAME == __FILE__
   end
   names = ->(items) { items.map { |lane| "api#{lane.fetch('api')}/#{lane.fetch('case')}" } }
   report = {base: base, head: head, reason: reason, android_required: android_required, paths: paths, selected: names.call(selected), omitted: names.call(lanes - selected)}
+  report[:comparison] = ENV['GITHUB_EVENT_NAME'] == 'push' ?
+    'Last verified Android workflow ancestor → current push; unavailable baseline means full coverage' :
+    'PR merge-base or explicit full sweep'
   shards = android_shards(selected)
   report[:shards] = shards.map { |s| {name: s['case'], seconds: s['seconds'], groups: names.call(s['groups'])} }
   report[:baseline] = names.call(selected.select { |lane| lane['api'] == 37 && BASELINE.include?(lane.fetch('case')) })
