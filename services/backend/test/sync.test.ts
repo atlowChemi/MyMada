@@ -15,8 +15,9 @@ import {
 } from '@syncular/core';
 import { compileSchema, D1ServerStorage } from '@syncular/server';
 import { schema } from '../src/schema.ts';
+import { testAccessApi } from './access.ts';
 
-await test('built Worker isolates two identities through real D1 and Durable Object coordination', async () => {
+await test('built Worker isolates two identities through real D1 and Durable Object coordination', async (t) => {
   const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: true });
   const pem = await exportSPKI(publicKey);
   const serviceAccount = JSON.stringify({
@@ -39,6 +40,10 @@ await test('built Worker isolates two identities through real D1 and Durable Obj
             ...worker.env,
             FIREBASE_PROJECT_ID: { type: 'text', value: 'test-project' },
             FIREBASE_SERVICE_ACCOUNT: { type: 'text', value: serviceAccount },
+            ACTIVATION_KEY: {
+              type: 'text',
+              value: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))),
+            },
           },
           manifest: {
             mainModule: 'index.js',
@@ -166,6 +171,7 @@ await test('built Worker isolates two identities through real D1 and Durable Obj
       assert.deepEqual(await response.json(), { uid });
     }
     assert.equal((await mf.dispatchFetch('https://backend/api/unknown')).status, 404);
+    await testAccessApi(t, mf, token);
     const send = async (bearer: string, clientId: string, frames: RequestFrame[]) => {
       const bytes = encodeMessage({
         wireVersion: PROTOCOL_WIRE_VERSION,

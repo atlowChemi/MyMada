@@ -92,6 +92,7 @@ jobs:
       - name: Validate deployment settings
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ACTIVATION_KEY: ${{ secrets.ACTIVATION_KEY }}
         run: |
           node --input-type=module <<'JS'
           for (const name of ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN',
@@ -114,7 +115,10 @@ jobs:
           node --input-type=module <<'JS'
           import { writeFile } from 'node:fs/promises';
           await writeFile(`${process.env.RUNNER_TEMP}/backend-secrets.json`,
-            JSON.stringify({ FIREBASE_SERVICE_ACCOUNT: process.env.FIREBASE_SERVICE_ACCOUNT }),
+            JSON.stringify({
+              FIREBASE_SERVICE_ACCOUNT: process.env.FIREBASE_SERVICE_ACCOUNT,
+              ...(process.env.ACTIVATION_KEY ? { ACTIVATION_KEY: process.env.ACTIVATION_KEY } : {}),
+            }),
             { mode: 0o600 });
           JS
           pnpm --filter @mymada/backend deploy:production --secrets-file "$RUNNER_TEMP/backend-secrets.json"

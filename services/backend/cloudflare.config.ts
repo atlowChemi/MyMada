@@ -30,6 +30,7 @@ export default defineConfig(({ mode }) => {
         COORDINATOR: bindings.durableObject({ worker: name, exportName: 'Coordinator' }),
         FIREBASE_PROJECT_ID: bindings.text(projectId),
         FIREBASE_SERVICE_ACCOUNT: bindings.secret(),
+        ...(env.ACTIVATION_KEY ? { ACTIVATION_KEY: bindings.secret() } : {}),
       },
       exports: {
         Coordinator: exports.durableObject({ storage: 'sqlite' }),
