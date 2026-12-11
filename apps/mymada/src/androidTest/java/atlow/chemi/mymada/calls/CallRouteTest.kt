@@ -553,19 +553,28 @@ class CallRouteTest {
         } finally { context.unregisterReceiver(receiver) }
     }
 
-    @Test fun failedAudioRestoresVolumeImmediatelyAndAcrossRecreation() {
+    @Test fun failedCustomAudioFallsBackAcrossRecreationAndRestoresVolumeOnClose() {
         val audio = context.getSystemService(AudioManager::class.java)
         val original = audio.getStreamVolume(AudioManager.STREAM_ALARM)
         // API37 enforces a non-zero minimum alarm volume; use a valid distinct level.
         val changed = if (original == 1) 2 else 1
         settings.edit().putBoolean("win", true).putBoolean("NsouT1", true).putBoolean("NvibT1", false)
             .putBoolean("NappT1", true).putString("NuRiT1", "file:///missing-call-fixture.ogg")
-            .putBoolean("volumeApp", true).putInt("volumeAppNum", changed).commit()
+            .putBoolean("loop", true).putBoolean("volumeApp", true).putInt("volumeAppNum", changed).commit()
         try {
-            ActivityScenario.launch<smsRes>(CallEvent(1, "בדיקת שמע", null).popupIntent(context, 0, false)).use { scenario ->
-                scenario.onActivity { assertEquals(original, audio.getStreamVolume(AudioManager.STREAM_ALARM)) }
+            ActivityScenario.launch<smsRes>(CallEvent(1, "בדיקת שמע", null).popupIntent(context, 0, true)).use { scenario ->
+                fun assertFallback() = scenario.onActivity {
+                    assertEquals(changed, audio.getStreamVolume(AudioManager.STREAM_ALARM))
+                    val owner = smsRes::class.java.getDeclaredField("playback")
+                        .apply { isAccessible = true }.get(it) as CallAlertPlayback
+                    val player = CallAlertPlayback::class.java.getDeclaredField("player")
+                        .apply { isAccessible = true }.get(owner) as android.media.MediaPlayer
+                    assertTrue(player.isPlaying)
+                    assertTrue(player.isLooping)
+                }
+                assertFallback()
                 scenario.recreate()
-                scenario.onActivity { assertEquals(original, audio.getStreamVolume(AudioManager.STREAM_ALARM)) }
+                assertFallback()
             }
             assertEquals(original, audio.getStreamVolume(AudioManager.STREAM_ALARM))
         } finally { audio.setStreamVolume(AudioManager.STREAM_ALARM, original, 0) }

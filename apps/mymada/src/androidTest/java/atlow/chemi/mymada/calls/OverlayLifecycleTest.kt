@@ -83,15 +83,17 @@ class OverlayLifecycleTest {
         val preferences = context.getSharedPreferences("Settings", 0)
         val override = preferences.getBoolean("volumeApp", true)
         val volume = preferences.getInt("volumeAppNum", audio.getStreamMaxVolume(AudioManager.STREAM_ALARM))
-        preferences.edit().putBoolean("volumeApp", true).putInt("volumeAppNum", if (original == 1) 2 else 1).commit()
+        val selected = if (original == 1) 2 else 1
+        preferences.edit().putBoolean("volumeApp", true).putInt("volumeAppNum", selected).commit()
         ActivityScenario.launch(InfoActivityKt::class.java).use { scenario ->
             try {
-                scenario.onActivity { it.startService(intent("invalid").putExtra("sou", true).putExtra("uri", "file:///missing-offline-alert")) }
-                // startService is asynchronous; observe the overlay before checking restoration.
+                scenario.onActivity { it.startService(intent("invalid").putExtra("sou", true).putExtra("loop", true)
+                    .putExtra("uri", "file:///missing-offline-alert")) }
+                // The fallback retains the override until the owning overlay stops.
                 await { node("close_floating_view") != null }
-                await { audio.getStreamVolume(AudioManager.STREAM_ALARM) == original }
-                assertEquals(original, audio.getStreamVolume(AudioManager.STREAM_ALARM))
+                assertEquals(selected, audio.getStreamVolume(AudioManager.STREAM_ALARM))
                 scenario.onActivity { it.stopService(intent("0")) }
+                await { audio.getStreamVolume(AudioManager.STREAM_ALARM) == original }
                 assertEquals(original, audio.getStreamVolume(AudioManager.STREAM_ALARM))
             } finally {
                 context.stopService(intent("0"))

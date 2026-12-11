@@ -34,7 +34,7 @@ DOMAIN_LANES = {
 # Case names select every canonical API/font/image variant, never just one job.
 HOST_LANES = {
   'HomePage' => %w[metronome-notifications-granted metronome-notifications-denied
-    integrations-platform
+    integrations-platform monitor-lifecycle
     integrations-hebrew settings-and-history legacy-settings navigation-and-compatibility home-and-integrations
     platform-alone platform-after-metronome],
   'InfoActivityKt' => %w[integrations-hebrew listener-native listener-rn listener-both

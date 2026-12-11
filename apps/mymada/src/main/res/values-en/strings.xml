@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="permission_guide_title">Missing permissions and access</string>
+    <string name="permission_guide_notifications">Notifications: show call alerts and the detection status notification.</string>
+    <string name="permission_guide_listener">Notification access: recognize calls from the official MADA app. Allow “%1$s” to read notifications in Android settings.</string>
+    <string name="permission_guide_overlay">Display over other apps: show call alerts while another app is open. Allow “%1$s” on the next screen.</string>
+    <string name="permission_guide_audio">Audio files: read the custom alert sounds you selected. This is not needed for the built-in alert sound.</string>
+    <string name="permission_guide_continue">Continue</string>
+    <string name="permission_guide_complete">All access needed by enabled features is granted.</string>
+    <string name="permission_guide_interrupted">Access is still missing, or Android settings could not be opened. You can try again or go back without enabling the feature.</string>
+    <string name="permission_guide_overlay_list">Display over other apps: show call alerts while another app is open. On the next screen, select “%1$s” from the app list and allow display over other apps.</string>
     <string name="hour_clock">Hours circular slider</string>
     <string name="hour_next">Next hour</string>
     <string name="hour_previous">Previous hour</string>

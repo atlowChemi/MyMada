@@ -294,7 +294,9 @@ class ToolsBackNavigationTest {
         if (android.os.Build.VERSION.SDK_INT >= 33) shell("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
         if (android.os.Build.VERSION.SDK_INT >= 27) shell("cmd notification disallow_listener $component")
         else shell("settings delete secure enabled_notification_listeners")
-        prefs.edit().putBoolean("Mapp", false).putStringSet("Tools", setOf("oxy")).commit()
+        prefs.edit().putBoolean("Mapp", false).putStringSet("Tools", setOf("oxy"))
+            .putBoolean("win", false).putBoolean("not", false)
+            .putBoolean("Napp", false).putBoolean("NappT4", false).commit()
         try {
             ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
                 compose.onNodeWithTag("shell-detection").performClick()

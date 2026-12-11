@@ -1,10 +1,7 @@
 package atlow.chemi.mymada
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import android.text.TextUtils
 import android.view.MenuItem
 import android.view.View
@@ -14,6 +11,7 @@ import atlow.chemi.mymada.fragments.*
 import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.settings.DetectionControls
 import atlow.chemi.mymada.settings.SettingsChoiceDialog
+import atlow.chemi.mymada.permissions.PermissionGuide
 import java.util.Locale
 
 /** Installed component identity; FragmentManager owns the restored settings destination. */
@@ -41,8 +39,8 @@ class SettingsPage : AppCompatActivity() {
                 displayFragment(fragmentFor(selected) ?: SettingsNotifications(), selected, false)
         }
         if (savedInstanceState == null) {
-            overlayPrompt()
             if (intent.getBooleanExtra("pickMoked", false)) SettingsChoiceDialog.show(this, true)
+            else PermissionGuide.show(this, onlyIfMissing = true)
         }
     }
 
@@ -98,17 +96,6 @@ class SettingsPage : AppCompatActivity() {
     override fun setTitle(title: CharSequence?) {
         super.setTitle(title)
         if (::shell.isInitialized) shell.title = title?.toString().orEmpty()
-    }
-
-    private fun overlayPrompt() {
-        if (!Settings.canDrawOverlays(this)) DetectionControls.Prompt.show(this, R.string.permDesOverlay,
-            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
-            title = R.string.permTitle, positive = R.string.permYes, request = 345)
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 345) overlayPrompt()
     }
 
     fun isDeviceTablet() = atlow.chemi.mymada.tools.ToolsWindow.isDeviceTablet(this)

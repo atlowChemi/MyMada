@@ -1,5 +1,31 @@
 # Build and verify locally
 
+## Guided permission setup (#287)
+
+If a selected custom sound cannot be opened or playback reports an error,
+`CallAlertPlayback` tries the bundled alert once. This shared behavior covers
+popup and floating alerts, preserves looping and volume restoration, and leaves
+intentional mute decisions with the caller. `CallAlertPlaybackTest` covers missing
+files, playback errors, stale callbacks and failure of the fallback itself;
+`OverlayLifecycleTest` checks the overlay owner's cleanup after fallback.
+
+`PermissionGuide` owns the missing-access checklist and one outstanding Android
+request. Home and Settings use the same flow; detection is enabled only after
+fresh grant checks. Returning without a grant leaves the checklist open for an
+explicit retry/cancel rather than relaunching Android Settings. Pending requests
+and the interrupted state are saved in the fragment state.
+
+`PermissionPlanTest` checks feature-dependent requests: notification/listener
+access for detection, overlay access for floating alerts or Android 10+ background
+popups, and media/storage access for active custom sounds even while detection is
+off. The native-listener
+lanes run `PermissionGuideTest` on API24/API37 (direct Home → overlay settings,
+Back, restored interruption, no repeated modal, and real-grant refresh). Existing
+notification/listener tests cover the runtime dialog and listener settings route;
+sound settings retain group-specific cancellation and ringtone persistence checks.
+Grant fixtures are distinct from actual system-UI interaction and do not establish
+OEM-specific Settings layout or physical-device acceptance.
+
 ## Home vector cards (#276)
 
 Home uses the five RN icon shapes and localized labels from `199e3d6`, with the

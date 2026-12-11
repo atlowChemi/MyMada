@@ -2,7 +2,6 @@ package atlow.chemi.mymada.fragments
 
 import android.Manifest
 import android.app.Activity
-import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,20 +9,16 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.view.View
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
-import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
-import atlow.chemi.mymada.ui.composeDialog
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.unit.dp
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.settings.*
+import atlow.chemi.mymada.permissions.PermissionGuide
 
 class SettingsNotificationsSounds : Fragment() {
     private val preferences get() = requireContext().getSharedPreferences("Settings", 0)
@@ -31,6 +26,13 @@ class SettingsNotificationsSounds : Fragment() {
         else Manifest.permission.READ_EXTERNAL_STORAGE
     private fun suffix(type: Int) = if (type == 0) "" else "T$type"
     private fun hasPermission() = ContextCompat.checkSelfPermission(requireContext(), permission) == PackageManager.PERMISSION_GRANTED
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        for (type in 0..4) childFragmentManager.setFragmentResultListener("audio-access:$type", this) { _, result ->
+            if (!result.getBoolean("granted")) disableCustom(type)
+        }
+    }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         requireActivity().setTitle(R.string.pref_header_sound_and_vib)
@@ -78,15 +80,7 @@ class SettingsNotificationsSounds : Fragment() {
 
     private fun requestAccess(type: Int) {
         if (hasPermission()) return
-        val history = requireContext().getSharedPreferences("permissionStatus", 0)
-        val rationale = shouldShowRequestPermissionRationale(permission)
-        if (rationale || history.getBoolean(permission, false)) {
-            AccessDialog().apply { arguments = Bundle().apply {
-                putInt("type", type)
-                putBoolean("settings", !rationale)
-            } }.show(childFragmentManager, "audio-access")
-        } else requestPermissions(arrayOf(permission), 100 + type)
-        history.edit().putBoolean(permission, true).apply()
+        PermissionGuide.requestAudio(childFragmentManager, "audio-access:$type")
     }
 
     private fun disableCustom(type: Int) {
@@ -109,47 +103,10 @@ class SettingsNotificationsSounds : Fragment() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode in 100..104) {
-            if (!hasPermission()) disableCustom(requestCode - 100)
-        } else if (requestCode in 0..4 && resultCode == Activity.RESULT_OK) {
+        if (requestCode in 0..4 && resultCode == Activity.RESULT_OK) {
             val uri = data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
             if (uri != null) preferences.edit().putString("NuRi" + suffix(requestCode), uri.toString()).apply()
         }
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode !in 100..104) return
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
-            preferences.edit().putBoolean("allowed", true).apply()
-        else disableCustom(requestCode - 100)
-    }
-
-    class AccessDialog : DialogFragment() {
-        override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-            val owner = requireParentFragment() as SettingsNotificationsSounds
-            val type = requireArguments().getInt("type")
-            return composeDialog {
-                atlow.chemi.mymada.ui.AppDialogContent(getString(R.string.permTitle), buttons = {
-                    atlow.chemi.mymada.ui.AppDialogButton(R.string.ret, "dialog-negative") {
-                        owner.disableCustom(type)
-                        dismiss()
-                    }
-                    atlow.chemi.mymada.ui.AppDialogButton(R.string.permYes, "dialog-positive") {
-                    if (requireArguments().getBoolean("settings")) owner.startActivityForResult(
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", requireContext().packageName, null)), 100 + type)
-                    else owner.requestPermissions(arrayOf(owner.permission), 100 + type)
-                        dismiss()
-                    }
-                }) {
-                    androidx.compose.material3.Text(getString(R.string.permDesSD),
-                        androidx.compose.ui.Modifier.padding(horizontal = 24.dp))
-                }
-            }
-        }
-        override fun onCancel(dialog: android.content.DialogInterface) {
-            super.onCancel(dialog)
-            (requireParentFragment() as SettingsNotificationsSounds).disableCustom(requireArguments().getInt("type"))
-        }
-    }
 }

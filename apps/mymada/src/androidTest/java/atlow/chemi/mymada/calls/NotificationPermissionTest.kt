@@ -54,12 +54,13 @@ class NotificationPermissionTest {
             "pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")).use { it.readBytes() }
         assertNull("Run with no listener grant", ListenerAccess.selected(context))
         val preferences = context.getSharedPreferences("Settings", 0)
-        preferences.edit().putBoolean("Mapp", false).commit()
+        preferences.edit().putBoolean("Mapp", false).putBoolean("win", false).putBoolean("not", false).commit()
         ActivityScenario.launch(InfoActivityKt::class.java).use { scenario ->
             click(awaitNode { it.contentDescription?.toString() == context.getString(R.string.pref_title_enable) })
-            text(R.string.dialog_help)
+            awaitNode { it.text?.toString() == context.getString(R.string.permission_guide_listener,
+                context.applicationContext.getString(R.string.notiMoni)) }
             scenario.recreate()
-            click(text(R.string.dialog_yes))
+            click(text(R.string.permission_guide_continue))
             click(awaitNode { it.isCheckable && !it.isChecked && it.className?.toString()?.contains("Switch") == true })
             click(awaitNode { it.viewIdResourceName == "com.android.settings:id/allow_button" || it.viewIdResourceName == "android:id/button1" })
             awaitNode { it.isCheckable && it.isChecked && it.className?.toString()?.contains("Switch") == true }
@@ -100,15 +101,18 @@ class NotificationPermissionTest {
         ActivityScenario.launch(InfoActivityKt::class.java).use { scenario ->
             fun detection() = awaitNode { it.contentDescription?.toString() == context.getString(R.string.pref_title_enable) }
             click(detection())
-            text(R.string.notification_permission_explain)
+            text(R.string.permission_guide_notifications)
             scenario.recreate()
             click(text(R.string.dialog_no))
             instrumentation.waitForIdleSync()
             assertFalse(preferences.getBoolean("Mapp", false))
             click(detection())
-            click(text(R.string.notification_permission_allow))
+            click(text(R.string.permission_guide_continue))
             click(awaitNode { it.viewIdResourceName?.endsWith(":id/permission_allow_button") == true })
-            // Listener access is a separate grant. Cancel its explanation, then inspect the real toolbar.
+            // The guide advances directly to listener settings after the notification grant.
+            awaitNode { it.packageName?.toString() == "com.android.settings" }
+            instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+            text(R.string.permission_guide_interrupted)
             click(text(R.string.dialog_no))
             assertFalse(preferences.getBoolean("Mapp", false))
         }
