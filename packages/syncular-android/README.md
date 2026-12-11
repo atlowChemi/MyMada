@@ -7,8 +7,24 @@ module yet.
 
 ## Build
 
-Use Rust **1.98.0**, NDK **30.0.16248370**, and the root Android prerequisites.
-Native output is generated locally, never committed.
+Normal builds use the root Android prerequisites and download a SHA-256-pinned
+four-ABI ZIP from GitHub Packages (Maven), cached by Gradle for offline reuse.
+Native bundles do not create entries on the app's Releases page.
+
+GitHub requires authentication even for public Maven packages. Set
+`githubPackagesUser` and `githubPackagesToken` in your private
+`~/.gradle/gradle.properties` (a classic PAT with `read:packages`), or supply
+`GITHUB_ACTOR` and `GITHUB_TOKEN`. CI uses its built-in token with `packages: read`.
+Fork workflows may need package access granted or a local source build.
+
+```sh
+./gradlew :syncular-android:assembleRelease :syncular-android:testNativeBundleVerification
+```
+
+For native changes, use Rust **1.98.0** and NDK **30.0.16248370**.
+Native output is generated locally, never committed. The pinned input hash covers
+the bridge and build script, which pins upstream (including Cargo.lock), tools,
+API level and flags. A stale pin fails rather than using incompatible libraries.
 
 ```sh
 git clone https://github.com/syncular/syncular.git /your/cache/syncular
@@ -17,12 +33,36 @@ rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-andro
 export SYNCULAR_SOURCE=/your/cache/syncular
 export ANDROID_NDK_HOME=/your/sdk/ndk/30.0.16248370
 bash packages/syncular-android/build-native.sh
-./gradlew :syncular-android:assembleRelease :syncular-android:assembleDebugAndroidTest :syncular-android:lint
+./gradlew :syncular-android:assembleRelease :syncular-android:assembleDebugAndroidTest :syncular-android:lint -PsyncularNativeSource=local
 ```
 
 The AAR contains ARM64, ARMv7, x86 and x86_64 libraries; builds fail if any are
 missing. Cargo uses upstream's locked dependencies. The build supports macOS and
 Linux. Both 64-bit Rust cores and JNI bridges must satisfy 16 KB ELF alignment.
+
+### Publish a native version
+
+CI compares the current native input hash (`bridge.c` and `build-native.sh`) with
+the committed pin. Matching inputs reuse the package; missing, invalid or stale
+pins automatically build and test a candidate for all four ABIs. Kotlin-only and
+checksum-update PRs reuse the package. Manual `rebuild_native=true` is only a
+force-rebuild override.
+
+PRs test candidates without publishing. After merge, the `master` workflow builds
+and tests the candidate, then publishes
+`dev.mymada:syncular-android-native:<archive-sha256>@zip` and opens a checksum-update
+PR. Only this trusted job receives package/repository write permissions. Existing
+package versions are downloaded and checked rather than overwritten on retries.
+The bot explicitly dispatches binding checks and Android build/tests/lint on its
+pin branch because `GITHUB_TOKEN`-created PRs do not trigger PR workflows.
+Review and merge the pin PR to make ordinary local builds reuse the new package;
+until then, changed native inputs require a local source build.
+
+Never overwrite a version:
+changed bytes require a new checksum/version. GitHub release immutability does
+not apply to Maven packages; the committed SHA-256 detects replaced bytes.
+The archive includes the upstream license; transitive license review remains
+required before app distribution.
 
 Run instrumentation only on an isolated disposable device:
 

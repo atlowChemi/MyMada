@@ -19,18 +19,26 @@ on:
       - 'gradle/**'
       - 'gradle.properties'
   workflow_dispatch:
+    inputs:
+      rebuild_native:
+        description: Force a native rebuild even when the committed input hash matches
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: syncular-android-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      rebuild: ${{ steps.native.outputs.rebuild }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,12 +47,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '17.0.17+10'
+      - name: Select native build from pinned inputs
+        id: native
+        env:
+          FORCE_NATIVE_REBUILD: ${{ inputs.rebuild_native }}
+        run: |
+          ./gradlew :syncular-android:selectNativeBuild "-PforceNativeRebuild=$FORCE_NATIVE_REBUILD" --no-daemon
+          cat packages/syncular-android/build/native-selection.properties >> "$GITHUB_OUTPUT"
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           cmdline-tools-version: '16111833'
           accept-android-sdk-licenses: false
           packages: ''
       - name: Build pinned native libraries for all four ABIs
+        if: steps.native.outputs.rebuild == 'true'
         env:
           CARGO_BUILD_JOBS: '2'
         run: |
@@ -59,10 +75,28 @@ jobs:
           git -C "$SYNCULAR_SOURCE" fetch --depth=1 origin 60c0851d20fdd3b8342b859f3d9f9c0a6799d2f8
           git -C "$SYNCULAR_SOURCE" checkout --detach FETCH_HEAD
           bash packages/syncular-android/build-native.sh
+          ./gradlew :syncular-android:bundleNativeLibraries -PsyncularNativeSource=local --no-daemon
+      - name: Install Android SDK
+        if: steps.native.outputs.rebuild != 'true'
+        run: bash .github/scripts/install-sdk.sh
       - name: Build AAR, test APK and lint
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REBUILD_NATIVE: ${{ steps.native.outputs.rebuild }}
         run: |
-          ./gradlew :syncular-android:assembleRelease :syncular-android:assembleDebugAndroidTest :syncular-android:lintDebug :syncular-android:lintRelease --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx3g'
+          args=()
+          if [[ "$REBUILD_NATIVE" == true ]]; then
+            args+=(-PsyncularNativeLock=build/native-bundle/native-bundle.properties -PsyncularNativeArchive=build/native-bundle/syncular-android-native.zip)
+          fi
+          ./gradlew :syncular-android:assembleRelease :syncular-android:assembleDebugAndroidTest :syncular-android:lintDebug :syncular-android:lintRelease :syncular-android:testNativeBundleVerification "${args[@]}" --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx3g'
           "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 packages/syncular-android/build/outputs/apk/androidTest/debug/*.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.native.outputs.rebuild == 'true'
+        with:
+          name: native-bundle
+          path: packages/syncular-android/build/native-bundle/
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: syncular-android
@@ -123,3 +157,76 @@ jobs:
         with:
           name: binding-tests-${{ matrix.image }}-${{ matrix.arch }}
           path: binding-tests.txt
+
+  publish:
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && needs.build.outputs.rebuild == 'true'
+    needs: [build, runtime]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '17.0.17+10'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: native-bundle
+          path: packages/syncular-android/build/native-bundle
+      - name: Publish tested content-addressed bundle
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          pin=packages/syncular-android/build/native-bundle/native-bundle.properties
+          checksum=$(sed -n 's/^sha256=//p' "$pin")
+          url="https://maven.pkg.github.com/atlowChemi/MyMada/dev/mymada/syncular-android-native/$checksum/syncular-android-native-$checksum.zip"
+          status=$(curl --silent --show-error --location --user "$GITHUB_ACTOR:$GITHUB_TOKEN" \
+            --output "$RUNNER_TEMP/existing-native.zip" --write-out '%{http_code}' "$url")
+          if [[ "$status" == 200 ]]; then
+            echo "$checksum  $RUNNER_TEMP/existing-native.zip" | sha256sum --check
+            exit 0
+          fi
+          [[ "$status" == 404 ]] || { echo "Package lookup failed: HTTP $status" >&2; exit 1; }
+          ./gradlew :syncular-android:publishNativeBundlePublicationToGitHubPackagesRepository \
+            -PsyncularNativeLock=build/native-bundle/native-bundle.properties \
+            -PsyncularNativeArchive=build/native-bundle/syncular-android-native.zip --no-daemon
+      - name: Open checksum update PR and start its checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          pin=packages/syncular-android/native-bundle.properties
+          candidate=packages/syncular-android/build/native-bundle/native-bundle.properties
+          if cmp -s "$pin" "$candidate"; then exit 0; fi
+          checksum=$(sed -n 's/^sha256=//p' "$candidate")
+          branch="automation/syncular-native-$checksum"
+          gh auth setup-git
+          git remote set-url origin "https://github.com/$GH_REPO.git"
+          if git ls-remote --exit-code --heads origin "$branch"; then
+            git fetch origin "$branch"
+            git checkout -b "$branch" FETCH_HEAD
+            cmp "$pin" "$candidate"
+          else
+            git checkout -b "$branch"
+            cp "$candidate" "$pin"
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add "$pin"
+            git commit -m "Pin tested Syncular native bundle $checksum"
+            git push origin "$branch"
+          fi
+          if [[ -z "$(gh pr list --head "$branch" --base master --state all --json number --jq '.[].number')" ]]; then
+            gh pr create --base master --head "$branch" \
+              --title 'Update tested Syncular native bundle' \
+              --body "Pins the bundle published after native build and emulator acceptance in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Refs #8."
+          fi
+          # GITHUB_TOKEN-created PRs do not trigger pull_request workflows.
+          gh workflow run syncular-android.yml --ref "$branch"
+          gh workflow run android-build.yml --ref "$branch" -f cache_only=true
