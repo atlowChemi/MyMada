@@ -8,7 +8,7 @@
     <string name="permission_guide_continue">המשך</string>
     <string name="permission_guide_complete">כל ההרשאות הנדרשות לתכונות הפעילות מאושרות.</string>
     <string name="permission_guide_interrupted">הגישה עדיין לא אושרה או שלא ניתן לפתוח את ההגדרות. אפשר לנסות שוב או לחזור בלי להפעיל את התכונה.</string>
-    <string name="permission_guide_overlay_list">כדי להציג התראות קריאה מעל יישומים אחרים נדרשת הרשאת הצגה מעל יישומים. במסך הבא יש לבחור את „%1$s” ברשימת היישומים ולאשר את ההרשאה.</string>
+    <string name="permission_guide_overlay_list">הצגה מעל יישומים: הצגת התראות קריאה גם כשיישומון אחר פתוח. במסך הבא יש לבחור את „%1$s” ברשימת היישומים ולאשר את ההרשאה.</string>
     <string name="hour_clock">בחירת שעה בשעון</string>
     <string name="hour_next">השעה הבאה</string>
     <string name="hour_previous">השעה הקודמת</string>

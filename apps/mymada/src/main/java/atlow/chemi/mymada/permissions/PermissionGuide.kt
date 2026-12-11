@@ -16,6 +16,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.DialogFragment
@@ -118,7 +121,11 @@ class PermissionGuide : DialogFragment() {
                 val systemContext = requireContext().applicationContext
                 val label = if (step == PermissionStep.LISTENER) systemContext.getString(R.string.notiMoni)
                     else systemContext.applicationInfo.loadLabel(systemContext.packageManager)
-                Text(getString(message, label), Modifier.testTag("permission-${step.name.lowercase()}").padding(horizontal = 24.dp, vertical = 8.dp))
+                val description = getString(message, label)
+                Text(buildAnnotatedString {
+                    append(description)
+                    addStyle(SpanStyle(fontWeight = FontWeight.Bold), 0, description.indexOf(':') + 1)
+                }, Modifier.testTag("permission-${step.name.lowercase()}").padding(horizontal = 24.dp, vertical = 8.dp))
             }
             if (interrupted) Text(getString(R.string.permission_guide_interrupted),
                 Modifier.testTag("permission-interrupted").padding(24.dp))

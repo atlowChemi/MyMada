@@ -8,7 +8,7 @@
     <string name="permission_guide_continue">Continue</string>
     <string name="permission_guide_complete">All access needed by enabled features is granted.</string>
     <string name="permission_guide_interrupted">Access is still missing, or Android settings could not be opened. You can try again or go back without enabling the feature.</string>
-    <string name="permission_guide_overlay_list">Call alerts need permission to appear over other apps. On the next screen, select “%1$s” from the app list and allow display over other apps.</string>
+    <string name="permission_guide_overlay_list">Display over other apps: show call alerts while another app is open. On the next screen, select “%1$s” from the app list and allow display over other apps.</string>
     <string name="hour_clock">Hours circular slider</string>
     <string name="hour_next">Next hour</string>
     <string name="hour_previous">Previous hour</string>
