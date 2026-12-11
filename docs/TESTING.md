@@ -28,9 +28,9 @@ visual redesign, not pixel parity with the old artwork or a measured size/speed 
   `preferenceTheme` overlay entry (caught by clean resource linking).
 - `contactChatActivity` hosts `ChatScreen`; no caller constructs `ChatAdapter`.
   Remove that unused adapter and its unreferenced `chat_layout`.
-- `mCodeAdapt` is constructed only by `MedicalPickerTest`. Keep its independent
-  native behavior reference in `androidTest`, with its existing package and row
-  resource. Production uses `MedicalPickerDialog`.
+- The obsolete `mCodeAdapt` and its legacy-only test are removed, together with
+  `m_code_row` and `m_code_seperater`; no remaining code consumes their IDs.
+  `MedicalPickerTest` retains coverage of the actual Compose picker and dispatch.
 - Keep Material Views (native text fields and captions), CardView/ConstraintLayout
   (XML consumers), and RecyclerView (including `HomeMemoryTest`'s legacy probe).
   Historical layouts, font assets and Home artwork need their own usage/evidence
