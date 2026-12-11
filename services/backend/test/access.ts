@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import type { TestContext } from 'node:test';
 import type { Miniflare } from 'miniflare';
+import { requireGrant } from '../src/access.ts';
 
 export async function testAccessApi(
   t: TestContext,
@@ -462,6 +463,29 @@ export async function testAccessApi(
           .first('n'),
         0,
       );
+    },
+  );
+  cases[cases.length] = t.test(
+    'grant checks require all permissions and observe removal without a cache',
+    async () => {
+      await seed('multi-grant-user', ['codes:view', 'codes:approve']);
+      await requireGrant(db, 'multi-grant-user', 'codes:view');
+      await requireGrant(db, 'multi-grant-user', 'codes:view', 'codes:approve');
+      await requireGrant(db, 'multi-grant-user', 'codes:view', 'codes:view');
+      await assert.rejects(
+        requireGrant(db, 'multi-grant-user', 'codes:view', 'admin_permissions:view'),
+        { status: 403 },
+      );
+      await assert.rejects(requireGrant(db, 'unknown-grant-user', 'codes:view'), { status: 403 });
+      await db
+        .prepare(
+          "DELETE FROM user_permissions WHERE user_uid='multi-grant-user' AND permission='codes:approve'",
+        )
+        .run();
+      await assert.rejects(requireGrant(db, 'multi-grant-user', 'codes:view', 'codes:approve'), {
+        status: 403,
+      });
+      await requireGrant(db, 'multi-grant-user', 'codes:view');
     },
   );
   await Promise.all(cases);

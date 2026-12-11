@@ -42,9 +42,10 @@ permissionRoutes.put('/:uid', async (c) => {
   const previous: Permission[] = JSON.parse(old.grants);
   const added = grants.filter((p) => !previous.includes(p));
   const removed = previous.filter((p) => !grants.includes(p));
-  if (added.length) await requireGrant(c.env.DB, actor, 'admin_permissions:add');
-  if (removed.length) await requireGrant(c.env.DB, actor, 'admin_permissions:delete');
-  for (const grant of added) await requireGrant(c.env.DB, actor, grant);
+  const required: [Permission, ...Permission[]] = ['admin_permissions:view', ...added];
+  if (added.length) required.push('admin_permissions:add');
+  if (removed.length) required.push('admin_permissions:delete');
+  await requireGrant(c.env.DB, actor, ...required);
   const revision = crypto.randomUUID();
   // The revision guards every statement in the batch. A failed authorization or
   // stale snapshot cannot delete/insert any grants, even when a DELETE affects zero rows.
