@@ -1,0 +1,63 @@
+# Activation storage contract
+
+`0001_access_requests.sql` is the first application migration (#297 / #245).
+It creates private D1 tables alongside Syncular's own storage; it does not modify
+the synthetic sync schema or expose a new API. Apply it through the D1 migration
+runner before enabling the future request API. Track applied migration filenames;
+do not blindly rerun DDL. This PR does not apply a production migration.
+
+## States and invariants
+
+New requests start `pending`. An administrator may change them to `approved` or
+`rejected`; approved requests may become `activated` or `expired`. Terminal rows
+are immutable through updates. Approval fixes issuance and expiry (72 hours,
+milliseconds), so resending never extends it. An activated installation cannot
+submit again. No revocation state exists.
+
+The partial unique index permits one pending, approved or activated row per
+installation. Reapplication first expires due approvals and then inserts a new
+row **in one D1 batch transaction**; a background expiry sweep is not required.
+Rejected/expired rows remain in history. Email is deliberately not unique.
+
+Legacy rows have unique original keys, nullable original creation times, no UID,
+and status `rejected` regardless of the original flags. `legacy_record` retains
+the original private JSON including optional/unknown fields. Import time is
+separate from creation/review time. The importer (#301) must compare an existing
+record on conflict, not silently overwrite changed source data.
+
+## Command contracts for the next slices
+
+- Submission (#298): obtain UID and time from the authenticated server context;
+  validate email and payload, reject unknown privileged fields, and bind SQL
+  parameters. A stable request ID is the idempotency key. Same ID, owner and
+  payload returns the existing row; a different owner/payload is a conflict
+  without leaking that row. A different ID with an active request returns its
+  safe status to its owner. Do not use `INSERT OR REPLACE`.
+- Review (#298/#299): live administrator authorization precedes an update with
+  `WHERE id = ? AND status = 'pending'`. Exactly one reviewer wins. A repeat of
+  the same decision returns the recorded result; a conflicting decision returns
+  already-reviewed. In one transaction, approval fixes issued/expiry times,
+  inserts private credentials and enqueues durable email work. The email outbox
+  is implemented with the provider/delivery slice, before review is exposed.
+- Redemption (#299): verify the current authenticated owner, credential,
+  expiry and attempt limit on the server. Conditional activation and credential
+  consumption commit in one transaction. Require the expected affected-row
+  counts; a repeated successful owner redemption returns already-activated.
+  Database lifecycle checks are not credential validation or authorization.
+- Credentials are private verifiers only: keyed SHA-256 for a short code, digest
+  of a cryptographically random link token. Both use lowercase 64-character hex.
+  Attempt counts never decrease and consumption cannot be overwritten.
+  The delivery implementation must securely retain retryable message material;
+  a verifier alone cannot reconstruct an email.
+
+Never sync raw request tables, `legacy_record`, or credential rows to clients.
+Owner-safe read projections and dynamic admin authorization belong to #298.
+SQL constraints enforce storage invariants; the future API remains responsible
+for authorization, trusted timestamps, validation and atomic multi-table writes.
+
+## Verification
+
+Run `pnpm --filter @mymada/backend test`. `activation.test.ts` checks the actual
+SQL with SQLite and D1/Miniflare: active-request conflicts, transactional rollback,
+conditional review, fixed expiry, reapplication/history, permanent activation,
+credential consumption and lossless/idempotent legacy insertion.

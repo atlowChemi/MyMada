@@ -2,6 +2,10 @@
 
 Synthetic private-record sync for #8. No volunteer app consumes this service yet.
 
+The first private activation storage migration (#297) and its lifecycle/idempotency
+contract are in [migrations/README.md](migrations/README.md). Feature APIs, delivery,
+import and Android integration follow in #298–#302.
+
 ## Local checks
 
 Use Node **26.15.0** and **pnpm 12.28.0** from the repository root:
