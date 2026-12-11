@@ -62,14 +62,18 @@ class MetronomeWidgetUpgradeTest {
                     var present = false
                     // Wait for the new provider update, not a placeholder or cached pre-upgrade PendingIntent.
                     instrumentation.runOnMainSync {
-                        val button = view.findViewById<View>(R.id.metro_widget_image)
-                        present = button?.isClickable == true && button.contentDescription == context.getString(R.string.startT)
+                        present = widgetButton(view, context.getString(R.string.startT)) != null
                     }
                     present
                 }
-                instrumentation.runOnMainSync { view.findViewById<View>(R.id.metro_widget_image).performClick() }
+                instrumentation.runOnMainSync { requireNotNull(widgetButton(view, context.getString(R.string.startT))).performClick() }
                 await { MetroService.running }
-                instrumentation.runOnMainSync { view.findViewById<View>(R.id.metro_widget_image).performClick() }
+                await {
+                    var ready = false
+                    instrumentation.runOnMainSync { ready = widgetButton(view, context.getString(R.string.MetroStop)) != null }
+                    ready
+                }
+                instrumentation.runOnMainSync { requireNotNull(widgetButton(view, context.getString(R.string.MetroStop))).performClick() }
                 await { !MetroService.running }
                 // Also exercise an RN-installed PendingIntent's original action contract.
                 context.sendBroadcast(Intent(context, MetroWidget::class.java).setAction("ON_CLICK_TAG"))
@@ -80,6 +84,18 @@ class MetronomeWidgetUpgradeTest {
                 instrumentation.runOnMainSync { MetroService.stop(context); host.stopListening() }
             }
         }
+    }
+
+    private fun widgetButton(root: View, label: String): View? {
+        if (root.contentDescription == label) {
+            var action: View? = root
+            while (action != null && !action.isClickable) action = action.parent as? View
+            return action
+        }
+        if (root is android.view.ViewGroup) for (index in 0 until root.childCount) {
+            widgetButton(root.getChildAt(index), label)?.let { return it }
+        }
+        return null
     }
 
     private fun await(condition: () -> Boolean) {

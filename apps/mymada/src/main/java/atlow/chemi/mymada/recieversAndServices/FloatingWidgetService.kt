@@ -26,6 +26,13 @@ import atlow.chemi.mymada.calls.callAlertAudioAttributes
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import atlow.chemi.mymada.calls.OverlayComposition
+import atlow.chemi.mymada.calls.OverlayContent
+import atlow.chemi.mymada.calls.OverlayRemoval
 
 /** Native/RN installed overlay identity. One owned alert, window pair and timer at a time. */
 class FloatingWidgetService : Service() {
@@ -38,6 +45,9 @@ class FloatingWidgetService : Service() {
     private var playback: CallAlertPlayback? = null
     private var animation: ValueAnimator? = null
     private var left = true
+    private var composition: OverlayComposition? = null
+    private var expanded by mutableStateOf(false)
+    private var removalSize by mutableIntStateOf(60)
 
     override fun onCreate() {
         super.onCreate()
@@ -52,31 +62,26 @@ class FloatingWidgetService : Service() {
         }
         windows.defaultDisplay.getSize(screen)
         try {
-            val inflater = LayoutInflater.from(this)
-            removal = inflater.inflate(R.layout.remove_floating_widget_layout, null).apply {
+            val owner = OverlayComposition().also { composition = it }
+            expanded = false
+            removalSize = 60
+            removal = owner.view(this, R.id.remove_relativelayout) { OverlayRemoval(removalSize) }.apply {
                 // This directionless target must measure its wrap-content children from the left.
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
+                val inset = (10 * resources.displayMetrics.density).toInt()
+                setPadding(inset, inset, inset, inset)
                 visibility = View.GONE
                 windows.addView(this, params(Gravity.TOP or Gravity.END, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS))
             }
-            widget = inflater.inflate(R.layout.floating_widget_layout, null).apply {
-                windows.addView(this, params(Gravity.TOP or Gravity.LEFT, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE).apply { y = 100 })
-                findViewById<View>(R.id.close_floating_view).setOnClickListener { stopSelf() }
-                findViewById<View>(R.id.close_expanded_view).setOnClickListener {
-                    findViewById<View>(R.id.collapse_view).visibility = View.VISIBLE
-                    findViewById<View>(R.id.expanded_container).visibility = View.GONE
-                }
-                findViewById<View>(R.id.open_activity_button).setOnClickListener {
-                    startActivity(Intent(this@FloatingWidgetService, MokedPage::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            widget = owner.view(this, R.id.root_container) {
+                OverlayContent(expanded, { expanded = true }, { expanded = false }, { stopSelf() }, {
+                    startActivity(Intent(this, MokedPage::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     stopSelf()
-                }
-                val root = findViewById<View>(R.id.root_container)
-                root.setOnClickListener {
-                    findViewById<View>(R.id.collapse_view).visibility = View.GONE
-                    findViewById<View>(R.id.expanded_container).visibility = View.VISIBLE
-                }
-                dragging(root)
+                }, ::dragging)
+            }.apply {
+                windows.addView(this, params(Gravity.TOP or Gravity.LEFT, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE).apply { y = 100 })
+                setOnClickListener { expanded = true }
             }
         } catch (error: RuntimeException) {
             // The user may revoke overlay access between the check and WindowManager.addView.
@@ -109,6 +114,7 @@ class FloatingWidgetService : Service() {
             if (view.isAttachedToWindow) windows.removeView(view)
         }
         widget = null; removal = null
+        composition?.close(); composition = null
     }
     override fun onDestroy() { cleanup(); super.onDestroy() }
 
@@ -116,17 +122,14 @@ class FloatingWidgetService : Service() {
         var startX = 0f; var startY = 0f; var initialX = 0; var initialY = 0
         var started = 0L; var longPress = false; var overRemoval = false
         val target = requireNotNull(removal)
-        val icon = target.findViewById<View>(R.id.remove_img)
-        val baseWidth = icon.layoutParams.width
-        val baseHeight = icon.layoutParams.height
+        val baseWidth = (60 * resources.displayMetrics.density).toInt()
+        val baseHeight = baseWidth
         val targetWidth = baseWidth + target.paddingLeft + target.paddingRight
         val targetHeight = baseHeight + target.paddingTop + target.paddingBottom
         fun sizeRemoval(highlighted: Boolean) {
             val width = if (highlighted) (baseWidth * 1.5).toInt() else baseWidth
             val height = if (highlighted) (baseHeight * 1.5).toInt() else baseHeight
-            if (icon.layoutParams.width != width || icon.layoutParams.height != height) {
-                icon.layoutParams = icon.layoutParams.apply { this.width = width; this.height = height }
-            }
+            removalSize = if (highlighted) 90 else 60
             val position = target.layoutParams as WindowManager.LayoutParams
             position.x = (screen.x - width) / 2
             position.y = screen.y - (if (highlighted) height else targetHeight) - statusBarHeight()

@@ -100,10 +100,11 @@ class ChatIntegrationTest {
                     instrumentation.uiAutomation.waitForIdle(500, 5000)
                     onView(androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(EditText::class.java)).perform(click())
                     compose.waitUntil(5000) {
-                        val root = compose.onRoot().fetchSemanticsNode()
+                         val root = compose.onRoot().fetchSemanticsNode()
+                         val sendBottom = compose.onNodeWithTag("chat-send").fetchSemanticsNode().boundsInRoot.bottom
                         var visible = false
                         scenario.onActivity { activity ->
-                            val content = activity.findViewById<android.view.View>(R.id.chat_content)
+                             val content = activity.findViewById<android.view.View>(android.R.id.content)
                             val frame = android.graphics.Rect()
                             activity.window.decorView.getWindowVisibleDisplayFrame(frame)
                             val location = IntArray(2)
@@ -112,8 +113,8 @@ class ChatIntegrationTest {
                             visible = androidx.core.view.ViewCompat.getRootWindowInsets(activity.window.decorView)
                                 ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true &&
                                 !content.isLayoutRequested && content.height > 0 &&
-                                root.size.height == content.height &&
-                                location[1] + content.height <= frame.bottom
+                                 root.size.height == content.height &&
+                                 location[1] + sendBottom <= frame.bottom
                         }
                         visible
                     }
@@ -131,9 +132,9 @@ class ChatIntegrationTest {
                         val frame = android.graphics.Rect()
                         activity.window.decorView.getWindowVisibleDisplayFrame(frame)
                         val location = IntArray(2)
-                        activity.findViewById<android.view.View>(R.id.chat_content).getLocationOnScreen(location)
+                        activity.findViewById<android.view.View>(android.R.id.content).getLocationOnScreen(location)
                         for (bounds in listOf(send, name)) {
-                            assertTrue("Whole control must remain above IME: $bounds / $frame; hostY=${location[1]} hostHeight=${activity.findViewById<android.view.View>(R.id.chat_content).height}",
+                            assertTrue("Whole control must remain above IME: $bounds / $frame; hostY=${location[1]}",
                                 bounds.bottom + location[1] <= frame.bottom)
                             assertTrue("Header must not pan above visible frame", bounds.top + location[1] >= frame.top)
                             assertTrue(bounds.width > 0 && bounds.height > 0)

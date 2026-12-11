@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.iterator
+import androidx.core.view.doOnAttach
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.settings.DetectionStateEffect
@@ -183,8 +184,19 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
                     }
                     val content: @Composable () -> Unit = {
                         AndroidView(factory = {
-                            // FragmentActivity's inflater attaches restored fragments to the new container.
-                            activity.layoutInflater.inflate(R.layout.tools_fragment_host, null).also { onReady() }
+                            androidx.fragment.app.FragmentContainerView(activity).apply {
+                                id = R.id.frame
+                                doOnAttach {
+                                    val manager = activity.supportFragmentManager
+                                    // Rebind restored fragments through supported transactions once the
+                                    // programmatic container is reachable from the activity's view tree.
+                                    manager.findFragmentById(id)?.let { restored ->
+                                        manager.beginTransaction().detach(restored).commitNow()
+                                        manager.beginTransaction().attach(restored).commitNow()
+                                    }
+                                    onReady()
+                                }
+                            }
                         }, modifier = Modifier.fillMaxSize().padding(top = if (tools) 0.dp else 5.dp))
                     }
                     if (locked) Row(Modifier.weight(1f)) { navigation(); Box(Modifier.weight(1f)) { content() } }

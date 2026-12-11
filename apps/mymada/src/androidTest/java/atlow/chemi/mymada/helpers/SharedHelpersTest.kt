@@ -49,7 +49,7 @@ class SharedHelpersTest {
             type.getConstructor(Context::class.java, AttributeSet::class.java).newInstance(context, null)
             type.getConstructor(Context::class.java, AttributeSet::class.java, Int::class.javaPrimitiveType)
                 .newInstance(context, null, 0)
-            val input = LayoutInflater.from(context).inflate(R.layout.new_word_dialog, null)
+            val input = atlow.chemi.mymada.dictionary.dictionaryFields(context)
             assertTrue(input.findViewById<android.view.View>(R.id.wordName) is FixedTextInputEditText)
             val color = UtilsJava::class.java.getMethod("getColorWrapper", Context::class.java, Int::class.javaPrimitiveType)
             assertTrue(Modifier.isStatic(color.modifiers))

@@ -136,7 +136,7 @@ private fun DictionaryEditor(edit: Boolean, name: String, definition: String, or
             }
         }, text = {
         AndroidView(factory = { context ->
-        val content = LayoutInflater.from(context).inflate(R.layout.new_word_dialog, null)
+        val content = dictionaryFields(context)
         val term = content.findViewById<EditText>(R.id.wordName)
         val meaning = content.findViewById<EditText>(R.id.wordDefinition)
         val termLayout = content.findViewById<TextInputLayout>(R.id.nameTil)
@@ -187,3 +187,28 @@ private fun DictionaryEditor(edit: Boolean, name: String, definition: String, or
         }, modifier = Modifier.fillMaxWidth())
     })
 }
+
+/** Native editors keep IME/error behavior; Compose owns the dialog and its lifetime. */
+internal fun dictionaryFields(context: android.content.Context) =
+    android.widget.LinearLayout(context).apply {
+        orientation = android.widget.LinearLayout.VERTICAL
+        layoutDirection = android.view.View.LAYOUT_DIRECTION_LTR
+        val inset = (30 * resources.displayMetrics.density).toInt()
+        setPadding(inset, inset, inset, inset)
+        for ((layoutId, editId, hint) in listOf(
+            Triple(R.id.nameTil, R.id.wordName, R.string.wordName),
+            Triple(R.id.definitionTil, R.id.wordDefinition, R.string.wordDefinition))) {
+            addView(TextInputLayout(context).apply {
+                id = layoutId
+                addView(atlow.chemi.mymada.helpers.FixedTextInputEditText(context).apply {
+                    id = editId
+                    gravity = android.view.Gravity.START
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        if (editId == R.id.wordDefinition) android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0
+                    setLines(if (editId == R.id.wordDefinition) 5 else 1)
+                    setSingleLine(true)
+                    setHint(hint)
+                }, android.view.ViewGroup.LayoutParams(-1, -2))
+            }, android.view.ViewGroup.LayoutParams(-1, -2))
+        }
+    }

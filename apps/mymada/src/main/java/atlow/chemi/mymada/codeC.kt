@@ -3,6 +3,7 @@ package atlow.chemi.mymada
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import atlow.chemi.mymada.ui.activityContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.runtime.mutableStateOf
@@ -26,11 +27,9 @@ class codeC : AppCompatActivity() {
     override fun attachBaseContext(base: Context) = super.attachBaseContext(LocalHelper.onAttach(base))
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_code_c)
-        setSupportActionBar(findViewById<Toolbar>(R.id.toolbar))
         model = ViewModelProvider(this)[ActivationModel::class.java]
         val ui = mutableStateOf(model.state.value!!)
-        findViewById<ComposeView>(R.id.activation_content).setContent {
+        activityContent(back = false, padded = true) {
             IntegrationTheme {
                 val state = ui.value
                 ActivationScreen(state.busy) { model.submit(it) }
