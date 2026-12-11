@@ -2,6 +2,13 @@
 
 ## Guided permission setup (#287)
 
+If a selected custom sound cannot be opened or playback reports an error,
+`CallAlertPlayback` tries the bundled alert once. This shared behavior covers
+popup and floating alerts, preserves looping and volume restoration, and leaves
+intentional mute decisions with the caller. `CallAlertPlaybackTest` covers missing
+files, playback errors, stale callbacks and failure of the fallback itself;
+`OverlayLifecycleTest` checks the overlay owner's cleanup after fallback.
+
 `PermissionGuide` owns the missing-access checklist and one outstanding Android
 request. Home and Settings use the same flow; detection is enabled only after
 fresh grant checks. Returning without a grant leaves the checklist open for an

@@ -60,6 +60,11 @@ class CallAlertPlaybackTest {
             assertEquals(original, audio.getStreamVolume(AudioManager.STREAM_ALARM))
 
             owner.play(Uri.parse("file:///missing-call-alert-playback"), false)
+            val fallback = requireNotNull(player(owner))
+            assertTrue(fallback.isPlaying)
+            assertFalse(fallback.isLooping)
+            assertEquals(selected, audio.getStreamVolume(AudioManager.STREAM_ALARM))
+            owner.onCompletion(fallback)
             assertNull(player(owner))
             assertEquals(original, audio.getStreamVolume(AudioManager.STREAM_ALARM))
 
@@ -77,6 +82,32 @@ class CallAlertPlaybackTest {
             assertNull(player(owner))
             assertEquals(original, audio.getStreamVolume(AudioManager.STREAM_ALARM))
         }
+    }
+
+    @Test fun customPlaybackErrorFallsBackOnceAndIgnoresOldCallbacks() = fixture { owner, original, selected ->
+        val custom = java.io.File.createTempFile("custom-alert", ".mp3", context.cacheDir)
+        try {
+            context.resources.openRawResource(R.raw.alert).use { source ->
+                custom.outputStream().use { source.copyTo(it) }
+            }
+            instrumentation.runOnMainSync {
+                owner.play(Uri.fromFile(custom), true)
+                val failed = requireNotNull(player(owner))
+                assertTrue(failed.isPlaying)
+                owner.onError(failed, MediaPlayer.MEDIA_ERROR_UNKNOWN, 0)
+                val fallback = requireNotNull(player(owner))
+                assertNotSame(failed, fallback)
+                assertTrue(fallback.isPlaying)
+                assertTrue(fallback.isLooping)
+                assertEquals(selected, audio.getStreamVolume(AudioManager.STREAM_ALARM))
+                owner.onError(failed, MediaPlayer.MEDIA_ERROR_UNKNOWN, 0)
+                owner.onCompletion(failed)
+                assertSame(fallback, player(owner))
+                owner.onError(fallback, MediaPlayer.MEDIA_ERROR_UNKNOWN, 0)
+                assertNull(player(owner))
+                assertEquals(original, audio.getStreamVolume(AudioManager.STREAM_ALARM))
+            }
+        } finally { custom.delete() }
     }
 
     @Test fun replacementIgnoresStaleCallbacksAndOtherOwnerKeepsPlaying() = fixture { owner, original, selected ->

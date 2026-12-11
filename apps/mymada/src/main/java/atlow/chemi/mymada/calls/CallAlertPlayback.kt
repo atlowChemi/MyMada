@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.annotation.MainThread
+import atlow.chemi.mymada.R
 
 internal fun callAlertAudioAttributes(): AudioAttributes = AudioAttributes.Builder()
     .setUsage(AudioAttributes.USAGE_ALARM)
@@ -25,9 +26,12 @@ internal class CallAlertPlayback(context: Context) : MediaPlayer.OnCompletionLis
     private val audio = application.getSystemService(AudioManager::class.java)
     private var player: MediaPlayer? = null
     private var originalVolume: Int? = null
+    private val bundled = Uri.parse("android.resource://${application.packageName}/${R.raw.alert}")
+    private var fallbackLoop: Boolean? = null
 
     fun play(uri: Uri, loop: Boolean) {
         stop()
+        fallbackLoop = if (uri != bundled) loop else null
         val next = MediaPlayer()
         player = next
         try {
@@ -46,7 +50,7 @@ internal class CallAlertPlayback(context: Context) : MediaPlayer.OnCompletionLis
             next.start()
         } catch (error: Exception) {
             Log.w("CallAlertPlayback", "Cannot play call alert", error)
-            stop()
+            failedPlayback()
         }
     }
 
@@ -55,11 +59,18 @@ internal class CallAlertPlayback(context: Context) : MediaPlayer.OnCompletionLis
     }
 
     override fun onError(failed: MediaPlayer, what: Int, extra: Int): Boolean {
-        if (player === failed) stop()
+        if (player === failed) failedPlayback()
         return true
     }
 
+    private fun failedPlayback() {
+        val loop = fallbackLoop
+        stop()
+        if (loop != null) play(bundled, loop)
+    }
+
     fun stop() {
+        fallbackLoop = null
         player?.release(); player = null
         // Preserve the existing per-owner snapshot policy, including overlapping owners.
         originalVolume?.let { audio.setStreamVolume(AudioManager.STREAM_ALARM, it, 0) }
