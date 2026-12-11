@@ -4,6 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class PermissionPlanTest {
+    @Test fun configuredCustomSoundStillNeedsAccessWhileDetectionIsOff() {
+        assertEquals(listOf(PermissionStep.AUDIO), permissionPlan(mapOf("Napp" to true), false, 37))
+        assertEquals(listOf(PermissionStep.AUDIO),
+            permissionPlan(mapOf("cut" to true, "NappT2" to true), false, 24))
+        assertEquals(emptyList<PermissionStep>(),
+            permissionPlan(mapOf("Napp" to true, "Nsou" to false), false, 37))
+    }
+
     @Test fun onlyEnabledFeaturesRequestAccessInStableOrder() {
         val core = listOf(PermissionStep.NOTIFICATIONS, PermissionStep.LISTENER)
         assertEquals(emptyList<PermissionStep>(), permissionPlan(emptyMap<String, Any>(), false, 37))

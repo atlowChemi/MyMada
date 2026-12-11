@@ -17,7 +17,8 @@ and the interrupted state are saved in the fragment state.
 
 `PermissionPlanTest` checks feature-dependent requests: notification/listener
 access for detection, overlay access for floating alerts or Android 10+ background
-popups, and media/storage access only for active custom sounds. The native-listener
+popups, and media/storage access for active custom sounds even while detection is
+off. The native-listener
 lanes run `PermissionGuideTest` on API24/API37 (direct Home → overlay settings,
 Back, restored interruption, no repeated modal, and real-grant refresh). Existing
 notification/listener tests cover the runtime dialog and listener settings route;
