@@ -52,7 +52,9 @@ class MetronomeWidgetUpgradeTest {
             try {
                 screen.onActivity {
                     host.startListening()
-                    view = host.createView(it, id, info)
+                    // A launcher uses platform views. AppCompat's activity inflater substitutes
+                    // AppCompatImageView, whose setImageResource is not RemoteViews-callable on API24.
+                    view = host.createView(context.applicationContext, id, info)
                     it.findViewById<FrameLayout>(android.R.id.content).addView(view)
                     context.sendBroadcast(Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
                         .setComponent(ComponentName(context, MetroWidget::class.java))

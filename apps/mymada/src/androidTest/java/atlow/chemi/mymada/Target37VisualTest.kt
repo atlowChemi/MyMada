@@ -33,6 +33,9 @@ class Target37VisualTest {
         for (screen in listOf(lockPage::class.java, codeC::class.java, codeRequest::class.java)) {
             ActivityScenario.launch(screen).use { scenario ->
                 compose.waitForIdle()
+                if (screen == codeRequest::class.java) {
+                    compose.onNodeWithTag("activation-request-confirm").assertIsDisplayed().performClick()
+                }
                 if (screen == lockPage::class.java) {
                     for (tag in listOf("volunteer-official", "volunteer-code", "volunteer-request")) {
                         compose.onNodeWithTag(tag).assertIsDisplayed().assertHasClickAction()
