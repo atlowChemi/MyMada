@@ -1,3 +1,10 @@
 <resources>
     <item name="compose_tools_settings" type="id" />
+    <!-- Stable host IDs formerly declared by retired native layouts. -->
+    <item name="frame" type="id" />
+    <item name="rap" type="id" />
+    <item name="recycler_view" type="id" />
+    <item name="main3" type="id" />
+    <item name="userListView" type="id" />
+    <item name="metro_Clock" type="id" />
 </resources>

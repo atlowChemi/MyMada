@@ -44,8 +44,21 @@ or their IDs. Settings/chat/team entry use Compose; the volunteer card has no
 remaining caller. `HomeMemoryTest`'s dynamic lookup does not reference them.
 The maintainer retired the migration-era requirement to archive these unused
 layouts; Git history retains their originals. Layouts with live ID or test
-consumers remain. Verify both APKs from a clean build so stale resource symbols
-cannot conceal a missing ID.
+consumers are reviewed separately. Verify both APKs from a clean build so stale
+resource symbols cannot conceal a missing ID.
+
+The remaining nine obsolete screen layouts (including both metronome orientations)
+are removed after moving current host/view IDs into `compose_ids.xml`,
+`settings_compose_ids.xml` and `call_popup_ids.xml`. `toolbar` remains declared by
+live activity XML. The obsolete navigation-drawer refresh and `MyDrawerLayout`
+have no current UI consumers and are removed rather than preserving dead IDs.
+
+The two legacy test-inflated layouts are also removed. `SharedHelpersTest` keeps
+the current dictionary input constructor/inflation and static-helper checks but
+drops the retired drawer check. `AdvancedSettingsTest` compares the real volume
+slider's colors directly with the activity theme, and still verifies discrete
+style, progress and cancellation without writes. Neither test needs a historical
+screen as its expected result. Their existing API24/API37 lane coverage is retained.
 
 ## Hour-only Settings clock (#278)
 
@@ -1116,7 +1129,7 @@ one broad suite on both APIs. Functional UI tests run on API37 in these batches:
 | `vitals-alone` | Vitals EN/HE functionality and caption/tint assertions |
 
 API24 `legacy-ui` runs only `VitalsScreenTest#captionAndTintMetrics` and
-`SharedHelpersTest#xmlConstructorsStaticBridgesAndLockedDrawerRetainBehavior`.
+`SharedHelpersTest#xmlInputConstructorsAndStaticBridgesRetainBehavior`.
 API24 `pulse-audio-compatibility` retains only
 `PulseScreenTest#timerAndSingleBeepSurviveSwitchingToolsAndRecreatingTheOtherTool`.
 The existing navigation suite covers representative restored spinner state on

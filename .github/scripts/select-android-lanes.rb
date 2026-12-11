@@ -368,7 +368,7 @@ def self_test(lanes)
     'Oxygen must use primary EN/HE batches, without legacy functional duplication')
   legacy = lanes.find { |lane| lane['case'] == 'legacy-ui' }
   check.call(legacy && legacy['api'] == 24 && legacy.fetch('tests').split(',').sort ==
-    %w[atlow.chemi.mymada.helpers.SharedHelpersTest#xmlConstructorsStaticBridgesAndLockedDrawerRetainBehavior
+    %w[atlow.chemi.mymada.helpers.SharedHelpersTest#xmlInputConstructorsAndStaticBridgesRetainBehavior
        atlow.chemi.mymada.tools.vitals.VitalsScreenTest#captionAndTintMetrics].sort,
     'Legacy UI batch must contain only reviewed compatibility methods')
   check.call(lanes.none? { |lane| %w[vitals-aosp vitals-google-4k].include?(lane['case']) },

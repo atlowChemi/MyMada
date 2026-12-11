@@ -1,0 +1,11 @@
+<resources>
+    <!-- IDs used by the current popup's embedded Android views. -->
+    <item name="newC" type="id" />
+    <item name="msgType" type="id" />
+    <item name="Address" type="id" />
+    <item name="KodR" type="id" />
+    <item name="SMS" type="id" />
+    <item name="name" type="id" />
+    <item name="buttonI" type="id" />
+    <item name="button" type="id" />
+</resources>

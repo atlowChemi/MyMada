@@ -103,8 +103,6 @@ object DetectionControls {
         ListenerAccess.rebind(activity)
         DetectionStatus.refresh(activity)
         activity.invalidateOptionsMenu()
-        activity.findViewById<com.google.android.material.navigation.NavigationView>(R.id.navigation)
-            ?.menu?.findItem(R.id.detect)?.let { render(it, true) }
     }
 
     class Prompt : DialogFragment() {
