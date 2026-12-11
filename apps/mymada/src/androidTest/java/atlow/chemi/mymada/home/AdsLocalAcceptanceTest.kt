@@ -108,6 +108,8 @@ class AdsLocalAcceptanceTest {
                                 assertEquals(before, destinations())
                                 if (outcome == "dismiss") fake.callback!!.onAdDismissedFullScreenContent()
                                 else fake.callback!!.onAdFailedToShowFullScreenContent(AdError(0, "local fixture", "test"))
+                                fake.callback!!.onAdDismissedFullScreenContent()
+                                fake.callback!!.onAdFailedToShowFullScreenContent(AdError(0, "duplicate", "test"))
                             }
                             assertEquals(before + 1, destinations())
                             assertEquals(targetBefore + 1, monitors.getValue(target).hits)
@@ -115,6 +117,23 @@ class AdsLocalAcceptanceTest {
                             assertEquals(1, initialized)
                         }
                     }
+                    // A completed ad cannot consume the next ad's independent continuation.
+                    val pendingLoads = mutableListOf<InterstitialAdLoadCallback>()
+                    val sequenceActions = HomeActions(activity, {}, { _, _, callback -> pendingLoads += callback })
+                    val first = FakeInterstitial()
+                    pendingLoads.last().onAdLoaded(first)
+                    val beforeSequence = destinations()
+                    sequenceActions.open("inf")
+                    first.callback!!.onAdDismissedFullScreenContent()
+                    val second = FakeInterstitial()
+                    pendingLoads.last().onAdLoaded(second)
+                    sequenceActions.open("con")
+                    first.callback!!.onAdDismissedFullScreenContent()
+                    assertEquals(beforeSequence + 1, destinations())
+                    second.callback!!.onAdFailedToShowFullScreenContent(AdError(0, "local fixture", "test"))
+                    second.callback!!.onAdDismissedFullScreenContent()
+                    assertEquals(beforeSequence + 2, destinations())
+                    assertEquals(3, pendingLoads.size)
                     // Contact's non-volunteer continuation is the real local chooser, not navigation.
                     context.getSharedPreferences("Settings", 0).edit().putBoolean("realM", false).commit()
                     assertNull(context.packageManager.getLaunchIntentForPackage("com.groboot.mdaemergency"))
@@ -128,6 +147,8 @@ class AdsLocalAcceptanceTest {
                         actions.open("con")
                         if (failure) fake.callback!!.onAdFailedToShowFullScreenContent(AdError(0, "local fixture", "test"))
                         else fake.callback!!.onAdDismissedFullScreenContent()
+                        fake.callback!!.onAdDismissedFullScreenContent()
+                        fake.callback!!.onAdFailedToShowFullScreenContent(AdError(0, "duplicate", "test"))
                         activity.supportFragmentManager.executePendingTransactions()
                         val prompt = activity.supportFragmentManager.findFragmentByTag("home-action:contact") as HomeActions.ActionPrompt
                         assertTrue(prompt.requireDialog().isShowing)
@@ -156,7 +177,7 @@ class AdsLocalAcceptanceTest {
         }
     }
 
-    private class FakeInterstitial : InterstitialAd() {
+    internal class FakeInterstitial : InterstitialAd() {
         var callback: FullScreenContentCallback? = null
         var shows = 0
         override fun show(activity: Activity) { shows++ }

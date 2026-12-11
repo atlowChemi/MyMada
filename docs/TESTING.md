@@ -1623,6 +1623,36 @@ dimmed permission dialog is not a valid sample of the underlying artwork.
 | --- | --- |
 | Home/memory | `HomeScreenTest` covers onboarding/locale/navigation; `HomeMemoryTest` checks Activity collection after the real sequence on the stock API24 heap. Optional `dumpHeap=true` is diagnostic, not normal pass/fail (it forces GC). An isolated About launch is insufficient. |
 | Offline ads | `AdsLocalAcceptanceTest` injects initialization/loading before invoking real callbacks and checks banner-slot layout. API24 requires class-matching blocking destination monitors; an overridden no-argument monitor does not reliably intercept launches. This does not prove real SDK loading or fullscreen presentation. |
+
+### Ad-completion navigation (#264)
+
+The only full-screen ad continuations are Home → About/Contact and About → Privacy.
+`ads/AdNavigation.kt` shares their weak-owner, main-thread terminal callback. Each
+ad owns its own completion flag; dismissal and show failure consume it before
+reloading/navigating, and finishing/destroyed owners are suppressed. Pass the
+owner into the lambdas rather than capturing it. Loading, no-ad fallthrough,
+destination choice and reload order remain at the call sites.
+
+Audit finding/correctness disposition: Home already guarded stale owners, but
+neither route guarded duplicate completion; About also retained the Activity and
+lacked a stale-owner check. These gaps are explicitly corrected, not asserted to
+be equivalent old behavior. `AdsLocalAcceptanceTest` covers both terminal-event
+orders, repeat events, sequential ads, reload counts and the non-volunteer chooser.
+`AboutAdsTest` injects a fake loaded ad into the real About route and checks no-ad,
+dismissal/failure, finish, recreation and the new owner's independent callback.
+Run on a network-isolated emulator: About still initializes its real SDK client,
+while the fake ad never displays an ad or clicks one. These are client lifecycle
+checks, not real ad-delivery or measured APK/runtime improvement claims.
+
+Local verification: debug app/test assembly, `testDebugUnitTest`, `lintDebug`,
+and test-lane assignment validation passed. API37's network-isolated emulator
+passed all three tests in the following focused run:
+
+```sh
+adb -s emulator-5562 shell am instrument -w -r \
+  -e class atlow.chemi.mymada.home.AdsLocalAcceptanceTest,atlow.chemi.mymada.about.AboutAdsTest \
+  atlow.chemi.mymada.debug.test/androidx.test.runner.AndroidJUnitRunner
+```
 | Settings/upgrade startup | `StartupUpgradeTest`: separate `startupFixture=seed` and `startupFixture=verify` invocations with force-stop/new process between; reject IPv4/IPv6 before both. |
 | Audio settings | `SoundSettingsTest` permission route starts denied; revoking permission during instrumentation kills the process. `ExternalAudioDispatchTest` uses `externalAudio=true` after selecting/granting a >1s MediaStore file; dispatch is not speaker audibility. |
 | Permission | `NotificationPermissionTest` uses `permissionRoute=grant\|deny\|dismiss\|settings`, initially ungranted, no adb grant. Listener Settings route separately pregrants notifications but starts without listener access. `CallRouteTest` pregrants notifications and is not permission-UX proof. |

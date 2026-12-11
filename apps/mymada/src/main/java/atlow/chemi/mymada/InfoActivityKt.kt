@@ -23,8 +23,7 @@ import atlow.chemi.mymada.about.AboutScreen
 import androidx.core.content.ContextCompat
 import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.recieversAndServices.SMSMonitorService
-import com.google.android.gms.ads.AdError
-import com.google.android.gms.ads.FullScreenContentCallback
+import atlow.chemi.mymada.ads.adNavigationCallback
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
@@ -77,14 +76,9 @@ class InfoActivityKt : AppCompatActivity() {
             openPrivacy()
             return
         }
-        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() {
-                loadPrivacyAd()
-                openPrivacy()
-            }
-            override fun onAdFailedToShowFullScreenContent(error: AdError) {
-                onAdDismissedFullScreenContent()
-            }
+        ad.fullScreenContentCallback = adNavigationCallback(this, { it }) {
+            it.loadPrivacyAd()
+            it.openPrivacy()
         }
         ad.show(this)
     }
