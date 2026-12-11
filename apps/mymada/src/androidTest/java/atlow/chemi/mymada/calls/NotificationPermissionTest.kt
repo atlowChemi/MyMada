@@ -57,7 +57,8 @@ class NotificationPermissionTest {
         preferences.edit().putBoolean("Mapp", false).putBoolean("win", false).putBoolean("not", false).commit()
         ActivityScenario.launch(InfoActivityKt::class.java).use { scenario ->
             click(awaitNode { it.contentDescription?.toString() == context.getString(R.string.pref_title_enable) })
-            text(R.string.permission_guide_listener)
+            awaitNode { it.text?.toString() == context.getString(R.string.permission_guide_listener,
+                context.applicationContext.getString(R.string.notiMoni)) }
             scenario.recreate()
             click(text(R.string.permission_guide_continue))
             click(awaitNode { it.isCheckable && !it.isChecked && it.className?.toString()?.contains("Switch") == true })

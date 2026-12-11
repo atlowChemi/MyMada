@@ -115,7 +115,10 @@ class PermissionGuide : DialogFragment() {
                     PermissionStep.OVERLAY -> if (Build.VERSION.SDK_INT >= 30) R.string.permission_guide_overlay_list else R.string.permission_guide_overlay
                     PermissionStep.AUDIO -> R.string.permission_guide_audio
                 }
-                Text(getString(message), Modifier.testTag("permission-${step.name.lowercase()}").padding(horizontal = 24.dp, vertical = 8.dp))
+                val systemContext = requireContext().applicationContext
+                val label = if (step == PermissionStep.LISTENER) systemContext.getString(R.string.notiMoni)
+                    else systemContext.applicationInfo.loadLabel(systemContext.packageManager)
+                Text(getString(message, label), Modifier.testTag("permission-${step.name.lowercase()}").padding(horizontal = 24.dp, vertical = 8.dp))
             }
             if (interrupted) Text(getString(R.string.permission_guide_interrupted),
                 Modifier.testTag("permission-interrupted").padding(24.dp))

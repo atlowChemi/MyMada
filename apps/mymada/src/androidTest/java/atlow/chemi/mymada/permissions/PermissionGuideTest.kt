@@ -79,6 +79,9 @@ class PermissionGuideTest {
                     .putBoolean("cut", false).commit()
                 ActivityScenario.launch(HomePage::class.java).use { scenario ->
                     compose.onNodeWithTag("permission-overlay").assertExists()
+                    val system = context.applicationContext
+                    compose.onNodeWithTag("permission-overlay").assertTextContains(
+                        system.applicationInfo.loadLabel(system.packageManager).toString(), substring = true)
                     compose.onNodeWithTag("permission-listener").assertDoesNotExist()
                     compose.onNodeWithTag("permission-notifications").assertDoesNotExist()
                     compose.onNodeWithTag("permission-audio").assertDoesNotExist()

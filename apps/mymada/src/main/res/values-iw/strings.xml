@@ -2,13 +2,13 @@
 <resources>
     <string name="permission_guide_title">הרשאות וגישה חסרות</string>
     <string name="permission_guide_notifications">התראות: הצגת התראות קריאה והודעה על מצב הזיהוי.</string>
-    <string name="permission_guide_listener">גישה להתראות: זיהוי קריאות מהיישומון הרשמי של מד״א. יש לאפשר למד״א שלי לקרוא התראות בהגדרות Android.</string>
-    <string name="permission_guide_overlay">הצגה מעל יישומים: הצגת התראות קריאה גם כשיישומון אחר פתוח. יש לאשר למד״א שלי את ההרשאה במסך הבא.</string>
+    <string name="permission_guide_listener">גישה להתראות: זיהוי קריאות מהיישומון הרשמי של מד״א. יש לאפשר ל־„%1$s” לקרוא התראות בהגדרות Android.</string>
+    <string name="permission_guide_overlay">הצגה מעל יישומים: הצגת התראות קריאה גם כשיישומון אחר פתוח. יש לאשר ל־„%1$s” את ההרשאה במסך הבא.</string>
     <string name="permission_guide_audio">קובצי שמע: קריאת צלילי ההתראה האישיים שבחרת. אין צורך בהרשאה לצליל המובנה.</string>
     <string name="permission_guide_continue">המשך</string>
     <string name="permission_guide_complete">כל ההרשאות הנדרשות לתכונות הפעילות מאושרות.</string>
     <string name="permission_guide_interrupted">הגישה עדיין לא אושרה או שלא ניתן לפתוח את ההגדרות. אפשר לנסות שוב או לחזור בלי להפעיל את התכונה.</string>
-    <string name="permission_guide_overlay_list">כדי להציג התראות קריאה מעל יישומים אחרים נדרשת הרשאת הצגה מעל יישומים. במסך הבא יש לבחור את מד״א שלי ברשימת היישומים ולאשר את ההרשאה.</string>
+    <string name="permission_guide_overlay_list">כדי להציג התראות קריאה מעל יישומים אחרים נדרשת הרשאת הצגה מעל יישומים. במסך הבא יש לבחור את „%1$s” ברשימת היישומים ולאשר את ההרשאה.</string>
     <string name="hour_clock">בחירת שעה בשעון</string>
     <string name="hour_next">השעה הבאה</string>
     <string name="hour_previous">השעה הקודמת</string>
