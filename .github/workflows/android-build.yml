@@ -23,6 +23,9 @@ concurrency:
 jobs:
   plan:
     name: Select affected emulator lanes
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
@@ -39,6 +42,7 @@ jobs:
           ruby .github/scripts/check-test-assignments.rb --self-test
           ruby .github/scripts/check-test-assignments.rb > test-assignments.txt
           ruby .github/scripts/select-android-lanes.rb --self-test
+          ruby .github/scripts/component-ci.rb --self-test
           ruby .github/scripts/render-lane-comment.rb --self-test
           bash .github/scripts/emulator-health.sh --self-test
           ruby .github/scripts/check-emulator-watchdog.rb
@@ -48,6 +52,7 @@ jobs:
         id: lanes
         env:
           CACHE_ONLY: ${{ inputs.cache_only }}
+          GH_TOKEN: ${{ github.token }}
         run: ruby .github/scripts/select-android-lanes.rb
       - name: Publish lane selection
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -5,19 +5,16 @@ on:
     paths:
       - 'packages/syncular-android/**'
       - '.github/workflows/syncular-android.yml'
+      - '.github/scripts/component-ci.rb'
+      - '.github/scripts/install-sdk.sh'
       - 'build.gradle'
       - 'settings.gradle'
       - 'gradle/**'
       - 'gradle.properties'
+      - 'gradlew'
+      - 'gradlew.bat'
   push:
     branches: [master]
-    paths:
-      - 'packages/syncular-android/**'
-      - '.github/workflows/syncular-android.yml'
-      - 'build.gradle'
-      - 'settings.gradle'
-      - 'gradle/**'
-      - 'gradle.properties'
   workflow_dispatch:
     inputs:
       rebuild_native:
@@ -34,7 +31,29 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  plan:
+    name: Select unfinished Syncular work
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      required: ${{ steps.plan.outputs.required }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select work since completed publication
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ruby .github/scripts/component-ci.rb --self-test
+          ruby .github/scripts/component-ci.rb syncular-android
   build:
+    needs: plan
+    if: needs.plan.outputs.required == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
@@ -162,6 +181,9 @@ jobs:
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && needs.build.outputs.rebuild == 'true'
     needs: [build, runtime]
     runs-on: ubuntu-24.04
+    concurrency:
+      group: syncular-android-publication
+      cancel-in-progress: false
     permissions:
       contents: write
       packages: write
@@ -179,6 +201,10 @@ jobs:
         with:
           name: native-bundle
           path: packages/syncular-android/build/native-bundle
+      - name: Reject superseded publication under the release lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ruby .github/scripts/component-ci.rb --require-current
       - name: Publish tested content-addressed bundle
         env:
           GITHUB_ACTOR: ${{ github.actor }}
