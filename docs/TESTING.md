@@ -27,8 +27,7 @@ visual redesign, not pixel parity with the old artwork or a measured size/speed 
   Android `SharedPreferences`. Remove the direct dependency and its unused
   `preferenceTheme` overlay entry (caught by clean resource linking).
 - `contactChatActivity` hosts `ChatScreen`; no caller constructs `ChatAdapter`.
-  Remove that unused adapter. The subsequent layout audit preserves `chat_layout`
-  byte-for-byte in `apps/mymada/reference-layouts`, outside packaged resources.
+  Remove that unused adapter and its unreferenced `chat_layout`.
 - `mCodeAdapt` is constructed only by `MedicalPickerTest`. Keep its independent
   native behavior reference in `androidTest`, with its existing package and row
   resource. Production uses `MedicalPickerDialog`.
@@ -38,10 +37,15 @@ visual redesign, not pixel parity with the old artwork or a measured size/speed 
   review before removal. This slice does not establish an APK/runtime gain; #86
   owns matching release measurements.
 
-The follow-up layout audit moves seven unreferenced XML layouts to
-`apps/mymada/reference-layouts`; its README records callers, dynamic lookup checks,
-and retained layouts with live ID/test consumers. Verify both APKs from a clean
-build so stale resource symbols cannot conceal a missing ID.
+The follow-up layout audit removes `settings_advanced`, `settings_ampm`,
+`settings_notifications`, `settings_notifications_sounds`, `chat_layout`,
+`add_human` and `volunteer_layout`: no source, XML or test consumes these layouts
+or their IDs. Settings/chat/team entry use Compose; the volunteer card has no
+remaining caller. `HomeMemoryTest`'s dynamic lookup does not reference them.
+The maintainer retired the migration-era requirement to archive these unused
+layouts; Git history retains their originals. Layouts with live ID or test
+consumers remain. Verify both APKs from a clean build so stale resource symbols
+cannot conceal a missing ID.
 
 ## Hour-only Settings clock (#278)
 
