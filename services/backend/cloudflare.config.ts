@@ -1,4 +1,4 @@
-import { bindings, defineConfig, exports } from 'cf/config';
+import { bindings, defineConfig, exports, triggers } from 'cf/config';
 import { loadEnv } from 'vite';
 
 export default defineConfig(({ mode }) => {
@@ -31,10 +31,15 @@ export default defineConfig(({ mode }) => {
         FIREBASE_PROJECT_ID: bindings.text(projectId),
         FIREBASE_SERVICE_ACCOUNT: bindings.secret(),
         ...(env.ACTIVATION_KEY ? { ACTIVATION_KEY: bindings.secret() } : {}),
+        ...(env.RESEND_API_KEY ? { RESEND_API_KEY: bindings.secret() } : {}),
+        ACTIVATION_LINK_URL: bindings.text(
+          env.ACTIVATION_LINK_URL || `${env.BACKEND_URL || 'https://activation.invalid'}/activate`,
+        ),
       },
       exports: {
         Coordinator: exports.durableObject({ storage: 'sqlite' }),
       },
+      triggers: [triggers.scheduled({ schedule: '* * * * *' })],
     },
   };
 });

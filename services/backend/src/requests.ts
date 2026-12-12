@@ -24,7 +24,7 @@ requests.post('/', async (c) => {
   const name = text(body.name, 200);
   const email = text(body.email, 254);
   const reason = text(body.reason, 2000);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'invalid_email');
+  if (!/^[^\s@<>,;:"\\]+@[^\s@<>,;:"\\]+\.[^\s@<>,;:"\\]+$/.test(email)) fail(400, 'invalid_email');
   const uid = c.get('uid');
   const existing = async () => {
     const row = await c.env.DB.prepare(

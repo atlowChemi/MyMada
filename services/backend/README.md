@@ -86,7 +86,45 @@ Set a real project and the runtime secret in `.dev.vars` to use live Auth locall
 Approvals require `ACTIVATION_KEY` (32 random bytes, base64 encoded), supplied as
 an environment secret at deploy time and a runtime secret locally. Without it,
 approvals return 503. Keep this key stable: it protects queued activation material.
+Approvals also require `RESEND_API_KEY` and an HTTPS `ACTIVATION_LINK_URL`.
+The latter defaults to `${BACKEND_URL}/activate` (a non-live placeholder locally).
+Use a sending-only Resend key restricted to `mymada.atlow.dev`; disable click/open
+tracking for this domain. The sender is `MyMada <noreply@mymada.atlow.dev>`.
 The compatibility date and entrypoint remain versioned code/runtime choices.
+
+### Activation delivery
+
+`POST /api/requests/:id/redeem` accepts exactly one of `{code}` or `{token}` from
+the authenticated owning installation. Five failed guesses lock manual-code
+redemption; the high-entropy link remains usable. Activation and credential
+consumption commit atomically, once, before the original 72-hour expiry.
+After a lost response, fetch the request to learn its permanent activation state.
+
+`POST /api/requests/:id/resend` accepts a fresh UUID `{id}` for an idempotent resend.
+Up to three resends are allowed, at least one minute apart, after provider acceptance
+or exhaustion of the automatic retry window. Retries of the same UUID do not enqueue
+again. Resends preserve both credential expiry and the failed-attempt counter.
+
+A minute cron drains ten email intents and ten notification intents per invocation.
+Database leases recover interrupted work. Email retries preserve the encrypted
+message bytes and provider idempotency key; automatic retries stop after 23 hours,
+before Resend's 24-hour deduplication window ends. Inspect `activation_emails`
+delivery timestamps, attempt counts and sanitized `last_error` for failures.
+Provider acceptance is not inbox-delivery confirmation. Invalid payload responses
+(400/422) stop automatic sending until the retry window ends; fix the underlying
+configuration before requesting another send.
+
+FCM is queued per registered installation only after Resend accepts the email.
+It carries a status hint, never activation credentials or authorization. Transient
+failures retry up to ten times; an ambiguous FCM response can produce a duplicate
+hint. Only explicit `UNREGISTERED` responses remove tokens, conditionally on the
+token still matching. The runtime service account needs
+`cloudmessaging.messages.create` in addition to `firebaseauth.users.get`.
+
+Links carry request ID and token in the URL fragment. `GET /activate` is an inert,
+non-cacheable fallback: browsers and email scanners cannot redeem. Android App Link
+association, signing fingerprints and client consumption are implemented in #300;
+the backend link alone is not verified Android App Link acceptance.
 
 Local checks cover forged/expired/wrong-project tokens, own-record push/pull,
 cross-user creation/overwrite/delete/read attempts, wildcard requests and forged
@@ -123,7 +161,8 @@ pnpm --filter @mymada/backend exec cf deploy --mode staging --secrets-file /priv
 
 The SDK version requires `FIREBASE_SERVICE_ACCOUNT`, a JSON-string secret with
 the service account's `project_id`, `client_email` and `private_key`. Use a
-dedicated account restricted to Firebase Auth user reads (`firebaseauth.users.get`);
+dedicated account restricted to Firebase Auth user reads (`firebaseauth.users.get`)
+and FCM sends (`cloudmessaging.messages.create`);
 the deployed Worker needs no user-create/update/delete privileges. Never commit
 this credential. Google's official `google-auth-library` JWT client obtains
 OAuth tokens through Workers' native `fetch`, supplied through its public
@@ -154,14 +193,17 @@ not cancelled mid-flight by a newer push.
 The `backend-production` GitHub environment allows only `master`, with no manual
 approval gate. It supplies these settings:
 
-| Type     | Name                       | Purpose                                                               |
-| -------- | -------------------------- | --------------------------------------------------------------------- |
-| Variable | `CLOUDFLARE_ACCOUNT_ID`    | Target Cloudflare account                                             |
-| Variable | `BACKEND_D1_ID`            | Production database UUID                                              |
-| Variable | `FIREBASE_PROJECT_ID`      | Firebase identity project                                             |
-| Variable | `BACKEND_URL`              | Production endpoint for the post-deploy check                         |
-| Secret   | `CLOUDFLARE_API_TOKEN`     | Account-scoped Workers Scripts, D1 and R2 edit; Account Settings read |
-| Secret   | `FIREBASE_SERVICE_ACCOUNT` | Dedicated production Auth-reader credential                           |
+| Type     | Name                       | Purpose                                                                  |
+| -------- | -------------------------- | ------------------------------------------------------------------------ |
+| Variable | `CLOUDFLARE_ACCOUNT_ID`    | Target Cloudflare account                                                |
+| Variable | `BACKEND_D1_ID`            | Production database UUID                                                 |
+| Variable | `FIREBASE_PROJECT_ID`      | Firebase identity project                                                |
+| Variable | `BACKEND_URL`              | Production endpoint for the post-deploy check                            |
+| Secret   | `CLOUDFLARE_API_TOKEN`     | Account-scoped Workers Scripts, D1 and R2 edit; Account Settings read    |
+| Secret   | `FIREBASE_SERVICE_ACCOUNT` | Dedicated production Auth-reader credential                              |
+| Secret   | `ACTIVATION_KEY`           | Stable base64-encoded 32-byte activation encryption/HMAC key             |
+| Secret   | `RESEND_API_KEY`           | Domain-restricted Resend sending key                                     |
+| Variable | `ACTIVATION_LINK_URL`      | Optional HTTPS activation link override; defaults to backend `/activate` |
 
 The job validates settings, deploys via `cf` with the
 Firebase credential supplied through a temporary secrets file, and verifies that
@@ -172,8 +214,7 @@ deployment completes.
 Production resources are `mymada-backend-production-sync` (D1) and private
 `mymada-backend-production-segments` (R2). The first successful post-merge job
 deploys `mymada-backend-production` and its Coordinator Durable Objects.
-The dedicated production service account has only `firebaseauth.users.get`,
-separate from staging's credential. Both currently use the existing Firebase
+The production and staging service accounts are separate. Both currently use the existing Firebase
 identity project; their Cloudflare data stores are separate.
 
 Deploying this backend does not yet connect the Android apps or migrate their

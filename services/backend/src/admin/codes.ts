@@ -1,68 +1,9 @@
 import { authenticatedRoutes, fail, object, text } from '../http.ts';
 import { hasGrant, requireGrant } from '../access.ts';
 import { columns, publicRequest } from '../requests.ts';
+import { credentials } from '../activation.ts';
 
 const ttl = 72 * 60 * 60 * 1000;
-
-async function credentials(encodedKey: string | undefined, requestId: string) {
-  if (!encodedKey) fail(503, 'activation_not_configured');
-  let bytes: Uint8Array;
-  try {
-    bytes = Uint8Array.from(atob(encodedKey), (c) => c.charCodeAt(0));
-  } catch {
-    fail(503, 'activation_not_configured');
-  }
-  if (bytes.length !== 32) fail(503, 'activation_not_configured');
-  const key = await crypto.subtle.importKey('raw', bytes, 'HKDF', false, ['deriveKey']);
-  const derive = (
-    info: string,
-    algorithm: Parameters<typeof crypto.subtle.deriveKey>[2],
-    usages: Parameters<typeof crypto.subtle.deriveKey>[4],
-  ) =>
-    crypto.subtle.deriveKey(
-      {
-        name: 'HKDF',
-        hash: 'SHA-256',
-        salt: new Uint8Array(32),
-        info: new TextEncoder().encode(info),
-      },
-      key,
-      algorithm,
-      false,
-      usages,
-    );
-  const hmac = await derive('activation-code-v1', { name: 'HMAC', hash: 'SHA-256' }, ['sign']);
-  const aes = await derive('activation-email-v1', { name: 'AES-GCM', length: 256 }, ['encrypt']);
-  const random = new Uint32Array(1);
-  do {
-    crypto.getRandomValues(random);
-  } while (random[0]! >= 4_294_960_000);
-  const code = String(random[0]! % 10_000).padStart(4, '0');
-  const token = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
-    .replaceAll('+', '-')
-    .replaceAll('/', '_')
-    .replaceAll('=', '');
-  const hex = (value: ArrayBuffer) =>
-    [...new Uint8Array(value)].map((v) => v.toString(16).padStart(2, '0')).join('');
-  const encode = (value: string) => new TextEncoder().encode(value);
-  const codeVerifier = hex(await crypto.subtle.sign('HMAC', hmac, encode(`${requestId}:${code}`)));
-  const linkVerifier = hex(await crypto.subtle.digest('SHA-256', encode(token)));
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const encrypted = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv, additionalData: encode(requestId) },
-    aes,
-    encode(JSON.stringify({ code, token })),
-  );
-  return {
-    codeVerifier,
-    linkVerifier,
-    payload: JSON.stringify({
-      version: 1,
-      iv: btoa(String.fromCharCode(...iv)),
-      ciphertext: btoa(String.fromCharCode(...new Uint8Array(encrypted))),
-    }),
-  };
-}
 
 export const codes = authenticatedRoutes();
 
@@ -100,8 +41,11 @@ codes.post('/:id/review', async (c) => {
       return c.json(publicRequest(row));
     fail(409, 'already_reviewed');
   }
-  const issued = body.decision === 'approved' ? await credentials(c.env.ACTIVATION_KEY, id) : null;
   const now = Date.now();
+  const issued =
+    body.decision === 'approved'
+      ? await credentials(c.env, id, String(row.email), now + ttl)
+      : null;
   // Conditional UPDATE and dependent INSERTs share one D1 transaction.
   const statements = [
     c.env.DB.prepare(`UPDATE access_requests SET status=?,reviewed_at=?,reviewed_by=?,
@@ -121,8 +65,8 @@ codes.post('/:id/review', async (c) => {
     statements.push(
       c.env.DB.prepare(`INSERT INTO activation_credentials(request_id,code_verifier,link_verifier)
         SELECT ?,?,? WHERE changes()=1`).bind(id, issued.codeVerifier, issued.linkVerifier),
-      c.env.DB.prepare(`INSERT INTO activation_emails(request_id,encrypted_payload,created_at)
-        SELECT ?,?,? WHERE changes()=1`).bind(id, issued.payload, now),
+      c.env.DB.prepare(`INSERT INTO activation_emails(request_id,encrypted_payload,created_at,queued_at)
+        SELECT ?,?,?,? WHERE changes()=1`).bind(id, issued.payload, now, now),
     );
   }
   const results = await c.env.DB.batch(statements);

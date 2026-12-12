@@ -16,8 +16,9 @@ import {
 import { compileSchema, D1ServerStorage } from '@syncular/server';
 import { schema } from '../src/schema.ts';
 import { testAccessApi } from './access.ts';
+import { testDelivery } from './delivery.ts';
 
-await test('built Worker isolates two identities through real D1 and Durable Object coordination', async (t) => {
+await test('built Worker identity isolation', { concurrency: true }, async (t) => {
   const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: true });
   const pem = await exportSPKI(publicKey);
   const serviceAccount = JSON.stringify({
@@ -44,12 +45,17 @@ await test('built Worker isolates two identities through real D1 and Durable Obj
               type: 'text',
               value: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))),
             },
+            RESEND_API_KEY: { type: 'text', value: 'test-resend' },
           },
           manifest: {
             mainModule: 'index.js',
             modules: Object.fromEntries(
               await Promise.all(
-                (await readdir('.cloudflare/output/v1/workers/default/bundle', { recursive: true }))
+                (
+                  await readdir('.cloudflare/output/v1/workers/default/bundle', {
+                    recursive: true,
+                  })
+                )
                   .filter((file) => file.endsWith('.js'))
                   .map(async (file) => [
                     file,
@@ -69,6 +75,15 @@ await test('built Worker isolates two identities through real D1 and Durable Obj
           outboundService: {
             type: 'fetcher',
             handler: async (request) => {
+              if (request.url === 'https://api.resend.com/emails') {
+                assert.equal(request.headers.get('authorization'), 'Bearer test-resend');
+                return MiniflareResponse.json({ id: crypto.randomUUID() });
+              }
+              if (
+                request.url === 'https://fcm.googleapis.com/v1/projects/test-project/messages:send'
+              ) {
+                return MiniflareResponse.json({ name: 'projects/test-project/messages/test' });
+              }
               if (
                 request.url ===
                 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
@@ -172,6 +187,9 @@ await test('built Worker isolates two identities through real D1 and Durable Obj
     }
     assert.equal((await mf.dispatchFetch('https://backend/api/unknown')).status, 404);
     await testAccessApi(t, mf, token);
+    await t.test('activation delivery and redemption', { concurrency: true }, (t) =>
+      testDelivery(t, mf, token, serviceAccount),
+    );
     const send = async (bearer: string, clientId: string, frames: RequestFrame[]) => {
       const bytes = encodeMessage({
         wireVersion: PROTOCOL_WIRE_VERSION,
@@ -333,7 +351,12 @@ await test('built Worker isolates two identities through real D1 and Durable Obj
       wireVersion: PROTOCOL_WIRE_VERSION,
       msgKind: 'request',
       frames: [
-        { type: 'REQ_HEADER', clientId: 'alice-reader', schemaVersion: 1, logEpoch: 'test-epoch' },
+        {
+          type: 'REQ_HEADER',
+          clientId: 'alice-reader',
+          schemaVersion: 1,
+          logEpoch: 'test-epoch',
+        },
         push('alice', 'revoked-socket', 'forbidden'),
       ],
     });
