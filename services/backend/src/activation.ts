@@ -84,6 +84,7 @@ export function emailMessage(
     fail(503, 'activation_not_configured');
   // Fragments reach Android, but are not sent to the HTTP server by scanners/browsers.
   link.hash = new URLSearchParams({ id, token }).toString();
+  const expiry = new Date(expires).toISOString().replace('T', ' ').replace('Z', ' UTC');
   return JSON.stringify({
     from: 'MyMada <noreply@mymada.atlow.dev>',
     to: [email],
@@ -91,10 +92,12 @@ export function emailMessage(
     text: `בקשתך אושרה. קוד ההפעלה שלך: ${code}
 לפתיחת האפליקציה באותו מכשיר שבו הוגשה הבקשה:
 ${link.toString()}
+בתוקף עד:
+\u2066${expiry}\u2069
 
 Your request was approved. Your activation code is: ${code}
 Open the link above on the same installation that submitted the request, or enter the code in MyMada.
-Expires / בתוקף עד: ${new Date(expires).toISOString()} (UTC).
+Expires: ${expiry}
 If you did not request this, ignore this email.`,
   });
 }

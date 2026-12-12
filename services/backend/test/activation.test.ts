@@ -3,6 +3,22 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { Miniflare } from 'miniflare';
+import { emailMessage } from '../src/activation.ts';
+
+await test('email expiry separates language labels and isolates the timestamp after Hebrew', () => {
+  const message = JSON.parse(
+    emailMessage(
+      'https://activation.example.test/activate',
+      'test-request',
+      'test@example.test',
+      Date.UTC(2026, 11, 15, 22, 36, 17, 236),
+      '0012',
+      'test-token',
+    ),
+  );
+  assert.ok(message.text.includes('בתוקף עד:\n\u20662026-12-15 22:36:17.236 UTC\u2069\n'));
+  assert.ok(message.text.includes('\nExpires: 2026-12-15 22:36:17.236 UTC\n'));
+});
 
 const migration = readFileSync(
   `${import.meta.dirname}/../migrations/0001_access_requests.sql`,
