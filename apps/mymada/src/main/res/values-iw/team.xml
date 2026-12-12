@@ -1,0 +1,6 @@
+<resources>
+    <string-array name="team_roles">
+        <item>נהג</item><item>חובש</item><item>פראמדיק</item><item>רופא</item>
+        <item>מתנדב</item><item>משתלם</item><item>שירות לאומי</item>
+    </string-array>
+</resources>

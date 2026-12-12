@@ -1,6 +1,9 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="TeamSpinnerTheme">
+<style name="TeamSpinnerTheme">
         <item name="spinnerStyle">@style/Widget.AppCompat.Spinner.Underlined</item>
     </style>
+    <string-array name="team_roles">
+        <item>נהג</item><item>חובש</item><item>פראמדיק</item><item>רופא</item>
+        <item>מתנדב</item><item>משתלם</item><item>שירות לאומי</item>
+    </string-array>
 </resources>

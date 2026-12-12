@@ -57,7 +57,7 @@ fun ActivationRequestScreen(busy: Boolean, confirm: (String, String, String) -> 
         }, enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = colorResource(R.color.ColorNice)),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp).heightIn(min = 60.dp).testTag("activation-request-submit")) {
-            Text(stringResource(R.string.succ), fontFamily = font, fontSize = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.send), fontFamily = font, fontSize = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
             Icon(painterResource(R.drawable.ic_send), contentDescription = null)
         }

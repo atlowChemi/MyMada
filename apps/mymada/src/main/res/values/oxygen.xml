@@ -1,3 +1,13 @@
 <resources>
     <string name="oxygen_pressure_range">Enter a whole number from 0 to %1$d</string>
+    <string-array name="oxySizes">
+        <item>בלון קטן</item>
+        <item>בלון גדול</item>
+    </string-array>
+    <string name="button_g">מחשבון חמצן</string>
+    <string name="atm">לחץ אטמוספרי בבלון</string>
+    <string name="psi">לחץ psi בבלון</string>
+    <string name="oxyLeft">דקות חמצן</string>
+    <string name="lpmExp">בחישוב של 10-lpm זרימה.</string>
+    <string name="oxyCalc" translatable="false">%d</string>
 </resources>

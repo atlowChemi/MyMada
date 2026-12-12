@@ -97,7 +97,7 @@ internal fun TeamScreen(members: List<Volunteer>, onEdit: (Int) -> Unit, onDelet
                 shape = RoundedCornerShape(15.dp), shadowElevation = 4.dp,
                 modifier = Modifier.weight(.4f).heightIn(min = 60.dp).testTag("team-send")) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 14.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.succ), color = Color.White, fontFamily = font, fontSize = 16.sp)
+                    Text(stringResource(R.string.send), color = Color.White, fontFamily = font, fontSize = 16.sp)
                     Spacer(Modifier.width(8.dp))
                     Icon(painterResource(R.drawable.ic_send), null, tint = Color.White, modifier = Modifier.size(24.dp))
                 }

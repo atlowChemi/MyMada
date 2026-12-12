@@ -1,0 +1,6 @@
+<resources>
+    <string-array name="team_roles">
+        <item>Driver</item><item>Medic</item><item>Paramedic</item><item>Doctor</item>
+        <item>Volunteer</item><item>Trainee</item><item>National service</item>
+    </string-array>
+</resources>

@@ -1,3 +1,12 @@
 <resources>
     <string name="oxygen_pressure_range">Enter a whole number from 0 to %1$d</string>
+    <string-array name="oxySizes">
+        <item>Small oxygen tank</item>
+        <item>Big oxygen tank</item>
+    </string-array>
+    <string name="button_g">Oxygen calculator</string>
+    <string name="atm">Atmospheric pressure</string>
+    <string name="psi">psi pressure</string>
+    <string name="oxyLeft">Minutes left</string>
+    <string name="lpmExp">Assuming oxygen using 10-lpm.</string>
 </resources>

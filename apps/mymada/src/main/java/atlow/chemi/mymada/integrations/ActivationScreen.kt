@@ -46,7 +46,7 @@ fun ActivationScreen(busy: Boolean, activate: (String) -> Unit) {
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { activate(digits.joinToString("")) }, enabled = !busy,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("activation-submit")) {
-                Text(stringResource(R.string.succ).uppercase(), fontSize = 20.sp,
+                Text(stringResource(R.string.send).uppercase(), fontSize = 20.sp,
                     fontFamily = androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(R.font.opensans_hebrew)),
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Normal)
             }

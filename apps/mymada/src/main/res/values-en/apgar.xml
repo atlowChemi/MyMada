@@ -1,0 +1,35 @@
+<resources>
+    <string name="Apgar">Apgar is: %d</string>
+    <string name="ApgarInfo">If Apgar score is between 0 &#8211; 3, start CPR immediately.\nIf Apgar score is between 4 &#8211; 6, you should oxygenate baby.\nApgar score above 7 is considered normal.</string>
+    <string name="button_ag">APGAR calculator</string>
+    <string name="Appe">Appearance</string>
+    <string-array name="Appes">
+        <item>Blue or pale</item>
+        <item>Blue at extremities, pink body</item>
+        <item>Pink</item>
+    </string-array>
+    <string name="Puls">Pulse</string>
+    <string-array name="Pulss">
+        <item>Absent</item>
+        <item>Less than 100 bpm</item>
+        <item>More than 100 bpm</item>
+    </string-array>
+    <string name="Grim">Grimace</string>
+    <string-array name="Grims">
+        <item>No response to stimulation</item>
+        <item>Slight grimace upon stimulation</item>
+        <item>Cry on stimulation</item>
+    </string-array>
+    <string name="Acti">Activity (Muscle tone)</string>
+    <string-array name="Actis">
+        <item>None</item>
+        <item>Some flexion</item>
+        <item>Flexed arms and legs</item>
+    </string-array>
+    <string name="Resp">Respiration</string>
+    <string-array name="Resps">
+        <item>None</item>
+        <item>Slow, irregular, gasping</item>
+        <item>Strong, vigorous cry</item>
+    </string-array>
+</resources>
