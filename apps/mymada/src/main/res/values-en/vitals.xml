@@ -12,9 +12,6 @@
     <string name="systolic">Systolic</string>
     <string name="diastolic">Diastolic</string>
     <string name="button_e">Vital signs calculator</string>
-    <string name="vitalsPulse">"Pulse is "</string>
-    <string name="vitalsBreath">"Breathing is "</string>
-    <string name="vitalsBP">"BP is "</string>
     <string name="vitalsTakin">proper</string>
     <string name="vitalsNotTakin">abnormal</string>
     <string name="vitalsAlert">The information brought here is based on MDA\'s books, and may vary between patients. This information is not medical advice.</string>

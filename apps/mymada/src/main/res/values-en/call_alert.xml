@@ -3,11 +3,7 @@
     <string name="smsMoni">Keep app running in background</string>
     <string name="notiMoni">Detect MADA notifications in background</string>
     <string name="Minf">Call info</string>
-    <string name="Mrec">Approve receiving</string>
     <string name="Mrec2">Return</string>
-    <string name="Mhac">Dictate forms</string>
-    <string name="test_beep">Fake emergncy call</string>
-    <string name="title_activity_msgaprove">Message approval</string>
     <string name="title_activity_sms_res">New message</string>
     <string name="importanceMsg">We have detected message detction notification is showing on the screen.\nyou can hide it by changing importance to minimum.</string>
     <string name="importance">Change Importance</string>
@@ -17,15 +13,10 @@
     <string name="TEAMTest">הודעת צוות. 02:34 מונה:1325 כתובת: בדיקה!!! ירושלים בורוכוב. קוד הזנקה: מחלה מבוגר, קוד רפואי: חוסר הכרה</string>
     <string name="CONANTest">אירוע חדש. 14:18 מונה:267 כתובת: בדיקה!!!ירושלים המ\"ג, קוד הזנקה: מחלה מבוגר, קוד רפואי: דום לב</string>
     <string name="APP_reco_off">Message recognition off.</string>
-    <string name="kodimT">\nקוד הזנקה: %1$s\nקוד רפואי: %2$s</string>
     <string name="callT">All the calls</string>
-    <string name="callTS">Service calls</string>
     <string name="CONAN_reco_off">Conan message recognition is off.</string>
     <string name="MISHM_reco_off">Shift message recognition is off.</string>
-    <string name="newCall">אירוע חדש</string>
     <string name="time">התקבל בשעה: %1$s</string>
-    <string name="service_exp">In order for the app to recognize emergency calls sent by MADA, this must be on.</string>
-    <string name="APP_reco_none">Please install the MADA app first!</string>
     <string name="BGServiceTtl">Detecting calls in background</string>
     <string name="BGServiceTicker">Detecting new calls from MADA</string>
     <string name="BGServiceTxt">Detecting new calls sent by MADA in the background</string>

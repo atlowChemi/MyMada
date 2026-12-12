@@ -1,9 +1,7 @@
 <resources>
     <string name="notM">מתנדב פעיל ונתקל בחלונית זו?\nצור עימנו קשר ונסייע לך.</string>
     <string name="notMada">נראה לנו שאתה לא מתנדב מד"א.\nבכדי שהאפליקציה תפעל כראוי צריכה להיות מותקנת אצלך אפליקציית צוותי מגן דוד אדום.\nבאם האפליקציה מותקנת אצלך ובכל זאת אתה רואה מסך זה, התנתק מאפליקציית הצוותים והתחבר שנית.\nשימוש מהנה ומועיל!</string>
-    <string name="passH">הזן כאן את הקוד</string>
     <string name="title_activity_code_c">התחברות בקוד</string>
-    <string name="title_activity_help_page">עמוד הסברים</string>
     <string name="codeGood">קוד הפעלה נקלט בהצלחה!\nהאפליקציה תופעל כעת!</string>
     <string name="codeBad">קוד הפעלה\nשגוי או לא קיים. נסה שנית!</string>
     <string name="codeNotExist">נראה כי מעולם לא שלחת לנו בקשת קוד.\nבמידה ושלחת כבר פעם, אנא נסה לשלוח בקשת קוד שוב, ופרט על התקלה.</string>

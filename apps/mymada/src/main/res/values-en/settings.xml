@@ -2,14 +2,8 @@
     <string name="hour_clock">Hours circular slider</string>
     <string name="hour_next">Next hour</string>
     <string name="hour_previous">Previous hour</string>
-    <string name="pref_default_shabatT">6</string>
-    <string name="pref_description_Maenable_off">MADA app recognition off.</string>
     <string name="pref_description_Maenable_on">MADA app recognition on.</string>
     <string name="pref_description_app_on">The sound played on new call, will be the sound you pick.</string>
-    <string name="pref_description_apr_off">The message will be sent immediately with no delay.</string>
-    <string name="pref_description_apr_on">Before message is sent, you\'ll be asked to approve it.</string>
-    <string name="pref_description_enable_off">SMS recognition off.</string>
-    <string name="pref_description_enable_on">SMS recognition on.</string>
     <string name="pref_description_loop_off">Notification will play once.</string>
     <string name="pref_description_newWin_off">When new call arrives, a pop-up won\'t be fired.</string>
     <string name="pref_description_newWin_on">When new call arrives, a pop-up will be fired.</string>
@@ -21,20 +15,14 @@
     <string name="pref_description_ringtone_on">Sound on new call is on.</string>
     <string name="pref_description_shabat_off">Notification will close only if clicked</string>
     <string name="pref_description_vibrate_off">Vibrate is off.</string>
-    <string name="pref_header_general">Alert type</string>
     <string name="pref_header_more">More</string>
     <string name="pref_header_notifications">Notification settings</string>
-    <string name="pref_header_notifictzia">Emergency call notifications</string>
-    <string name="pref_header_sending">Dictation settings</string>
     <string name="pref_header_tools">Utilities &amp; tools settings</string>
     <string name="pref_header_sound_and_vib">Sound &amp; vibration settings</string>
-    <string name="pref_ringtone_silent">Silent</string>
-    <string name="pref_title_Maenable">Recognize calls through MADA app</string>
     <string name="pref_title_app">Pick a custom sound</string>
     <string name="pref_title_enable">Recognize emergency calls</string>
     <string name="pref_title_loop">Snooze (night mode)</string>
     <string name="pref_title_newWin">Pop-up window at new call</string>
-    <string name="pref_title_new_message_notifications">New message notifications</string>
     <string name="pref_title_ride">Over-ride old notifications</string>
     <string name="pref_title_ringtone">Sound alert</string>
     <string name="pref_title_shabat">Auto-stop</string>
@@ -47,50 +35,17 @@
     <string name="pref_description_volume_app_off">The volume will be set by the phone\'s settings</string>
     <string name="title_activity_settings">Settings</string>
     <string name="pref_title_not">Notification at new call</string>
-    <string name="pref_title_apr">Review message before sending</string>
     <string name="pref_description_vibrate_on">Vibrate is on.</string>
     <string name="pref_description_shabat_on">Notification will auto-stop.</string>
     <string name="pref_description_app_off">The sound played on new call, is the default.</string>
     <string name="pref_description_loop_on">Notification will loop till stopped.</string>
     <string name="pref_header_language">Language settings</string>
-    <string name="pref_description_lang">Pick the language of the app</string>
-    <string name="pref_notifictions_explain">Explanation about notification setings</string>
-    <string name="pref_notifictions_explain_content">In "sound &amp; vibration" settings, you choose the basic reaction of a new notification.\n
-    On top of this basic setting\'s set, you can set from different tools how the app will react when detecting a new call.</string>
     <string name="pref_title_lang">Pick language</string>
-    <string-array name="languages_entry">
-        <item>en</item>
-        <item>iw</item>
-    </string-array>
-    <string-array name="languages">
-        <item>English</item>
-        <item>עברית</item>
-    </string-array>
-    <string-array name="sleep_entry">
-        <item>0</item>
-        <item>1</item>
-        <item>2</item>
-        <item>3</item>
-        <item>4</item>
-    </string-array>
-    <string-array name="sleep">
-        <item>Day - sound &amp; vibration. Night - sound &amp; vibration.</item>
-        <item>Day - sound &amp; vibration. Night - vibration.</item>
-        <item>Day - sound &amp; vibration. Night - silent.</item>
-        <item>Day - vibration. Night - sound &amp; vibration.</item>
-        <item>Day - silent. Night - sound &amp; vibration.</item>
-    </string-array>
-    <string-array name="ampm_entry">
-        <item>0</item>
-        <item>1</item>
-        <item>2</item>
-    </string-array>
     <string-array name="ampm">
         <item>Sound &amp; vibration</item>
         <item>Vibration</item>
         <item>Silent</item>
     </string-array>
-    <string name="langSwitched">The changes will take place next time you enter of the app.</string>
     <string name="callT3">Shift calls</string>
     <string name="callT2">Group calls</string>
     <string name="callT1">on-call calls</string>
@@ -116,18 +71,9 @@
     <string name="pref_title_state">Alert by phone status</string>
     <string name="pref_description_state_off">Emergency call will make sound even if phone is on silent mode.</string>
     <string name="pref_description_state_on">Emergency call will make sound only if phone is not on silent/vibrate mode.</string>
-    <string name="pref_title_sleep">Day-night mode</string>
-    <string name="pref_description_sleep_on">Between 23:00 and 7:00 calls will not alert.</string>
-    <string name="pref_description_sleep_off">Different alert types by the time day (night is from 23:00 till 7:00)\\\\nplease note!\\\\nthis will not turn on the sound or vibration, but will allow them if sett.</string>
     <string name="pref_title_region">Pick MDA region</string>
-    <string name="pref_header_moked">Dictation settings</string>
     <string name="pref_header_ampm">Day &amp; night settings</string>
     <string name="pref_header_advanced">Advanced settings</string>
-    <string name="pref_head_description_notifications">Pick notification behavior - sound, vibration etc.</string>
-    <string name="pref_head_description_moked">Pick MDA dispatch to send sms\'s to</string>
-    <string name="pref_head_description_lang">Pick application language</string>
-    <string name="pref_head_description_ampm">Pick the allowed notifying patterns divided by day &amp; night</string>
-    <string name="pref_head_description_advanced">Pick notification behavior - advanced</string>
     <string name="notifDay">Notifications during the day</string>
     <string name="notifNight">Notifications during the night</string>
     <string name="nightEnd">Night shift end</string>
@@ -137,11 +83,8 @@
     <string name="pref_description_stateVib_on">Emergency call will vibrate only if phone is not on silent mode.</string>
     <string name="pref_description_stateVib_off">Emergency call will vibrate even if phone is on silent mode.</string>
     <string name="pref_title_stateVib">Vibrate by phone status</string>
-    <string name="pref_title_tools">Pick tools</string>
     <string name="pref_description_tools">Pick tools to show on tools page</string>
     <string name="NoPicked">Pick at least one tool!</string>
     <string name="pick_sound">Pick ringtone</string>
     <string name="general_settings">General Settings</string>
-    <string name="langBad">Language replacment has failed. Check you\'ve got internet and retry!</string>
-    <string name="langLoad">Downloading the requested language %s.</string>
 </resources>

@@ -4,40 +4,14 @@
     <string name="HT">התחייבות</string>
     <string name="Lna">שם משפחה</string>
     <string name="SUM">סכום</string>
-    <string name="aQ">מתנדב 1</string>
     <string name="address">כתובת אירוע</string>
     <string name="ambN">מספר אמבולנס</string>
-    <string name="bQ">מתנדב 2</string>
-    <string name="cQ">מתנדב 3</string>
-    <string name="code">קוד רפואי</string>
-    <string name="driverQ">נהג</string>
-    <string name="enjoy">משמרת מהנה!</string>
     <string name="hello_world">הכתבת טופס</string>
     <string name="suc">נא אשר לפני שליחה</string>
-    <string name="tQ">מספר ת.ז.</string>
     <string name="Nteam">הוספת איש צוות</string>
-    <string name="teamE">ניתן לדווח על 3 מתנדבים ונהג.\nהדיווח הוא של שם פרטי ומשפחה יחד עם ת.ז.
-\nכדי לשלוח פרטי מתנדב יש להפעיל תחילה את השורה שלו באמצעות לחיצה על התיבה מימינו.
-\nמשמרת מהנה!</string>
     <string name="teamN">שם איש צוות</string>
-    <string name="teamT">ת.ז:</string>
-    <string name="title_activity_main2">דיווח אנשי צוות</string>
     <string name="visa">מספר ויזה</string>
     <string name="pickC">לחץ לבחירת קוד</string>
-    <string-array name="region_entry">
-        <item>0</item>
-        <item>1</item>
-        <item>2</item>
-        <item>3</item>
-        <item>4</item>
-        <item>5</item>
-        <item>6</item>
-        <item>7</item>
-        <item>8</item>
-        <item>9</item>
-        <item>10</item>
-        <item>11</item>
-    </string-array>
     <string-array name="region">
         <item>ירושלים</item>
         <item>איילון</item>
@@ -52,21 +26,16 @@
         <item>שרון</item>
         <item>מוקד 4</item>
     </string-array>
-    <string name="Mcode">קודים רפואיים</string>
     <string name="pickMokTtl">מוקד ברירת מחדל</string>
     <string name="pickMokTxt">בשלב זה, טרם בחרת מרחב ברירת מחדל בהגדרות. אנא עבור להגדרות והגדר מרחב ברירת מחדל.</string>
     <string name="SendNoNames">לא ניתן לשלוח ללא אנשי צוות!</string>
-    <string name="title_activity_main3">הודעה מותאמת אישית</string>
     <string name="toMoked">כתוב הודעתך למוקד.</string>
     <string name="customMsgErr">לא כתבת שום הודעה!</string>
-    <string name="msgSent">ההודעה נשלחה בהצלחה!</string>
-    <string name="msgNotSent">שליחה נכשלה, נסה שוב!</string>
     <string name="smsCountChar">תווים בהודעה.</string>
     <string name="smsCountMsg">סמסים.</string>
     <string name="title_activity_moked_page">דיווחים למוקד</string>
     <string name="button_a">הכתבת טפסים</string>
     <string name="button_b">דיווח צוות</string>
-    <string name="button_j">דיווחים למוקד</string>
     <string name="button_i">הודעה כללית</string>
     <string name="err_amb">לא הכנסת מספר אמבולנס!</string>
     <string name="err_fn">לא הכנסת שם פרטי!</string>

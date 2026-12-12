@@ -4,7 +4,6 @@
     <string name="dictionary_read_error">לא ניתן לעדכן את המילון.</string>
     <string name="dictionary_write_error">השליחה נכשלה. הטקסט נשמר כאן; אפשר לנסות שוב.</string>
     <string name="dictionary_pending">ממתין לאישור מהשרת. ללא חיבור השליחה עשויה להתעכב.</string>
-    <string name="dictionary_retry">נסה שוב</string>
     <string name="button_dict">מילון רפואי</string>
     <string name="add_word">הוסף מונח למילון</string>
     <string name="successAddWord">הגדרה נוספה בהצלחה ונשלחה לאישורינו!</string>

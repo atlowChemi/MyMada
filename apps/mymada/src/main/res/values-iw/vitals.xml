@@ -13,9 +13,6 @@
     <string name="diastolic">דיאסטולי</string>
     <string name="systolic">סיסטולי</string>
     <string name="vitalsAlert">טווח המדדים המופיעים כאן הינו על פי הנתונים מספרי מד\"א ואינו מדויק אצל מטופלים בעלי רקע רפואי. האמור כאן אינו מהווה ייעוץ רפואי.</string>
-    <string name="vitalsBreath">"הנשימה בקצב "</string>
-    <string name="vitalsBP">"לחץ הדם "</string>
-    <string name="vitalsPulse">"הדופק בקצב "</string>
     <string name="vitalsNotTakin">לא תקין</string>
     <string name="vitalsTakin">תקין</string>
 </resources>

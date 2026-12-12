@@ -5,40 +5,14 @@
     <string name="HT">Bill</string>
     <string name="Lna">Family name</string>
     <string name="SUM">Amount</string>
-    <string name="aQ">Volunteer 1</string>
-    <string name="bQ">Volunteer 2</string>
-    <string name="cQ">Volunteer 3</string>
     <string name="address">Call address</string>
     <string name="ambN">AMB. number</string>
-    <string name="code">Medical code</string>
-    <string name="driverQ">Driver</string>
-    <string name="enjoy">Enjoy the shift!</string>
     <string name="hello_world">Form dictation</string>
     <string name="visa">Visa number</string>
     <string name="suc">Please approve before sending</string>
-    <string name="tQ">ID number</string>
-    <string name="teamE">You can send in up to 3 volunteers and a driver.\nthe Information sent is the name and the ID.
-\nIn order to send info of a volunteer, you need to check the check-box by his row first.
-\nEnjoy your shift!</string>
     <string name="Nteam">Add team member</string>
     <string name="teamN">Volunteer name</string>
-    <string name="teamT">ID:</string>
-    <string name="title_activity_main2">Ambulance team dictation</string>
     <string name="pickC">Pick a medical code</string>
-    <string-array name="region_entry">
-        <item>0</item>
-        <item>1</item>
-        <item>2</item>
-        <item>3</item>
-        <item>4</item>
-        <item>5</item>
-        <item>6</item>
-        <item>7</item>
-        <item>8</item>
-        <item>9</item>
-        <item>10</item>
-        <item>11</item>
-    </string-array>
     <string-array name="region">
         <item>Jerusalem</item>
         <item>Ayalon</item>
@@ -53,16 +27,11 @@
         <item>Sharon</item>
         <item>Moked 4</item>
     </string-array>
-    <string name="Mcode">Medical codes</string>
-    <string name="title_activity_main3">Custom Message</string>
     <string name="toMoked">Type your message do the dispatch.</string>
     <string name="customMsgErr">You did not type a message!</string>
-    <string name="msgSent">Message sent successfully!</string>
-    <string name="msgNotSent">Sending Failed, try again!</string>
     <string name="smsCountChar">Characters.</string>
     <string name="smsCountMsg">Messages.</string>
     <string name="title_activity_moked_page">Send to dispatch </string>
-    <string name="button_j">Dispatch reports</string>
     <string name="button_i">Custom message</string>
     <string name="button_a">Form dictation</string>
     <string name="button_b">Team report</string>

@@ -1,7 +1,0 @@
-<resources>
-    <string name="button_c">שעון דופק</string>
-    <string name="pulse">דופק ב15 שניות</string>
-    <string name="fullPulse">דופק בדקה</string>
-    <string name="err_pulse">יש לרשום מספר פעימות ב15 שניות!</string>
-    <string name="pulseClickHint">לחץ על האזור האפור כדי למדוד דופק</string>
-</resources>

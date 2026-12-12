@@ -5,9 +5,6 @@
     <string name="home_contact">צור עמנו קשר</string>
     <string name="home_about">אודות היישומון</string>
     <string name="app_name">דיווחי מגן דוד אדום</string>
-    <string name="title_activity_home_page">מסך כניסה</string>
-    <string name="title_activity_main_mebu">מסך כניסה</string>
-    <string name="info">אודות האפליקציה</string>
     <string name="title_activity_info">אודות</string>
     <string name="title_activity_privacy">מדיניות פרטיות</string>
     <string name="TversionNumber">גרסה מספר: %1$s.\nפותח על ידי צוות \"AtlowApps\". כל הזכויות על העיצוב, הרעיונות והביצוע שמורים לChemi@low ולאיתיאל אטלו.\nתודתינו מסורה ליוסי קסוטו, ליוחאי בניטה ולשלום סאקס על סיועם הרב, וכן לזוהר ממן על \"קונטרס הגישה לנפטר\".\n\nהאפליקציה פותחה על ידי מתנדבים במטרה להנגיש פעולות קיימות ובמטרה ליצור פעולות חדשות שיקלו על המתנדבים בפעילות חירום ושגרה.\n\nבכל שאלה, בקשה, בעיה או תקלה ניתן לפנות אלינו דרך עמוד יצירת קשר, ואנו נעשה כמיטב יכולתנו לתת מענה לכל הבקשות.\n\nאפליקציה זו איננה אפליקציה רשמית של מד\"א, ואיננה קשורה באופן כלשהוא למד\"א. המשתמש בה נושא באחריות המלאה בהשלכות השימוש.</string>

@@ -71,7 +71,7 @@ internal fun DictionaryScreen(model: DictionaryModel, query: String, addRequest:
                 else -> null
             }
             if (status != null) Text(stringResource(status), Modifier.padding(8.dp), color = Color.Black)
-            if (model.readError) TextButton(onClick = model::retry) { Text(stringResource(R.string.dictionary_retry)) }
+            if (model.readError) TextButton(onClick = model::retry) { Text(stringResource(R.string.retry)) }
             LazyColumn(Modifier.weight(1f)) {
                 items(dictionarySearch(model.entries, query), key = { it.key }) { entry ->
                     Column(Modifier.fillMaxWidth().background(Color.White).clickable {
@@ -109,7 +109,7 @@ private fun DictionaryDetails(name: String, definition: String, edit: () -> Unit
     AppAlertDialog(onDismissRequest = dismiss, title = name,
         text = { Text(definition) },
         confirmButton = { AppDialogButton(R.string.editDictionary, "dialog-positive", onClick = edit) },
-        dismissButton = { AppDialogButton(R.string.dictionary_close, "dialog-neutral", onClick = dismiss) })
+        dismissButton = { AppDialogButton(R.string.close, "dialog-neutral", onClick = dismiss) })
 }
 
 @Composable
@@ -127,7 +127,7 @@ private fun DictionaryEditor(edit: Boolean, name: String, definition: String, or
         title = stringResource(if (edit) R.string.dictionary_edit_title else R.string.dictionary_add_title),
         dismissButton = { AppDialogButton(R.string.ret, "dialog-negative", onClick = dismiss) },
         confirmButton = {
-            AppDialogButton(if (edit) R.string.dictionary_save else R.string.dictionary_add, "dialog-positive", enabled = !sending) {
+            AppDialogButton(if (edit) R.string.save else R.string.add, "dialog-positive", enabled = !sending) {
                 val n = name.trim(); val d = definition.trim()
                 val unchanged = edit && n == originalName && d == originalDefinition
                 nameError = when { n.isEmpty() -> R.string.dictionary_term_required; unchanged -> R.string.dictionary_term_unchanged; else -> 0 }

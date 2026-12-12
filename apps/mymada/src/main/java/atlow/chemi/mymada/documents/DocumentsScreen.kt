@@ -87,7 +87,7 @@ internal fun DocumentsScreen(kind: DocumentKind,
                         }
                     }, onRelease = { it.destroy() }, modifier = Modifier.weight(1f).fillMaxWidth().testTag("documentError"))
                 } else Text(stringResource(R.string.document_error), Modifier.padding(16.dp).testTag("documentError"))
-                TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.document_retry)) }
+                TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.retry)) }
             }
             document?.let { ready ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -142,7 +142,7 @@ private fun DocumentPage(document: StoredDocument, index: Int) {
             }
             if (failed) {
                 Text(stringResource(R.string.document_error), Modifier.padding(16.dp))
-                TextButton(onClick = { retry++ }) { Text(stringResource(R.string.document_retry)) }
+                TextButton(onClick = { retry++ }) { Text(stringResource(R.string.retry)) }
             } else bitmap?.let { image ->
                 val height = width.toFloat() * image.height / image.width
                 val transform = rememberTransformableState { factor, pan, _ ->

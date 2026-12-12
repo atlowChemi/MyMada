@@ -3,5 +3,4 @@
     <string name="navigation_drawer_open">פתח מגירה</string>
     <string name="navigation_drawer_close">סגור מגירה</string>
     <string name="title_activity_utills_and_tools">כלי עזר</string>
-    <string name="section_format" translatable="false">Hello World from section: %1$d</string>
 </resources>

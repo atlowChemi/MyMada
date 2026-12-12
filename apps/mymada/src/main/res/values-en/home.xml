@@ -8,11 +8,8 @@
     <string name="TversionNumber">Version number: %1$s.\nThe app was created by the \"AtlowApps\" team. All rights are reserved to Chemi@low and Itiel Atlow.\nWe thank Yossi Cassouto, Yochai Benita and Shalom Sacks for all their help, as well as Zohar Maman for the \"Handling the deceased pamphlet\".\n\nThe application was built by MADA volunteers in order to improve existing functions, and to create new ones, in order to improve the volunteers abilities.\n\nIn case you find an error or a problem with the application, or if you\'ve got a question or a request for us, you may contact us via the contact page, and we will do our best to respond A.S.A.P.\n\nThis Application is not an official MADA App. the Implications of using this App, are the responsibility of the user.</string>
     <string name="dialog_rate_yes">Rate now</string>
     <string name="dialog_never">Never</string>
-    <string name="info">About the app</string>
-    <string name="title_activity_home_page">Home page</string>
     <string name="title_activity_info">Info</string>
     <string name="title_activity_privacy">Privacy policy</string>
-    <string name="title_activity_main_mebu">Home page</string>
     <string name="newSettings">We think you are new in this app.\nIt is suggested you check the settings before continuing</string>
     <string name="privacyMsg">You had not yet seen the privacy policy. go there now.</string>
     <string name="back">Home page</string>

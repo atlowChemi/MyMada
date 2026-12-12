@@ -5,10 +5,8 @@
     <string name="name">Name</string>
     <string name="ret">Cancel</string>
     <string name="send">Send</string>
-    <string name="succ">Send</string>
     <string name="err">Error</string>
     <string name="ok">OK</string>
-    <string name="apply">Apply</string>
     <string name="emailBad">Could not send message. please try again!</string>
     <string name="emailInvalid">Email address is invalid</string>
     <string name="emailNone">Please provide Email</string>
@@ -25,7 +23,8 @@
     <string name="goToSet">Go to settings</string>
     <string name="skip">Skip</string>
     <string name="numberNone">Please provide number</string>
-    <string name="dictionary_close">Close</string>
-    <string name="dictionary_add">Add</string>
-    <string name="dictionary_save">Save</string>
+    <string name="close">Close</string>
+    <string name="add">Add</string>
+    <string name="save">Save</string>
+    <string name="retry">Retry</string>
 </resources>
