@@ -7,6 +7,8 @@ export interface ApiBindings extends AuthConfig {
   DB: D1Database;
   // 32 random bytes, base64 encoded. Required for approvals; never returned.
   ACTIVATION_KEY?: string;
+  RESEND_API_KEY?: string;
+  ACTIVATION_LINK_URL?: string;
 }
 export type ApiEnv = { Bindings: ApiBindings; Variables: { uid: string } };
 

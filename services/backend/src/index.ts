@@ -12,8 +12,11 @@ import { admin } from './admin.ts';
 import { requests } from './requests.ts';
 import { profile } from './profile.ts';
 import { devices } from './devices.ts';
+import { activation } from './activation.ts';
+import { deliverPending } from './delivery.ts';
+import type { ApiBindings } from './http.ts';
 
-interface Env extends AuthConfig {
+interface Env extends AuthConfig, ApiBindings {
   DB: D1Database;
   SEGMENTS: R2Bucket;
   COORDINATOR: DurableObjectNamespace;
@@ -92,9 +95,23 @@ app.get('/api/me', async (context) => {
 // Reserve custom API routes; pass the sync protocol and WebSocket upgrade through unchanged.
 app.route('/api/admin', admin);
 app.route('/api/requests', requests);
+app.route('/api/requests', activation);
 app.route('/api/profile', profile);
 app.route('/api/devices', devices);
 app.all('/api/*', (context) => context.json({ error: 'not_found' }, 404));
+app.get('/activate', (c) => {
+  c.header('Cache-Control', 'no-store');
+  c.header('Referrer-Policy', 'no-referrer');
+  c.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  return c.text(
+    'Open this link in MyMada on the installation that requested access, or enter the code from your email. Opening this page does not activate access.',
+  );
+});
 app.all('*', (context) => sync(context.req.raw, context.env, context.executionCtx));
 
-export default app;
+export default {
+  fetch: app.fetch,
+  scheduled: (_event: ScheduledController, env: Env, ctx: ExecutionContext) => {
+    ctx.waitUntil(deliverPending(env));
+  },
+};

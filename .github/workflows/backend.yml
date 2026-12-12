@@ -78,6 +78,9 @@ jobs:
       FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
       BACKEND_D1_ID: ${{ vars.BACKEND_D1_ID }}
       BACKEND_URL: ${{ vars.BACKEND_URL }}
+      ACTIVATION_LINK_URL: ${{ vars.ACTIVATION_LINK_URL }}
+      ACTIVATION_KEY: ${{ secrets.ACTIVATION_KEY }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,8 +99,12 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           for (const name of ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN',
-            'FIREBASE_PROJECT_ID', 'BACKEND_D1_ID', 'BACKEND_URL', 'FIREBASE_SERVICE_ACCOUNT']) {
+            'FIREBASE_PROJECT_ID', 'BACKEND_D1_ID', 'BACKEND_URL', 'FIREBASE_SERVICE_ACCOUNT',
+            'ACTIVATION_KEY', 'RESEND_API_KEY']) {
             if (!process.env[name]) throw new Error(`Missing production setting: ${name}`);
+          }
+          if (Buffer.from(process.env.ACTIVATION_KEY, 'base64').length !== 32) {
+            throw new Error('ACTIVATION_KEY must encode 32 bytes');
           }
           const credential = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
           if (credential.project_id !== process.env.FIREBASE_PROJECT_ID) {
@@ -117,7 +124,8 @@ jobs:
           await writeFile(`${process.env.RUNNER_TEMP}/backend-secrets.json`,
             JSON.stringify({
               FIREBASE_SERVICE_ACCOUNT: process.env.FIREBASE_SERVICE_ACCOUNT,
-              ...(process.env.ACTIVATION_KEY ? { ACTIVATION_KEY: process.env.ACTIVATION_KEY } : {}),
+              ACTIVATION_KEY: process.env.ACTIVATION_KEY,
+              RESEND_API_KEY: process.env.RESEND_API_KEY,
             }),
             { mode: 0o600 });
           JS

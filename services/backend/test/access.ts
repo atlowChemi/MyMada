@@ -66,6 +66,15 @@ export async function testAccessApi(
         400,
       );
       assert.equal(
+        (
+          await call('request-owner', '/requests', 'POST', {
+            ...data,
+            email: '<test@example.test>',
+          })
+        ).status,
+        400,
+      );
+      assert.equal(
         (await call('request-owner', '/requests', 'POST', { ...data, id: 'invalid' })).status,
         400,
       );
