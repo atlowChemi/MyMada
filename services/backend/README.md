@@ -1,6 +1,7 @@
 # Backend foundation
 
-Synthetic private-record sync for #8. No volunteer app consumes this service yet.
+Private access-request APIs for the Android volunteer app and synthetic
+private-record sync for #8.
 
 ## Local checks
 
@@ -123,8 +124,11 @@ token still matching. The runtime service account needs
 
 Links carry request ID and token in the URL fragment. `GET /activate` is an inert,
 non-cacheable fallback: browsers and email scanners cannot redeem. Android App Link
-association, signing fingerprints and client consumption are implemented in #300;
-the backend link alone is not verified Android App Link acceptance.
+association is served at `/.well-known/assetlinks.json` for `atlow.chemi.mymada`
+and the maintainer-supplied Play app-signing fingerprint. Debug keys are excluded.
+Keep the Android `backendUrl` origin aligned with the link origin; a custom link
+host must serve the same association. Backend deployment alone is not verified
+Android App Link acceptance.
 
 Local checks cover forged/expired/wrong-project tokens, own-record push/pull,
 cross-user creation/overwrite/delete/read attempts, wildcard requests and forged
@@ -217,7 +221,7 @@ deploys `mymada-backend-production` and its Coordinator Durable Objects.
 The production and staging service accounts are separate. Both currently use the existing Firebase
 identity project; their Cloudflare data stores are separate.
 
-Deploying this backend does not yet connect the Android apps or migrate their
+Backend deployment does not distribute the Android client update or migrate
 legacy records. Feature acceptance still follows the existing issues.
 
 ## Tooling decision
