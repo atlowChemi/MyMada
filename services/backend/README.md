@@ -37,6 +37,10 @@ native WebSocket upgrade handling. The built-Worker test covers both route paths
 Firebase Admin SDK `verifyIdToken(token, true)` verifies signatures, project,
 expiry, account disablement and revocation. Additional guards enforce valid
 issuance/authentication times and reject Syncular's reserved wildcard UID.
+The Android Firebase API key must allow `identitytoolkit.googleapis.com` (anonymous
+sign-in) and `securetoken.googleapis.com` (token refresh), and Anonymous Auth must
+be enabled in the Firebase project. Preserve the key's other restrictions.
+
 Anonymous Firebase users are valid identities. Token claims do not grant
 approval or administrator privileges.
 

@@ -16,6 +16,12 @@ class ActivationContractTest {
         assertThrows(IllegalArgumentException::class.java) { ActivationContract.request(id, "a@b.c", "name", "x".repeat(2001)) }
         assertTrue(ActivationContract.validCode("0012"))
         for (code in listOf(null, "", "123", "12345", "١٢٣٤", "abcd")) assertFalse(ActivationContract.validCode(code))
+        val multiline = "First line\nSecond line\r\nשלום\tA&B#"
+        assertEquals(multiline, ActivationContract.request(id, "a@b.c", "name", multiline)["reason"])
+        for (reason in listOf("a\u0000b", "a\u000bb", "a\u007fb")) {
+            assertThrows(IllegalArgumentException::class.java) { ActivationContract.request(id, "a@b.c", "name", reason) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { ActivationContract.request(id, "a@b.c", "First\nLast", multiline) }
     }
 
     @Test fun appLinksRequireExactHttpsOriginPathAndUnambiguousFragment() {

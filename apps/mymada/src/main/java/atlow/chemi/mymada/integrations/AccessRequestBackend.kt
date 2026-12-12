@@ -25,13 +25,13 @@ class FirebaseActivationBackend internal constructor(
 
     override fun token() = InstallationIdentity.token(application).addOnSuccessListener {
         // Push is a convenience, never a prerequisite for submission or activation.
-        atlow.chemi.mymada.helpers.MyFirebaseMessagingService.getToken(application)
-            .addOnSuccessListener { registerDevice(it) }
+        DeviceRegistration.retry(application)
     }
 
-    fun registerDevice(token: String) {
-        val id = InstallationIdentity.id(application) ?: return
-        call("PUT", "/api/devices/$id", JSONObject().put("token", token))
+    internal fun registerDevice(token: String): Task<JSONObject> {
+        val id = InstallationIdentity.id(application)
+            ?: return Tasks.forException(IllegalStateException("No installation identity"))
+        return call("PUT", "/api/devices/$id", JSONObject().put("token", token))
     }
 
     private fun call(method: String, path: String, body: JSONObject? = null): Task<JSONObject> = Tasks.call(executor) {
@@ -82,6 +82,7 @@ class FirebaseActivationBackend internal constructor(
         }
 
     override fun history(): Task<List<AccessRequest>> {
+        DeviceRegistration.retry(application)
         fun page(cursor: String?, rows: List<AccessRequest>): Task<List<AccessRequest>> =
             call("GET", "/api/requests" + (cursor?.let { "?after=$it" } ?: "")).onSuccessTask { json ->
                 val array = json.getJSONArray("requests")
@@ -101,6 +102,7 @@ class FirebaseActivationBackend internal constructor(
 
     private fun redeem(key: String, payload: JSONObject): Task<ActivationContract.Result> {
         require(ActivationContract.validRequestId(key))
+        DeviceRegistration.retry(application)
         return call("POST", "/api/requests/$key/redeem", payload).continueWithTask { task ->
             if (task.isSuccessful) {
                 Tasks.forResult(if (requestFromJson(task.result).state == "activated") ActivationContract.Result.READY

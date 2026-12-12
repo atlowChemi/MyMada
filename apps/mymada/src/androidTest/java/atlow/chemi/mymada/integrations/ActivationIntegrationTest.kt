@@ -52,12 +52,13 @@ class ActivationIntegrationTest {
         var historyResult = TaskCompletionSource<List<AccessRequest>>()
         var requests = 0
         var activations = 0
+        var historyCalls = 0
         var payload: Map<String, Any>? = null
         var identity: String? = null
         override fun token() = tokenResult.task
         override fun request(payload: Map<String, Any>) = requestResult.task.also { requests++; this.payload = payload }
         override fun activate(key: String, code: String) = activationResult.task.also { activations++; identity = key }
-        override fun history() = historyResult.task
+        override fun history() = historyResult.task.also { historyCalls++ }
     }
     private fun main(action: () -> Unit) { instrumentation.runOnMainSync(action); instrumentation.waitForIdleSync() }
     private fun prepare() {
@@ -379,5 +380,38 @@ class ActivationIntegrationTest {
                 compose.onNodeWithTag("activation-request-submit").assertIsDisplayed()
             }
         }
+    }
+
+    @Test fun approvalNotificationRefreshesColdAndWarmRequestScreenIncludingAnInFlightRead() {
+        prepare()
+        val backend = Backend()
+        val row = AccessRequest("12345678-1234-4234-8234-123456789abc", "pending",
+            "שם", "fixture@example.test", "reason", 100)
+        val factory = ActivationModel.backendFactory
+        main { ActivationModel.backendFactory = { backend } }
+        try {
+            fun intent() = MyFirebaseMessagingService.destination(context,
+                PushRoute.parse(mapOf("event" to "activation_email_sent"))!!)!!
+            ActivityScenario.launch<codeRequest>(intent()).use { scenario ->
+                lateinit var original: codeRequest
+                scenario.onActivity { original = it; assertEquals(1, backend.historyCalls) }
+                compose.onNodeWithTag("activation-request-confirm").performClick()
+                main { backend.historyResult.setResult(listOf(row)) }
+                compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.accessPending)).assertIsDisplayed()
+                main { backend.historyResult = TaskCompletionSource() }
+                context.startActivity(intent().putExtra("delivery", "first"))
+                compose.waitUntil(5_000) { original.intent.getStringExtra("delivery") == "first" && backend.historyCalls == 2 }
+                // A second notification while a read is outstanding must queue a fresh read.
+                context.startActivity(intent().putExtra("delivery", "second"))
+                compose.waitUntil(5_000) { original.intent.getStringExtra("delivery") == "second" }
+                main {
+                    val pending = backend.historyResult
+                    backend.historyResult = TaskCompletionSource<List<AccessRequest>>().apply { setResult(listOf(row.copy(state = "approved"))) }
+                    pending.setResult(listOf(row))
+                }
+                compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.accessApproved)).assertIsDisplayed()
+                scenario.onActivity { assertSame(original, it) }
+            }
+        } finally { main { ActivationModel.backendFactory = factory } }
     }
 }

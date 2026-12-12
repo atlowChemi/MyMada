@@ -130,4 +130,51 @@ class AccessRequestFlowTest {
             assertEquals(3, resets)
         } finally { directory.deleteRecursively() }
     }
+
+    @Test fun registrationRetriesTokenFetchAndPutAfterRestartWithoutResubmission() {
+        val prefs = context.getSharedPreferences("registration-test", 0)
+        prefs.edit().clear().putString("fcm", "delivery-token").commit()
+        var fetch = TaskCompletionSource<String>()
+        var put = TaskCompletionSource<Void>()
+        var calls = 0
+        fun registration() = DeviceRegistration(prefs, { id }, { fetch.task }, { calls++; put.task })
+        var registration = registration()
+        main { registration.retry(); fetch.setException(IllegalStateException("FCM offline")) }
+        main { assertEquals(0, calls); fetch = TaskCompletionSource(); registration.retry(); fetch.setResult("delivery-token") }
+        main { assertEquals(1, calls); put.setException(IllegalStateException("PUT failed")) }
+        main {
+            assertFalse(prefs.contains("accessRegisteredToken"))
+            put = TaskCompletionSource()
+            registration = registration()
+            registration.retry()
+            registration.retry()
+        }
+        main { assertEquals(2, calls); put.setResult(null) }
+        main {
+            registration.retry()
+            assertEquals(2, calls)
+            assertEquals("$id:delivery-token", prefs.getString("accessRegisteredToken", null))
+        }
+        prefs.edit().clear().commit()
+    }
+
+    @Test fun registrationSerializesTokenRotationDuringAnOutstandingPut() {
+        val prefs = context.getSharedPreferences("registration-rotation-test", 0)
+        prefs.edit().clear().putString("fcm", "old").commit()
+        val old = TaskCompletionSource<Void>()
+        val fresh = TaskCompletionSource<Void>()
+        val sent = mutableListOf<String>()
+        val registration = DeviceRegistration(prefs, { id }, { Tasks.forResult(prefs.getString("fcm", "")!!) },
+            { token -> sent += token; if (token == "old") old.task else fresh.task })
+        main { registration.retry() }
+        main {
+            prefs.edit().putString("fcm", "new").commit()
+            registration.retry()
+            assertEquals(listOf("old"), sent)
+            old.setResult(null)
+        }
+        main { assertEquals(listOf("old", "new"), sent); fresh.setResult(null) }
+        main { assertEquals("$id:new", prefs.getString("accessRegisteredToken", null)) }
+        prefs.edit().clear().commit()
+    }
 }

@@ -32,7 +32,7 @@ fun ActivationRequestScreen(busy: Boolean, requests: List<AccessRequest> = empty
         when {
             value.isBlank() -> listOf(R.string.emailNone, R.string.emailNameNone, R.string.emailMsgNone)[index]
             index == 0 && !Patterns.EMAIL_ADDRESS.matcher(value.trim()).matches() -> R.string.emailInvalid
-            value.trim().length > listOf(254, 200, 2000)[index] -> R.string.accessInvalidRequest
+            !ActivationContract.validText(value, listOf(254, 200, 2000)[index], multiline = index == 2) -> R.string.accessInvalidRequest
             else -> 0
         }
     }

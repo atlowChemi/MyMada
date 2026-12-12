@@ -27,6 +27,12 @@ class Applicatio : Application() {
         atlow.chemi.mymada.documents.PublicAssets.refresh()
         registerActivityLifecycleCallbacks(LocaleRefresh)
         registerActivityLifecycleCallbacks(DetectionStatus)
+        getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(
+            object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    atlow.chemi.mymada.integrations.DeviceRegistration.retry(this@Applicatio)
+                }
+            })
         registerActivityLifecycleCallbacks(atlow.chemi.mymada.integrations.SdkAnalytics { name, parameters ->
             com.google.firebase.analytics.FirebaseAnalytics.getInstance(this).logEvent(name, parameters)
         })

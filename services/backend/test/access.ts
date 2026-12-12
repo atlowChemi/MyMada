@@ -56,7 +56,17 @@ export async function testAccessApi(
     'request API validates payloads, isolates ownership and handles concurrent retries',
     async () => {
       assert.equal((await call(null, '/requests')).status, 401);
-      const data = request();
+      const data = { ...request(), reason: 'First line\nSecond line\r\nשלום\tA&B#' };
+      for (const reason of ['text\u0000hidden', 'text\u000bhidden', 'text\u007fhidden']) {
+        assert.equal(
+          (await call('request-owner', '/requests', 'POST', { ...data, reason })).status,
+          400,
+        );
+      }
+      assert.equal(
+        (await call('request-owner', '/requests', 'POST', { ...data, name: 'First\nLast' })).status,
+        400,
+      );
       assert.equal(
         (await call('request-owner', '/requests', 'POST', { ...data, status: 'approved' })).status,
         400,
@@ -107,6 +117,11 @@ export async function testAccessApi(
         unknown
       >;
       assert.equal(own.state, 'pending');
+      assert.equal(own.reason, data.reason);
+      const history = (await (await call('request-owner', '/requests')).json()) as {
+        requests: { reason: string }[];
+      };
+      assert.equal(history.requests[0]!.reason, data.reason);
       assert.equal(own.legacy_record, undefined);
       assert.equal(
         (

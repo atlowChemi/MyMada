@@ -55,6 +55,15 @@ class codeRequest : AppCompatActivity() {
         if (savedInstanceState == null && intent.getBooleanExtra("refreshAccess", false)) model.loadHistory()
         if (savedInstanceState == null) RequestDialog().show(supportFragmentManager, "request-disclaimer")
     }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("refreshAccess", false)) model.loadHistory()
+    }
+    override fun onResume() {
+        super.onResume()
+        atlow.chemi.mymada.integrations.DeviceRegistration.retry(this)
+    }
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.popup_menu, menu)
         detection = menu.findItem(R.id.one).apply {

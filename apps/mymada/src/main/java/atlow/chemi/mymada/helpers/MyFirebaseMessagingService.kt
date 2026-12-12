@@ -26,7 +26,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         saveToken(this, token)
-        atlow.chemi.mymada.integrations.FirebaseActivationBackend(application).registerDevice(token)
+        atlow.chemi.mymada.integrations.DeviceRegistration.retry(this)
     }
 
     companion object {

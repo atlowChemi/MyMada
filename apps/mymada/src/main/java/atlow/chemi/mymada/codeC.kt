@@ -59,6 +59,10 @@ class codeC : AppCompatActivity() {
         setIntent(intent)
         handleEntry(intent, retry = true)
     }
+    override fun onResume() {
+        super.onResume()
+        atlow.chemi.mymada.integrations.DeviceRegistration.retry(this)
+    }
     private fun handleEntry(intent: Intent, retry: Boolean = false) {
         if (intent.action == Intent.ACTION_VIEW) model.enterLink(intent.dataString.orEmpty(), retry)
         else if (intent.getBooleanExtra("toCode", false)) model.enter(intent.getStringExtra("code"), intent.getStringExtra("fireKey"))

@@ -9,10 +9,14 @@ object ActivationContract {
     fun validKey(key: String?) = !key.isNullOrBlank() && key.none { it in ".#$[]/" || it.code < 32 || it.code == 127 }
 
     enum class Result { READY, INVALID, USED, NOT_ALLOWED }
+    fun validText(value: String, max: Int, multiline: Boolean = false) =
+        value.trim().length in 1..max && value.none {
+            (it.code < 32 || it.code == 127) && !(multiline && it in "\t\r\n")
+        }
     fun request(id: String, email: String, name: String, reason: String): Map<String, Any> {
         require(validRequestId(id))
-        require(email.trim().length in 1..254 && email.trim().matches(Regex("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")))
-        require(name.trim().length in 1..200 && reason.trim().length in 1..2000)
+        require(validText(email, 254) && email.trim().matches(Regex("[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+")))
+        require(validText(name, 200) && validText(reason, 2000, multiline = true))
         return mapOf("id" to id, "email" to email.trim(), "name" to name.trim(), "reason" to reason.trim())
     }
 }

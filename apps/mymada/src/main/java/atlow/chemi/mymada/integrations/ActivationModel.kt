@@ -18,7 +18,11 @@ interface ActivationBackend {
 
 /** Own pending SDK work across rotation without retaining a window or repeating a request. */
 class ActivationModel(application: Application) : AndroidViewModel(application) {
-    internal var backend: ActivationBackend = FirebaseActivationBackend(application)
+    companion object {
+        /** Allows cold-entry instrumentation to inject before onCreate consumes an intent. */
+        internal var backendFactory: (Application) -> ActivationBackend = ::FirebaseActivationBackend
+    }
+    internal var backend: ActivationBackend = backendFactory(application)
     data class State(val busy: Boolean = false, val message: Int = 0, val activated: Boolean = false, val code: String = "")
     val state = MutableLiveData(State())
     val requests = MutableLiveData<List<AccessRequest>>(emptyList())
@@ -28,6 +32,7 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
     private val pendingLinks = ArrayDeque<String>()
     private val handledLinks = mutableSetOf<String>()
     private var historyLoading = false
+    private var historyRequested = false
     private var revision = 0
 
     fun dismiss() { state.value = State(); nextEntry() }
@@ -91,6 +96,7 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
                 ActivationContract.Result.NOT_ALLOWED -> state.value = State(message = R.string.codeNotAllowed, code = code)
                 else -> state.value = State(message = R.string.codeBad)
             }
+            if (historyRequested) loadHistory()
         }
     }
 
@@ -125,18 +131,22 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
                     state.value = State(message = R.string.accessDuplicate)
                 } else state.value = State(message = R.string.emailBad)
             }
+            if (historyRequested) loadHistory()
         }
     }
 
     fun loadHistory() {
-        if (state.value?.busy == true || historyLoading) return
+        if (state.value?.busy == true || historyLoading) { historyRequested = true; return }
+        historyRequested = false
         historyLoading = true
         val currentRevision = revision
         backend.history().addOnCompleteListener { task ->
             historyLoading = false
-            if (currentRevision != revision) return@addOnCompleteListener
-            if (task.isSuccessful) acceptHistory(task.result)
-            else if (state.value?.message == 0) state.value = State(message = R.string.emailBad)
+            if (currentRevision == revision) {
+                if (task.isSuccessful) acceptHistory(task.result)
+                else if (state.value?.message == 0) state.value = State(message = R.string.emailBad)
+            }
+            if (historyRequested) loadHistory()
         }
     }
 

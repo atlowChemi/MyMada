@@ -23,7 +23,7 @@ requests.post('/', async (c) => {
   if (!uuid.test(id)) fail(400, 'invalid_request_id');
   const name = text(body.name, 200);
   const email = text(body.email, 254);
-  const reason = text(body.reason, 2000);
+  const reason = text(body.reason, 2000, true);
   if (!/^[^\s@<>,;:"\\]+@[^\s@<>,;:"\\]+\.[^\s@<>,;:"\\]+$/.test(email)) fail(400, 'invalid_email');
   const uid = c.get('uid');
   const existing = async () => {
