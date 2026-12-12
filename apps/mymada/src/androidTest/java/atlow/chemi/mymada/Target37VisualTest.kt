@@ -40,6 +40,9 @@ class Target37VisualTest {
                     for (tag in listOf("volunteer-official", "volunteer-code", "volunteer-request")) {
                         compose.onNodeWithTag(tag).assertIsDisplayed().assertHasClickAction()
                     }
+                    // Semantics can exist behind Android's starting window. Verify the
+                    // first presented frame before recreating, as well as the restored frame.
+                    capture(scenario, "activation-${screen.simpleName}-before-recreation")
                     scenario.recreate()
                     compose.onNodeWithTag("volunteer-code").assertIsDisplayed().assertHasClickAction()
                 }
