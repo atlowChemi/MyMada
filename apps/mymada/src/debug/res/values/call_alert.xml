@@ -1,0 +1,33 @@
+<resources>
+    <string name="title_activity_sms_res">הודעה חדשה</string>
+    <string name="smsMoni">הפעלת האפליקציה ברקע</string>
+    <string name="notiMoni">זיהוי התראות ברקע</string>
+    <string name="Mrec">אשר קבלה</string>
+    <string name="Mrec2">חזור</string>
+    <string name="Minf">פרטי מקרה</string>
+    <string name="Mhac">עבור להכתבה</string>
+    <string name="test_beep">דמה קבלת מקרה</string>
+    <string name="title_activity_msgaprove">אישור סופי</string>
+    <string name="TestCallApp">כונן</string>
+    <string name="TestCallMsg">דימוי קבלת מקרה כהודעת כונן או כהודעת משמרת?</string>
+    <string name="TestCallSMS">משמרת</string>
+    <string name="importanceMsg">זיהינו כי התראה על זיהוי הודעות ברקע מופיעה במסך.\nלידיעתך, ניתן להעלים אותו על ידי העברה לדחיפות נמוכה.</string>
+    <string name="importance">הורד דחיפות</string>
+    <string name="TEAMTest">הודעת צוות. 02:34 מונה:1325 כתובת: בדיקה!!! ירושלים בורוכוב. קוד הזנקה: מחלה מבוגר, קוד רפואי: חוסר הכרה</string>
+    <string name="CONANTest">אירוע חדש. 14:18 מונה:267 כתובת: בדיקה!!!ירושלים המ\"ג, קוד הזנקה: מחלה מבוגר, קוד רפואי: דום לב</string>
+    <string name="APP_reco_off">איתור הודעות כבוי.</string>
+    <string name="APP_reco_none">אנא התקן את אפליקציית מד"א תחילה!</string>
+    <string name="CONAN_reco_off">איתור הודעות כונן כבוי בהגדרות.</string>
+    <string name="MISHM_reco_off">איתור הודעות משמרת כבוי בהגדרות.</string>
+    <string name="newCall">אירוע חדש!</string>
+    <string name="kodimT">\nקוד הזנקה: %1$s\nקוד רפואי: %2$s</string>
+    <string name="callT">כל האירועים</string>
+    <string name="callTS">הודעות שירות</string>
+    <string name="time">התקבל בשעה: %1$s</string>
+    <string name="service_exp">בכדי שנוכל לזהות את המקרים המגיעים למכשיר, אפשרות זו צריכה להיות דולקת.\nבמידה ואפשרות זו לא דולקת, לא יזוהו מקרים כלל.</string>
+    <string name="BGServiceTtl">מאזין ברקע להודעות</string>
+    <string name="BGServiceTicker">מזהה הודעות חדשות ממד\"א</string>
+    <string name="BGServiceTxt">מזהה הודעות חדשות שנשלחות ממוקד מד\"א ברקע</string>
+    <string name="title_low_calls">הודעות לא קריטיות</string>
+    <string name="title_notif">התראה</string>
+</resources>

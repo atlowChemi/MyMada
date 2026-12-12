@@ -4,4 +4,22 @@
     <string name="notification_permission_explain">כדי להציג התראות מקרים ופקדי פעילות ברקע, יש לאשר קבלת התראות.</string>
     <string name="notification_permission_denied">הרשאת ההתראות לא אושרה. ניתן לאשר אותה בהגדרות המערכת ולחזור לאפליקציה.</string>
     <string name="notification_permission_settings">מעבר להגדרות</string>
+    <string name="permission_guide_title">הרשאות חסרות</string>
+    <string name="permission_guide_notifications">התראות: הצגת התראות קריאה והודעה על מצב הזיהוי.</string>
+    <string name="permission_guide_listener">גישה להתראות: זיהוי קריאות מהיישומון הרשמי של מד״א. יש לאפשר ל־„%1$s” לקרוא התראות בהגדרות Android.</string>
+    <string name="permission_guide_overlay">הצגה מעל יישומים: הצגת התראות קריאה גם כשיישומון אחר פתוח. יש לאשר ל־„%1$s” את ההרשאה במסך הבא.</string>
+    <string name="permission_guide_audio">קובצי שמע: קריאת צלילי ההתראה האישיים שבחרת. אין צורך בהרשאה לצליל המובנה.</string>
+    <string name="permission_guide_continue">המשך</string>
+    <string name="permission_guide_complete">כל ההרשאות הנדרשות לתכונות הפעילות מאושרות.</string>
+    <string name="permission_guide_interrupted">הגישה עדיין לא אושרה או שלא ניתן לפתוח את ההגדרות. אפשר לנסות שוב או לחזור בלי להפעיל את התכונה.</string>
+    <string name="permission_guide_overlay_list">הצגה מעל יישומים: הצגת התראות קריאה גם כשיישומון אחר פתוח. במסך הבא יש לבחור את „%1$s” ברשימת היישומים ולאשר את ההרשאה.</string>
+    <string name="title_activity_dialog_parent">אישור קריאת התראות</string>
+    <string name="dialog_help">כדי לאפשר לאפליקציה לזהות מקרים באפליקציית מדא, יש לאפשר לה גישה להתראות.\nכדי לאשר גישה, יש ללחוץ אישור ובעמוד שיפתח לבחור ב\"דיווחי מגן דוד אדום\", ולאפשר את האפשרות הזו.</string>
+    <string name="dialog_yes">איפשור גישה להתראות</string>
+    <string name="permTitle">נדרשות לאפלקציה הרשאות מסוימות</string>
+    <string name="permDes">האפליקציה זקוקה להרשאות מסוימות כדי לפעול כראוי.</string>
+    <string name="permDesCamera">האפליקציה זקוקה להרשאות שימוש במצלמה כדי לאפשר סריקת ברקודים.</string>
+    <string name="permDesOverlay">האפליקציה זקוקה להרשאה להיות מוצגת מעל אפליקציות אחרות, כדי לאפשר התראה עם צליל ורטט גם כשהמכשיר במצב שקט.</string>
+    <string name="permDesSD">האפליקציה זקוקה לגישה לקבצים בטלפון כדי להפעיל צלצולים כראוי.</string>
+    <string name="permYes">אישור הרשאות</string>
 </resources>

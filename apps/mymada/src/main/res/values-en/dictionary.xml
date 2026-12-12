@@ -5,4 +5,18 @@
     <string name="dictionary_write_error">Submission failed. Your text is kept here; you can retry.</string>
     <string name="dictionary_pending">Waiting for server confirmation. Submission may be delayed while offline.</string>
     <string name="dictionary_retry">Retry</string>
+    <string name="button_dict">Medical dictionary</string>
+    <string name="add_word">Add word to dictionary</string>
+    <string name="successAddWord">Added successfully, sent for our approval!</string>
+    <string name="successEditWord">Edited successfully, sent for our approval!</string>
+    <string name="wordName">Medical term</string>
+    <string name="wordDefinition">Term\'s definition</string>
+    <string name="searchDictionary">Search dictionary</string>
+    <string name="editDictionary">Edit term</string>
+    <string name="dictionary_add_title">Add term</string>
+    <string name="dictionary_edit_title">Edit term</string>
+    <string name="dictionary_term_required">Enter a term</string>
+    <string name="dictionary_term_unchanged">The term has not changed</string>
+    <string name="dictionary_definition_required">Enter a definition</string>
+    <string name="dictionary_definition_unchanged">The definition has not changed</string>
 </resources>

@@ -7,4 +7,9 @@
     <string name="document_page">Page %1$d of %2$d</string>
     <string name="document_zoom_in">Zoom in</string>
     <string name="document_zoom_out">Zoom out</string>
+    <string name="protocoles">Pick protocol to view</string>
+    <string name="protocolesAls">ALS protocol</string>
+    <string name="protocolesBls">BLS protocol</string>
+    <string name="protocolesDeath">\"Handling the deceased\" pamphlet</string>
+    <string name="button_p">Protocols</string>
 </resources>

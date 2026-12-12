@@ -1,0 +1,82 @@
+<resources>
+    <string name="smsAppUnavailable">No SMS app is available to compose this message.</string>
+    <string name="Fna">First name</string>
+    <string name="HN">Patient form</string>
+    <string name="HT">Bill</string>
+    <string name="Lna">Family name</string>
+    <string name="SUM">Amount</string>
+    <string name="aQ">Volunteer 1</string>
+    <string name="bQ">Volunteer 2</string>
+    <string name="cQ">Volunteer 3</string>
+    <string name="address">Call address</string>
+    <string name="ambN">AMB. number</string>
+    <string name="code">Medical code</string>
+    <string name="driverQ">Driver</string>
+    <string name="enjoy">Enjoy the shift!</string>
+    <string name="hello_world">Form dictation</string>
+    <string name="visa">Visa number</string>
+    <string name="suc">Please approve before sending</string>
+    <string name="tQ">ID number</string>
+    <string name="teamE">You can send in up to 3 volunteers and a driver.\nthe Information sent is the name and the ID.
+\nIn order to send info of a volunteer, you need to check the check-box by his row first.
+\nEnjoy your shift!</string>
+    <string name="Nteam">Add team member</string>
+    <string name="teamN">Volunteer name</string>
+    <string name="teamT">ID:</string>
+    <string name="title_activity_main2">Ambulance team dictation</string>
+    <string name="pickC">Pick a medical code</string>
+    <string-array name="region_entry">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>4</item>
+        <item>5</item>
+        <item>6</item>
+        <item>7</item>
+        <item>8</item>
+        <item>9</item>
+        <item>10</item>
+        <item>11</item>
+    </string-array>
+    <string-array name="region">
+        <item>Jerusalem</item>
+        <item>Ayalon</item>
+        <item>Asher</item>
+        <item>Gilboa</item>
+        <item>Dan</item>
+        <item>Jordan</item>
+        <item>Yarkon</item>
+        <item>Carmel</item>
+        <item>Lachish</item>
+        <item>Negev</item>
+        <item>Sharon</item>
+        <item>Moked 4</item>
+    </string-array>
+    <string name="Mcode">Medical codes</string>
+    <string name="title_activity_main3">Custom Message</string>
+    <string name="toMoked">Type your message do the dispatch.</string>
+    <string name="customMsgErr">You did not type a message!</string>
+    <string name="msgSent">Message sent successfully!</string>
+    <string name="msgNotSent">Sending Failed, try again!</string>
+    <string name="smsCountChar">Characters.</string>
+    <string name="smsCountMsg">Messages.</string>
+    <string name="title_activity_moked_page">Send to dispatch </string>
+    <string name="button_j">Dispatch reports</string>
+    <string name="button_i">Custom message</string>
+    <string name="button_a">Form dictation</string>
+    <string name="button_b">Team report</string>
+    <string name="err_amb">Please write ambulance number!</string>
+    <string name="err_fn">Please write first name!</string>
+    <string name="err_hn">Please write form number!</string>
+    <string name="err_ht">Please write bill number!</string>
+    <string name="err_ln">Please write family name!</string>
+    <string name="err_mc">Please pick medical code!</string>
+    <string name="err_sum">Please write bill amount!</string>
+    <string name="explain">In order to add a team member, press the + buttom on the bottom right.\nIn order to send the message to dispatch, press the left button.</string>
+    <string name="toDispatch">"Send to: "</string>
+    <string name="pickMokTtl">Default MADA region</string>
+    <string name="pickMokTxt">You did not select your default MADA region. please pick a default region in settings.</string>
+    <string name="SendNoNames">Cannot send with no team members!</string>
+    <string name="medical_picker_title">Choose medical codes</string>
+</resources>

@@ -4,4 +4,23 @@
     <string name="home_test_call">דמה מקרה</string>
     <string name="home_contact">צור עמנו קשר</string>
     <string name="home_about">אודות היישומון</string>
+    <string name="app_name">דיווחי מגן דוד אדום</string>
+    <string name="title_activity_home_page">מסך כניסה</string>
+    <string name="title_activity_main_mebu">מסך כניסה</string>
+    <string name="info">אודות האפליקציה</string>
+    <string name="title_activity_info">אודות</string>
+    <string name="title_activity_privacy">מדיניות פרטיות</string>
+    <string name="TversionNumber">גרסה מספר: %1$s.\nפותח על ידי צוות \"AtlowApps\". כל הזכויות על העיצוב, הרעיונות והביצוע שמורים לChemi@low ולאיתיאל אטלו.\nתודתינו מסורה ליוסי קסוטו, ליוחאי בניטה ולשלום סאקס על סיועם הרב, וכן לזוהר ממן על \"קונטרס הגישה לנפטר\".\n\nהאפליקציה פותחה על ידי מתנדבים במטרה להנגיש פעולות קיימות ובמטרה ליצור פעולות חדשות שיקלו על המתנדבים בפעילות חירום ושגרה.\n\nבכל שאלה, בקשה, בעיה או תקלה ניתן לפנות אלינו דרך עמוד יצירת קשר, ואנו נעשה כמיטב יכולתנו לתת מענה לכל הבקשות.\n\nאפליקציה זו איננה אפליקציה רשמית של מד\"א, ואיננה קשורה באופן כלשהוא למד\"א. המשתמש בה נושא באחריות המלאה בהשלכות השימוש.</string>
+    <string name="dialog_rate_yes">דרג כעת</string>
+    <string name="dialog_never">לא תודה</string>
+    <string name="newSettings">נראה כי זוהי כניסתך הראשונה לאפליקציה.\nמומלץ לבדוק את כל ההגדרות לפני תחילת השימוש</string>
+    <string name="privacyMsg">נראה כי זוהי כניסתך הראשונה לאפליקציה. יש לקרוא את מדיניות הפרטיות כעת.</string>
+    <string name="banner_ad_unit_id" translatable="false">ca-app-pub-7600269766434003/5732229370</string>
+    <string name="interstitial_ad_unit_id" translatable="false">ca-app-pub-7600269766434003/4483563620</string>
+    <string name="back">חזרה לעמוד הבית</string>
+    <string name="rate_title">דרג את %1$s</string>
+    <string name="rate_message">אם אתם נהנים מ%1$s, נשמח שתקחו רגע אחד ותדרגו אותה בחנות. תודה לכם על תמיכתכם, היא חשובה לנו מאוד!</string>
+    <string name="debug_dispatch_prompt">זוהי גרסה לבדיקה. עמוד חסימה או עמוד דיווחים?</string>
+    <string name="debug_lock">עמוד חסימה</string>
+    <string name="debug_dispatch">עמוד דיווחים</string>
 </resources>

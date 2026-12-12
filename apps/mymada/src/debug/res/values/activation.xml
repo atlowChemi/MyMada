@@ -1,0 +1,22 @@
+<resources>
+    <string name="title_activity_code">בקשת קוד הפעלה</string>
+    <string name="title_activity_code_c">התחברות בקוד</string>
+    <string name="title_code">הכנסת קוד הפעלה</string>
+    <string name="codeNote">כתוב את פרטיך והוסף בהערות את פרטי ההתנדבות שלך (מרחב ותפקיד) ואנו נבחן את הפרטים ונשלח קוד הפעלה בהקדם.</string>
+    <string name="notMada">נראה לנו שאתה לא מתנדב מד"א.\nבכדי שהאפליקציה תפעל כראוי צריכה להיות מותקנת אצלך אפליקציית צוותי מגן דוד אדום.\nבאם האפליקציה מותקנת אצלך ובכל זאת אתה רואה מסך זה, התנתק מאפליקציית הצוותים והתחבר שנית.\nשימוש מהנה ומועיל!</string>
+    <string name="notM">מתנדב פעיל ונתקל בחלונית זו?\nצור עימנו קשר ונסייע לך.</string>
+    <string name="passH">הזן כאן את הקוד</string>
+    <string name="title_activity_help_page">עמוד הסברים</string>
+    <string name="codeGood">קוד הפעלה נקלט בהצלחה!\nהאפליקציה תופעל כעת!</string>
+    <string name="codeBad">קוד הפעלה\nשגוי או לא קיים. נסה שנית!</string>
+    <string name="codeNotExist">נראה כי מעולם לא שלחת לנו בקשת קוד.\nבמידה ושלחת כבר פעם, אנא נסה לשלוח בקשת קוד שוב, ופרט על התקלה.</string>
+    <string name="codeUsed">הקוד כבר נוצל בעבר.\nלא ניתן להשתמש בקוד יותר מפעם אחת!\nייתכן והייתה תקלה. נסו להזין ידנית את הקוד: %s</string>
+    <string name="codeNotAllowed">קוד לא אושר לשימוש!\nייתכן ואירעה תקלה. נסה להזין קוד ידנית: %s</string>
+    <string name="requestGood">הבקשה הגיעה אלינו ונרשמה.\nאנו נעשה מיטב המאמצים להגיב במהירות.</string>
+    <string name="plsNote">שים לב!</string>
+    <string name="plsNoteT">קוד הפעלה מאפשר שליחת הודעות למוקד מד\"א.\nבמידה ואינך מתנדב פעיל במד\"א, אין לך צורך בקוד הפעלה!</string>
+    <string name="plsNoteCon">האפליקציה לא מזהה אותך כמתנדב. האם אתה מעוניין בקוד הפעלה או ביצירת קשר רגילה?</string>
+    <string name="plsNoteConCode">אני רוצה קוד הפעלה</string>
+    <string name="note2">יש לציין: תחנת  אם של מד"א, מרחב והכשרה רפואית.</string>
+    <string name="title_mda">הורדת יישומון מד\"א</string>
+</resources>

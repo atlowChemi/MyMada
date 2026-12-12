@@ -1,0 +1,12 @@
+<resources>
+    <string name="button_f">שעון צירים</string>
+    <string name="startContract">תחילת ציר</string>
+    <string name="endContract">סוף ציר</string>
+    <string name="ContracLength">אורך הציר: %s</string>
+    <string name="ContracBetween">הפרש מציר קודם: %s</string>
+    <string name="ContracMinutes">%1$d דקות ו%2$d שניות</string>
+    <string name="ContracSecondes">%d שניות</string>
+    <string name="ContracRecover">שחזר נתונים קודמים?</string>
+    <string name="ContracDelete">מחק צירים שמורים?</string>
+    <string name="ContracDeleteEmpty">אין צירים למחוק</string>
+</resources>

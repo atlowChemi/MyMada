@@ -1,0 +1,31 @@
+<resources>
+    <string name="action_settings">Settings</string>
+    <string name="dialog_no">Not now</string>
+    <string name="from">Your email address</string>
+    <string name="name">Name</string>
+    <string name="ret">Cancel</string>
+    <string name="send">Send</string>
+    <string name="succ">Send</string>
+    <string name="err">Error</string>
+    <string name="ok">OK</string>
+    <string name="apply">Apply</string>
+    <string name="emailBad">Could not send message. please try again!</string>
+    <string name="emailInvalid">Email address is invalid</string>
+    <string name="emailNone">Please provide Email</string>
+    <string name="emailNameNone">Please provide name</string>
+    <string name="emailMsgNone">Please write the Email</string>
+    <string name="load">Loading. Please wait…</string>
+    <string name="search">Search</string>
+    <string name="edit">Edit</string>
+    <string name="delete">Delete</string>
+    <string name="seconds">Seconds</string>
+    <string name="sender">"Sent by: "</string>
+    <string name="msg">Message:</string>
+    <string name="emailAlert">Make sure this is your real email address so we can get back to you!</string>
+    <string name="goToSet">Go to settings</string>
+    <string name="skip">Skip</string>
+    <string name="numberNone">Please provide number</string>
+    <string name="dictionary_close">Close</string>
+    <string name="dictionary_add">Add</string>
+    <string name="dictionary_save">Save</string>
+</resources>

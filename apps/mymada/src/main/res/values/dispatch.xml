@@ -1,0 +1,82 @@
+<resources>
+    <string name="hello_world">הכתבת טופס</string>
+    <string name="ambN">מספר אמבולנס</string>
+    <string name="visa">מספר ויזה</string>
+    <string name="address">כתובת אירוע</string>
+    <string name="HN">חולה נפגע</string>
+    <string name="HT">התחייבות</string>
+    <string name="SUM">סכום</string>
+    <string name="Fna">שם פרטי</string>
+    <string name="Lna">שם משפחה</string>
+    <string name="code">קוד רפואי</string>
+    <string name="suc">נא אשר לפני שליחה</string>
+    <string name="smsAppUnavailable">לא נמצאה אפליקציה לכתיבת הודעות SMS.</string>
+    <string name="title_activity_main2">דיווח אנשי צוות</string>
+    <string name="enjoy">משמרת מהנה!</string>
+    <string name="Nteam">הוספת איש צוות</string>
+    <string name="teamN">שם איש צוות</string>
+    <string name="teamT">ת.ז:</string>
+    <string name="teamE">ניתן לדווח על 3 מתנדבים ונהג.\nהדיווח הוא של שם פרטי ומשפחה יחד עם ת.ז.
+\nכדי לשלוח פרטי מתנדב יש להפעיל תחילה את השורה שלו באמצעות לחיצה על התיבה מימינו.
+\nמשמרת מהנה!</string>
+    <string name="driverQ">נהג</string>
+    <string name="aQ">מתנדב 1</string>
+    <string name="bQ">מתנדב 2</string>
+    <string name="cQ">מתנדב 3</string>
+    <string name="tQ">מספר ת.ז.</string>
+    <string name="pickC">לחץ לבחירת קוד</string>
+    <string-array name="region_entry">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>4</item>
+        <item>5</item>
+        <item>6</item>
+        <item>7</item>
+        <item>8</item>
+        <item>9</item>
+        <item>10</item>
+        <item>11</item>
+    </string-array>
+    <string-array name="region">
+        <item>ירושלים</item>
+        <item>איילון</item>
+        <item>אשר</item>
+        <item>גלבוע</item>
+        <item>דן</item>
+        <item>ירדן</item>
+        <item>ירקון</item>
+        <item>כרמל</item>
+        <item>לכיש</item>
+        <item>נגב</item>
+        <item>שרון</item>
+        <item>מוקד 4</item>
+    </string-array>
+    <string name="Mcode">קודים רפואיים</string>
+    <string name="pickMokTtl">מוקד ברירת מחדל</string>
+    <string name="pickMokTxt">בשלב זה, טרם בחרת מרחב ברירת מחדל בהגדרות. אנא עבור להגדרות והגדר מרחב ברירת מחדל</string>
+    <string name="SendNoNames">לא ניתן לשלוח ללא אנשי צוות!</string>
+    <string name="title_activity_main3">הודעה מותאמת אישית</string>
+    <string name="toMoked">כתוב הודעתך למוקד.</string>
+    <string name="customMsgErr">לא כתבת שום הודעה!</string>
+    <string name="msgSent">ההודעה נשלחה בהצלחה!</string>
+    <string name="msgNotSent">שליחה נכשלה, נסה שוב!</string>
+    <string name="smsCountChar">תווים בהודעה.</string>
+    <string name="smsCountMsg">סמסים.</string>
+    <string name="title_activity_moked_page">דיווחים למוקד</string>
+    <string name="button_a">הכתבת טפסים</string>
+    <string name="button_b">דיווח צוות</string>
+    <string name="button_i">הודעה כללית</string>
+    <string name="button_j">דיווחים למוקד</string>
+    <string name="err_amb">לא הכנסת מספר אמבולנס!</string>
+    <string name="err_hn">לא הכנסת מספר חולה נפגע!</string>
+    <string name="err_ht">לא הכנסת מספר התחייבות!</string>
+    <string name="err_fn">לא הכנסת שם פרטי!</string>
+    <string name="err_ln">לא הכנסת שם משפחה!</string>
+    <string name="err_sum">לא הכנסת סכום!</string>
+    <string name="err_mc">לא הכנסת קוד רפואי!</string>
+    <string name="explain">בכדי להוסיף איש צוות לחצו על כפתור ה+ בצד ימין בתחתית המסך.\nבכדי לשלוח את ההודעה למוקד לחצו על הכפתור בצד שמאל.</string>
+    <string name="toDispatch">"ישלח למוקד: "</string>
+    <string name="medical_picker_title">בחר קודים רפואיים</string>
+</resources>

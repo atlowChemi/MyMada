@@ -1,0 +1,32 @@
+<resources>
+    <string name="Glasgow">Glazgow is: %s</string>
+    <string name="GlasgowInfo">If Glazgow score is between 0 &#8211; 8, patient is in a deep coma.\nIf Glazgow score is between 9 &#8211; 12, patient is in a moderate coma.\nIf Glazgow score is above 12, patient is in a light coma.</string>
+    <string name="GlasgowHigh">Deep coma</string>
+    <string name="GlasgowMed">Moderate coma</string>
+    <string name="GlasgowLow">Light coma</string>
+    <string name="button_gl">Glazgow calculator</string>
+    <string name="eyeOpening">Eye Opening</string>
+    <string-array name="eyes">
+        <item>None</item>
+        <item>To pain</item>
+        <item>To speech</item>
+        <item>Spontaneous</item>
+    </string-array>
+    <string name="verbal">Verbal Response</string>
+    <string-array name="verb">
+        <item>None</item>
+        <item>Incomprehensible sounds</item>
+        <item>Inappropriate words</item>
+        <item>Confused</item>
+        <item>Orientated</item>
+    </string-array>
+    <string name="motor">Motor Response</string>
+    <string-array name="moto">
+        <item>None</item>
+        <item>Abnormal Extension</item>
+        <item>Abnormal Flexion</item>
+        <item>Flexion withdrawal from pain</item>
+        <item>Moves to localized pain</item>
+        <item>Obeying  Commands</item>
+    </string-array>
+</resources>

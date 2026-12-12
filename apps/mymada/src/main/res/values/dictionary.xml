@@ -1,9 +1,23 @@
 <resources>
-    <item name="dictionary_word_list" type="id" />
     <string name="dictionary_loading">טוען מילון…</string>
     <string name="dictionary_cached">מציג מילון מהמכשיר; העדכון מהשרת טרם התקבל.</string>
     <string name="dictionary_read_error">לא ניתן לעדכן את המילון.</string>
     <string name="dictionary_write_error">השליחה נכשלה. הטקסט נשמר כאן; אפשר לנסות שוב.</string>
     <string name="dictionary_pending">ממתין לאישור מהשרת. ללא חיבור השליחה עשויה להתעכב.</string>
     <string name="dictionary_retry">נסה שוב</string>
+    <item name="dictionary_word_list" type="id" />
+    <string name="button_dict">מילון רפואי</string>
+    <string name="add_word">הוסף מונח למילון</string>
+    <string name="successAddWord">הגדרה נוספה בהצלחה ונשלחה לאישורינו!</string>
+    <string name="successEditWord">הגדרה נערכה בהצלחה ונשלחה לאישורינו!</string>
+    <string name="wordName">מונח רפואי</string>
+    <string name="wordDefinition">משמעות המונח</string>
+    <string name="searchDictionary">חפש במילון</string>
+    <string name="editDictionary">ערוך מונח</string>
+    <string name="dictionary_add_title">הוספת מילה</string>
+    <string name="dictionary_edit_title">עריכת מילה</string>
+    <string name="dictionary_term_required">לא כתבת מונח</string>
+    <string name="dictionary_term_unchanged">לא שינית את שם המונח</string>
+    <string name="dictionary_definition_required">לא כתבת הגדרה למונח!</string>
+    <string name="dictionary_definition_unchanged">לא שינית את ההגדרה למונח!</string>
 </resources>

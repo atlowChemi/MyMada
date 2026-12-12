@@ -1,0 +1,11 @@
+<resources>
+    <string name="metroMoni">Metronome running in background</string>
+    <string name="button_d">CPR metronome</string>
+    <string name="stop">עצור</string>
+    <string name="start">הפעלה</string>
+    <string name="startT">Click anywhere on the screen to start CPR</string>
+    <string name="MetroServiceTtl">Metronome running in Background</string>
+    <string name="MetroServiceTxt">This notification avoids the metronome shutting down for battery saving</string>
+    <string name="MetroStop">stop</string>
+    <string name="MetroBound">Metronome is running in tools page, and can\'t be shut down in background.</string>
+</resources>

@@ -1,0 +1,11 @@
+<resources>
+    <string name="metroMoni">הפעלת מטרונום ברקע</string>
+    <string name="button_d">מטרונום</string>
+    <string name="stop">עצור</string>
+    <string name="start">הפעלה</string>
+    <string name="startT">לחץ בכל נקודה להתחלת החייאה</string>
+    <string name="MetroServiceTtl">מטרונום פעיל ברקע</string>
+    <string name="MetroServiceTxt">התראה זו מונעת כיבוי המטרונום באופן אוטומטי במטרת חיסכון בסוללה.</string>
+    <string name="MetroStop">עצור</string>
+    <string name="MetroBound">המטרונום פעיל מתוך כלי עזר, לא ניתן לעצור אותו חיצונית.</string>
+</resources>

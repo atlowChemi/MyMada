@@ -4,4 +4,22 @@
     <string name="notification_permission_explain">Allow notifications to show call alerts and background activity controls.</string>
     <string name="notification_permission_denied">Notification permission was not granted. You can enable it in system settings and return to the app.</string>
     <string name="notification_permission_settings">Go to settings</string>
+    <string name="permission_guide_title">Missing permissions and access</string>
+    <string name="permission_guide_notifications">Notifications: show call alerts and the detection status notification.</string>
+    <string name="permission_guide_listener">Notification access: recognize calls from the official MADA app. Allow “%1$s” to read notifications in Android settings.</string>
+    <string name="permission_guide_overlay">Display over other apps: show call alerts while another app is open. Allow “%1$s” on the next screen.</string>
+    <string name="permission_guide_audio">Audio files: read the custom alert sounds you selected. This is not needed for the built-in alert sound.</string>
+    <string name="permission_guide_continue">Continue</string>
+    <string name="permission_guide_complete">All access needed by enabled features is granted.</string>
+    <string name="permission_guide_interrupted">Access is still missing, or Android settings could not be opened. You can try again or go back without enabling the feature.</string>
+    <string name="permission_guide_overlay_list">Display over other apps: show call alerts while another app is open. On the next screen, select “%1$s” from the app list and allow display over other apps.</string>
+    <string name="dialog_help">In order for the app to recognize emergency calls from the official MADA app, it needs permission to read the notifications.\nTo do that, you need to click \"ok\" and in the window that will open, find the \"mada reports\" and enable it.</string>
+    <string name="dialog_yes">Allow notification reading</string>
+    <string name="title_activity_dialog_parent">Notification reading approval</string>
+    <string name="permTitle">We need permission!</string>
+    <string name="permDes">We need you to approve some permission so the app can work properly.</string>
+    <string name="permDesCamera">We need permission to use the camera in order to read bar-codes!</string>
+    <string name="permDesSD">We need permission to read from the phone memory in order to play the alarm.</string>
+    <string name="permDesOverlay">We need permission to show the app on top of other apps, in order to allow vibration &amp; sound even when phone is on silent mode.</string>
+    <string name="permYes">Approve permission</string>
 </resources>

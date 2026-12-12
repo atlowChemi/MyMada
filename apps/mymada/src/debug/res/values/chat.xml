@@ -1,0 +1,18 @@
+<resources>
+    <string name="title_activity_contact">יצירת קשר</string>
+    <string name="contactUs">צור קשר</string>
+    <string name="writeName">רשום את שמך</string>
+    <string name="subjectT">נושא ההודעה</string>
+    <string name="mailBT">כתוב הודעתך פה</string>
+    <string name="emailGood">האימייל הגיע אלינו\nאנו נעשה מיטב המאמצים להגיב במהירות.</string>
+    <string name="chatNameNum">רשמת רק מספרים!</string>
+    <string name="emailSubjNone">לא רשמת נושא להודעה!</string>
+    <string name="contactMsg">אנו גוף עצמאי שאינו בקשר עם מד\"א. לכן אין לשלוח לנו פניות למקרים דחופים הדורשים מענה רפואי.\nכמו כן, איננו קשורים לאפליקציית הצוותים. אין ביכולתנו לסייע בה, או לשלוח מקרים.\nעיזרו לנו, ואל תיפנו בנושאים שאינם תחום אחריותנו, כדי שנוכל לתת לכם את המענה המיטבי!</string>
+    <string name="subject">"נושא: "</string>
+    <string name="note">הערות</string>
+    <string name="admin">מנהל:</string>
+    <string name="user">אתה:</string>
+    <string name="changeName">לחץ כאן לשינוי שם התצוגה שלך</string>
+    <string name="msgSeen">מנהל ראה את הודעתך</string>
+    <string name="msgNotSeen">מנהל טרם ראה את הודעתך</string>
+</resources>

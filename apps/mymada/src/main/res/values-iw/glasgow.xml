@@ -1,0 +1,32 @@
+<resources>
+    <string name="Glasgow">ציון גלאזגו הוא: %s</string>
+    <string name="GlasgowInfo">ציון נמוך מ9 מוגדר כתרדמת חמורה.\nציון בין 9 ל12 מוגדר כתרדמת בינונית.\nציון גבוה מ12 מוגדר כתרדמת מינורית.</string>
+    <string name="GlasgowHigh">תרדמת חמורה</string>
+    <string name="GlasgowMed">תרדמת בינונית</string>
+    <string name="GlasgowLow">תרדמת מינורית</string>
+    <string name="button_gl">מחשבון גלאזגו</string>
+    <string name="eyeOpening">פקיחת עיניים</string>
+    <string-array name="eyes">
+        <item>אין</item>
+        <item>פתיחת עיניים בכאב</item>
+        <item>ציות להוראה</item>
+        <item>ספונטנית</item>
+    </string-array>
+    <string name="verbal">דיבור</string>
+    <string-array name="verb">
+        <item>אין דיבור</item>
+        <item>השמעת קולות</item>
+        <item>מילים ללא הקשר</item>
+        <item>בילבול, חוסר התמצאות</item>
+        <item>מתמצא ומדבר לעניין</item>
+    </string-array>
+    <string name="motor">תנועה</string>
+    <string-array name="moto">
+        <item>אין תנועה</item>
+        <item>יישור גפיים בכאב</item>
+        <item>כיפוף גפיים בכאב</item>
+        <item>רתיעה מכאב</item>
+        <item>תגובה לפי מיקום הכאב</item>
+        <item>ציות לפקודות</item>
+    </string-array>
+</resources>
