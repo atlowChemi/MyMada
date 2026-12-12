@@ -44,11 +44,11 @@ class FirebaseClientLocalAcceptanceTest {
         var token = TaskCompletionSource<String>()
         var write = TaskCompletionSource<String>()
         var requests = 0
-        val backend = object : ActivationBackend {
+        val backend = object : OfflineActivationBackend() {
             override fun token() = token.task
             override fun request(payload: Map<String, Any>) = write.task.also {
                 requests++
-                assertEquals("fixture-token", payload["token"])
+                assertEquals(setOf("id", "name", "email", "reason"), payload.keys)
                 assertEquals("A&B#\nשלום", payload["reason"])
             }
             override fun activate(key: String, code: String) = error("Unexpected activation")
@@ -95,7 +95,8 @@ class FirebaseClientLocalAcceptanceTest {
             }
             main { assertEquals(2, requests); write.setResult("acknowledged-identity") }
             compose.onNodeWithText(context.getString(R.string.requestGood)).assertIsDisplayed()
-            assertEquals("acknowledged-identity", preferences.getString(ActivationContract.KEY, null))
+            assertEquals("acknowledged-identity", preferences.getString(ActivationContract.REQUEST_KEY, null))
+            assertEquals("prior-identity", preferences.getString(ActivationContract.KEY, null))
             assertFalse(preferences.getBoolean("realM", false))
             capture("request-acknowledged")
         }

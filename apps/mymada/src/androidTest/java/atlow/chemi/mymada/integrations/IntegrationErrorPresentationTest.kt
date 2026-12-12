@@ -20,10 +20,11 @@ class IntegrationErrorPresentationTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val preferences = context.getSharedPreferences("Settings", 0)
-        preferences.edit().putBoolean("realM", false).putString(ActivationContract.KEY, "fixture-key").commit()
+        preferences.edit().putBoolean("realM", false)
+            .putString(ActivationContract.REQUEST_KEY, "12345678-1234-4234-8234-123456789abc").commit()
         instrumentation.runOnMainSync { LocalHelper.setLocale(context, "en") }
         var calls = 0
-        val backend = object : ActivationBackend {
+        val backend = object : OfflineActivationBackend() {
             override fun token() = error("No token operation expected")
             override fun request(payload: Map<String, Any>) = error("No write expected")
             override fun activate(key: String, code: String) = Tasks.forResult(ActivationContract.Result.INVALID).also {

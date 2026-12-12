@@ -18,16 +18,17 @@ class ActivationComposeTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val preferences = context.getSharedPreferences("Settings", 0)
-        preferences.edit().putString(ActivationContract.KEY, "fixture-identity").putBoolean("realM", false).commit()
+        val requestId = "12345678-1234-4234-8234-123456789abc"
+        preferences.edit().putString(ActivationContract.REQUEST_KEY, requestId).putBoolean("realM", false).commit()
         instrumentation.runOnMainSync {
             LocalHelper.setLocale(context, InstrumentationRegistry.getArguments().getString("captureLanguage", "en"))
         }
         var submitted: String? = null
-        val backend = object : ActivationBackend {
+        val backend = object : OfflineActivationBackend() {
             override fun token() = error("No token operation expected")
             override fun request(payload: Map<String, Any>) = error("No request expected")
             override fun activate(key: String, code: String) = Tasks.forResult(ActivationContract.Result.USED).also {
-                assertEquals("fixture-identity", key)
+                assertEquals(requestId, key)
                 submitted = code
             }
         }

@@ -1,0 +1,133 @@
+package atlow.chemi.mymada.integrations
+
+import android.app.Application
+import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.BuildConfig
+import atlow.chemi.mymada.R
+import com.google.android.gms.tasks.TaskCompletionSource
+import com.google.android.gms.tasks.Tasks
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+
+/** Client-only fixtures: no Auth, API, email or FCM service traffic. */
+class AccessRequestFlowTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val preferences = context.getSharedPreferences("Settings", 0)
+    private val id = "12345678-1234-4234-8234-123456789abc"
+    private val row = AccessRequest(id, "pending", "שם", "fixture@example.test", "reason", 100)
+    private class Backend : OfflineActivationBackend() {
+        var result = TaskCompletionSource<String>()
+        var rows = TaskCompletionSource<List<AccessRequest>>()
+        var redemption = TaskCompletionSource<ActivationContract.Result>()
+        val submissions = mutableListOf<Map<String, Any>>()
+        val links = mutableListOf<Pair<String, String>>()
+        override fun token() = Tasks.forResult("fixture-identity-token")
+        override fun request(payload: Map<String, Any>) = result.task.also { submissions += payload }
+        override fun history() = rows.task
+        override fun activate(key: String, code: String) = redemption.task
+        override fun redeemLink(key: String, token: String) = redemption.task.also { links += key to token }
+    }
+    private val backend = Backend()
+    private lateinit var model: ActivationModel
+    private fun main(block: () -> Unit) {
+        instrumentation.runOnMainSync(block)
+        instrumentation.waitForIdleSync()
+    }
+    @Before fun prepare() {
+        preferences.edit().remove("accessSubmission").remove("accessSubmissionId")
+            .remove(ActivationContract.REQUEST_KEY).putString(ActivationContract.KEY, "obsolete-legacy-key")
+            .putBoolean("realM", false).commit()
+        main { model = ActivationModel(context.applicationContext as Application).apply { this.backend = this@AccessRequestFlowTest.backend } }
+    }
+
+    @Test fun uncertainSubmissionSurvivesModelReplacementAndRejectedHistoryAllowsNewRow() {
+        main { model.request(row.email, row.name, row.reason) }
+        main { backend.result.setException(IllegalStateException("acknowledgement lost")) }
+        val submittedId = backend.submissions.single()["id"]
+        main {
+            backend.result = TaskCompletionSource()
+            model = ActivationModel(context.applicationContext as Application).apply { this.backend = this@AccessRequestFlowTest.backend }
+            model.request(row.email, row.name, row.reason)
+        }
+        main { assertEquals(submittedId, backend.submissions.last()["id"]); backend.result.setResult(submittedId as String) }
+        main { backend.rows.setResult(listOf(row.copy(id = submittedId as String, state = "rejected"))) }
+        main {
+            assertEquals("obsolete-legacy-key", preferences.getString(ActivationContract.KEY, null))
+            assertFalse(preferences.contains(ActivationContract.REQUEST_KEY))
+            backend.result = TaskCompletionSource()
+            model.dismiss()
+            model.request(row.email, row.name, row.reason)
+        }
+        main { assertNotEquals(submittedId, backend.submissions.last()["id"]) }
+    }
+
+    @Test fun duplicateUsesServerStatusAndNeverRevokesPermanentLocalActivation() {
+        preferences.edit().putBoolean("realM", true).commit()
+        main { model.request(row.email, row.name, row.reason) }
+        main { backend.result.setException(AccessApiException(409, "active_request_exists", row)) }
+        main {
+            assertEquals(R.string.accessDuplicate, model.state.value!!.message)
+            assertEquals(listOf(row), model.requests.value)
+            assertEquals(id, preferences.getString(ActivationContract.REQUEST_KEY, null))
+            assertTrue(preferences.getBoolean("realM", false))
+            model.dismiss()
+            model.loadHistory()
+        }
+        main { backend.rows.setResult(listOf(row.copy(state = "expired"))) }
+        main { assertTrue(preferences.getBoolean("realM", false)); assertFalse(model.requests.value!!.single().active) }
+    }
+
+    @Test fun automaticLinksQueueAndGrantOnlyAfterAuthenticatedAcknowledgement() {
+        val first = "${BuildConfig.BACKEND_URL}/activate#id=$id&token=${"a".repeat(43)}"
+        val second = "${BuildConfig.BACKEND_URL}/activate#id=$id&token=${"b".repeat(43)}"
+        main {
+            model.enterLink(first)
+            model.enterLink(first)
+            model.enterLink(second)
+            assertEquals(1, backend.links.size)
+            assertFalse(preferences.getBoolean("realM", false))
+            backend.redemption.setException(IllegalStateException("offline"))
+        }
+        main {
+            assertFalse(preferences.getBoolean("realM", false))
+            backend.redemption = TaskCompletionSource()
+            model.dismiss()
+            assertEquals(2, backend.links.size)
+            backend.redemption.setResult(ActivationContract.Result.READY)
+        }
+        main { assertTrue(preferences.getBoolean("realM", false)) }
+    }
+
+    @Test fun legacyPointerAndNotificationCannotGrantButAuthenticatedStatusRecoversLostAck() {
+        main {
+            model.activate("0012", null)
+            assertEquals(R.string.codeNotExist, model.state.value!!.message)
+            assertFalse(preferences.getBoolean("realM", false))
+            assertEquals(PushRoute.Kind.ACCESS_STATUS, PushRoute.parse(mapOf("event" to "activation_email_sent"))!!.kind)
+            model.dismiss()
+            model.loadHistory()
+        }
+        main { backend.rows.setResult(listOf(row.copy(state = "activated"))) }
+        main { assertTrue(preferences.getBoolean("realM", false)) }
+    }
+
+    @Test fun installationMarkerPersistsButMissingOrCorruptMarkerResetsRestoredIdentity() {
+        val directory = java.io.File(context.cacheDir, "identity-test-${java.util.UUID.randomUUID()}").apply { mkdirs() }
+        try {
+            val marker = java.io.File(directory, "installation")
+            var resets = 0
+            val first = InstallationIdentity.ensureMarker(marker) { resets++ }
+            assertTrue(ActivationContract.validRequestId(first))
+            assertEquals(first, InstallationIdentity.ensureMarker(marker) { resets++ })
+            assertEquals(1, resets)
+            assertTrue(marker.delete())
+            val reinstalled = InstallationIdentity.ensureMarker(marker) { resets++ }
+            assertNotEquals(first, reinstalled)
+            marker.writeText("interrupted")
+            assertNotEquals(reinstalled, InstallationIdentity.ensureMarker(marker) { resets++ })
+            assertEquals(3, resets)
+        } finally { directory.deleteRecursively() }
+    }
+}

@@ -25,13 +25,15 @@ class codeRequest : AppCompatActivity() {
         setTitle(R.string.title_activity_code)
         model = ViewModelProvider(this)[ActivationModel::class.java]
         val ui = androidx.compose.runtime.mutableStateOf(model.state.value!!)
+        val history = androidx.compose.runtime.mutableStateOf(model.requests.value.orEmpty())
         activityContent {
             DetectionStateEffect(getSharedPreferences("Settings", 0)) { enabled ->
                 detection?.let { DetectionControls.render(it, enabled) }
             }
             atlow.chemi.mymada.integrations.IntegrationTheme {
                 val state = ui.value
-                atlow.chemi.mymada.integrations.ActivationRequestScreen(state.busy) { email, name, reason ->
+                atlow.chemi.mymada.integrations.ActivationRequestScreen(state.busy, history.value, { model.loadHistory() },
+                    { startActivity(Intent(this, codeC::class.java)) }) { email, name, reason ->
                     if (supportFragmentManager.findFragmentByTag("confirm-request") == null) {
                         RequestDialog().apply { arguments = Bundle().apply {
                             putString("email", email); putString("name", name); putString("reason", reason)
@@ -49,6 +51,8 @@ class codeRequest : AppCompatActivity() {
             }
         }
         model.state.observe(this) { ui.value = it }
+        model.requests.observe(this) { history.value = it }
+        if (savedInstanceState == null && intent.getBooleanExtra("refreshAccess", false)) model.loadHistory()
         if (savedInstanceState == null) RequestDialog().show(supportFragmentManager, "request-disclaimer")
     }
     override fun onCreateOptionsMenu(menu: Menu): Boolean {

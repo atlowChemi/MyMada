@@ -127,6 +127,26 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
   });
   try {
     const db = await mf.getD1Database('DB');
+    await t.test(
+      'App Link association trusts only the supplied Play signer and installed package',
+      async () => {
+        const response = await mf.dispatchFetch('https://backend/.well-known/assetlinks.json');
+        assert.equal(response.status, 200);
+        assert.match(response.headers.get('content-type') ?? '', /application\/json/);
+        assert.deepEqual(await response.json(), [
+          {
+            relation: ['delegate_permission/common.handle_all_urls'],
+            target: {
+              namespace: 'android_app',
+              package_name: 'atlow.chemi.mymada',
+              sha256_cert_fingerprints: [
+                '59:41:A1:B4:66:6C:2E:94:83:B2:2E:16:E7:25:3A:56:AA:61:55:0E:E8:DC:83:BF:0C:92:14:DE:5F:A8:06:02',
+              ],
+            },
+          },
+        ]);
+      },
+    );
     const storage = new D1ServerStorage(db);
     const compiled = compileSchema(schema);
     assert.equal((await storage.migrateSchema(compiled)).complete, true);

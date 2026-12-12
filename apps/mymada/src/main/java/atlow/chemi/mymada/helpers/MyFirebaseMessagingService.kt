@@ -24,7 +24,10 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         PushRoute.parse(message.data)?.let { publish(this, it) }
     }
 
-    override fun onNewToken(token: String) { saveToken(this, token) }
+    override fun onNewToken(token: String) {
+        saveToken(this, token)
+        atlow.chemi.mymada.integrations.FirebaseActivationBackend(application).registerDevice(token)
+    }
 
     companion object {
         @JvmStatic fun getToken(context: Context): Task<String> {
@@ -53,6 +56,8 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 // Extras do not distinguish PendingIntents. Keep simultaneous approvals independent.
                 .setAction("atlow.chemi.mymada.ACTIVATE:${route.key}:${route.code}")
             PushRoute.Kind.CHAT -> Intent(context, contactChatActivity::class.java)
+            PushRoute.Kind.ACCESS_STATUS -> Intent(context, atlow.chemi.mymada.codeRequest::class.java)
+                .putExtra("refreshAccess", true)
             else -> null
         }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
@@ -71,9 +76,13 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 PushRoute.Kind.REQUEST -> strings.getString(R.string.push_request_title)
                 PushRoute.Kind.ACTIVATION -> strings.getString(R.string.push_activation_title)
                 PushRoute.Kind.GENERIC -> route.title
+                PushRoute.Kind.ACCESS_STATUS -> strings.getString(R.string.push_activation_title)
             }
-            val message = if (route.kind == PushRoute.Kind.ACTIVATION)
-                strings.getString(R.string.push_activation_message, route.code) else route.message
+            val message = when (route.kind) {
+                PushRoute.Kind.ACTIVATION -> strings.getString(R.string.push_activation_message, route.code)
+                PushRoute.Kind.ACCESS_STATUS -> strings.getString(R.string.accessApproved)
+                else -> route.message
+            }
             val notification = NotificationCompat.Builder(context, "Push")
                 .setSmallIcon(R.drawable.ic_siren).setContentTitle(title)
                 .setContentText(message).setStyle(NotificationCompat.BigTextStyle().bigText(message))

@@ -3,6 +3,11 @@ apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 apply plugin: 'com.google.firebase.crashlytics'
 apply plugin: 'com.google.firebase.firebase-perf'
 
+def backendUrl = providers.gradleProperty('backendUrl').getOrElse('https://mymada-backend-production.chemiatlow.workers.dev')
+def backendUri = new URI(backendUrl)
+if (backendUri.scheme != 'https' || !backendUri.host || backendUri.rawUserInfo || backendUri.rawQuery || backendUri.rawFragment ||
+        !(backendUri.path in ['', '/'])) throw new GradleException('backendUrl must be an HTTPS origin')
+
 android {
     buildFeatures {
         compose true
@@ -20,6 +25,8 @@ android {
         versionCode providers.gradleProperty('releaseVersionCode').getOrElse('12828').toInteger()
         versionName providers.gradleProperty('releaseVersionName').getOrElse('4.0.0-native-dev')
         multiDexEnabled true
+        buildConfigField 'String', 'BACKEND_URL', "\"${backendUrl.replaceAll('/$', '')}\""
+        manifestPlaceholders.activationHost = backendUri.host
         vectorDrawables.useSupportLibrary = true
     }
     buildTypes {
@@ -83,6 +90,7 @@ dependencies {
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
     implementation platform('com.google.firebase:firebase-bom:35.1.0')
     implementation 'com.google.firebase:firebase-analytics'
+    implementation 'com.google.firebase:firebase-auth'
     implementation 'com.google.firebase:firebase-messaging'
     implementation 'com.google.firebase:firebase-database'
     implementation 'com.google.firebase:firebase-firestore'

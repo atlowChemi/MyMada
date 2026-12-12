@@ -23,7 +23,8 @@ import androidx.compose.ui.unit.sp
 import atlow.chemi.mymada.R
 
 @Composable
-fun ActivationRequestScreen(busy: Boolean, confirm: (String, String, String) -> Unit) {
+fun ActivationRequestScreen(busy: Boolean, requests: List<AccessRequest> = emptyList(),
+    refresh: () -> Unit = {}, enterCode: () -> Unit = {}, confirm: (String, String, String) -> Unit) {
     var fields by rememberSaveable { mutableStateOf(listOf("", "", "")) }
     var touched by rememberSaveable { mutableStateOf(listOf(false, false, false)) }
     val font = FontFamily(Font(R.font.opensans_hebrew))
@@ -31,15 +32,39 @@ fun ActivationRequestScreen(busy: Boolean, confirm: (String, String, String) -> 
         when {
             value.isBlank() -> listOf(R.string.emailNone, R.string.emailNameNone, R.string.emailMsgNone)[index]
             index == 0 && !Patterns.EMAIL_ADDRESS.matcher(value.trim()).matches() -> R.string.emailInvalid
+            value.trim().length > listOf(254, 200, 2000)[index] -> R.string.accessInvalidRequest
             else -> 0
         }
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            TextButton(onClick = refresh, enabled = !busy, modifier = Modifier.testTag("activation-history-refresh")) {
+                Text(stringResource(R.string.accessRefresh))
+            }
+            requests.forEach { request ->
+                val status = when (request.state) {
+                    "pending" -> R.string.accessPending
+                    "approved" -> R.string.accessApproved
+                    "rejected" -> R.string.accessRejected
+                    "expired" -> R.string.accessExpired
+                    else -> R.string.accessActivated
+                }
+                Text(stringResource(status), style = MaterialTheme.typography.titleMedium)
+                Text(request.email)
+                Text(request.name)
+                Text(request.reason)
+                Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(request.createdAt)))
+                request.decisionReason?.let { Text(it) }
+                request.expiresAt?.let {
+                    Text(stringResource(R.string.accessExpires, java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))))
+                }
+                if (request.state == "approved") TextButton(onClick = enterCode) { Text(stringResource(R.string.title_code)) }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            }
             Text(stringResource(R.string.codeNote), fontFamily = font, fontSize = 18.sp, lineHeight = 22.sp,
                 color = colorResource(R.color.materialGrey600), textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp))
-            fields.forEachIndexed { index, value ->
+            if (requests.none { it.active }) fields.forEachIndexed { index, value ->
                 IntegrationField(value, { next ->
                     fields = fields.toMutableList().also { it[index] = next }
                     touched = touched.toMutableList().also { it[index] = true }
@@ -51,7 +76,7 @@ fun ActivationRequestScreen(busy: Boolean, confirm: (String, String, String) -> 
                     modifier = Modifier.fillMaxWidth().testTag("activation-request-$index"))
             }
         }
-        Button(onClick = {
+        if (requests.none { it.active }) Button(onClick = {
             touched = listOf(true, true, true)
             if (errors.all { it == 0 }) confirm(fields[0].trim(), fields[1].trim(), fields[2].trim())
         }, enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = colorResource(R.color.ColorNice)),

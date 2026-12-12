@@ -52,11 +52,15 @@ class codeC : AppCompatActivity() {
             }
         }
         model.state.observe(this) { ui.value = it }
-        if (savedInstanceState == null && intent.getBooleanExtra("toCode", false)) model.enter(intent.getStringExtra("code"), intent.getStringExtra("fireKey"))
+        handleEntry(intent)
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra("toCode", false)) model.enter(intent.getStringExtra("code"), intent.getStringExtra("fireKey"))
+        handleEntry(intent, retry = true)
+    }
+    private fun handleEntry(intent: Intent, retry: Boolean = false) {
+        if (intent.action == Intent.ACTION_VIEW) model.enterLink(intent.dataString.orEmpty(), retry)
+        else if (intent.getBooleanExtra("toCode", false)) model.enter(intent.getStringExtra("code"), intent.getStringExtra("fireKey"))
     }
 }

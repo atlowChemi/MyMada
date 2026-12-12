@@ -4,39 +4,16 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.MutableLiveData
 import atlow.chemi.mymada.R
-import atlow.chemi.mymada.helpers.MyFirebaseMessagingService
 import com.google.android.gms.tasks.Task
-import com.google.android.gms.tasks.Tasks
-import com.google.firebase.database.FirebaseDatabase
-import java.security.SecureRandom
+import java.util.UUID
 
 /** Small SDK seam for deterministic failure/acknowledgement tests; no test switches in release UI. */
 interface ActivationBackend {
     fun token(): Task<String>
     fun request(payload: Map<String, Any>): Task<String>
     fun activate(key: String, code: String): Task<ActivationContract.Result>
-}
-
-class FirebaseActivationBackend(private val application: Application) : ActivationBackend {
-    override fun token() = MyFirebaseMessagingService.getToken(application)
-    override fun request(payload: Map<String, Any>): Task<String> {
-        val ref = FirebaseDatabase.getInstance().getReference("codes").push()
-        return ref.setValue(payload).continueWith { task ->
-            if (!task.isSuccessful) throw task.exception ?: IllegalStateException("Request failed")
-            requireNotNull(ref.key)
-        }
-    }
-    override fun activate(key: String, code: String): Task<ActivationContract.Result> {
-        val ref = FirebaseDatabase.getInstance().getReference("codes").child(key)
-        return ref.get().onSuccessTask { snapshot ->
-            val result = ActivationContract.validate(code, snapshot.value as? Map<*, *>)
-            if (result != ActivationContract.Result.READY) Tasks.forResult(result)
-            else ref.child("used").setValue(true).continueWith { task ->
-                if (!task.isSuccessful) throw task.exception ?: IllegalStateException("Activation failed")
-                result
-            }
-        }
-    }
+    fun history(): Task<List<AccessRequest>>
+    fun redeemLink(key: String, token: String): Task<ActivationContract.Result>
 }
 
 /** Own pending SDK work across rotation without retaining a window or repeating a request. */
@@ -44,9 +21,14 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
     internal var backend: ActivationBackend = FirebaseActivationBackend(application)
     data class State(val busy: Boolean = false, val message: Int = 0, val activated: Boolean = false, val code: String = "")
     val state = MutableLiveData(State())
+    val requests = MutableLiveData<List<AccessRequest>>(emptyList())
     private val preferences = application.getSharedPreferences("Settings", 0)
     private var handledEntry: Pair<String?, String?>? = null
     private val pendingEntries = ArrayDeque<Pair<String?, String?>>()
+    private val pendingLinks = ArrayDeque<String>()
+    private val handledLinks = mutableSetOf<String>()
+    private var historyLoading = false
+    private var revision = 0
 
     fun dismiss() { state.value = State(); nextEntry() }
     fun enter(code: String?, key: String?) {
@@ -56,7 +38,9 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
         nextEntry()
     }
     private fun nextEntry() {
-        if (state.value?.busy == true || state.value?.message != 0 || pendingEntries.isEmpty()) return
+        if (state.value?.busy == true || state.value?.message != 0) return
+        if (pendingLinks.isNotEmpty()) { redeemLink(pendingLinks.removeFirst()); return }
+        if (pendingEntries.isEmpty()) return
         val entry = pendingEntries.removeFirst()
         handledEntry = entry
         activate(entry.first, entry.second)
@@ -64,21 +48,42 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
 
     fun submit(code: String) {
         if (state.value?.busy == true) return
+        revision++
         if (code.length < 4) state.value = State(message = R.string.activationCodeIncomplete)
         else activate(code, null)
     }
 
     fun activate(code: String?, suppliedKey: String?) {
         if (state.value?.busy == true) return
-        val key = suppliedKey?.takeIf { it.isNotEmpty() } ?: preferences.getString(ActivationContract.KEY, "").orEmpty()
+        revision++
+        val key = suppliedKey?.takeIf { it.isNotEmpty() } ?: preferences.getString(ActivationContract.REQUEST_KEY, "").orEmpty()
         if (!ActivationContract.validCode(code)) { state.value = State(message = R.string.codeBad); return }
-        if (!ActivationContract.validKey(key)) { state.value = State(message = R.string.codeNotExist); return }
+        if (!ActivationContract.validRequestId(key)) { state.value = State(message = R.string.codeNotExist); return }
         state.value = State(busy = true)
-        backend.activate(key, code!!).addOnCompleteListener { task ->
+        completeActivation(backend.activate(key, code!!), code)
+    }
+
+    fun enterLink(value: String, retry: Boolean = false) {
+        if (retry && state.value?.busy != true) handledLinks.remove(value)
+        if (!handledLinks.add(value)) return
+        pendingLinks.addLast(value)
+        nextEntry()
+    }
+
+    private fun redeemLink(value: String) {
+        val link = ActivationLink.parse(value, atlow.chemi.mymada.BuildConfig.BACKEND_URL)
+        if (link == null) { state.value = State(message = R.string.codeBad); return }
+        state.value = State(busy = true)
+        revision++
+        completeActivation(backend.redeemLink(link.first, link.second), "")
+    }
+
+    private fun completeActivation(result: Task<ActivationContract.Result>, code: String) {
+        result.addOnCompleteListener { task ->
             if (!task.isSuccessful) state.value = State(message = R.string.emailBad)
             else when (task.result) {
                 ActivationContract.Result.READY -> {
-                    // Do not grant local access until the existing backend write is acknowledged.
+                    // Only an authenticated server acknowledgement grants permanent local access.
                     preferences.edit().putBoolean("realM", true).apply()
                     state.value = State(message = R.string.codeGood, activated = true)
                 }
@@ -91,15 +96,61 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
 
     fun request(email: String, name: String, reason: String) {
         if (state.value?.busy == true) return
+        revision++
+        // Persist the same submission ID across uncertain acknowledgements/process restarts.
+        val fields = listOf(email.trim(), name.trim(), reason.trim())
+        val fingerprint = org.json.JSONArray(fields).toString()
+        val id = if (preferences.getString("accessSubmission", null) == fingerprint)
+            preferences.getString("accessSubmissionId", null) ?: UUID.randomUUID().toString()
+        else UUID.randomUUID().toString()
+        val payload = try { ActivationContract.request(id, email, name, reason) }
+        catch (_: IllegalArgumentException) { state.value = State(message = R.string.accessInvalidRequest); return }
+        if (!preferences.edit().putString("accessSubmission", fingerprint).putString("accessSubmissionId", id).commit()) {
+            state.value = State(message = R.string.emailBad); return
+        }
         state.value = State(busy = true)
-        val code = SecureRandom().nextInt(10000).toString().padStart(4, '0')
-        backend.token().onSuccessTask { token ->
-            backend.request(ActivationContract.request(email, name, reason, code, token, System.currentTimeMillis()))
+        backend.token().onSuccessTask {
+            backend.request(payload)
         }.addOnCompleteListener { task ->
             if (task.isSuccessful) {
-                preferences.edit().putString(ActivationContract.KEY, task.result).apply()
+                preferences.edit().putString(ActivationContract.REQUEST_KEY, task.result)
+                    .remove("accessSubmission").remove("accessSubmissionId").apply()
                 state.value = State(message = R.string.requestGood)
-            } else state.value = State(message = R.string.emailBad)
+                loadHistory()
+            } else {
+                val error = task.exception as? AccessApiException
+                if (error?.error == "active_request_exists" && error.request != null) {
+                    preferences.edit().remove("accessSubmission").remove("accessSubmissionId").apply()
+                    acceptHistory(listOf(error.request))
+                    state.value = State(message = R.string.accessDuplicate)
+                } else state.value = State(message = R.string.emailBad)
+            }
         }
+    }
+
+    fun loadHistory() {
+        if (state.value?.busy == true || historyLoading) return
+        historyLoading = true
+        val currentRevision = revision
+        backend.history().addOnCompleteListener { task ->
+            historyLoading = false
+            if (currentRevision != revision) return@addOnCompleteListener
+            if (task.isSuccessful) acceptHistory(task.result)
+            else if (state.value?.message == 0) state.value = State(message = R.string.emailBad)
+        }
+    }
+
+    private fun acceptHistory(rows: List<AccessRequest>) {
+        requests.value = rows
+        val active = rows.firstOrNull { it.active }
+        preferences.edit().apply {
+            if (rows.any { it.id == preferences.getString("accessSubmissionId", null) }) {
+                remove("accessSubmission")
+                remove("accessSubmissionId")
+            }
+            if (active != null) putString(ActivationContract.REQUEST_KEY, active.id)
+            else remove(ActivationContract.REQUEST_KEY)
+            if (rows.any { it.state == "activated" }) putBoolean("realM", true)
+        }.apply()
     }
 }

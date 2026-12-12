@@ -45,10 +45,11 @@ class ActivationIntegrationTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val preferences = context.getSharedPreferences("Settings", 0)
-    private class Backend : ActivationBackend {
+    private class Backend : OfflineActivationBackend() {
         var tokenResult = TaskCompletionSource<String>()
         var requestResult = TaskCompletionSource<String>()
         var activationResult = TaskCompletionSource<ActivationContract.Result>()
+        var historyResult = TaskCompletionSource<List<AccessRequest>>()
         var requests = 0
         var activations = 0
         var payload: Map<String, Any>? = null
@@ -56,11 +57,13 @@ class ActivationIntegrationTest {
         override fun token() = tokenResult.task
         override fun request(payload: Map<String, Any>) = requestResult.task.also { requests++; this.payload = payload }
         override fun activate(key: String, code: String) = activationResult.task.also { activations++; identity = key }
+        override fun history() = historyResult.task
     }
     private fun main(action: () -> Unit) { instrumentation.runOnMainSync(action); instrumentation.waitForIdleSync() }
     private fun prepare() {
         preferences.edit().putBoolean("realM", false).putBoolean("Mapp", false)
-            .remove(ActivationContract.KEY).remove("fcm").remove("chatIdentity").commit()
+            .remove(ActivationContract.KEY).remove(ActivationContract.REQUEST_KEY)
+            .remove("accessSubmission").remove("accessSubmissionId").remove("fcm").remove("chatIdentity").commit()
         main { LocalHelper.setLocale(context, "en") }
     }
 
@@ -79,7 +82,8 @@ class ActivationIntegrationTest {
         }
         main {
             assertEquals(1, backend.requests)
-            assertEquals("fresh-token", backend.payload!!["token"])
+            assertEquals(setOf("id", "name", "email", "reason"), backend.payload!!.keys)
+            assertTrue(ActivationContract.validRequestId(backend.payload!!["id"] as String))
             assertEquals("old-identity", preferences.getString(ActivationContract.KEY, ""))
             backend.requestResult.setException(IllegalStateException("fixture write rejected"))
         }
@@ -92,14 +96,16 @@ class ActivationIntegrationTest {
         }
         main { backend.requestResult.setResult("new-identity") }
         main {
-            assertEquals("new-identity", preferences.getString(ActivationContract.KEY, ""))
+            assertEquals("new-identity", preferences.getString(ActivationContract.REQUEST_KEY, ""))
+            assertEquals("old-identity", preferences.getString(ActivationContract.KEY, ""))
             assertEquals(R.string.requestGood, model.state.value!!.message)
         }
     }
 
     @Test fun activationDoesNotGrantBeforeAckAndRotationDoesNotRepeatWork() {
         prepare()
-        preferences.edit().putString(ActivationContract.KEY, "existing-identity").commit()
+        val requestId = "12345678-1234-4234-8234-123456789abc"
+        preferences.edit().putString(ActivationContract.REQUEST_KEY, requestId).commit()
         val backend = Backend()
         ActivityScenario.launch(codeC::class.java).use { scenario ->
             lateinit var original: Activity
@@ -111,7 +117,7 @@ class ActivationIntegrationTest {
                 model.backend = backend
                 model.activate("0012", null)
                 assertFalse(preferences.getBoolean("realM", false))
-                assertEquals("existing-identity", backend.identity)
+                assertEquals(requestId, backend.identity)
             }
             // ActivityScenario.recreate waits for an idle queue; API24's indeterminate
             // progress animation never idles. Observe the actual lifecycle instead.
@@ -342,6 +348,36 @@ class ActivationIntegrationTest {
             capture("request")
             closeSoftKeyboard()
             capture("request-full")
+        }
+    }
+
+    @Test fun privateHistoryRestoresAndExpiredRequestAllowsReapplicationInBothLocales() {
+        prepare()
+        for (language in listOf("en", "he")) {
+            main { LocalHelper.setLocale(context, language) }
+            val backend = Backend()
+            val row = AccessRequest("12345678-1234-4234-8234-123456789abc", "pending",
+                "שם", "fixture@example.test", "A&B#\nreason", 100)
+            ActivityScenario.launch(codeRequest::class.java).use { scenario ->
+                compose.onNodeWithTag("activation-request-confirm").performClick()
+                scenario.onActivity {
+                    val model = ViewModelProvider(it)[ActivationModel::class.java]
+                    model.backend = backend
+                    model.loadHistory()
+                    backend.historyResult.setResult(listOf(row))
+                }
+                compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.accessPending)).assertIsDisplayed()
+                compose.onNodeWithTag("activation-request-submit").assertDoesNotExist()
+                scenario.recreate()
+                compose.onNodeWithText("fixture@example.test").assertIsDisplayed()
+                scenario.onActivity {
+                    backend.historyResult = TaskCompletionSource()
+                    ViewModelProvider(it)[ActivationModel::class.java].loadHistory()
+                    backend.historyResult.setResult(listOf(row.copy(state = "expired")))
+                }
+                compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.accessExpired)).assertIsDisplayed()
+                compose.onNodeWithTag("activation-request-submit").assertIsDisplayed()
+            }
         }
     }
 }

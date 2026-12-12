@@ -87,6 +87,20 @@ const sync = createWorkersFetchHandler<Env>({
 });
 
 const app = new Hono<{ Bindings: Env }>();
+app.get('/.well-known/assetlinks.json', (context) =>
+  context.json([
+    {
+      relation: ['delegate_permission/common.handle_all_urls'],
+      target: {
+        namespace: 'android_app',
+        package_name: 'atlow.chemi.mymada',
+        sha256_cert_fingerprints: [
+          '59:41:A1:B4:66:6C:2E:94:83:B2:2E:16:E7:25:3A:56:AA:61:55:0E:E8:DC:83:BF:0C:92:14:DE:5F:A8:06:02',
+        ],
+      },
+    },
+  ]),
+);
 app.get('/api/me', async (context) => {
   const identity = await authenticate(context.req.raw, context.env);
   if (!identity) return context.json({ error: 'auth_required' }, 401);
