@@ -8,13 +8,6 @@
         <item name="android:windowSharedElementExitTransition">@android:transition/move</item>
     </style>
 
-    <style name="AppTheme.NoActionBar">
-        <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="windowActionBar">false</item>
-        <item name="windowNoTitle">true</item>
-        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-    </style>
     <style name="MyMaterialTheme.SmsRes" parent="MyMaterialTheme.Base">
         <item name="colorPrimary">@color/OldPrimary</item>
         <item name="colorPrimaryDark">@color/OldPrimary</item>
