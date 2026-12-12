@@ -94,8 +94,9 @@ dependencies {
     implementation 'androidx.appcompat:appcompat:1.8.0'
     implementation 'androidx.localbroadcastmanager:localbroadcastmanager:1.1.0'
     implementation 'com.google.android.material:material:1.14.0'
-    implementation 'androidx.cardview:cardview:1.0.0'
     implementation 'com.google.code.gson:gson:2.15.0'
+    // Pin Material/Firebase UI transitives; removing these would downgrade the shipped libraries.
+    // HomeMemoryTest also uses RecyclerView against the historical Home baseline.
     implementation 'androidx.constraintlayout:constraintlayout:2.2.2'
     implementation 'androidx.recyclerview:recyclerview:1.4.0'
 
