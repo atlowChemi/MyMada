@@ -1,0 +1,15 @@
+<resources>
+    <string name="mailBT">Write your message here</string>
+    <string name="writeName">Write your name</string>
+    <string name="changeName">Click here to change your name</string>
+    <string name="title_activity_contact">Contact us</string>
+    <string name="chatNameNum">You provided only numerals!</string>
+    <string name="contactMsg">We are an app developing team unrelated to MADA, therefore don\'t send us emergency calls. call 101!.\nWe are unrelated to the official MADA app, we cannot help with issues there, nor can we send you medical calls.\nPlease help us. contact us only with issues or requests we can help you with, so we can make our responses efficient!</string>
+    <string name="admin">Admin:</string>
+    <string name="user">You:</string>
+    <string name="msgSeen">Your message has been seen by a administrator</string>
+    <string name="msgNotSeen">Your message was\'nt seen yet</string>
+    <string name="whatsapp_instructions">Tap the WhatsApp button to contact us on WhatsApp.</string>
+    <string name="whatsapp_message">Hello, I am %1$s and I am contacting you about our conversation in the app.</string>
+    <string name="whatsapp_missing">WhatsApp does not appear to be installed!</string>
+</resources>

@@ -1,7 +1,39 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <item name="compose_apgar" type="id" />
+<item name="compose_apgar" type="id" />
     <style name="ApgarSpinnerTheme">
         <item name="spinnerStyle">@style/Widget.AppCompat.Spinner.Underlined</item>
     </style>
+    <string name="button_ag">מחשבון אפגאר</string>
+    <string name="Apgar">ציון אפגאר הוא: %d</string>
+    <string name="ApgarInfo">יילוד בציון נמוך מ4 זקוק להחייאה מיידית.\nניקוד בין 4 ל6 מסמן על יילוד במצוקה בינונית הזקוק לחמצון והמרצה.\nניקוד גבוה מ6 הינו אינדיקציה ליילוד תקין.</string>
+    <string name="Appe">הופעה/צבע</string>
+    <string-array name="Appes">
+        <item>כחול - חיוור</item>
+        <item>ורוד - גפיים כחולים</item>
+        <item>ורוד</item>
+    </string-array>
+    <string name="Puls">דופק</string>
+    <string-array name="Pulss">
+        <item>אין דופק</item>
+        <item>פחות מ100</item>
+        <item>מעל 100</item>
+    </string-array>
+    <string name="Grim">העוויות</string>
+    <string-array name="Grims">
+        <item>אין תגובה</item>
+        <item>העוויות</item>
+        <item>בכי / שיעול</item>
+    </string-array>
+    <string name="Acti">הנעת גפיים</string>
+    <string-array name="Actis">
+        <item>גפיים רפויות</item>
+        <item>תנועות קלות</item>
+        <item>תנועות נמרצות</item>
+    </string-array>
+    <string name="Resp">נשימה</string>
+    <string-array name="Resps">
+        <item>אין נשימה</item>
+        <item>נשימה חלשה / איטית</item>
+        <item>בכי חזק</item>
+    </string-array>
 </resources>

@@ -52,7 +52,7 @@ internal fun CustomDispatchScreen(onPreview: (String) -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 18.dp).heightIn(min = 60.dp).testTag("custom-send"),
             shape = RoundedCornerShape(15.dp), color = accent, shadowElevation = 4.dp) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.succ), color = Color.White, fontFamily = font, fontSize = 20.sp)
+                Text(stringResource(R.string.send), color = Color.White, fontFamily = font, fontSize = 20.sp)
                 Icon(painterResource(R.drawable.ic_send), contentDescription = null, tint = Color.White,
                     modifier = Modifier.align(Alignment.CenterEnd).size(24.dp))
             }

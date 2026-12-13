@@ -1,0 +1,12 @@
+<resources>
+    <string name="button_f">Contractions timer</string>
+    <string name="startContract">Contraction start</string>
+    <string name="endContract">Contraction end</string>
+    <string name="ContracLength">Duration: %s</string>
+    <string name="ContracBetween">Time between contractions: %s</string>
+    <string name="ContracMinutes">%1$d minutes and %2$d seconds</string>
+    <string name="ContracSecondes">%d seconds</string>
+    <string name="ContracRecover">Recover previous data?</string>
+    <string name="ContracDelete">Delete contractions present?</string>
+    <string name="ContracDeleteEmpty">There are no contractions to remove!</string>
+</resources>

@@ -1,0 +1,18 @@
+<resources>
+    <string name="goodVitalsOLD">%9$s vitals normal range:\npulse: %1$d-%2$d\nbreathing: %3$d-%4$d\nblood pressure: %5$d-%6$d/%7$d-%8$d</string>
+    <string-array name="goodVitals">
+        <item>Adult</item>
+        <item>Child</item>
+        <item>Baby</item>
+    </string-array>
+    <string name="radio_kid">Child</string>
+    <string name="radio_old">Adult</string>
+    <string name="radio_baby">Baby</string>
+    <string name="breathing">Breaths per minute</string>
+    <string name="systolic">Systolic</string>
+    <string name="diastolic">Diastolic</string>
+    <string name="button_e">Vital signs calculator</string>
+    <string name="vitalsTakin">proper</string>
+    <string name="vitalsNotTakin">abnormal</string>
+    <string name="vitalsAlert">The information brought here is based on MDA\'s books, and may vary between patients. This information is not medical advice.</string>
+</resources>

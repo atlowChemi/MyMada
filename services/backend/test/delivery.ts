@@ -182,6 +182,7 @@ export async function testDelivery(
       const calls: { key: string | null; body: string }[] = [];
       const send: typeof fetch = async (url, options) => {
         assert.equal(url, 'https://api.resend.com/emails');
+        assert.equal(options?.redirect, 'manual');
         assert.equal(new Headers(options?.headers).get('authorization'), 'Bearer test-resend');
         assert.equal(typeof options?.body, 'string');
         calls.push({
@@ -493,9 +494,29 @@ export async function testDelivery(
   await t.test(
     'built Worker scheduled handler drains durable intents and stops aged retries',
     async () => {
+      const row = await seed(120_000);
+      const installation = crypto.randomUUID();
+      await db
+        .prepare('INSERT INTO user_devices VALUES (?,?,?,?)')
+        .bind(row.uid, installation, `scheduled-${row.id}`, Date.now())
+        .run();
       const result = await (await mf.getWorker()).scheduled();
       assert.equal(result.outcome, 'ok');
       assert.equal((await email(staleId))!.last_error, 'retry_window_elapsed');
+      const delivered = await email(row.id);
+      assert.equal(delivered!.last_error, null);
+      assert.ok(
+        delivered!.sent_at,
+        'Worker must reach provider acceptance, not just finish the cron',
+      );
+      const notification = await db
+        .prepare(
+          'SELECT completed_at,last_error FROM activation_notifications WHERE request_id=? AND installation_id=?',
+        )
+        .bind(row.id, installation)
+        .first();
+      assert.equal(notification?.last_error, null);
+      assert.ok(notification?.completed_at, 'Worker must complete the FCM notification');
     },
   );
 }

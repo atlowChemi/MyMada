@@ -1,0 +1,7 @@
+<resources>
+    <string name="button_c">Pulse calculator</string>
+    <string name="pulse">Pulses in 15 seconds</string>
+    <string name="fullPulse">Beats per minute</string>
+    <string name="err_pulse">You didn\'t write the number of heart beats in 15 seconds!</string>
+    <string name="pulseClickHint">Click the grey area to start pulse timer</string>
+</resources>

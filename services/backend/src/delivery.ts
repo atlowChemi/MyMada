@@ -52,7 +52,7 @@ export async function deliverEmail(env: ApiBindings, id: string, fetcher: typeof
       },
       body: payload.message,
       signal: AbortSignal.timeout(15_000),
-      redirect: 'error',
+      redirect: 'manual',
     });
     if (response.ok) {
       const accepted = (await response.json()) as { id?: unknown };
@@ -145,7 +145,7 @@ export async function notifyActivation(
             },
           }),
           signal: AbortSignal.timeout(15_000),
-          redirect: 'error',
+          redirect: 'manual',
         },
       );
       const body = (await response.json()) as {
