@@ -1,31 +1,26 @@
 package atlow.chemi.mymada.fragments
 
-import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.media.RingtoneManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.settings.*
 import atlow.chemi.mymada.permissions.PermissionGuide
+import atlow.chemi.mymada.permissions.PermissionStep
 
 class SettingsNotificationsSounds : Fragment() {
     private val preferences get() = requireContext().getSharedPreferences("Settings", 0)
-    private val permission get() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
-        else Manifest.permission.READ_EXTERNAL_STORAGE
     private fun suffix(type: Int) = if (type == 0) "" else "T$type"
-    private fun hasPermission() = ContextCompat.checkSelfPermission(requireContext(), permission) == PackageManager.PERMISSION_GRANTED
+    private fun hasPermission() = PermissionGuide.granted(requireContext(), PermissionStep.AUDIO)
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)

@@ -13,20 +13,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.AppFont
 
 @Composable
 fun ActivationRequestScreen(busy: Boolean, confirm: (String, String, String) -> Unit) {
     var fields by rememberSaveable { mutableStateOf(listOf("", "", "")) }
     var touched by rememberSaveable { mutableStateOf(listOf(false, false, false)) }
-    val font = FontFamily(Font(R.font.opensans_hebrew))
+    val font = AppFont
     val errors = fields.mapIndexed { index, value ->
         when {
             value.isBlank() -> listOf(R.string.emailNone, R.string.emailNameNone, R.string.emailMsgNone)[index]

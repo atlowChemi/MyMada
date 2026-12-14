@@ -40,8 +40,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +51,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.iterator
 import androidx.core.view.doOnAttach
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.AppFont
 import atlow.chemi.mymada.settings.DetectionStateEffect
 import atlow.chemi.mymada.ui.DetectionActions
 import kotlinx.coroutines.launch
@@ -208,7 +207,7 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
                 HorizontalDivider(Modifier.padding(top = 8.dp), color = Color(0x1f000000))
                 Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
                     Text(item.title.toString(), style = nativeTextMetrics, color = colorResource(R.color.ColorRedDark), fontSize = 14.sp,
-                        fontFamily = FontFamily(Font(R.font.opensans_hebrew)), letterSpacing = drawerTracking)
+                        fontFamily = AppFont, letterSpacing = drawerTracking)
                 }
                 DrawerItems(requireNotNull(item.subMenu), detecting, select)
             } else {
@@ -233,7 +232,7 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
                         Icon(bitmap, null, Modifier.size(24.dp), tint = color)
                     }
                     Text(item.title.toString(), Modifier.padding(start = 32.dp), style = nativeTextMetrics, color = color, fontSize = 14.sp,
-                        fontFamily = FontFamily(Font(R.font.opensans_hebrew)), letterSpacing = drawerTracking, maxLines = 1, overflow = TextOverflow.Clip)
+                        fontFamily = AppFont, letterSpacing = drawerTracking, maxLines = 1, overflow = TextOverflow.Clip)
                 }
             }
         }

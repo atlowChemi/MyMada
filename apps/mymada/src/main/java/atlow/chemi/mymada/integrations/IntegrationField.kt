@@ -24,8 +24,6 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -38,6 +36,7 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.core.view.doOnLayout
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.AppFont
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 
@@ -59,7 +58,7 @@ internal fun IntegrationField(value: String, update: (String) -> Unit, modifier:
         val accent = colorResource(R.color.ColorAqua)
         val color = if (focused) accent else colorResource(R.color.ColorBlue)
         BasicTextField(value, update, modifier = modifier, enabled = enabled, singleLine = singleLine,
-            textStyle = TextStyle(fontFamily = FontFamily(Font(R.font.opensans_hebrew)), fontSize = 18.sp,
+            textStyle = TextStyle(fontFamily = AppFont, fontSize = 18.sp,
                 color = androidx.compose.ui.graphics.Color.Black, letterSpacing = 0.sp).merge(textStyle),
             keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
             visualTransformation = visualTransformation, interactionSource = interaction, cursorBrush = SolidColor(accent),

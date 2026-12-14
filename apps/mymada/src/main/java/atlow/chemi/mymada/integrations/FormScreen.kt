@@ -15,19 +15,18 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.AppFont
 
 @Composable
 fun FormScreen(values: List<String>, update: (Int, String) -> Unit, pickCodes: () -> Unit, preview: (String) -> Unit) {
     var submitted by rememberSaveable { mutableStateOf(false) }
     val errors = FormContract.errors(values)
-    val font = FontFamily(Font(R.font.opensans_hebrew))
+    val font = AppFont
     val keyboard = LocalSoftwareKeyboardController.current
     val labels = listOf(R.string.ambN, R.string.visa, R.string.address, R.string.HN, R.string.HT, R.string.SUM, R.string.Fna, R.string.Lna)
     Column(Modifier.fillMaxSize().padding(16.dp)) {
