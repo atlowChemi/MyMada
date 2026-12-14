@@ -23,6 +23,12 @@ keys and replace Google's signing-certificate, OAuth and account-lookup response
 only in the test runtime. They never
 call Firebase or provision remote resources.
 
+The local Oxlint rule `mymada/no-positional-boolean-defaults` rejects boolean-literal
+parameter defaults such as `multiline = false`. Use named options instead:
+`{ multiline = false }: { multiline?: boolean } = {}`. Required boolean data
+parameters remain allowed; this syntax rule does not infer mode flags or resolve
+aliases/expressions used as default values.
+
 ## Identity and data contract
 
 Hono owns the Worker entrypoint. `GET /api/me` uses the same Firebase
