@@ -57,6 +57,20 @@ class SoundSettingsTest {
             assertFalse(preferences.getBoolean("Napp", true))
             assertTrue(preferences.getBoolean("NappT4", false))
             assertEquals("content://original/tone", preferences.getString("NuRi", null))
+
+            // A restored custom-sound choice still cannot open the picker without access.
+            val picker = instrumentation.addMonitor(android.content.IntentFilter(RingtoneManager.ACTION_RINGTONE_PICKER),
+                android.app.Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null), true)
+            try {
+                preferences.edit().putBoolean("Napp", true).commit()
+                clickRow("NuRi")
+                compose.onNodeWithTag("permission-audio").assertIsDisplayed()
+                assertEquals("Missing access must gate the picker as well as the toggle", 0, picker.hits)
+                compose.onNodeWithTag("dialog-negative").performClick()
+                assertFalse(preferences.getBoolean("Napp", true))
+                assertTrue(preferences.getBoolean("NappT4", false))
+                assertEquals("content://original/tone", preferences.getString("NuRi", null))
+            } finally { instrumentation.removeMonitor(picker) }
         }
     }
 

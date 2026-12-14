@@ -20,8 +20,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.PlatformTextStyle
@@ -34,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.AppFont
 import atlow.chemi.mymada.fragments.fragmentContent
 import atlow.chemi.mymada.classes.mCodeKid
 
@@ -92,7 +91,7 @@ class MedicalPickerDialog : DialogFragment() {
                                     }.padding(vertical = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                         Checkbox(code.id in selected, onCheckedChange = null, modifier = Modifier.padding(horizontal = 6.dp).size(18.dp),
                                             colors = CheckboxDefaults.colors(checkedColor = color, uncheckedColor = color))
-                                        Text(code.name, style = TextStyle(fontFamily = FontFamily(Font(R.font.opensans_hebrew)), fontSize = 14.sp,
+                                        Text(code.name, style = TextStyle(fontFamily = AppFont, fontSize = 14.sp,
                                             lineHeight = 18.sp, platformStyle = PlatformTextStyle(includeFontPadding = true)))
                                     }
                                     HorizontalDivider(color = Color(0xffd0d0d0))

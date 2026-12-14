@@ -19,11 +19,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.AppFont
 import java.text.SimpleDateFormat
 import java.util.Date
 
@@ -34,7 +33,7 @@ fun ChatScreen(state: ChatModel.State, name: String, changeName: () -> Unit, sen
     val list = rememberLazyListState()
     var count by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
-    val font = FontFamily(Font(R.font.opensans_hebrew))
+    val font = AppFont
     val fallbackName = stringResource(R.string.user)
     val whatsappMessage = stringResource(R.string.whatsapp_message, name)
     val locale = LocalLocale.current.platformLocale

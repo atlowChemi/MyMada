@@ -23,14 +23,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.AppFont
 import atlow.chemi.mymada.classes.Volunteer
 
 @Composable
@@ -38,7 +37,7 @@ internal fun TeamScreen(members: List<Volunteer>, onEdit: (Int) -> Unit, onDelet
     var ambulance by rememberSaveable { mutableStateOf("") }
     var invalid by rememberSaveable { mutableStateOf(false) }
     val accent = colorResource(R.color.ColorNice)
-    val font = FontFamily(Font(R.font.opensans_hebrew))
+    val font = AppFont
     val hint = stringResource(R.string.ambN)
     val error = stringResource(R.string.err_amb)
     ProvideTextStyle(TextStyle(letterSpacing = 0.sp)) {

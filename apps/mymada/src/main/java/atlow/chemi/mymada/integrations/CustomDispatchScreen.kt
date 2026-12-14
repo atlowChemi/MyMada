@@ -23,11 +23,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.AppFont
 
 @Composable
 internal fun CustomDispatchScreen(onPreview: (String) -> Unit) {
@@ -36,7 +35,7 @@ internal fun CustomDispatchScreen(onPreview: (String) -> Unit) {
     val hint = stringResource(R.string.toMoked)
     val error = stringResource(R.string.customMsgErr)
     val accent = colorResource(R.color.ColorNice)
-    val font = FontFamily(Font(R.font.opensans_hebrew))
+    val font = AppFont
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
             Text(hint, color = if (invalid) Color.Red else accent, fontFamily = font, fontSize = 12.sp)

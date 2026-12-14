@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.AppFont
 
 @Composable
 fun ActivationScreen(busy: Boolean, activate: (String) -> Unit) {
@@ -47,7 +48,7 @@ fun ActivationScreen(busy: Boolean, activate: (String) -> Unit) {
             TextButton(onClick = { activate(digits.joinToString("")) }, enabled = !busy,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("activation-submit")) {
                 Text(stringResource(R.string.send).uppercase(), fontSize = 20.sp,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(R.font.opensans_hebrew)),
+                    fontFamily = AppFont,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Normal)
             }
         }
