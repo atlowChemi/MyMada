@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile, readdir } from 'node:fs/promises';
 import type { TestContext } from 'node:test';
 import type { Miniflare } from 'miniflare';
 import { requireGrant } from '../src/access.ts';
@@ -10,15 +9,6 @@ export async function testAccessApi(
   token: (uid: string) => Promise<string>,
 ) {
   const db = await mf.getD1Database('DB');
-  for (const file of (await readdir('migrations')).filter((name) => name.endsWith('.sql')).sort()) {
-    const sql = await readFile(`migrations/${file}`, 'utf8');
-    for (const statement of sql
-      .replace(/^--.*$/gm, '')
-      .trim()
-      .split(/\n\s*\n/)) {
-      await db.prepare(statement).run();
-    }
-  }
   const all = [
     'codes:view',
     'codes:approve',
@@ -56,7 +46,17 @@ export async function testAccessApi(
     'request API validates payloads, isolates ownership and handles concurrent retries',
     async () => {
       assert.equal((await call(null, '/requests')).status, 401);
-      const data = request();
+      const data = { ...request(), reason: 'First line\nSecond line\r\nשלום\tA&B#' };
+      for (const reason of ['text\u0000hidden', 'text\u000bhidden', 'text\u007fhidden']) {
+        assert.equal(
+          (await call('request-owner', '/requests', 'POST', { ...data, reason })).status,
+          400,
+        );
+      }
+      assert.equal(
+        (await call('request-owner', '/requests', 'POST', { ...data, name: 'First\nLast' })).status,
+        400,
+      );
       assert.equal(
         (await call('request-owner', '/requests', 'POST', { ...data, status: 'approved' })).status,
         400,
@@ -107,6 +107,11 @@ export async function testAccessApi(
         unknown
       >;
       assert.equal(own.state, 'pending');
+      assert.equal(own.reason, data.reason);
+      const history = (await (await call('request-owner', '/requests')).json()) as {
+        requests: { reason: string }[];
+      };
+      assert.equal(history.requests[0]!.reason, data.reason);
       assert.equal(own.legacy_record, undefined);
       assert.equal(
         (

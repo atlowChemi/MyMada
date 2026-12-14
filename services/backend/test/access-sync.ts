@@ -1,0 +1,272 @@
+import assert from 'node:assert/strict';
+import type { TestContext } from 'node:test';
+import type { Miniflare } from 'miniflare';
+import { D1ServerStorage, type SeedMutation } from '@syncular/server';
+import {
+  decodeMessage,
+  decodeRowsSegment,
+  encodeMessage,
+  encodeSparseRow,
+  type RowValue,
+  PROTOCOL_WIRE_VERSION,
+  registrationDigest,
+  unitId,
+} from '@syncular/core';
+import { schema } from '../src/schema.ts';
+import { accessPartition } from '../src/access-sync.ts';
+
+export async function testAccessSync(
+  t: TestContext,
+  mf: Miniflare,
+  token: (uid: string) => Promise<string>,
+) {
+  const DB = await mf.getD1Database('DB');
+  const storage = new D1ServerStorage(DB);
+  const namespace = await mf.getDurableObjectNamespace('COORDINATOR');
+  const drain = async () => {
+    const result = await namespace
+      .get(namespace.idFromName(accessPartition))
+      .fetch('https://coordinator/_internal/access-drain');
+    assert.equal(result.status, 204, await result.text());
+  };
+  const seed = async (
+    target: { actorId: string; clientId: string; commitId: string },
+    mutations: SeedMutation[],
+    expected = 'applied',
+  ) => {
+    const response = await mf.dispatchFetch('https://backend/access/sync', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${await token(target.actorId)}`,
+        'content-type': 'application/vnd.syncular.sync.v2',
+      },
+      body: encodeMessage({
+        wireVersion: PROTOCOL_WIRE_VERSION,
+        msgKind: 'request',
+        frames: [
+          {
+            type: 'REQ_HEADER',
+            clientId: target.clientId,
+            schemaVersion: schema.version,
+            logEpoch: (await storage.getPartitionLogEpoch(accessPartition)) ?? '',
+          },
+          {
+            type: 'PUSH_COMMIT',
+            clientCommitId: target.commitId,
+            clientSeq: 0,
+            operations: mutations.map((mutation) => {
+              assert.equal(mutation.op, 'upsert');
+              if (mutation.op !== 'upsert') throw new Error();
+              const table = schema.tables.find((table) => table.name === mutation.table)!;
+              return {
+                table: table.name,
+                rowId: String(mutation.values.id),
+                op: 'upsert' as const,
+                payload: encodeSparseRow(
+                  table.columns,
+                  0,
+                  table.columns.map((col) => mutation.values[col.name] ?? null) as RowValue[],
+                ),
+              };
+            }),
+          },
+        ],
+      }),
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    const frames = decodeMessage(new Uint8Array(await response.arrayBuffer())).frames;
+    assert.ok(
+      frames.some((frame) => frame.type === 'PUSH_RESULT' && frame.status === expected),
+      JSON.stringify(frames),
+    );
+  };
+  for (const clientId of ['access-receipts', 'access-history']) {
+    const response = await mf.dispatchFetch('https://backend/access/sync', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${await token('publisher-squatter')}`,
+        'content-type': 'application/vnd.syncular.sync.v2',
+      },
+      body: encodeMessage({
+        wireVersion: PROTOCOL_WIRE_VERSION,
+        msgKind: 'request',
+        frames: [
+          { type: 'REQ_HEADER', clientId, schemaVersion: schema.version },
+          { type: 'ADOPT_EPOCH' },
+          {
+            type: 'PULL_HEADER',
+            limitCommits: 100,
+            limitSnapshotRows: 100,
+            maxSnapshotPages: 4,
+            accept: 1,
+            cursor: -1,
+            registrationDigest: registrationDigest([{ owner_id: 'publisher-squatter' }]),
+            echoDigest: new Uint8Array(),
+          },
+          { type: 'UNIT', scopes: { owner_id: 'publisher-squatter' } },
+          { type: 'PROGRESS', id: unitId({ owner_id: 'publisher-squatter' }), cursor: -1 },
+        ],
+      }),
+    });
+    assert.equal(response.status, 401, await response.text());
+    assert.equal(await storage.getClientRecord(accessPartition, clientId), undefined);
+  }
+  await drain();
+  const cases: Promise<void>[] = [];
+  cases[cases.length] = t.test(
+    'durable submission, duplicate receipt, authority projection and private wire pull',
+    async () => {
+      const uid = 'sync-owner';
+      const id = crypto.randomUUID();
+      const values = {
+        id,
+        owner_id: uid,
+        name: 'שם',
+        email: 'offline@example.test',
+        reason: 'Offline\nrequest',
+        result: 'accepted',
+      };
+      const target = {
+        partition: accessPartition,
+        actorId: uid,
+        clientId: 'offline-client',
+        commitId: 'offline-commit',
+      };
+      await seed(target, [{ table: 'access_submissions', op: 'upsert', values }]);
+      await drain();
+      await seed(target, [{ table: 'access_submissions', op: 'upsert', values }], 'cached');
+      await drain();
+      assert.equal(
+        (await DB.prepare('SELECT count(*) n FROM access_requests WHERE id=?')
+          .bind(id)
+          .first<{ n: number }>())!.n,
+        1,
+      );
+      const duplicate = crypto.randomUUID();
+      await seed({ ...target, commitId: 'duplicate' }, [
+        { table: 'access_submissions', op: 'upsert', values: { ...values, id: duplicate } },
+      ]);
+      await drain();
+      const pull = async (actor: string, owner: string) => {
+        const response = await mf.dispatchFetch('https://backend/access/sync', {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${await token(actor)}`,
+            'content-type': 'application/vnd.syncular.sync.v2',
+          },
+          body: encodeMessage({
+            wireVersion: PROTOCOL_WIRE_VERSION,
+            msgKind: 'request',
+            frames: [
+              {
+                type: 'REQ_HEADER',
+                clientId: crypto.randomUUID(),
+                schemaVersion: schema.version,
+                logEpoch: (await storage.getPartitionLogEpoch(accessPartition))!,
+              },
+              {
+                type: 'PULL_HEADER',
+                limitCommits: 100,
+                limitSnapshotRows: 100,
+                maxSnapshotPages: 4,
+                accept: 1,
+                cursor: -1,
+                registrationDigest: registrationDigest([{ owner_id: owner }]),
+                echoDigest: new Uint8Array(),
+              },
+              { type: 'UNIT', scopes: { owner_id: owner } },
+              { type: 'PROGRESS', id: unitId({ owner_id: owner }), cursor: -1 },
+            ],
+          }),
+        });
+        assert.equal(response.status, 200);
+        return decodeMessage(new Uint8Array(await response.arrayBuffer())).frames;
+      };
+      const own = await pull(uid, uid);
+      const rows = own.flatMap((frame) =>
+        frame.type === 'SEGMENT_INLINE'
+          ? decodeRowsSegment(frame.payload)
+              .blocks.flat()
+              .map((row) => row.values)
+          : [],
+      );
+      assert.ok(rows.some((row) => row[0] === id && row.includes('accepted')));
+      assert.ok(rows.some((row) => row[0] === duplicate && row.includes('duplicate')));
+      assert.ok(
+        rows.some(
+          (row) =>
+            row[0] === id &&
+            row.some((value) => typeof value === 'string' && value.includes('"status":"pending"')),
+        ),
+      );
+      const denied = await pull('sync-intruder', uid);
+      assert.ok(denied.some((frame) => frame.type === 'SUB_START' && frame.status === 'revoked'));
+      assert.ok(
+        !denied.some((frame) => ['SEGMENT_INLINE', 'SEGMENT_REF', 'COMMIT'].includes(frame.type)),
+      );
+      await DB.prepare(
+        "UPDATE access_requests SET status='rejected',decision_reason='reviewed',reviewed_at=created_at,reviewed_by=installation_uid WHERE id=?",
+      )
+        .bind(id)
+        .run();
+      // The SQL transaction leaves a durable event even if the publishing worker crashes.
+      assert.ok(
+        await DB.prepare('SELECT seq FROM access_sync_outbox WHERE request_id=?').bind(id).first(),
+      );
+      await drain();
+      const rejected = await pull(uid, uid);
+      assert.ok(
+        rejected.some(
+          (frame) =>
+            frame.type === 'SEGMENT_INLINE' &&
+            decodeRowsSegment(frame.payload)
+              .blocks.flat()
+              .some((row) =>
+                row.values.some(
+                  (value) => typeof value === 'string' && value.includes('"status":"rejected"'),
+                ),
+              ),
+        ),
+      );
+    },
+  );
+  cases[cases.length] = t.test(
+    'clients cannot forge authority history or alter another installation submission',
+    async () => {
+      for (const mutation of [
+        {
+          table: 'access_history',
+          op: 'upsert' as const,
+          values: {
+            id: crypto.randomUUID(),
+            owner_id: 'attacker',
+            revision: 999,
+            data: '{"state":"activated"}',
+          },
+        },
+        {
+          table: 'access_submissions',
+          op: 'upsert' as const,
+          values: {
+            id: crypto.randomUUID(),
+            owner_id: 'victim',
+            name: 'Forged',
+            email: 'a@example.test',
+            reason: 'forged',
+            result: null,
+          },
+        },
+      ])
+        await seed(
+          {
+            actorId: 'attacker',
+            clientId: 'forged',
+            commitId: crypto.randomUUID(),
+          },
+          [mutation],
+          'rejected',
+        );
+    },
+  );
+  await Promise.all(cases);
+}
