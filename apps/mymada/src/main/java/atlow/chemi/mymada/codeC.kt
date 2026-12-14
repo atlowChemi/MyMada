@@ -33,8 +33,9 @@ class codeC : AppCompatActivity() {
             IntegrationTheme {
                 val state = ui.value
                 ActivationScreen(state.busy) { model.submit(it) }
-                if (state.busy) AppAlertDialog(onDismissRequest = {}, confirmButton = {}, text = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (state.busy) AppAlertDialog(onDismissRequest = {}, text = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         CircularProgressIndicator()
                         Text(getString(R.string.load))
                     }
@@ -52,11 +53,19 @@ class codeC : AppCompatActivity() {
             }
         }
         model.state.observe(this) { ui.value = it }
-        if (savedInstanceState == null && intent.getBooleanExtra("toCode", false)) model.enter(intent.getStringExtra("code"), intent.getStringExtra("fireKey"))
+        handleEntry(intent)
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra("toCode", false)) model.enter(intent.getStringExtra("code"), intent.getStringExtra("fireKey"))
+        handleEntry(intent, retry = true)
+    }
+    override fun onResume() {
+        super.onResume()
+        atlow.chemi.mymada.integrations.DeviceRegistration.retry(this)
+    }
+    private fun handleEntry(intent: Intent, retry: Boolean = false) {
+        if (intent.action == Intent.ACTION_VIEW) model.enterLink(intent.dataString.orEmpty(), retry)
+        else if (intent.getBooleanExtra("toCode", false)) model.enter(intent.getStringExtra("code"), intent.getStringExtra("fireKey"))
     }
 }

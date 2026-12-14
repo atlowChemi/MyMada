@@ -15,6 +15,7 @@ import org.junit.Rule
 import org.junit.Test
 
 class IntegrationGeometryTest {
+    @get:org.junit.Rule val offlineIdentity = OfflineActivationRule()
     @get:Rule val compose = createEmptyComposeRule()
 
     @Test fun nativeMetricsAndScaledControlsRemainReachable() {

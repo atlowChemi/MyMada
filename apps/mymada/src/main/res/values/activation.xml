@@ -1,4 +1,13 @@
 <resources>
+    <string name="accessQueued">הבקשה נשמרה במכשיר ותישלח כשיהיה חיבור. היא עדיין לא התקבלה לבדיקה.</string>
+    <string name="accessInvalidRequest">יש למלא כתובת דוא״ל עד 254 תווים, שם עד 200 תווים וסיבה עד 2000 תווים.</string>
+    <string name="accessDuplicate">כבר קיימת בקשה פעילה בהתקנה זו. אפשר לבדוק את מצבה להלן.</string>
+    <string name="accessPending">הבקשה ממתינה לבדיקה</string>
+    <string name="accessApproved">הבקשה אושרה — יש להזין את הקוד שנשלח בדוא״ל</string>
+    <string name="accessRejected">הבקשה נדחתה — אפשר להגיש בקשה חדשה</string>
+    <string name="accessExpired">תוקף ההפעלה פג — אפשר להגיש בקשה חדשה</string>
+    <string name="accessActivated">ההתקנה הופעלה לצמיתות</string>
+    <string name="accessExpires">בתוקף עד: %1$s</string>
     <string name="title_activity_code">בקשת קוד הפעלה</string>
     <string name="title_code">הכנסת קוד הפעלה</string>
     <string name="codeNote">כתוב את פרטיך והוסף בהערות את פרטי ההתנדבות שלך (מרחב ותפקיד) ואנו נבחן את הפרטים ונשלח קוד הפעלה בהקדם.</string>

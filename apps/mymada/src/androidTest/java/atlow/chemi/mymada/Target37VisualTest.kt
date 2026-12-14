@@ -12,6 +12,8 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
@@ -25,6 +27,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class Target37VisualTest {
+    @get:org.junit.Rule val offlineIdentity = atlow.chemi.mymada.integrations.OfflineActivationRule()
     @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -37,6 +40,7 @@ class Target37VisualTest {
                     compose.onNodeWithTag("activation-request-confirm").assertIsDisplayed().performClick()
                 }
                 if (screen == lockPage::class.java) {
+                    assertVolunteerPanel()
                     for (tag in listOf("volunteer-official", "volunteer-code", "volunteer-request")) {
                         compose.onNodeWithTag(tag).assertIsDisplayed().assertHasClickAction()
                     }
@@ -45,10 +49,19 @@ class Target37VisualTest {
                     capture(scenario, "activation-${screen.simpleName}-before-recreation")
                     scenario.recreate()
                     compose.onNodeWithTag("volunteer-code").assertIsDisplayed().assertHasClickAction()
+                    assertVolunteerPanel()
                 }
                 capture(scenario, "activation-${screen.simpleName}")
             }
         }
+    }
+
+    private fun assertVolunteerPanel() {
+        val pixels = compose.onNodeWithTag("volunteer-panel").captureToImage().toPixelMap()
+        assertEquals("Rounded panel paints white above the text", android.graphics.Color.WHITE,
+            pixels[pixels.width / 2, 2].toArgb())
+        assertNotEquals("Rounded corner reveals the curved blue backdrop", android.graphics.Color.WHITE,
+            pixels[2, 2].toArgb())
     }
 
     @Test fun themeFontAndStatusProtectionMatchInBothLocalesAndOrientations() {

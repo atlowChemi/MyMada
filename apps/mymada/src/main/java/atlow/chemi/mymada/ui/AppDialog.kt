@@ -77,16 +77,18 @@ internal fun AppDialogButton(label: Int, tag: String, enabled: Boolean = true, o
 
 /** Compose owns this window; callers keep their state, dismissal and action policies. */
 @Composable
-internal fun AppAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Unit,
+internal fun AppAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Composable (() -> Unit)? = null,
     title: String? = null, text: @Composable () -> Unit,
     dismissButton: @Composable (() -> Unit)? = null,
     properties: DialogProperties = DialogProperties()) {
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
-        AppDialogContent(title, buttons = {
+        AppDialogContent(title, buttons = if (confirmButton == null && dismissButton == null) null else {{
             dismissButton?.invoke()
-            confirmButton()
-        }) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp), propagateMinConstraints = true) { text() }
+            confirmButton?.invoke()
+        }}) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp)
+                .padding(bottom = if (confirmButton == null && dismissButton == null) 24.dp else 0.dp),
+                propagateMinConstraints = true) { text() }
         }
     }
 }

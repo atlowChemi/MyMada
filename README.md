@@ -49,6 +49,28 @@ Debug builds use an automatically generated local debug key and demo ad IDs.
 Different signing keys cannot update an existing installation in place; use an
 owned disposable emulator for development.
 
+### Access requests and activation
+
+The app uses silent Firebase anonymous authentication, native Syncular request/history
+replicas and online redemption through `/api/requests`. `-PbackendUrl=https://<host>` selects an HTTPS backend origin
+and the matching `/activate` App Link host; the default is the production Worker.
+Changing this URL does not isolate the Firebase SDKs: use separately authorized
+nonproduction Firebase configuration for live staging checks.
+
+The installation marker lives in `noBackupFilesDir`; both cloud backup and
+device transfer exclude app data. Reinstallation creates a new identity.
+Existing local activation survives upgrades. Legacy request keys are retained
+as compatibility data but cannot redeem or block a fresh submission.
+
+App Links carry `id` and `token` in the fragment and redeem through authenticated
+POST, never GET or push payloads. The backend serves `/.well-known/assetlinks.json`
+for the production package and maintainer-supplied Play signing fingerprint;
+debug signing is deliberately excluded. Deploy the association on the configured
+link host before verifying OS link handling with a Play-signed build.
+After initial identity setup, submissions queue durably offline and private history
+is available from the local replica. Shared sync ownership, authentication and
+Android scheduling are described in [the backend guide](services/backend/README.md#native-offline-consumers).
+
 ## Maintainer references
 
 - [Historical migration decisions](https://github.com/atlowChemi/MyMada/issues/19#issuecomment-6624636403)

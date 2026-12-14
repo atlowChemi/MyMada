@@ -29,6 +29,7 @@
         android:name=".Applicatio"
         android:allowBackup="false"
         android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -44,6 +45,7 @@
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-7600269766434003~4255496174" />
 
+        <service android:name=".sync.SyncJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
         <activity
             android:name=".HomePage"
             android:label="@string/app_name"
@@ -107,9 +109,18 @@
         </activity>
         <activity
             android:name=".codeC"
+            android:exported="true"
+            android:launchMode="singleTop"
             android:label="@string/title_activity_code_c"
             android:theme="@style/MyMaterialTheme"
-            android:screenOrientation="portrait" />
+            android:screenOrientation="portrait">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${activationHost}" android:path="/activate" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".MokedPage"
             android:label="@string/title_activity_moked_page"

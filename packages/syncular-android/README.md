@@ -2,8 +2,8 @@
 
 Small blocking JNI/Kotlin binding for Syncular **0.112.0**, pinned to
 `60c0851d20fdd3b8342b859f3d9f9c0a6799d2f8`. Uses JDK17 and Android API24+;
-does not require desktop Java FFM. The volunteer app does not depend on this
-module yet.
+does not require desktop Java FFM. The volunteer app consumes this module through
+its shared `AppSync` runtime.
 
 ## Build
 
@@ -83,6 +83,11 @@ assembly pass. CI repeats the build and runs API24 x86/x86_64 and API37 x86_64.
 ARMv7 execution and physical-device acceptance remain unverified.
 
 ## Ownership and authentication
+
+`SyncReplica` wraps persisted client creation and realtime event draining with
+explicit `close()`. It accepts the schema, database path, transport, credential
+callback and a change callback; it has no feature or Firebase dependency. The app's
+`AppSync` supplies identity-scoped ownership and Android scheduling.
 
 Use `SyncularClient(config) { question -> freshHeadersOrNull }` with `use` or
 explicit `close`. Call `command("create", ...)` with the schema, client ID and

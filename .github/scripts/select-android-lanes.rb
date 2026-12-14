@@ -17,6 +17,7 @@ end
 
 BASELINE = %w[platform-alone].freeze
 DOMAIN_LANES = {
+  'sync' => /\A(integrations-platform|home-and-integrations)\z/,
   'oxygen' => /\A(tools-ui|oxygen-hebrew)\z/,
   # ScoreChoice/ScoreInfoCard serve Apgar and Glasgow; navigation also opens Apgar.
   'scores' => /\A(tools-ui|pulse-audio-compatibility|navigation-and-compatibility)\z/,
@@ -84,8 +85,8 @@ end
 def domain(path)
   return 'backend' if path.start_with?('services/backend/') ||
     %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml].include?(path)
-  # No MyMada consumer yet; remove this exemption when adding the dependency.
-  return 'standalone-syncular' if path.start_with?('packages/syncular-android/') || path == '.github/workflows/syncular-android.yml'
+  return 'sync' if path.start_with?('packages/syncular-android/', 'apps/mymada/src/main/java/atlow/chemi/mymada/sync/') ||
+    path == '.github/workflows/syncular-android.yml'
   return 'public-assets' if path.start_with?('public-assets/') || path == '.github/workflows/public-assets.yml'
   return 'docs' if path.match?(%r{\A(?:docs/.*|[^/]+\.md|LICENSE(?:\.[^/]+)?)\z})
   return 'jvm-tests' if path.start_with?('apps/mymada/src/test/')
@@ -116,7 +117,7 @@ def select_lanes(lanes, paths, full_reason: nil)
   consumers = []
   code_changed = false
   paths.each do |path|
-    next if %w[docs jvm-tests public-assets standalone-syncular backend].include?(domain(path))
+    next if %w[docs jvm-tests public-assets backend].include?(domain(path))
     code_changed = true
     klass = path[%r{\Aapps/mymada/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
     source = path[%r{\Aapps/mymada/src/main/java/atlow/chemi/mymada/(.+)\z}, 1]
@@ -343,13 +344,14 @@ def self_test(lanes)
   bridge = %w[packages/syncular-android/bridge.c packages/syncular-android/build.gradle
     packages/syncular-android/src/main/java/dev/mymada/syncular/SyncularClient.kt
     .github/workflows/syncular-android.yml]
-  check.call(!File.read('apps/mymada/build.gradle').include?('syncular-android'),
-    'MyMada now references Syncular: remove the standalone exemption and map its consumers')
-  check.call(select_lanes(lanes, bridge).first.empty?, 'Standalone bridge must omit MyMada emulators')
-  check.call(select_lanes(lanes, bridge + [main + 'oxygen/OxygenScreen.kt']).first == oxygen,
-    'Standalone bridge must not hide app changes')
+  sync_lanes = select_lanes(lanes, bridge).first
+  check.call(%w[integrations-platform home-and-integrations].all? { |name| sync_lanes.any? { |lane| lane['case'] == name } },
+    'Native bridge must exercise its MyMada consumers')
+  check.call(select_lanes(lanes, bridge + [main + 'oxygen/OxygenScreen.kt']).first ==
+    lanes.select { |lane| sync_lanes.include?(lane) || oxygen.include?(lane) },
+    'Native bridge must not hide other app changes')
   check.call(select_lanes(lanes, bridge + ['settings.gradle']).first == lanes,
-    'Standalone bridge must not hide shared build changes')
+    'Native bridge must not hide shared build changes')
   check.call(select_lanes(lanes, ['packages/unknown/library.kt']).first == lanes,
     'Unknown packages must retain full fallback')
   backend = %w[services/backend/src/index.ts package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml]

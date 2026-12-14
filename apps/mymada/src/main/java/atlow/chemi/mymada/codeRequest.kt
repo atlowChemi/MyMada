@@ -26,21 +26,23 @@ class codeRequest : AppCompatActivity() {
         setTitle(R.string.title_activity_code)
         model = ViewModelProvider(this)[ActivationModel::class.java]
         val ui = androidx.compose.runtime.mutableStateOf(model.state.value!!)
+        val history = androidx.compose.runtime.mutableStateOf(model.requests.value.orEmpty())
         activityContent {
             DetectionStateEffect(getSharedPreferences("Settings", 0)) { enabled ->
                 detection?.let { DetectionControls.render(it, enabled) }
             }
             atlow.chemi.mymada.integrations.IntegrationTheme {
                 val state = ui.value
-                atlow.chemi.mymada.integrations.ActivationRequestScreen(state.busy) { email, name, reason ->
+                atlow.chemi.mymada.integrations.ActivationRequestScreen(state.busy, history.value,
+                    { startActivity(Intent(this, codeC::class.java)) }) { email, name, reason ->
                     if (supportFragmentManager.findFragmentByTag("confirm-request") == null) {
                         RequestDialog().apply { arguments = Bundle().apply {
                             putString("email", email); putString("name", name); putString("reason", reason)
                         } }.show(supportFragmentManager, "confirm-request")
                     }
                 }
-                if (state.busy) atlow.chemi.mymada.ui.AppAlertDialog(onDismissRequest = {}, confirmButton = {}, text = {
-                    androidx.compose.material3.Text(getString(R.string.load))
+                if (state.busy) atlow.chemi.mymada.ui.AppAlertDialog(onDismissRequest = {}, text = {
+                    androidx.compose.material3.Text(getString(R.string.load), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 })
                 if (state.message == R.string.emailBad) IntegrationErrorDialog(getString(state.message)) { model.dismiss() }
                 else if (state.message != 0) atlow.chemi.mymada.ui.AppAlertDialog(onDismissRequest = {},
@@ -50,7 +52,18 @@ class codeRequest : AppCompatActivity() {
             }
         }
         model.state.observe(this) { ui.value = it }
+        model.requests.observe(this) { history.value = it }
+        model.watchHistory()
         if (savedInstanceState == null) RequestDialog().show(supportFragmentManager, "request-disclaimer")
+    }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("refreshAccess", false)) model.loadHistory()
+    }
+    override fun onResume() {
+        super.onResume()
+        atlow.chemi.mymada.integrations.DeviceRegistration.retry(this)
     }
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.popup_menu, menu)

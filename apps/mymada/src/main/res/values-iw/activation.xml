@@ -1,4 +1,13 @@
 <resources>
+    <string name="accessQueued">הבקשה נשמרה במכשיר ותישלח כשיהיה חיבור. היא עדיין לא התקבלה לבדיקה.</string>
+    <string name="accessInvalidRequest">יש למלא כתובת דוא״ל עד 254 תווים, שם עד 200 תווים וסיבה עד 2000 תווים.</string>
+    <string name="accessDuplicate">כבר קיימת בקשה פעילה בהתקנה זו. אפשר לבדוק את מצבה להלן.</string>
+    <string name="accessPending">הבקשה ממתינה לבדיקה</string>
+    <string name="accessApproved">הבקשה אושרה — יש להזין את הקוד שנשלח בדוא״ל</string>
+    <string name="accessRejected">הבקשה נדחתה — אפשר להגיש בקשה חדשה</string>
+    <string name="accessExpired">תוקף ההפעלה פג — אפשר להגיש בקשה חדשה</string>
+    <string name="accessActivated">ההתקנה הופעלה לצמיתות</string>
+    <string name="accessExpires">בתוקף עד: %1$s</string>
     <string name="notM">מתנדב פעיל ונתקל בחלונית זו?\nצור עימנו קשר ונסייע לך.</string>
     <string name="notMada">נראה לנו שאתה לא מתנדב מד"א.\nבכדי שהאפליקציה תפעל כראוי צריכה להיות מותקנת אצלך אפליקציית צוותי מגן דוד אדום.\nבאם האפליקציה מותקנת אצלך ובכל זאת אתה רואה מסך זה, התנתק מאפליקציית הצוותים והתחבר שנית.\nשימוש מהנה ומועיל!</string>
     <string name="title_activity_code_c">התחברות בקוד</string>

@@ -1,0 +1,98 @@
+package atlow.chemi.mymada.integrations
+
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.mymada.syncular.SyncReplica
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+import java.util.UUID
+
+/** Real native SQLite/outbox with no transport: run only on an isolated emulator. */
+class AccessSyncOfflineTest {
+    @Test fun nativeTransportRefreshesCredentialsAndPersistsServerHistory() {
+        val args = InstrumentationRegistry.getArguments()
+        val url = args.getString("nativeSyncUrl")
+        org.junit.Assume.assumeTrue("Requires the loopback built-Worker fixture", url != null)
+        require(java.net.URI(url!!).host == "127.0.0.1") { "Never run this fixture against a live service" }
+        val token = requireNotNull(args.getString("nativeSyncBearer"))
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(app.cacheDir, "native-wire-${UUID.randomUUID()}").apply { mkdirs() }
+        val schema = JSONObject(app.assets.open("sync-schema.json").bufferedReader().use { it.readText() })
+        val id = UUID.randomUUID().toString()
+        val path = File(directory, "replica.db")
+        val payload = ActivationContract.request(id, "native@example.test", "Native שלום", "Offline to online")
+        val refreshed = java.util.concurrent.atomic.AtomicBoolean()
+        try {
+            SyncReplica(path, schema, "native-wire", JSONObject(), { null }, {}).use {
+                it.command("subscribe", JSONObject("""{"scopes":{"owner_id":"native-owner"}}"""))
+                AccessSync.enqueue(it, "native-owner", payload)
+                assertEquals("queued", AccessSync.history(it).single().state)
+            }
+            SyncReplica(path, schema, "native-wire", JSONObject().put("baseUrl", url)
+                .put("requestTimeoutMs", 5000).put("roundDeadlineMs", 10000), { question ->
+                if (!question.isNull("rejected")) refreshed.set(true)
+                JSONObject().put("Authorization", "Bearer ${if (refreshed.get()) token else "stale-fixture"}")
+            }, {}).use {
+                // Each round is actual protocol work: bootstrap, push acknowledgement and
+                // subsequent authority projection. No timers or simulated callbacks.
+                var rows = AccessSync.history(it)
+                repeat(10) { _ ->
+                    if (rows.singleOrNull()?.state != "pending") {
+                        it.sync(false)
+                        rows = AccessSync.history(it)
+                    }
+                }
+                assertTrue("401 must ask the header provider for refreshed credentials", refreshed.get())
+                assertEquals("pending", rows.single().state)
+                assertEquals(id, rows.single().id)
+                assertEquals(0, it.command("pendingCommitIds").getJSONArray("ids").length())
+                val rejectedId = UUID.randomUUID().toString()
+                AccessSync.enqueue(it, "native-owner", payload + ("id" to rejectedId) + ("email" to "invalid"))
+                repeat(3) { _ -> it.sync(false) }
+                assertEquals("invalid", AccessSync.history(it).single { row -> row.id == rejectedId }.state)
+                assertFalse(AccessSync.history(it).single { row -> row.id == rejectedId }.active)
+            }
+            SyncReplica(path, schema, "native-wire", JSONObject(), { null }, {}).use {
+                assertEquals("pending", AccessSync.history(it).single { row -> row.id == id }.state)
+                assertEquals(payload["reason"], AccessSync.history(it).single { row -> row.id == id }.reason)
+                assertEquals(1, AccessSync.history(it).count { row -> row.state == "invalid" })
+            }
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun queuedSubmissionSurvivesDatabaseReopenAndNeverLooksApproved() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(app.cacheDir, "offline-sync-${UUID.randomUUID()}").apply { mkdirs() }
+        val path = File(directory, "replica.db")
+        val schema = JSONObject(app.assets.open("sync-schema.json").bufferedReader().use { it.readText() })
+        fun replica() = SyncReplica(path, schema, "offline-fixture", JSONObject(), { null }, {})
+        val id = UUID.randomUUID().toString()
+        val payload = ActivationContract.request(id, "offline@example.test", "שם", "First\nשלום 🚑")
+        try {
+            replica().use { replica ->
+                replica.command("subscribe", JSONObject("""{"scopes":{"owner_id":"fixture-owner"}}"""))
+                assertEquals(id, AccessSync.enqueue(replica, "fixture-owner", payload))
+                assertEquals(1, replica.command("pendingCommitIds").getJSONArray("ids").length())
+                val row = AccessSync.history(replica).single()
+                assertEquals("queued", row.state)
+                assertTrue(row.active)
+                assertEquals(payload["reason"], row.reason)
+            }
+            replica().use { replica ->
+                assertEquals(id, AccessSync.history(replica).single().id)
+                assertEquals(1, replica.command("pendingCommitIds").getJSONArray("ids").length())
+                // Lost local acknowledgement repeats the ID, not the durable mutation.
+                assertEquals(id, AccessSync.enqueue(replica, "fixture-owner", payload))
+                assertEquals(1, replica.command("pendingCommitIds").getJSONArray("ids").length())
+                assertThrows(IllegalArgumentException::class.java) {
+                    AccessSync.enqueue(replica, "fixture-owner", payload + ("id" to UUID.randomUUID().toString()))
+                }
+                assertThrows(IllegalArgumentException::class.java) {
+                    AccessSync.enqueue(replica, "fixture-owner", payload + ("reason" to "different"))
+                }
+                assertEquals("queued", AccessSync.history(replica).single().state)
+            }
+        } finally { directory.deleteRecursively() }
+    }
+}

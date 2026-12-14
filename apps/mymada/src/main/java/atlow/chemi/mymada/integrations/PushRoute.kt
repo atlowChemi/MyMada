@@ -1,7 +1,7 @@
 package atlow.chemi.mymada.integrations
 
 data class PushRoute(val kind: Kind, val title: String, val message: String, val code: String = "", val key: String = "") {
-    enum class Kind { CHAT, ACTIVATION, REQUEST, GENERIC }
+    enum class Kind { CHAT, ACTIVATION, REQUEST, GENERIC, ACCESS_STATUS }
     companion object {
         fun parse(data: Map<String, String>): PushRoute? {
             val message = data["msg"].orEmpty()
@@ -9,6 +9,7 @@ data class PushRoute(val kind: Kind, val title: String, val message: String, val
             val code = data["code"].orEmpty()
             val key = (data["key"] ?: data["firebaseKey"]).orEmpty()
             return when {
+                data["event"] == "activation_email_sent" -> PushRoute(Kind.ACCESS_STATUS, "", "")
                 data["type"] == "newChat" || data["target"] == "ContactUs" -> PushRoute(Kind.CHAT, "", message)
                 data["type"] == "newC" -> PushRoute(Kind.REQUEST, "", message.ifEmpty { title })
                 data["type"] == "codeApproval" || code.isNotEmpty() ->
