@@ -24,7 +24,7 @@ import atlow.chemi.mymada.R
 
 @Composable
 fun ActivationRequestScreen(busy: Boolean, requests: List<AccessRequest> = emptyList(),
-    refresh: () -> Unit = {}, enterCode: () -> Unit = {}, confirm: (String, String, String) -> Unit) {
+    enterCode: () -> Unit = {}, confirm: (String, String, String) -> Unit) {
     var fields by rememberSaveable { mutableStateOf(listOf("", "", "")) }
     var touched by rememberSaveable { mutableStateOf(listOf(false, false, false)) }
     val font = FontFamily(Font(R.font.opensans_hebrew))
@@ -38,10 +38,6 @@ fun ActivationRequestScreen(busy: Boolean, requests: List<AccessRequest> = empty
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Text(stringResource(R.string.accessOfflineHistory))
-            TextButton(onClick = refresh, enabled = !busy, modifier = Modifier.testTag("activation-history-refresh")) {
-                Text(stringResource(R.string.accessRefresh))
-            }
             requests.forEach { request ->
                 val status = when (request.state) {
                     "queued" -> R.string.accessQueued

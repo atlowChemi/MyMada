@@ -1,9 +1,7 @@
 <resources>
     <string name="accessQueued">הבקשה נשמרה במכשיר ותישלח כשיהיה חיבור. היא עדיין לא התקבלה לבדיקה.</string>
-    <string name="accessOfflineHistory">ההיסטוריה נשמרת במכשיר. עדכונים מסתנכרנים כשיש חיבור.</string>
     <string name="accessInvalidRequest">יש למלא כתובת דוא״ל עד 254 תווים, שם עד 200 תווים וסיבה עד 2000 תווים.</string>
     <string name="accessDuplicate">כבר קיימת בקשה פעילה בהתקנה זו. אפשר לבדוק את מצבה להלן.</string>
-    <string name="accessRefresh">רענון מצב הבקשות וההיסטוריה</string>
     <string name="accessPending">הבקשה ממתינה לבדיקה</string>
     <string name="accessApproved">הבקשה אושרה — יש להזין את הקוד שנשלח בדוא״ל</string>
     <string name="accessRejected">הבקשה נדחתה — אפשר להגיש בקשה חדשה</string>

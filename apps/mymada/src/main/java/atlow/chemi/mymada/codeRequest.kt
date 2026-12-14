@@ -32,7 +32,7 @@ class codeRequest : AppCompatActivity() {
             }
             atlow.chemi.mymada.integrations.IntegrationTheme {
                 val state = ui.value
-                atlow.chemi.mymada.integrations.ActivationRequestScreen(state.busy, history.value, { model.loadHistory() },
+                atlow.chemi.mymada.integrations.ActivationRequestScreen(state.busy, history.value,
                     { startActivity(Intent(this, codeC::class.java)) }) { email, name, reason ->
                     if (supportFragmentManager.findFragmentByTag("confirm-request") == null) {
                         RequestDialog().apply { arguments = Bundle().apply {

@@ -1,9 +1,7 @@
 <resources>
     <string name="accessQueued">Saved on this device; will send when connected. Not yet received for review.</string>
-    <string name="accessOfflineHistory">History is saved on this device. Updates sync when connected.</string>
     <string name="accessInvalidRequest">Enter an email up to 254 characters, a name up to 200 characters and a reason up to 2000 characters.</string>
     <string name="accessDuplicate">This installation already has an active request. Check its status below.</string>
-    <string name="accessRefresh">Refresh request status and history</string>
     <string name="accessPending">Awaiting review</string>
     <string name="accessApproved">Approved — enter the code sent by email</string>
     <string name="accessRejected">Rejected — you can submit a new request</string>

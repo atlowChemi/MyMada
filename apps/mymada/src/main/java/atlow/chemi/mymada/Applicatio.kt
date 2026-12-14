@@ -33,7 +33,10 @@ class Applicatio : Application() {
             object : android.net.ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: android.net.Network) {
                     atlow.chemi.mymada.integrations.DeviceRegistration.retry(this@Applicatio)
-                    atlow.chemi.mymada.sync.AppSync.refresh(this@Applicatio)
+                }
+                override fun onCapabilitiesChanged(network: android.net.Network, capabilities: android.net.NetworkCapabilities) {
+                    if (capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+                        atlow.chemi.mymada.sync.AppSync.refresh(this@Applicatio)
                 }
             })
         registerActivityLifecycleCallbacks(atlow.chemi.mymada.integrations.SdkAnalytics { name, parameters ->
