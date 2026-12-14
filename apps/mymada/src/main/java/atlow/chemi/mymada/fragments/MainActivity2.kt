@@ -16,8 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import atlow.chemi.mymada.integrations.IntegrationTheme
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import atlow.chemi.mymada.classes.Volunteer
 import atlow.chemi.mymada.integrations.TeamScreen
 
@@ -65,19 +63,16 @@ class MainActivity2 : Fragment() {
             role = savedInstanceState?.getInt("role") ?: member?.job ?: 0
         }
         override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
-            ComposeView(requireContext()).apply {
-                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                setContent {
-                    IntegrationTheme {
-                        atlow.chemi.mymada.integrations.TeamMemberScreen(name, { name = it; if (it.isNotBlank()) invalid = false },
-                            role, { role = it }, invalid, onCancel = { dismiss() }, onSave = {
-                            invalid = name.isBlank()
-                            if (!invalid && ViewModelProvider(requireParentFragment())[TeamModel::class.java]
-                                    .save(requireArguments().getInt("index", -1), name, role)) dismiss()
-                        })
-                        }
-                    }
+            fragmentContent {
+                IntegrationTheme {
+                    atlow.chemi.mymada.integrations.TeamMemberScreen(name, { name = it; if (it.isNotBlank()) invalid = false },
+                        role, { role = it }, invalid, onCancel = { dismiss() }, onSave = {
+                        invalid = name.isBlank()
+                        if (!invalid && ViewModelProvider(requireParentFragment())[TeamModel::class.java]
+                                .save(requireArguments().getInt("index", -1), name, role)) dismiss()
+                    })
                 }
+            }
         override fun onSaveInstanceState(outState: Bundle) {
             outState.putString("name", name)
             outState.putInt("role", role)

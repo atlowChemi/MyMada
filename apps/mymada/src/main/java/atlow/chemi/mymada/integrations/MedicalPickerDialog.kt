@@ -14,11 +14,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.colorResource
@@ -36,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.fragments.fragmentContent
 import atlow.chemi.mymada.classes.mCodeKid
 
 /** Catalog order is retained; selection and search belong to this restorable dialog. */
@@ -56,54 +55,50 @@ class MedicalPickerDialog : DialogFragment() {
         codes = names.indices.map { index -> mCodeKid(names[index].toString(), ids[index].toString(), categories[index], index) }
     }
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
-        ComposeView(requireContext()).apply {
-            id = R.id.userListView
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                IntegrationTheme {
-                    val keyboard = LocalSoftwareKeyboardController.current
-                    atlow.chemi.mymada.ui.AppDialogContent(stringResource(R.string.medical_picker_title),
-                        Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp - 48).dp),
-                        scrollContent = false, buttons = {
-                            atlow.chemi.mymada.ui.AppDialogButton(R.string.ok, "medical-done") { publish(); dismiss() }
-                        }) {
-                            IntegrationField(query, { query = it }, label = stringResource(R.string.search),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag("medical-query"))
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                LazyColumn(Modifier.weight(1f).testTag("medical-catalog")) {
-                                    items(codes.filter { query.isEmpty() || it.name.contains(query, true) || it.id.contains(query, true) || (query.contains("לבבי") && it.category == "vasc") }, key = { it.order }) { code ->
-                                        val color = Color(android.graphics.Color.parseColor(when (code.category) {
-                                            "area", "pain" -> "#4bacc6"
-                                            "trauma" -> "#8064a2"
-                                            "vasc" -> "#c0504d"
-                                            "resp" -> "#4f81bd"
-                                            "neuro" -> "#a1a30e"
-                                            "gastro" -> "#d8863a"
-                                            "infect" -> "#829ca3"
-                                            "pshyc" -> "#00b050"
-                                            "ando" -> "#92d050"
-                                            "pish" -> "#ba8280"
-                                            else -> "#6b7177"
-                                        }))
-                                        if (code.id == "sep") Surface(color = color) {
-                                            Text(code.name, style = TextStyle(fontFamily = atlow.chemi.mymada.ui.AppFont, fontSize = 14.sp, lineHeight = 18.sp,
-                                                platformStyle = PlatformTextStyle(includeFontPadding = true)), textAlign = TextAlign.Center,
-                                                modifier = Modifier.fillMaxWidth().padding(vertical = 17.dp))
-                                        } else Row(Modifier.fillMaxWidth().testTag("medical-code-${code.id}").toggleable(code.id in selected, role = Role.Checkbox) {
-                                            selected = if (it) selected + code.id else selected - code.id
-                                            publish()
-                                        }.padding(vertical = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                            Checkbox(code.id in selected, onCheckedChange = null, modifier = Modifier.padding(horizontal = 6.dp).size(18.dp),
-                                                colors = CheckboxDefaults.colors(checkedColor = color, uncheckedColor = color))
-                                            Text(code.name, style = TextStyle(fontFamily = FontFamily(Font(R.font.opensans_hebrew)), fontSize = 14.sp,
-                                                lineHeight = 18.sp, platformStyle = PlatformTextStyle(includeFontPadding = true)))
-                                        }
-                                        HorizontalDivider(color = Color(0xffd0d0d0))
+        fragmentContent(R.id.userListView) {
+            IntegrationTheme {
+                val keyboard = LocalSoftwareKeyboardController.current
+                atlow.chemi.mymada.ui.AppDialogContent(stringResource(R.string.medical_picker_title),
+                    Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp - 48).dp),
+                    scrollContent = false, buttons = {
+                        atlow.chemi.mymada.ui.AppDialogButton(R.string.ok, "medical-done") { publish(); dismiss() }
+                    }) {
+                        IntegrationField(query, { query = it }, label = stringResource(R.string.search),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag("medical-query"))
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            LazyColumn(Modifier.weight(1f).testTag("medical-catalog")) {
+                                items(codes.filter { query.isEmpty() || it.name.contains(query, true) || it.id.contains(query, true) || (query.contains("לבבי") && it.category == "vasc") }, key = { it.order }) { code ->
+                                    val color = Color(android.graphics.Color.parseColor(when (code.category) {
+                                        "area", "pain" -> "#4bacc6"
+                                        "trauma" -> "#8064a2"
+                                        "vasc" -> "#c0504d"
+                                        "resp" -> "#4f81bd"
+                                        "neuro" -> "#a1a30e"
+                                        "gastro" -> "#d8863a"
+                                        "infect" -> "#829ca3"
+                                        "pshyc" -> "#00b050"
+                                        "ando" -> "#92d050"
+                                        "pish" -> "#ba8280"
+                                        else -> "#6b7177"
+                                    }))
+                                    if (code.id == "sep") Surface(color = color) {
+                                        Text(code.name, style = TextStyle(fontFamily = atlow.chemi.mymada.ui.AppFont, fontSize = 14.sp, lineHeight = 18.sp,
+                                            platformStyle = PlatformTextStyle(includeFontPadding = true)), textAlign = TextAlign.Center,
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 17.dp))
+                                    } else Row(Modifier.fillMaxWidth().testTag("medical-code-${code.id}").toggleable(code.id in selected, role = Role.Checkbox) {
+                                        selected = if (it) selected + code.id else selected - code.id
+                                        publish()
+                                    }.padding(vertical = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                        Checkbox(code.id in selected, onCheckedChange = null, modifier = Modifier.padding(horizontal = 6.dp).size(18.dp),
+                                            colors = CheckboxDefaults.colors(checkedColor = color, uncheckedColor = color))
+                                        Text(code.name, style = TextStyle(fontFamily = FontFamily(Font(R.font.opensans_hebrew)), fontSize = 14.sp,
+                                            lineHeight = 18.sp, platformStyle = PlatformTextStyle(includeFontPadding = true)))
                                     }
+                                    HorizontalDivider(color = Color(0xffd0d0d0))
                                 }
                             }
-                    }
+                        }
                 }
             }
         }

@@ -12,8 +12,6 @@ import android.view.ViewGroup
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.contractions.ContractionAway
@@ -54,26 +52,23 @@ class ContracTimer : Fragment() {
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View =
-        ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                revision
-                ContractionScreen(session.entries, dialog, onToggle = {
-                    session.toggle(System.currentTimeMillis())
-                    revision++
-                    persist()
-                }, onDialog = { confirm ->
-                    when (dialog) {
-                        R.string.ContracRecover -> if (confirm) {
-                            session = ContractionSession(session.reactNative, recovery)
-                        } else clear("discarded")
-                        R.string.ContracDelete -> if (confirm) clear("deleted")
-                    }
-                    dialog = 0
-                    persist()
-                    revision++
-                })
-            }
+        fragmentContent {
+            revision
+            ContractionScreen(session.entries, dialog, onToggle = {
+                session.toggle(System.currentTimeMillis())
+                revision++
+                persist()
+            }, onDialog = { confirm ->
+                when (dialog) {
+                    R.string.ContracRecover -> if (confirm) {
+                        session = ContractionSession(session.reactNative, recovery)
+                    } else clear("discarded")
+                    R.string.ContracDelete -> if (confirm) clear("deleted")
+                }
+                dialog = 0
+                persist()
+                revision++
+            })
         }
 
     override fun onSaveInstanceState(outState: Bundle) {
