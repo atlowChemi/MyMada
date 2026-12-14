@@ -29,7 +29,11 @@ const sockets: WebSocket[] = [];
 const run = crypto.randomUUID();
 let logEpoch: string | undefined;
 
-async function auth(action: string, body: object, privileged = false) {
+async function auth(
+  action: string,
+  body: object,
+  { privileged = false }: { privileged?: boolean } = {},
+) {
   const response = await fetch(
     `https://identitytoolkit.googleapis.com/v1/accounts:${action}${privileged ? '' : `?key=${key}`}`,
     {
@@ -250,7 +254,7 @@ try {
     assert.ok(result.some((frame) => frame.type === 'PUSH_RESULT' && frame.status === 'applied'));
   }
   const idle = sockets.at(-1)!;
-  await auth('update', { localId: alice.localId, disableUser: true }, true);
+  await auth('update', { localId: alice.localId, disableUser: true }, { privileged: true });
   await send(alice, 'disabled', pull(alice.localId), 401);
   await waitEvent(
     idle,
@@ -289,7 +293,7 @@ try {
   await auth(
     'update',
     { localId: bob.localId, validSince: String(Math.floor(Date.now() / 1000)) },
-    true,
+    { privileged: true },
   );
   await send(bob, 'revoked', pull(bob.localId), 401);
   const revokedRefresh = await fetch(`https://securetoken.googleapis.com/v1/token?key=${key}`, {
@@ -303,7 +307,9 @@ try {
 } finally {
   for (const socket of sockets) socket.terminate();
   const cleanup = await Promise.allSettled(
-    identities.map((identity) => auth('delete', { localId: identity.localId }, true)),
+    identities.map((identity) =>
+      auth('delete', { localId: identity.localId }, { privileged: true }),
+    ),
   );
   console.log(
     `Deleted ${cleanup.filter((result) => result.status === 'fulfilled').length}/${identities.length} disposable Firebase identities.`,
