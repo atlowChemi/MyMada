@@ -4,9 +4,11 @@ data class ParsedCall(val type: Int, val text: String, val time: String?)
 
 /** Native classification precedence; disputed RN differences are recorded in README.md. */
 object CallParser {
+    internal fun isSourcePackage(pack: String?): Boolean = pack != null &&
+        (pack.contains("mdaemergency") || pack.contains("mda.health") || pack == "atlow.mymadaadmin")
+
     @JvmStatic fun parse(enabled: Boolean, pack: String?, title: CharSequence?, body: CharSequence?): ParsedCall? {
-        if (!enabled || pack == null || !(pack.contains("mdaemergency") ||
-                pack.contains("mda.health") || pack == "atlow.mymadaadmin")) return null
+        if (!enabled || !isSourcePackage(pack)) return null
         val text = body?.toString() ?: "תקלה"
         val heading = title?.toString() ?: return ParsedCall(1, text, null)
         val event = heading.contains("*אירוע חדש*") || heading.contains("*New Event*")
