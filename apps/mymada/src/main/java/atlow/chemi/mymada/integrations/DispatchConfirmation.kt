@@ -16,9 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.text.SpanStyle
@@ -30,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.fragments.fragmentContent
 import atlow.chemi.mymada.ui.AppDialogContent
 
 /** Snapshot the approved recipient/body across rotation; only opens the user's SMS composer. */
@@ -50,25 +49,22 @@ class DispatchConfirmation : DialogFragment() {
             append("\n\n$body\n\n")
             withStyle(SpanStyle(color = Color.Gray)) { append(count) }
         }
-        return ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                IntegrationTheme {
-                    AppDialogContent(getString(R.string.suc), buttons = {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    TextButton(onClick = { dismiss() }, modifier = Modifier.testTag("dispatch-cancel")) { Text(getString(R.string.ret), color = colorResource(R.color.OldPrimary)) }
-                                    TextButton(onClick = {
-                                        try { startActivity(intent(region, body)) }
-                                        catch (_: ActivityNotFoundException) { Toast.makeText(requireContext(), R.string.smsAppUnavailable, Toast.LENGTH_LONG).show() }
-                                        dismiss()
-                                    }, modifier = Modifier.testTag("dispatch-confirm")) { Text(getString(R.string.ok)) }
-                                }
+        return fragmentContent {
+            IntegrationTheme {
+                AppDialogContent(getString(R.string.suc), buttons = {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { dismiss() }, modifier = Modifier.testTag("dispatch-cancel")) { Text(getString(R.string.ret), color = colorResource(R.color.OldPrimary)) }
+                                TextButton(onClick = {
+                                    try { startActivity(intent(region, body)) }
+                                    catch (_: ActivityNotFoundException) { Toast.makeText(requireContext(), R.string.smsAppUnavailable, Toast.LENGTH_LONG).show() }
+                                    dismiss()
+                                }, modifier = Modifier.testTag("dispatch-confirm")) { Text(getString(R.string.ok)) }
                             }
-                    }) {
-                        Text(text, style = LocalTextStyle.current.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("dispatch-summary"))
-                    }
+                        }
+                }) {
+                    Text(text, style = LocalTextStyle.current.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("dispatch-summary"))
                 }
             }
         }

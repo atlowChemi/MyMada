@@ -12,8 +12,6 @@ import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.permissions.NotificationPermission
@@ -51,10 +49,7 @@ class MetroActivity : Fragment() {
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
-        ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { MetronomeScreen(seconds, running, visible, ::toggle) }
-        }
+        fragmentContent { MetronomeScreen(seconds, running, visible, ::toggle) }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         requireActivity().setTitle(R.string.button_d)

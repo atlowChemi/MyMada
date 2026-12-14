@@ -258,9 +258,18 @@ class DispatchIntegrationTest {
                 scenario.onActivity { it.supportFragmentManager.executePendingTransactions() }
                 assertEquals(0, monitor.hits)
                 preferences.edit().putInt("merhav", 0).commit()
+                lateinit var oldHost: androidx.compose.ui.platform.ComposeView
+                scenario.onActivity {
+                    oldHost = it.supportFragmentManager.findFragmentByTag("dispatch-confirmation")!!.requireView() as androidx.compose.ui.platform.ComposeView
+                    assertEquals(android.view.View.NO_ID, oldHost.id)
+                    assertTrue(oldHost.hasComposition)
+                }
                 scenario.recreate()
                 scenario.onActivity {
                     val fragment = it.supportFragmentManager.findFragmentByTag("dispatch-confirmation") as DispatchConfirmation
+                    assertFalse("Destroyed anonymous host must dispose its composition", oldHost.hasComposition)
+                    assertNotSame(oldHost, fragment.requireView())
+                    assertEquals(android.view.View.NO_ID, fragment.requireView().id)
                     assertEquals(11, fragment.requireArguments().getInt("region"))
                     assertEquals(body, fragment.requireArguments().getString("body"))
                 }

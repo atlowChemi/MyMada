@@ -12,6 +12,7 @@ import androidx.appcompat.widget.Toolbar
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.ViewModelProvider
 import atlow.chemi.mymada.helpers.LocalHelper
+import atlow.chemi.mymada.fragments.fragmentContent
 import atlow.chemi.mymada.integrations.ChatModel
 import atlow.chemi.mymada.settings.DetectionControls
 import atlow.chemi.mymada.settings.DetectionStateEffect
@@ -101,20 +102,17 @@ class contactChatActivity : AppCompatActivity() {
             }
         }
         override fun onCreateView(inflater: android.view.LayoutInflater, container: android.view.ViewGroup?, savedInstanceState: Bundle?): View =
-            androidx.compose.ui.platform.ComposeView(requireContext()).apply {
-                setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                setContent {
-                    atlow.chemi.mymada.integrations.IntegrationTheme {
-                        atlow.chemi.mymada.integrations.ChatDialogScreen(arguments?.getBoolean("name") == true,
-                            draft, { draft = it }, invalid, state.ready && !state.busy) {
-                            if (arguments?.getBoolean("name") != true) {
-                                if (model.name.isBlank()) (requireActivity() as contactChatActivity).askForName(false)
-                                dismiss()
-                            } else {
-                                val name = draft.trim()
-                                invalid = name.isEmpty() || name.all(Char::isDigit)
-                                if (!invalid && state.ready && !state.busy) { submitted = name; model.changeName(name) }
-                            }
+            fragmentContent {
+                atlow.chemi.mymada.integrations.IntegrationTheme {
+                    atlow.chemi.mymada.integrations.ChatDialogScreen(arguments?.getBoolean("name") == true,
+                        draft, { draft = it }, invalid, state.ready && !state.busy) {
+                        if (arguments?.getBoolean("name") != true) {
+                            if (model.name.isBlank()) (requireActivity() as contactChatActivity).askForName(false)
+                            dismiss()
+                        } else {
+                            val name = draft.trim()
+                            invalid = name.isEmpty() || name.all(Char::isDigit)
+                            if (!invalid && state.ready && !state.busy) { submitted = name; model.changeName(name) }
                         }
                     }
                 }

@@ -95,7 +95,21 @@ class MedicalPickerTest {
             finishSearch()
             compose.onNodeWithTag("medical-code-2000").performScrollTo().performClick().assertIsOn()
             compose.onNodeWithTag("medical-query").performTextReplacement("5000")
+            lateinit var oldHost: androidx.compose.ui.platform.ComposeView
+            scenario.onActivity {
+                val form = it.supportFragmentManager.fragments.filterIsInstance<atlow.chemi.mymada.fragments.MainActivity1>().single()
+                oldHost = form.childFragmentManager.findFragmentByTag("medical-picker")!!.requireView() as androidx.compose.ui.platform.ComposeView
+                assertEquals(atlow.chemi.mymada.R.id.userListView, oldHost.id)
+                assertTrue(oldHost.hasComposition)
+            }
             scenario.recreate()
+            scenario.onActivity {
+                assertFalse("Destroyed picker view must dispose its composition", oldHost.hasComposition)
+                val form = it.supportFragmentManager.fragments.filterIsInstance<atlow.chemi.mymada.fragments.MainActivity1>().single()
+                val restoredHost = form.childFragmentManager.findFragmentByTag("medical-picker")!!.requireView()
+                assertNotSame(oldHost, restoredHost)
+                assertEquals(atlow.chemi.mymada.R.id.userListView, restoredHost.id)
+            }
             compose.onNodeWithTag("medical-query").assertTextContains("5000")
             compose.onNodeWithTag("medical-code-5000").assertIsOn()
             compose.onNodeWithTag("medical-query").performTextReplacement("לבבי")

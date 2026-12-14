@@ -11,6 +11,7 @@ import androidx.appcompat.widget.Toolbar
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.ViewModelProvider
 import atlow.chemi.mymada.helpers.LocalHelper
+import atlow.chemi.mymada.fragments.fragmentContent
 import atlow.chemi.mymada.integrations.ActivationModel
 import atlow.chemi.mymada.integrations.IntegrationErrorDialog
 import atlow.chemi.mymada.settings.DetectionControls
@@ -73,18 +74,15 @@ class codeRequest : AppCompatActivity() {
             setStyle(STYLE_NORMAL, R.style.AlertDialogStyle)
         }
         override fun onCreateView(inflater: android.view.LayoutInflater, container: android.view.ViewGroup?, savedInstanceState: Bundle?): android.view.View =
-            androidx.compose.ui.platform.ComposeView(requireContext()).apply {
-                setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                setContent {
-                    atlow.chemi.mymada.integrations.IntegrationTheme {
-                        atlow.chemi.mymada.integrations.ActivationRequestDialog(arguments, onCancel = { dismiss() }, onConfirm = {
-                            arguments?.let { args ->
-                                ViewModelProvider(requireActivity())[ActivationModel::class.java].request(
-                                    args.getString("email").orEmpty(), args.getString("name").orEmpty(), args.getString("reason").orEmpty())
-                            }
-                            dismiss()
-                        })
-                    }
+            fragmentContent {
+                atlow.chemi.mymada.integrations.IntegrationTheme {
+                    atlow.chemi.mymada.integrations.ActivationRequestDialog(arguments, onCancel = { dismiss() }, onConfirm = {
+                        arguments?.let { args ->
+                            ViewModelProvider(requireActivity())[ActivationModel::class.java].request(
+                                args.getString("email").orEmpty(), args.getString("name").orEmpty(), args.getString("reason").orEmpty())
+                        }
+                        dismiss()
+                    })
                 }
             }
     }
