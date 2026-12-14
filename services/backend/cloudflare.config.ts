@@ -27,6 +27,7 @@ export default defineConfig(({ mode }) => {
           ...(!local ? { id: env.BACKEND_D1_ID } : {}),
         }),
         SEGMENTS: bindings.r2({ name: `${name}-segments` }),
+        DISPATCH_CONFIG: bindings.r2({ name: `${name}-dispatch-config` }),
         COORDINATOR: bindings.durableObject({ worker: name, exportName: 'Coordinator' }),
         FIREBASE_PROJECT_ID: bindings.text(projectId),
         FIREBASE_SERVICE_ACCOUNT: bindings.secret(),

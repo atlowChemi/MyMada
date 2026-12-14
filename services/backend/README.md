@@ -86,6 +86,25 @@ after successful POSTs and on the minute cron. External clients cannot publish
 history, change an existing submission, or supply its server-owned receipt.
 Versioned SQL migrations run before production deployment.
 
+## Private dispatch configuration
+
+`GET /api/dispatch/configuration` requires an authenticated installation with a
+redeemed activation. Approval awaiting redemption does not grant access. The
+endpoint reads `dispatch-v1.json` from the private
+`mymada-backend-<mode>-dispatch-config` R2 bucket (`DISPATCH_CONFIG` binding).
+Keep public bucket access disabled and upload configuration through operator
+credentials, never a client-facing write endpoint.
+
+The file is at most 8 KiB: `{ "version": 1, "phones": [...] }`, with exactly 12
+E.164 phone strings in the installed Android `merhav` index order. No other keys
+are accepted. Keep actual configuration out of source control and public logs.
+Missing or invalid objects return 503. Successful responses include an ETag;
+`If-None-Match` returns 304 only after authentication, authorization and validation.
+Clients retain their last valid private offline copy when refreshing fails.
+
+This endpoint covers redeemed installations. Transparent authorization of existing
+locally unlocked installations is separate migration work in #239.
+
 ## Native offline consumers
 
 `src/schema.ts` is the wire schema. After changing it, run

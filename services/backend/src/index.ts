@@ -12,6 +12,7 @@ import { admin } from './admin.ts';
 import { requests } from './requests.ts';
 import { profile } from './profile.ts';
 import { devices } from './devices.ts';
+import { dispatch } from './dispatch.ts';
 import { activation } from './activation.ts';
 import { deliverPending } from './delivery.ts';
 import type { ApiBindings } from './http.ts';
@@ -152,6 +153,7 @@ app.route('/api/requests', requests);
 app.route('/api/requests', activation);
 app.route('/api/profile', profile);
 app.route('/api/devices', devices);
+app.route('/api/dispatch', dispatch);
 app.all('/api/*', (context) => context.json({ error: 'not_found' }, 404));
 app.get('/activate', (c) => {
   c.header('Cache-Control', 'no-store');

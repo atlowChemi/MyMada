@@ -31,6 +31,10 @@ await test('deployment environments use supplied settings and separate resources
       assert.equal(result.worker.env.ACTIVATION_LINK_URL.value, `${settings.BACKEND_URL}/activate`);
       assert.deepEqual(result.worker.triggers, [{ type: 'scheduled', schedule: '* * * * *' }]);
       assert.equal(result.worker.env.SEGMENTS.name, `mymada-backend-${mode}-segments`);
+      assert.equal(
+        result.worker.env.DISPATCH_CONFIG.name,
+        `mymada-backend-${mode}-dispatch-config`,
+      );
       assert.equal(result.worker.env.COORDINATOR.worker, result.worker.name);
     }
     assert.throws(() => config({ mode: 'typo', isPreview: false }), /Unknown backend environment/);
