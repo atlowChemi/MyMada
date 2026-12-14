@@ -16,6 +16,7 @@ import {
 import { compileSchema, D1ServerStorage } from '@syncular/server';
 import { schema } from '../src/schema.ts';
 import { testAccessApi } from './access.ts';
+import { testDispatch } from './dispatch.ts';
 import { testDelivery } from './delivery.ts';
 import { testAccessSync } from './access-sync.ts';
 import { execFile } from 'node:child_process';
@@ -222,6 +223,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     assert.equal((await mf.dispatchFetch('https://backend/api/unknown')).status, 404);
     await testAccessSync(t, mf, token);
     await testAccessApi(t, mf, token);
+    await testDispatch(t, mf, token);
     if (process.env.NATIVE_SYNC_SERIAL)
       await t.test('native Android binding reconnects through the built Worker', async () => {
         const adb = process.env.ADB ?? 'adb';

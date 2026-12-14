@@ -5,6 +5,7 @@ import { authenticate, type AuthConfig } from './auth.ts';
 
 export interface ApiBindings extends AuthConfig {
   DB: D1Database;
+  DISPATCH_CONFIG?: R2Bucket;
   // 32 random bytes, base64 encoded. Required for approvals; never returned.
   ACTIVATION_KEY?: string;
   RESEND_API_KEY?: string;
