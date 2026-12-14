@@ -23,6 +23,21 @@ import org.junit.Assert.assertEquals
 class ChatDialogGeometryTest {
     @get:Rule val compose = createAndroidComposeRule<LocalizedComposeTestActivity>()
 
+    @Test fun buttonlessLoadingDialogHasBalancedPadding() {
+        compose.setContent {
+            atlow.chemi.mymada.ui.AppAlertDialog(onDismissRequest = {}, text = {
+                Text("Loading", Modifier.testTag("loading-text"),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            })
+        }
+        val dialog = compose.onNode(isDialog()).fetchSemanticsNode().boundsInRoot
+        val text = compose.onNodeWithTag("loading-text").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val padding = 24 * compose.activity.resources.displayMetrics.density
+        assertEquals("Top padding", padding, text.top - dialog.top, 1f)
+        assertEquals("Bottom padding", padding, dialog.bottom - text.bottom, 1f)
+        compose.onAllNodes(hasClickAction()).assertCountEquals(0)
+    }
+
     private fun chat(direction: LayoutDirection, editing: Boolean) {
         compose.setContent {
             val context = androidx.appcompat.view.ContextThemeWrapper(LocalContext.current, atlow.chemi.mymada.R.style.AppTheme)

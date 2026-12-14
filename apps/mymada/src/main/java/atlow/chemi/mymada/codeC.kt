@@ -33,8 +33,9 @@ class codeC : AppCompatActivity() {
             IntegrationTheme {
                 val state = ui.value
                 ActivationScreen(state.busy) { model.submit(it) }
-                if (state.busy) AppAlertDialog(onDismissRequest = {}, confirmButton = {}, text = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (state.busy) AppAlertDialog(onDismissRequest = {}, text = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         CircularProgressIndicator()
                         Text(getString(R.string.load))
                     }

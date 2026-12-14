@@ -370,6 +370,7 @@ class ActivationIntegrationTest {
                 }
                 compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.accessPending)).assertIsDisplayed()
                 compose.onNodeWithTag("activation-request-submit").assertDoesNotExist()
+                compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.codeNote)).assertDoesNotExist()
                 scenario.recreate()
                 compose.onNodeWithText("fixture@example.test").assertIsDisplayed()
                 scenario.onActivity {
@@ -379,6 +380,7 @@ class ActivationIntegrationTest {
                 }
                 compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.accessExpired)).assertIsDisplayed()
                 compose.onNodeWithTag("activation-request-submit").assertIsDisplayed()
+                compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.codeNote)).assertExists()
             }
         }
     }

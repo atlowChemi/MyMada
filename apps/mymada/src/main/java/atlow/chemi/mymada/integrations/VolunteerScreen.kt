@@ -20,6 +20,8 @@ import atlow.chemi.mymada.R
 @Composable
 internal fun VolunteerScreen(officialApp: () -> Unit, enterCode: () -> Unit, requestCode: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
+        AndroidView(factory = { android.view.View(it).apply { setBackgroundResource(R.drawable.ic_bgg) } },
+            modifier = Modifier.fillMaxSize())
         AndroidView(factory = { android.view.View(it).apply { setBackgroundResource(R.drawable.curve_toolbar_bg) } },
             modifier = Modifier.fillMaxWidth().height(130.dp))
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 22.dp, bottom = 16.dp),

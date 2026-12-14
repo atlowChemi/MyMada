@@ -49,19 +49,23 @@ fun ActivationRequestScreen(busy: Boolean, requests: List<AccessRequest> = empty
                     "expired" -> R.string.accessExpired
                     else -> R.string.accessActivated
                 }
-                Text(stringResource(status), style = MaterialTheme.typography.titleMedium)
-                Text(request.email)
-                Text(request.name)
-                Text(request.reason)
-                if (request.createdAt > 0) Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(request.createdAt)))
-                request.decisionReason?.let { Text(it) }
+                Text(stringResource(status), style = MaterialTheme.typography.titleLarge,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 8.dp))
+                Text(request.email, style = MaterialTheme.typography.bodyMedium)
+                Text(request.name, style = MaterialTheme.typography.bodyMedium)
+                Text(request.reason, style = MaterialTheme.typography.bodyMedium)
+                if (request.createdAt > 0) Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(request.createdAt)),
+                    style = MaterialTheme.typography.bodySmall, color = colorResource(R.color.materialGrey600))
+                request.decisionReason?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 request.expiresAt?.let {
-                    Text(stringResource(R.string.accessExpires, java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))))
+                    Text(stringResource(R.string.accessExpires, java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))),
+                        style = MaterialTheme.typography.bodySmall, color = colorResource(R.color.materialGrey600))
                 }
                 if (request.state == "approved") TextButton(onClick = enterCode) { Text(stringResource(R.string.title_code)) }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
             }
-            Text(stringResource(R.string.codeNote), fontFamily = font, fontSize = 18.sp, lineHeight = 22.sp,
+            if (requests.none { it.active }) Text(stringResource(R.string.codeNote), fontFamily = font, fontSize = 18.sp, lineHeight = 22.sp,
                 color = colorResource(R.color.materialGrey600), textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp))
             if (requests.none { it.active }) fields.forEachIndexed { index, value ->

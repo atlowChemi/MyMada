@@ -40,8 +40,8 @@ class codeRequest : AppCompatActivity() {
                         } }.show(supportFragmentManager, "confirm-request")
                     }
                 }
-                if (state.busy) atlow.chemi.mymada.ui.AppAlertDialog(onDismissRequest = {}, confirmButton = {}, text = {
-                    androidx.compose.material3.Text(getString(R.string.load))
+                if (state.busy) atlow.chemi.mymada.ui.AppAlertDialog(onDismissRequest = {}, text = {
+                    androidx.compose.material3.Text(getString(R.string.load), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 })
                 if (state.message == R.string.emailBad) IntegrationErrorDialog(getString(state.message)) { model.dismiss() }
                 else if (state.message != 0) atlow.chemi.mymada.ui.AppAlertDialog(onDismissRequest = {},
