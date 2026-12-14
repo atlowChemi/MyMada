@@ -29,12 +29,22 @@ export function object(value: unknown, keys: string[]): Record<string, unknown> 
   return value as Record<string, unknown>;
 }
 
-export function text(value: unknown, max: number): string {
+export function text(
+  value: unknown,
+  max: number,
+  { multiline = false }: { multiline?: boolean } = {},
+): string {
   if (
     typeof value !== 'string' ||
     !value.trim() ||
     value.trim().length > max ||
-    value.split('').some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)
+    value
+      .split('')
+      .some(
+        (char) =>
+          (char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) &&
+          !(multiline && '\t\r\n'.includes(char)),
+      )
   )
     fail(400, 'invalid_payload');
   return value.trim();

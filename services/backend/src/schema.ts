@@ -1,8 +1,9 @@
 import { SyncError, type ResolveScopes, type ServerSchema } from '@syncular/server';
 import { accountStillValid, firebaseAuth, type AuthConfig } from './auth.ts';
+import { accessPartition, accessTables } from './access-sync.ts';
 
 export const schema: ServerSchema = {
-  version: 1,
+  version: 2,
   tables: [
     {
       name: 'private_notes',
@@ -14,14 +15,17 @@ export const schema: ServerSchema = {
       ],
       scopes: ['owner:{owner_id}'],
     },
+    ...accessTables,
   ],
 };
 
 export const resolveScopes =
   (config: AuthConfig): ResolveScopes =>
-  async ({ actorId, partition, context }) => {
+  async ({ actorId, partition, context, clientId }) => {
     if (
-      partition !== 'synthetic-v1' ||
+      clientId === 'access-receipts' ||
+      clientId === 'access-history' ||
+      !['synthetic-v1', accessPartition].includes(partition) ||
       !(await accountStillValid(firebaseAuth(config), actorId, context))
     ) {
       throw new SyncError('sync.auth_required');

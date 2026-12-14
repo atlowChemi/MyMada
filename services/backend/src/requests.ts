@@ -17,19 +17,17 @@ export function publicRequest(row: Record<string, unknown>) {
 
 export const requests = authenticatedRoutes();
 
-requests.post('/', async (c) => {
-  const body = object(await c.req.json(), ['id', 'name', 'email', 'reason']);
+export async function submitRequest(db: D1Database, uid: string, input: unknown) {
+  const body = object(input, ['id', 'name', 'email', 'reason']);
   const id = text(body.id, 36).toLowerCase();
   if (!uuid.test(id)) fail(400, 'invalid_request_id');
   const name = text(body.name, 200);
   const email = text(body.email, 254);
-  const reason = text(body.reason, 2000);
+  const reason = text(body.reason, 2000, { multiline: true });
   if (!/^[^\s@<>,;:"\\]+@[^\s@<>,;:"\\]+\.[^\s@<>,;:"\\]+$/.test(email)) fail(400, 'invalid_email');
-  const uid = c.get('uid');
   const existing = async () => {
-    const row = await c.env.DB.prepare(
-      `SELECT ${columns}, installation_uid FROM access_requests WHERE id=?`,
-    )
+    const row = await db
+      .prepare(`SELECT ${columns}, installation_uid FROM access_requests WHERE id=?`)
       .bind(id)
       .first();
     if (!row) return null;
@@ -45,29 +43,36 @@ requests.post('/', async (c) => {
     return publicRequest(row);
   };
   const previous = await existing();
-  if (previous) return c.json(previous);
+  if (previous) return { body: previous, status: 200 as const };
   try {
-    await c.env.DB.prepare(`INSERT INTO access_requests
+    await db
+      .prepare(`INSERT INTO access_requests
       (id,installation_uid,name,email,reason,status,created_at) VALUES (?,?,?,?,?,'pending',?)`)
       .bind(id, uid, name, email, reason, Date.now())
       .run();
   } catch (error) {
     const retry = await existing();
-    if (retry) return c.json(retry);
+    if (retry) return { body: retry, status: 200 as const };
     if (String(error).includes('active_request_exists')) {
-      const row = await c.env.DB.prepare(`SELECT ${columns} FROM access_requests
+      const row = await db
+        .prepare(`SELECT ${columns} FROM access_requests
         WHERE installation_uid=? AND (status='pending' OR (status='approved' AND
           (activated_at IS NOT NULL OR expires_at > ?))) LIMIT 1`)
         .bind(uid, Date.now())
         .first();
-      return c.json(
-        { error: 'active_request_exists', request: row ? publicRequest(row) : null },
-        409,
-      );
+      return {
+        body: { error: 'active_request_exists', request: row ? publicRequest(row) : null },
+        status: 409 as const,
+      };
     }
     throw error;
   }
-  return c.json(await existing(), 201);
+  return { body: await existing(), status: 201 as const };
+}
+
+requests.post('/', async (c) => {
+  const result = await submitRequest(c.env.DB, c.get('uid'), await c.req.json());
+  return c.json(result.body, result.status);
 });
 
 requests.get('/', async (c) => {
