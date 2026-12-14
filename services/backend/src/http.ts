@@ -29,7 +29,11 @@ export function object(value: unknown, keys: string[]): Record<string, unknown> 
   return value as Record<string, unknown>;
 }
 
-export function text(value: unknown, max: number, multiline = false): string {
+export function text(
+  value: unknown,
+  max: number,
+  { multiline = false }: { multiline?: boolean } = {},
+): string {
   if (
     typeof value !== 'string' ||
     !value.trim() ||
