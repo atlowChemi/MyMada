@@ -1,7 +1,6 @@
 # Backend foundation
 
-Private access-request APIs for the Android volunteer app and synthetic
-private-record sync for #8.
+Private access-request APIs and offline Syncular replication for the Android volunteer app.
 
 ## Local checks
 
@@ -59,10 +58,12 @@ disconnect guarantee. A revoked socket loses its grants; subsequent sync rounds
 return `sync.auth_required`. The connection may remain open for control messages.
 Per-socket lookups are deliberately uncached and currently linear in socket count.
 
-The server chooses partition `synthetic-v1` and derives the sole allowed
+The server chooses partition `synthetic-v1` for the original synthetic endpoint,
+or `access-v1` for `/access/{sync,realtime,segments/...}`, and derives the allowed
 `owner_id` from the verified subject. Syncular checks old and new row scopes.
 Client identity headers, requested scopes and row IDs do not grant authority.
-The only synced table is `private_notes(id, owner_id, text)`, for synthetic data.
+`private_notes` remains synthetic. Access uses immutable `access_submissions`
+and read-only `access_history`; credentials and administrator identities are never replicated.
 Each partition's Durable Object serializes D1 sync rounds. R2 holds private
 bootstrap segments; it is separate from the public assets bucket.
 
@@ -71,8 +72,37 @@ Its versioned `D1ServerStorage.ensureSchema`/`migrateSchema` owns internal SQL
 migrations; the schema is versioned in `src/schema.ts`. The integration test
 applies that migration twice before sending requests. There is no HTTP `/setup`
 endpoint. Private APIs use `/api/requests`, `/api/profile`, `/api/devices` and
-`/api/admin/{codes,permissions}`; their tables are not synced.
+`/api/admin/{codes,permissions}`. Access-request mutations atomically enqueue
+sanitized history snapshots through D1 triggers. The partition coordinator publishes
+these snapshots through Syncular; its durable reactions apply queued submissions
+through the same idempotent validation/uniqueness path as HTTP. Maintenance runs
+after successful POSTs and on the minute cron. External clients cannot publish
+history, change an existing submission, or supply its server-owned receipt.
 Versioned SQL migrations run before production deployment.
+
+## Native offline consumers
+
+`src/schema.ts` is the wire schema. After changing it, run
+`pnpm --filter @mymada/backend exec node scripts/client-schema.ts --write`;
+`backend:check` rejects a stale Android schema asset.
+
+The reusable Android `AppSync` runtime owns per-identity replicas, Firebase header
+refresh, foreground sockets, reconnect retries and a network-constrained persisted
+JobScheduler job. Register a feature's `ReplicaSpec`, then implement its row decoding
+and mutations in a feature adapter. `SyncReplica` owns the native client/event pump.
+Chat and dictionary can reuse these layers; each still needs its own schema,
+server authorization and conflict rules.
+
+First-time anonymous identity creation requires connectivity. Once established,
+submissions commit to the native SQLite outbox and history reads from the local
+replica, including after process restart. “Queued” is not server acceptance.
+Approval and credential redemption remain server-authoritative; offline rows
+cannot approve a request. Background retries follow Android's scheduling limits.
+
+For native wire acceptance, install the app/test APKs on an owned isolated emulator,
+allow guest loopback only, and run `NATIVE_SYNC_SERIAL=emulator-PORT ADB=/path/to/adb
+pnpm backend:test`. The optional test uses adb reverse to the built Worker's
+ephemeral Miniflare fixture, mocked Firebase and disposable local D1—not production.
 
 ## Configuration and acceptance boundary
 

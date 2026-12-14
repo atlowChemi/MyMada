@@ -49,7 +49,7 @@ codes.post('/:id/review', async (c) => {
   // Conditional UPDATE and dependent INSERTs share one D1 transaction.
   const statements = [
     c.env.DB.prepare(`UPDATE access_requests SET status=?,reviewed_at=?,reviewed_by=?,
-    decision_reason=?,issued_at=?,expires_at=? WHERE id=? AND status='pending' AND ${hasGrant}`).bind(
+    decision_reason=?,issued_at=?,expires_at=? WHERE id=? AND status='pending' AND ${hasGrant} RETURNING id`).bind(
       body.decision,
       now,
       uid,
@@ -70,7 +70,7 @@ codes.post('/:id/review', async (c) => {
     );
   }
   const results = await c.env.DB.batch(statements);
-  if (results[0]!.meta.changes !== 1) {
+  if (results[0]!.results.length !== 1) {
     await requireGrant(c.env.DB, uid, 'codes:approve');
     const current = await c.env.DB.prepare(
       `SELECT ${columns}, reviewed_by FROM access_requests WHERE id=?`,

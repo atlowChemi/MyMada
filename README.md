@@ -51,8 +51,8 @@ owned disposable emulator for development.
 
 ### Access requests and activation
 
-The app uses silent Firebase anonymous authentication and the private
-`/api/requests` API. `-PbackendUrl=https://<host>` selects an HTTPS backend origin
+The app uses silent Firebase anonymous authentication, native Syncular request/history
+replicas and online redemption through `/api/requests`. `-PbackendUrl=https://<host>` selects an HTTPS backend origin
 and the matching `/activate` App Link host; the default is the production Worker.
 Changing this URL does not isolate the Firebase SDKs: use separately authorized
 nonproduction Firebase configuration for live staging checks.
@@ -67,8 +67,9 @@ POST, never GET or push payloads. The backend serves `/.well-known/assetlinks.js
 for the production package and maintainer-supplied Play signing fingerprint;
 debug signing is deliberately excluded. Deploy the association on the configured
 link host before verifying OS link handling with a Play-signed build.
-Request/history tables are private HTTP resources, not Syncular tables; the
-standalone Syncular binding is not needed for these endpoints.
+After initial identity setup, submissions queue durably offline and private history
+is available from the local replica. Shared sync ownership, authentication and
+Android scheduling are described in [the backend guide](services/backend/README.md#native-offline-consumers).
 
 ## Maintainer references
 

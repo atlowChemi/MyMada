@@ -17,6 +17,9 @@ import { compileSchema, D1ServerStorage } from '@syncular/server';
 import { schema } from '../src/schema.ts';
 import { testAccessApi } from './access.ts';
 import { testDelivery } from './delivery.ts';
+import { testAccessSync } from './access-sync.ts';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 
 await test('built Worker identity isolation', { concurrency: true }, async (t) => {
   const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: true });
@@ -127,6 +130,17 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
   });
   try {
     const db = await mf.getD1Database('DB');
+    for (const file of (await readdir('migrations'))
+      .filter((name) => name.endsWith('.sql'))
+      .sort()) {
+      const sql = await readFile(`migrations/${file}`, 'utf8');
+      for (const statement of sql
+        .replace(/^--.*$/gm, '')
+        .trim()
+        .split(/\n\s*\n/)) {
+        await db.prepare(statement).run();
+      }
+    }
     await t.test(
       'App Link association trusts only the supplied Play signer and installed package',
       async () => {
@@ -149,7 +163,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     );
     const storage = new D1ServerStorage(db);
     const compiled = compileSchema(schema);
-    assert.equal((await storage.migrateSchema(compiled)).complete, true);
+    assert.equal((await storage.migrateSchema(compiled, { maxStatements: 1000 })).complete, true);
     assert.equal((await storage.migrateSchema(compiled)).complete, true);
     await storage.touchPartition('synthetic-v1', 0, 'test-epoch');
     const token = (sub: string, authTime = Math.floor(Date.now() / 1000) - 60) =>
@@ -206,7 +220,53 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
       assert.deepEqual(await response.json(), { uid });
     }
     assert.equal((await mf.dispatchFetch('https://backend/api/unknown')).status, 404);
+    await testAccessSync(t, mf, token);
     await testAccessApi(t, mf, token);
+    if (process.env.NATIVE_SYNC_SERIAL)
+      await t.test('native Android binding reconnects through the built Worker', async () => {
+        const adb = process.env.ADB ?? 'adb';
+        const serial = process.env.NATIVE_SYNC_SERIAL!;
+        if (!serial.startsWith('emulator-')) throw new Error('Use an owned isolated emulator');
+        const run = promisify(execFile);
+        const url = await mf.ready;
+        await run(adb, ['-s', serial, 'reverse', 'tcp:19090', `tcp:${url.port}`]);
+        try {
+          const { stdout } = await run(
+            adb,
+            [
+              '-s',
+              serial,
+              'shell',
+              'am',
+              'instrument',
+              '-w',
+              '--no-window-animation',
+              '-e',
+              'class',
+              'atlow.chemi.mymada.integrations.AccessSyncOfflineTest#nativeTransportRefreshesCredentialsAndPersistsServerHistory',
+              '-e',
+              'nativeSyncUrl',
+              'http://127.0.0.1:19090/access',
+              '-e',
+              'nativeSyncBearer',
+              await token('native-owner'),
+              'atlow.chemi.mymada.debug.test/androidx.test.runner.AndroidJUnitRunner',
+            ],
+            { timeout: 120000 },
+          );
+          assert.match(stdout, /OK \(1 test\)/, stdout);
+          assert.equal(
+            (await db
+              .prepare(
+                "SELECT count(*) n FROM access_requests WHERE installation_uid='native-owner'",
+              )
+              .first<{ n: number }>())!.n,
+            1,
+          );
+        } finally {
+          await run(adb, ['-s', serial, 'reverse', '--remove', 'tcp:19090']);
+        }
+      });
     await t.test('activation delivery and redemption', { concurrency: true }, (t) =>
       testDelivery(t, mf, token, serviceAccount),
     );
@@ -215,7 +275,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
         wireVersion: PROTOCOL_WIRE_VERSION,
         msgKind: 'request',
         frames: [
-          { type: 'REQ_HEADER', clientId, schemaVersion: 1, logEpoch: 'test-epoch' },
+          { type: 'REQ_HEADER', clientId, schemaVersion: schema.version, logEpoch: 'test-epoch' },
           ...frames,
         ],
       });
@@ -374,7 +434,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
         {
           type: 'REQ_HEADER',
           clientId: 'alice-reader',
-          schemaVersion: 1,
+          schemaVersion: schema.version,
           logEpoch: 'test-epoch',
         },
         push('alice', 'revoked-socket', 'forbidden'),

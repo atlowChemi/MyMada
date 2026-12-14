@@ -38,11 +38,15 @@ fun ActivationRequestScreen(busy: Boolean, requests: List<AccessRequest> = empty
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Text(stringResource(R.string.accessOfflineHistory))
             TextButton(onClick = refresh, enabled = !busy, modifier = Modifier.testTag("activation-history-refresh")) {
                 Text(stringResource(R.string.accessRefresh))
             }
             requests.forEach { request ->
                 val status = when (request.state) {
+                    "queued" -> R.string.accessQueued
+                    "duplicate" -> R.string.accessDuplicate
+                    "invalid" -> R.string.accessInvalidRequest
                     "pending" -> R.string.accessPending
                     "approved" -> R.string.accessApproved
                     "rejected" -> R.string.accessRejected
@@ -53,7 +57,7 @@ fun ActivationRequestScreen(busy: Boolean, requests: List<AccessRequest> = empty
                 Text(request.email)
                 Text(request.name)
                 Text(request.reason)
-                Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(request.createdAt)))
+                if (request.createdAt > 0) Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(request.createdAt)))
                 request.decisionReason?.let { Text(it) }
                 request.expiresAt?.let {
                     Text(stringResource(R.string.accessExpires, java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))))

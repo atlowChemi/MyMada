@@ -15,6 +15,12 @@ import { devices } from './devices.ts';
 import { activation } from './activation.ts';
 import { deliverPending } from './delivery.ts';
 import type { ApiBindings } from './http.ts';
+import {
+  accessValidators,
+  accessReactions,
+  accessPartition,
+  drainAccessSync,
+} from './access-sync.ts';
 
 interface Env extends AuthConfig, ApiBindings {
   DB: D1Database;
@@ -28,12 +34,17 @@ const config = (env: Env, storage: D1ServerStorage) => ({
   storage,
   segments: new R2SegmentStore(env.SEGMENTS),
   resolveScopes: resolveScopes(env),
+  validators: accessValidators,
+  reactionPlanner: accessReactions,
 });
 
 export class Coordinator {
   private readonly host: SyncularRealtimeHost;
   private readonly refresh: () => Promise<void>;
-  constructor(state: DurableObjectState, env: Env) {
+  constructor(
+    state: DurableObjectState,
+    private readonly env: Env,
+  ) {
     this.host = new SyncularRealtimeHost(state, env.DB, {
       syncConfig: (storage) => config(env, storage),
     });
@@ -45,10 +56,22 @@ export class Coordinator {
       },
       { waitUntil: (promise) => state.waitUntil(promise) },
     );
-    this.refresh = () => notifier.refreshScopes('synthetic-v1');
+    this.refresh = async () => {
+      await notifier.refreshScopes('synthetic-v1');
+      await notifier.refreshScopes(accessPartition);
+    };
   }
   async fetch(request: Request) {
     await this.refresh();
+    if (new URL(request.url).pathname === '/_internal/access-drain') {
+      await this.host.serialized((contextFor) =>
+        drainAccessSync(
+          this.env,
+          contextFor({ partition: accessPartition, actorId: 'access-publisher' }),
+        ),
+      );
+      return new Response(null, { status: 204 });
+    }
     return this.host.fetch(request);
   }
   async webSocketMessage(ws: WebSocket, message: ArrayBuffer | string) {
@@ -71,22 +94,39 @@ export class Coordinator {
   }
 }
 
-const sync = createWorkersFetchHandler<Env>({
-  config: (env) => ({
-    config: config(env, new D1ServerStorage(env.DB)),
-    authenticate: (request) => authenticate(request, env),
-  }),
-  realtime: (env) => ({
-    namespace: env.COORDINATOR,
-    authenticate: async (request) => {
-      const identity = await authenticate(request, env);
-      const clientId = new URL(request.url).searchParams.get('clientId');
-      return identity && clientId ? { ...identity, clientId } : undefined;
-    },
-  }),
-});
+const syncHandler = (partition: string) =>
+  createWorkersFetchHandler<Env>({
+    config: (env) => ({
+      config: config(env, new D1ServerStorage(env.DB)),
+      authenticate: async (request) => {
+        const identity = await authenticate(request, env);
+        return identity ? { ...identity, partition } : null;
+      },
+    }),
+    realtime: (env) => ({
+      namespace: env.COORDINATOR,
+      authenticate: async (request) => {
+        const identity = await authenticate(request, env);
+        const clientId = new URL(request.url).searchParams.get('clientId');
+        return identity && clientId ? { ...identity, partition, clientId } : undefined;
+      },
+    }),
+  });
+const sync = syncHandler('synthetic-v1');
+const accessSync = syncHandler(accessPartition);
+const wakeAccessSync = async (env: Env) => {
+  const result = await env.COORDINATOR.get(env.COORDINATOR.idFromName(accessPartition)).fetch(
+    'https://coordinator/_internal/access-drain',
+  );
+  if (!result.ok) throw new Error('Access sync maintenance failed');
+};
 
 const app = new Hono<{ Bindings: Env }>();
+app.all('/access/*', (c) => {
+  const url = new URL(c.req.url);
+  url.pathname = url.pathname.slice('/access'.length);
+  return accessSync(new Request(url, c.req.raw), c.env, c.executionCtx);
+});
 app.get('/.well-known/assetlinks.json', (context) =>
   context.json([
     {
@@ -124,8 +164,13 @@ app.get('/activate', (c) => {
 app.all('*', (context) => sync(context.req.raw, context.env, context.executionCtx));
 
 export default {
-  fetch: app.fetch,
+  fetch: async (request: Request, env: Env, ctx: ExecutionContext) => {
+    const response = await app.fetch(request, env, ctx);
+    if (request.method === 'POST' && response.ok) ctx.waitUntil(wakeAccessSync(env));
+    return response;
+  },
   scheduled: (_event: ScheduledController, env: Env, ctx: ExecutionContext) => {
     ctx.waitUntil(deliverPending(env));
+    ctx.waitUntil(wakeAccessSync(env));
   },
 };

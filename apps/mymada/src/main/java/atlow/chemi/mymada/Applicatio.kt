@@ -24,6 +24,8 @@ class Applicatio : Application() {
     }
     override fun onCreate() {
         super.onCreate()
+        atlow.chemi.mymada.sync.AppSync.register(atlow.chemi.mymada.integrations.AccessSync.spec)
+        atlow.chemi.mymada.sync.AppSync.install(this)
         atlow.chemi.mymada.documents.PublicAssets.refresh()
         registerActivityLifecycleCallbacks(LocaleRefresh)
         registerActivityLifecycleCallbacks(DetectionStatus)
@@ -31,6 +33,7 @@ class Applicatio : Application() {
             object : android.net.ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: android.net.Network) {
                     atlow.chemi.mymada.integrations.DeviceRegistration.retry(this@Applicatio)
+                    atlow.chemi.mymada.sync.AppSync.refresh(this@Applicatio)
                 }
             })
         registerActivityLifecycleCallbacks(atlow.chemi.mymada.integrations.SdkAnalytics { name, parameters ->

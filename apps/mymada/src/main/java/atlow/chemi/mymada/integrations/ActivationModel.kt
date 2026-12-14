@@ -9,6 +9,9 @@ import java.util.UUID
 
 /** Small SDK seam for deterministic failure/acknowledgement tests; no test switches in release UI. */
 interface ActivationBackend {
+    val queuesOffline: Boolean get() = false
+    fun refresh() {}
+    fun observe(changed: () -> Unit): java.io.Closeable = java.io.Closeable {}
     fun token(): Task<String>
     fun request(payload: Map<String, Any>): Task<String>
     fun activate(key: String, code: String): Task<ActivationContract.Result>
@@ -20,7 +23,7 @@ interface ActivationBackend {
 class ActivationModel(application: Application) : AndroidViewModel(application) {
     companion object {
         /** Allows cold-entry instrumentation to inject before onCreate consumes an intent. */
-        internal var backendFactory: (Application) -> ActivationBackend = ::FirebaseActivationBackend
+        internal var backendFactory: (Application) -> ActivationBackend = ::SyncActivationBackend
     }
     internal var backend: ActivationBackend = backendFactory(application)
     data class State(val busy: Boolean = false, val message: Int = 0, val activated: Boolean = false, val code: String = "")
@@ -34,6 +37,13 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
     private var historyLoading = false
     private var historyRequested = false
     private var revision = 0
+    private var observation: java.io.Closeable? = null
+
+    fun watchHistory() {
+        if (observation == null) observation = backend.observe { loadHistory(false) }
+        loadHistory()
+    }
+    override fun onCleared() { observation?.close() }
 
     fun dismiss() { state.value = State(); nextEntry() }
     fun enter(code: String?, key: String?) {
@@ -121,7 +131,7 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
             if (task.isSuccessful) {
                 preferences.edit().putString(ActivationContract.REQUEST_KEY, task.result)
                     .remove("accessSubmission").remove("accessSubmissionId").apply()
-                state.value = State(message = R.string.requestGood)
+                state.value = State(message = if (backend.queuesOffline) R.string.accessQueued else R.string.requestGood)
                 loadHistory()
             } else {
                 val error = task.exception as? AccessApiException
@@ -135,7 +145,7 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun loadHistory() {
+    fun loadHistory(refresh: Boolean = true) {
         if (state.value?.busy == true || historyLoading) { historyRequested = true; return }
         historyRequested = false
         historyLoading = true
@@ -148,6 +158,7 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
             }
             if (historyRequested) loadHistory()
         }
+        if (refresh) backend.refresh()
     }
 
     private fun acceptHistory(rows: List<AccessRequest>) {

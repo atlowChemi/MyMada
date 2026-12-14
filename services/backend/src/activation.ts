@@ -155,11 +155,16 @@ activation.post('/:id/redeem', async (c) => {
       WHERE id=? AND installation_uid=? AND status='approved' AND activated_at IS NULL
       AND expires_at>unixepoch('subsec')*1000 AND EXISTS (
         SELECT 1 FROM activation_credentials WHERE request_id=id AND consumed_at IS NULL
-        AND ${field}=? ${manual ? 'AND failed_attempts<5' : ''})`).bind(now, id, uid, verifier),
+        AND ${field}=? ${manual ? 'AND failed_attempts<5' : ''}) RETURNING id`).bind(
+      now,
+      id,
+      uid,
+      verifier,
+    ),
     c.env.DB.prepare(`UPDATE activation_credentials SET consumed_at=?
       WHERE request_id=? AND consumed_at IS NULL AND changes()=1`).bind(now, id),
   ]);
-  if (results[1]!.meta.changes !== 1) {
+  if (results[1]!.results.length !== 1) {
     const own = await c.env.DB.prepare(
       'SELECT id FROM access_requests WHERE id=? AND installation_uid=?',
     )

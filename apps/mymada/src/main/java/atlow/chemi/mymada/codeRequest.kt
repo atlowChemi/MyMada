@@ -52,7 +52,7 @@ class codeRequest : AppCompatActivity() {
         }
         model.state.observe(this) { ui.value = it }
         model.requests.observe(this) { history.value = it }
-        if (savedInstanceState == null && intent.getBooleanExtra("refreshAccess", false)) model.loadHistory()
+        model.watchHistory()
         if (savedInstanceState == null) RequestDialog().show(supportFragmentManager, "request-disclaimer")
     }
     override fun onNewIntent(intent: Intent) {

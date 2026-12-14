@@ -25,6 +25,7 @@ import java.io.File
 
 /** Offline client fixtures only: no Firebase SDK writes, FCM delivery or WhatsApp launch. */
 class FirebaseClientLocalAcceptanceTest {
+    @get:org.junit.Rule val offlineIdentity = OfflineActivationRule()
     @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext

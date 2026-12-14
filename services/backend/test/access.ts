@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile, readdir } from 'node:fs/promises';
 import type { TestContext } from 'node:test';
 import type { Miniflare } from 'miniflare';
 import { requireGrant } from '../src/access.ts';
@@ -10,15 +9,6 @@ export async function testAccessApi(
   token: (uid: string) => Promise<string>,
 ) {
   const db = await mf.getD1Database('DB');
-  for (const file of (await readdir('migrations')).filter((name) => name.endsWith('.sql')).sort()) {
-    const sql = await readFile(`migrations/${file}`, 'utf8');
-    for (const statement of sql
-      .replace(/^--.*$/gm, '')
-      .trim()
-      .split(/\n\s*\n/)) {
-      await db.prepare(statement).run();
-    }
-  }
   const all = [
     'codes:view',
     'codes:approve',

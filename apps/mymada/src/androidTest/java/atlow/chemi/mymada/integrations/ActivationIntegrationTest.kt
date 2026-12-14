@@ -41,6 +41,7 @@ import java.util.concurrent.TimeUnit
 
 /** Run only on the owned offline emulator. All backend outcomes here are fixtures, not live delivery. */
 class ActivationIntegrationTest {
+    @get:Rule val offlineIdentity = OfflineActivationRule()
     @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext

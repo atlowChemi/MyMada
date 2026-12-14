@@ -29,6 +29,11 @@ on:
 
 permissions:
   contents: read
+  packages: read
+
+env:
+  GITHUB_ACTOR: ${{ github.actor }}
+  GITHUB_TOKEN: ${{ github.token }}
 
 concurrency:
   group: release-baseline-${{ github.event.pull_request.number || github.ref }}

@@ -13,7 +13,7 @@ data class AccessRequest(
     val decisionReason: String? = null,
     val expiresAt: Long? = null,
 ) {
-    val active get() = state in setOf("pending", "approved", "activated")
+    val active get() = state in setOf("queued", "pending", "approved", "activated")
 }
 
 internal object ActivationLink {
