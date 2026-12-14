@@ -29,7 +29,7 @@ codes.post('/:id/review', async (c) => {
   const id = c.req.param('id');
   const body = object(await c.req.json(), ['decision', 'reason']);
   if (body.decision !== 'approved' && body.decision !== 'rejected') fail(400, 'invalid_decision');
-  const reason = body.reason === undefined ? null : text(body.reason, 2000, true);
+  const reason = body.reason === undefined ? null : text(body.reason, 2000, { multiline: true });
   const row = await c.env.DB.prepare(
     `SELECT ${columns}, reviewed_by FROM access_requests WHERE id=?`,
   )

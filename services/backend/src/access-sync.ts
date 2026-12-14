@@ -53,7 +53,7 @@ export const accessValidators: ValidatorRegistry = {
     try {
       if (!uuid.test(text(row.id, 36)) || row.owner_id !== ctx.actorId) throw new Error();
       text(row.name, 200);
-      text(row.reason, 2000, true);
+      text(row.reason, 2000, { multiline: true });
       if (!/^[^\s@<>,;:"\\]+@[^\s@<>,;:"\\]+\.[^\s@<>,;:"\\]+$/.test(text(row.email, 254)))
         throw new Error();
       if (

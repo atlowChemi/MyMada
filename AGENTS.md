@@ -19,6 +19,9 @@
   its durable instructions change, not to narrate the implementation.
 - Do not add Python tooling to this repository. Prefer Android/Kotlin tests and
   standard Android SDK/NDK tools. Do not introduce new Java application code.
+- Avoid positional boolean mode flags. Prefer named options where supported:
+  TypeScript `{ multiline = false }: { multiline?: boolean } = {}` and calls
+  with `{ multiline: true }`; use named arguments in Kotlin.
 
 ## Verification and device work
 

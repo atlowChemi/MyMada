@@ -23,7 +23,7 @@ export async function submitRequest(db: D1Database, uid: string, input: unknown)
   if (!uuid.test(id)) fail(400, 'invalid_request_id');
   const name = text(body.name, 200);
   const email = text(body.email, 254);
-  const reason = text(body.reason, 2000, true);
+  const reason = text(body.reason, 2000, { multiline: true });
   if (!/^[^\s@<>,;:"\\]+@[^\s@<>,;:"\\]+\.[^\s@<>,;:"\\]+$/.test(email)) fail(400, 'invalid_email');
   const existing = async () => {
     const row = await db
