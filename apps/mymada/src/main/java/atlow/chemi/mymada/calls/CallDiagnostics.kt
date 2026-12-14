@@ -20,7 +20,7 @@ internal object CallDiagnostics {
     fun next(): Long = if (BuildConfig.DEBUG) sequence.incrementAndGet() else 0
 
     fun relevant(pack: String?, ownPackage: String): Boolean = pack == ownPackage ||
-        pack == "atlow.mymadaadmin" || pack?.contains("mdaemergency") == true || pack?.contains("mda.health") == true
+        CallParser.isSourcePackage(pack)
 
     fun hash(value: String?): String = if (value == null) "absent" else MessageDigest.getInstance("SHA-256")
         .digest("$salt\u0000$value".toByteArray()).take(8).joinToString("") { "%02x".format(it) }
