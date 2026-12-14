@@ -4,6 +4,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CallDiagnosticsTest {
+    @Test fun sourcePackagesMatchParserButOwnNotificationsAreDiagnosticsOnly() {
+        val ownPackage = "atlow.chemi.mymada.debug"
+        val sources = listOf("com.groboot.mdaemergency", "com.mda.health", "atlow.mymadaadmin",
+            "prefix.mdaemergency.suffix", "prefix.mda.health.suffix")
+        for (pack in sources) {
+            assertNotNull(pack, CallParser.parse(true, pack, "*New Event*", "test"))
+            assertTrue(pack, CallDiagnostics.relevant(pack, ownPackage))
+            assertNull("Disabled detection: $pack", CallParser.parse(false, pack, "*New Event*", "test"))
+        }
+        for (pack in listOf(null, "", "unrelated.chat", "atlow.mymadaadmin.fake", "COM.MDA.HEALTH")) {
+            assertNull(CallParser.parse(true, pack, "*New Event*", "test"))
+            assertFalse(CallDiagnostics.relevant(pack, ownPackage))
+        }
+        assertTrue(CallDiagnostics.relevant(ownPackage, ownPackage))
+        assertNull(CallParser.parse(true, ownPackage, "*New Event*", "test"))
+    }
+
     @Test fun metadataNeverRendersValuesAndHashesAreStableOnlyWithinTheProcess() {
         val privateText = "PRIVATE_LOCATION_NAME_PHONE_TOKEN"
         assertEquals("present=true,type=String,len=${privateText.length}", CallDiagnostics.shape(true, privateText))
