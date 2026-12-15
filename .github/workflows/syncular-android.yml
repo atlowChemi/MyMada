@@ -21,6 +21,11 @@ on:
         description: Force a native rebuild even when the committed input hash matches
         type: boolean
         default: false
+      size_profile:
+        description: Measurement-only Rust profile (s/z enable fat LTO and one codegen unit)
+        type: choice
+        options: [production, s, z]
+        default: production
 
 permissions:
   contents: read
@@ -55,7 +60,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.required == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     outputs:
       rebuild: ${{ steps.native.outputs.rebuild }}
     steps:
@@ -72,7 +77,7 @@ jobs:
       - name: Select native build from pinned inputs
         id: native
         env:
-          FORCE_NATIVE_REBUILD: ${{ inputs.rebuild_native }}
+          FORCE_NATIVE_REBUILD: ${{ inputs.rebuild_native || inputs.size_profile == 's' || inputs.size_profile == 'z' }}
         run: |
           ./gradlew :syncular-android:selectNativeBuild "-PforceNativeRebuild=$FORCE_NATIVE_REBUILD" --no-daemon
           cat packages/syncular-android/build/native-selection.properties >> "$GITHUB_OUTPUT"
@@ -85,6 +90,7 @@ jobs:
         if: steps.native.outputs.rebuild == 'true'
         env:
           CARGO_BUILD_JOBS: '2'
+          SIZE_PROFILE: ${{ inputs.size_profile || 'production' }}
         run: |
           bash .github/scripts/install-sdk.sh
           sdkmanager 'ndk;30.0.16248370'
@@ -96,8 +102,33 @@ jobs:
           git -C "$SYNCULAR_SOURCE" remote add origin https://github.com/syncular/syncular.git
           git -C "$SYNCULAR_SOURCE" fetch --depth=1 origin 60c0851d20fdd3b8342b859f3d9f9c0a6799d2f8
           git -C "$SYNCULAR_SOURCE" checkout --detach FETCH_HEAD
+          case "$SIZE_PROFILE" in
+            production) ;;
+            s|z)
+              export CARGO_PROFILE_RELEASE_OPT_LEVEL="$SIZE_PROFILE"
+              export CARGO_PROFILE_RELEASE_LTO=fat
+              export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
+              ;;
+            *) exit 1 ;;
+          esac
           bash packages/syncular-android/build-native.sh
           ./gradlew :syncular-android:bundleNativeLibraries -PsyncularNativeSource=local --no-daemon
+          {
+            echo "profile=$SIZE_PROFILE"
+            git rev-parse HEAD
+            git -C "$SYNCULAR_SOURCE" rev-parse HEAD
+            rustc -Vv
+            cat "$ANDROID_NDK_HOME/source.properties"
+            env | sort | grep '^CARGO_' || true
+            echo 'gzip bytes are a compression proxy, not APK/device download estimates'
+            for library in packages/syncular-android/build/native/*/*.so; do
+              sha256sum "$library"
+              wc -c "$library"
+              printf 'gzip bytes: '
+              gzip -n -9 -c "$library" | wc -c
+              "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-size" -A "$library"
+            done
+          } > packages/syncular-android/build/native-bundle/size-report.txt
       - name: Install Android SDK
         if: steps.native.outputs.rebuild != 'true'
         run: bash .github/scripts/install-sdk.sh
@@ -133,6 +164,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - image: '24'
@@ -181,7 +213,7 @@ jobs:
           path: binding-tests.txt
 
   publish:
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && needs.build.outputs.rebuild == 'true'
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && needs.build.outputs.rebuild == 'true' && (inputs.size_profile == '' || inputs.size_profile == 'production')
     needs: [build, runtime]
     runs-on: ubuntu-24.04
     concurrency:
