@@ -28,6 +28,19 @@ Dir.mktmpdir do |dir|
 end
 
 workflow = YAML.load_file('.github/workflows/android-build.yml')
+jobs = workflow.fetch('jobs')
+build_setup = jobs.fetch('build').fetch('steps').find { |s| s.fetch('uses', '').start_with?('gradle/actions/setup-gradle@') }
+abort 'Build must generate dependency graph without another Gradle invocation' unless
+  build_setup.fetch('with')['dependency-graph'] == 'generate-and-upload'
+submission = jobs.fetch('submit-dependencies')
+abort 'Only default-branch pushes may submit dependency graphs' unless
+  submission.fetch('if') == "${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}" &&
+  submission.fetch('needs') == 'build'
+abort 'Submission must consume graphs without running source code or Gradle' unless
+  submission.fetch('steps').size == 1 &&
+  submission.fetch('steps').first.fetch('with')['dependency-graph'] == 'download-and-submit'
+abort 'Graph failures must be visible' unless
+  [build_setup, submission.fetch('steps').first].all? { |s| s.fetch('with')['dependency-graph-continue-on-failure'] == false }
 steps = workflow.fetch('jobs').fetch('emulator').fetch('steps')
 steps.each do |step|
   step.fetch('run', '').lines.grep(/\.\/gradlew/).each do |line|
