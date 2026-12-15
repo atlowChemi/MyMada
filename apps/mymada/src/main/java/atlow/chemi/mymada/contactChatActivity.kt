@@ -1,30 +1,21 @@
 package atlow.chemi.mymada
 
-import android.content.Context
-import android.content.Intent
 import android.os.Bundle
 import atlow.chemi.mymada.ui.activityContent
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.Toolbar
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.ViewModelProvider
-import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.fragments.fragmentContent
 import atlow.chemi.mymada.integrations.ChatModel
-import atlow.chemi.mymada.settings.DetectionControls
+import atlow.chemi.mymada.settings.DetectionMenuActivity
 import atlow.chemi.mymada.settings.DetectionStateEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 
-class contactChatActivity : AppCompatActivity() {
+class contactChatActivity : DetectionMenuActivity() {
     private lateinit var model: ChatModel
-    private var detection: MenuItem? = null
-    override fun attachBaseContext(base: Context) = super.attachBaseContext(LocalHelper.onAttach(base))
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Resize the weighted conversation above the IME instead of panning the toolbar away.
@@ -34,7 +25,7 @@ class contactChatActivity : AppCompatActivity() {
         val ui = androidx.compose.runtime.mutableStateOf(model.state.value!!)
         activityContent {
             DetectionStateEffect(getSharedPreferences("Settings", 0)) { enabled ->
-                detection?.let { DetectionControls.render(it, enabled) }
+                renderDetection(enabled)
             }
             atlow.chemi.mymada.integrations.IntegrationTheme {
                 var emptyMessage by rememberSaveable { mutableStateOf(false) }
@@ -68,20 +59,6 @@ class contactChatActivity : AppCompatActivity() {
         if (supportFragmentManager.findFragmentByTag("chat-name") != null) return
         ChatDialog().apply { arguments = Bundle().apply { putBoolean("name", true); putBoolean("cancelable", cancelable) } }
             .show(supportFragmentManager, "chat-name")
-    }
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.popup_menu, menu)
-        detection = menu.findItem(R.id.one).apply {
-            isCheckable = true
-            DetectionControls.render(this, getSharedPreferences("Settings", 0).getBoolean("Mapp", false))
-        }
-        return true
-    }
-    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
-        android.R.id.home -> { finish(); true }
-        R.id.one -> { DetectionControls.toggle(this, item); true }
-        R.id.action_settings -> { startActivity(Intent(this, SettingsPage::class.java)); true }
-        else -> super.onOptionsItemSelected(item)
     }
     class ChatDialog : DialogFragment() {
         private var submitted: String? = null

@@ -71,6 +71,8 @@ SOURCE_HOSTS = {
   'MokedPage.kt' => %w[MokedPage],
   'contactChatActivity.kt' => %w[contactChatActivity],
   'codeRequest.kt' => %w[codeRequest],
+  'settings/DetectionMenuActivity.kt' => %w[HomePage InfoActivityKt PrivacyActivity contactChatActivity codeRequest],
+  'privacy/PrivacyDetectionActivity.kt' => %w[PrivacyActivity],
   # Include the native-menu observers and shared actions introduced by #224/#225.
   'settings/DetectionStateEffect.kt' => HOST_LANES.keys,
   'ui/ScreenToolbar.kt' => %w[HomePage InfoActivityKt PrivacyActivity UtillitiesAndTools SettingsPage MokedPage]
@@ -328,6 +330,8 @@ def self_test(lanes)
     end
   end
   {
+    'DetectionMenuActivity' => ['settings/DetectionMenuActivity.kt',
+      %w[HomePage.kt InfoActivityKt.kt privacy/PrivacyActivity.kt contactChatActivity.kt codeRequest.kt]],
     'DetectionStateEffect' => ['settings/DetectionStateEffect.kt',
       %w[InfoActivityKt.kt home/HomeContent.kt privacy/PrivacyActivity.kt MokedPage.kt
         tools/ToolsWindow.kt contactChatActivity.kt codeRequest.kt]],
@@ -349,6 +353,13 @@ def self_test(lanes)
     next unless File.read(file).match?(/\bdev\.mymada\.ui\.(?:HomeLayout|HomeTile)\b/)
     check.call(file == main + 'home/HomeContent.kt',
       "New shared Home UI consumer needs a lane mapping: #{file}")
+  end
+  menu_lanes, = select_lanes(lanes, [main + 'settings/DetectionMenuActivity.kt'])
+  %w[HomePage InfoActivityKt PrivacyActivity contactChatActivity codeRequest].each do |host|
+    HOST_LANES.fetch(host).each do |name|
+      check.call(menu_lanes.select { |lane| lane['case'] == name } == lanes.select { |lane| lane['case'] == name },
+        "Shared detection menu lost #{host} lane #{name}")
+    end
   end
   Dir.glob("#{android_test}**/*Test.kt").each do |file|
     next unless File.read(file).include?('assertNativeDetectionUpdates(')

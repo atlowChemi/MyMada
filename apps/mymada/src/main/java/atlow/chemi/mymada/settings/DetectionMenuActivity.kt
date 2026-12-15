@@ -1,4 +1,4 @@
-package atlow.chemi.mymada.privacy
+package atlow.chemi.mymada.settings
 
 import android.content.Context
 import android.content.Intent
@@ -8,14 +8,17 @@ import androidx.appcompat.app.AppCompatActivity
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.SettingsPage
 import atlow.chemi.mymada.helpers.LocalHelper
-import atlow.chemi.mymada.settings.DetectionControls
 
-abstract class PrivacyDetectionActivity : AppCompatActivity() {
+/** Shared callbacks for native menus and the Compose toolbars' compatibility menus. */
+abstract class DetectionMenuActivity : AppCompatActivity() {
     private var detection: MenuItem? = null
     override fun attachBaseContext(base: Context) = super.attachBaseContext(LocalHelper.onAttach(base))
     override fun onResume() {
         super.onResume()
-        detection?.let { DetectionControls.render(it, getSharedPreferences("Settings", 0).getBoolean("Mapp", false)) }
+        renderDetection(getSharedPreferences("Settings", 0).getBoolean("Mapp", false))
+    }
+    protected fun renderDetection(enabled: Boolean) {
+        detection?.let { DetectionControls.render(it, enabled) }
     }
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.popup_menu, menu)

@@ -1,26 +1,18 @@
 package atlow.chemi.mymada
 
-import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import atlow.chemi.mymada.ui.activityContent
-import android.view.Menu
-import android.view.MenuItem
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.Toolbar
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.ViewModelProvider
-import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.fragments.fragmentContent
 import atlow.chemi.mymada.integrations.ActivationModel
 import atlow.chemi.mymada.integrations.IntegrationErrorDialog
-import atlow.chemi.mymada.settings.DetectionControls
+import atlow.chemi.mymada.settings.DetectionMenuActivity
 import atlow.chemi.mymada.settings.DetectionStateEffect
 
-class codeRequest : AppCompatActivity() {
+class codeRequest : DetectionMenuActivity() {
     private lateinit var model: ActivationModel
-    private var detection: MenuItem? = null
-    override fun attachBaseContext(base: Context) = super.attachBaseContext(LocalHelper.onAttach(base))
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setTitle(R.string.title_activity_code)
@@ -29,7 +21,7 @@ class codeRequest : AppCompatActivity() {
         val history = androidx.compose.runtime.mutableStateOf(model.requests.value.orEmpty())
         activityContent {
             DetectionStateEffect(getSharedPreferences("Settings", 0)) { enabled ->
-                detection?.let { DetectionControls.render(it, enabled) }
+                renderDetection(enabled)
             }
             atlow.chemi.mymada.integrations.IntegrationTheme {
                 val state = ui.value
@@ -64,20 +56,6 @@ class codeRequest : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         atlow.chemi.mymada.integrations.DeviceRegistration.retry(this)
-    }
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.popup_menu, menu)
-        detection = menu.findItem(R.id.one).apply {
-            isCheckable = true
-            DetectionControls.render(this, getSharedPreferences("Settings", 0).getBoolean("Mapp", false))
-        }
-        return true
-    }
-    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
-        android.R.id.home -> { finish(); true }
-        R.id.one -> { DetectionControls.toggle(this, item); true }
-        R.id.action_settings -> { startActivity(Intent(this, SettingsPage::class.java)); true }
-        else -> super.onOptionsItemSelected(item)
     }
 
     class RequestDialog : DialogFragment() {

@@ -43,6 +43,42 @@ class AboutScreenTest {
     @Test fun englishAboutNavigationAndState() = verifyScreen("en", "Info")
     @Test fun hebrewAboutNavigationAndState() = verifyScreen("he", "אודות")
 
+    @Test fun hardwareMenuSettingsAndCompatibilityUpSurviveRecreation() {
+        val context = instrumentation.targetContext
+        val settings = instrumentation.addMonitor(SettingsPage::class.java.name,
+            android.app.Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null), true)
+        try {
+            for (language in listOf("en", "he")) {
+                instrumentation.runOnMainSync {
+                    atlow.chemi.mymada.helpers.LocalHelper.setLocale(context, language)
+                }
+                ActivityScenario.launch(InfoActivityKt::class.java).use { scenario ->
+                    scenario.recreate()
+                    var title = ""
+                    compose.waitUntil(5_000) {
+                        var focused = false
+                        scenario.onActivity {
+                            title = it.getString(R.string.action_settings)
+                            focused = it.hasWindowFocus()
+                        }
+                        focused
+                    }
+                    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_MENU)
+                    onView(withText(title)).perform(click())
+                    assertEquals(if (language == "en") 1 else 2, settings.hits)
+                    scenario.onActivity {
+                        val menu = androidx.appcompat.widget.PopupMenu(it, View(it)).menu
+                        assertTrue(it.onCreateOptionsMenu(menu))
+                        assertTrue(menu.findItem(R.id.one).isCheckable)
+                        val up = menu.add(0, android.R.id.home, 0, "Up")
+                        assertTrue(it.onOptionsItemSelected(up))
+                        assertTrue(it.isFinishing)
+                    }
+                }
+            }
+        } finally { instrumentation.removeMonitor(settings) }
+    }
+
     @Test fun detectionTracksChangesAcrossPauseAndRecreation() {
         preferences.edit().putBoolean("Mapp", false).commit()
         try {

@@ -1,29 +1,21 @@
 package atlow.chemi.mymada
 
 import android.app.NotificationManager
-import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
-import androidx.appcompat.app.AppCompatActivity
-import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.helpers.MyFirebaseMessagingService
 import atlow.chemi.mymada.helpers.rateUs
 import atlow.chemi.mymada.home.HomeContent
 import atlow.chemi.mymada.home.HomePrompt
-import atlow.chemi.mymada.settings.DetectionControls
+import atlow.chemi.mymada.settings.DetectionMenuActivity
 import atlow.chemi.mymada.permissions.NotificationChannels
 import atlow.chemi.mymada.permissions.PermissionGuide
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.messaging.FirebaseMessaging
 
 /** Preserve the installed launcher, notification channels, and onboarding destinations. */
-class HomePage : AppCompatActivity() {
-    private var detection: MenuItem? = null
+class HomePage : DetectionMenuActivity() {
     private val preferences get() = getSharedPreferences("Settings", 0)
-
-    override fun attachBaseContext(base: Context) = super.attachBaseContext(LocalHelper.onAttach(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,27 +38,6 @@ class HomePage : AppCompatActivity() {
             !preferences.getBoolean("privacy", false) -> HomePrompt.show(this, R.string.privacyMsg, 0,
                 R.string.title_activity_privacy, Intent(this, PrivacyActivity::class.java), false, 0)
         }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        detection?.let { DetectionControls.render(it, preferences.getBoolean("Mapp", false)) }
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.popup_menu, menu)
-        detection = menu.findItem(R.id.one).apply {
-            isCheckable = true
-            DetectionControls.render(this, preferences.getBoolean("Mapp", false))
-        }
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
-        android.R.id.home -> { finish(); true }
-        R.id.one -> { DetectionControls.toggle(this, item); true }
-        R.id.action_settings -> { startActivity(Intent(this, SettingsPage::class.java)); true }
-        else -> super.onOptionsItemSelected(item)
     }
 
     override fun onNewIntent(intent: Intent) {
