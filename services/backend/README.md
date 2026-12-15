@@ -88,8 +88,10 @@ Versioned SQL migrations run before production deployment.
 
 ## Private dispatch configuration
 
-`GET /api/dispatch/configuration` requires an authenticated installation with a
-redeemed activation. Approval awaiting redemption does not grant access. The
+`GET /api/dispatch/configuration` uses `requireGrant` for `dispatch:read` in
+`user_permissions`, granted by redeemed activation or automatic volunteer detection.
+This grants no administrator management permissions.
+Approval awaiting redemption does not grant access. The
 endpoint reads `dispatch-v1.json` from the private
 `mymada-backend-<mode>-dispatch-config` R2 bucket (`DISPATCH_CONFIG` binding).
 Keep public bucket access disabled. The source of truth is
@@ -114,8 +116,13 @@ Missing or invalid objects return 503. Successful responses include an ETag;
 `If-None-Match` returns 304 only after authentication, authorization and validation.
 Clients retain their last valid private offline copy when refreshing fails.
 
-This endpoint covers redeemed installations. Transparent authorization of existing
-locally unlocked installations is separate migration work in #239.
+`POST /api/dispatch/access` accepts `{ "volunteer": true }` from an authenticated
+installation and idempotently grants `dispatch:read`. Fresh installations detected
+as volunteers and existing unlocked installations use the same background flow,
+without approval or reapplication. Eligibility is client-reported: a modified
+client can make the same assertion. This does not create redeemed activation history.
+Grants remain scoped to the authenticated UID. Redemption grants the same permission
+atomically; the migration backfills previously redeemed installations.
 
 ## Native offline consumers
 

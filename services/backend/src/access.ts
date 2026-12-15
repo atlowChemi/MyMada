@@ -1,6 +1,7 @@
 import { fail } from './http.ts';
 
 export const permissions = [
+  'dispatch:read',
   'codes:view',
   'codes:approve',
   'admin_permissions:view',

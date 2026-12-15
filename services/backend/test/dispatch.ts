@@ -59,6 +59,61 @@ export async function testDispatch(
       }
       assert.equal((await call(null, etag)).status, 401);
       assert.equal((await call('dispatch-other', etag)).status, 403);
+      const grant = async (uid: string | null, body: unknown) =>
+        mf.dispatchFetch('https://backend/api/dispatch/access', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(uid ? { authorization: `Bearer ${await token(uid)}` } : {}),
+          },
+          body: JSON.stringify(body),
+        });
+      assert.equal((await grant(null, { volunteer: true })).status, 401);
+      for (const body of [
+        {},
+        { volunteer: false },
+        { volunteer: 'true' },
+        { volunteer: true, uid: 'dispatch-owner' },
+      ]) {
+        assert.equal((await grant('dispatch-new-volunteer', body)).status, 400);
+      }
+      assert.equal((await call('dispatch-new-volunteer', etag)).status, 403);
+      assert.deepEqual(
+        await Promise.all([
+          grant('dispatch-new-volunteer', { volunteer: true }),
+          grant('dispatch-new-volunteer', { volunteer: true }),
+        ]).then((responses) => responses.map((r) => r.status)),
+        [204, 204],
+      );
+      assert.equal((await call('dispatch-new-volunteer', etag)).status, 304);
+      assert.equal((await call('dispatch-other', etag)).status, 403);
+      assert.equal(
+        (await db
+          .prepare('SELECT count(*) AS n FROM user_permissions WHERE user_uid=?')
+          .bind('dispatch-new-volunteer')
+          .first())!.n,
+        1,
+      );
+      assert.equal(
+        (await db
+          .prepare('SELECT count(*) AS n FROM access_requests WHERE installation_uid=?')
+          .bind('dispatch-new-volunteer')
+          .first())!.n,
+        0,
+      );
+      assert.deepEqual(
+        await db
+          .prepare('SELECT permission FROM user_permissions WHERE user_uid=?')
+          .bind('dispatch-new-volunteer')
+          .all()
+          .then((r) => r.results),
+        [{ permission: 'dispatch:read' }],
+      );
+      await db
+        .prepare("DELETE FROM user_permissions WHERE user_uid=? AND permission='dispatch:read'")
+        .bind('dispatch-new-volunteer')
+        .run();
+      assert.equal((await call('dispatch-new-volunteer', etag)).status, 403);
       const updated = { ...fixture, phones: { ...fixture.phones, dan: '+12025550101' } };
       await bucket.put('dispatch-v1.json', JSON.stringify(updated));
       const changed = await call('dispatch-owner', etag);
