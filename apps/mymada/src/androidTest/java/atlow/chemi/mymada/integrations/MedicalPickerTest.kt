@@ -8,6 +8,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 
 class MedicalPickerTest {
+    @get:org.junit.Rule val configuration = DispatchConfigFixture()
     @get:Rule val compose = createEmptyComposeRule()
     @Test fun realFormOpensCatalogAndRetainsSelectionAcrossSearch() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

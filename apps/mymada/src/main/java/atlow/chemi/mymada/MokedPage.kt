@@ -132,6 +132,15 @@ class MokedPage : AppCompatActivity() {
                         startActivity(Intent(this@MokedPage, SettingsPage::class.java).putExtra("pickMoked", true))
                     }) { Text(getString(R.string.goToSet)) } })
             }
+            if (atlow.chemi.mymada.integrations.DispatchConfiguration.phone(this@MokedPage, 0) == null) {
+                Row(Modifier.fillMaxWidth().background(colorResource(R.color.White)).padding(12.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(getString(R.string.dispatchConfigurationUnavailable), Modifier.weight(1f).testTag("dispatch-configuration-status"))
+                    TextButton(onClick = {
+                        atlow.chemi.mymada.integrations.DispatchConfiguration.retry(application)
+                    }, modifier = Modifier.testTag("dispatch-configuration-retry")) { Text(getString(R.string.dispatchConfigurationRetry)) }
+                }
+            }
             AndroidView(factory = { pager }, modifier = Modifier.fillMaxWidth().weight(1f))
           }
         }

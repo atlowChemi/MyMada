@@ -13,6 +13,8 @@ import java.util.concurrent.TimeUnit
 internal class AccessApiException(val status: Int, val error: String, val request: AccessRequest? = null) :
     Exception("Access request failed ($status, $error)")
 
+internal data class ApiResponse(val status: Int, val etag: String?, val json: JSONObject)
+
 /** Private authenticated API; no client-generated credentials or legacy database access. */
 class FirebaseActivationBackend internal constructor(
     private val application: Application,
@@ -34,7 +36,19 @@ class FirebaseActivationBackend internal constructor(
         return call("PUT", "/api/devices/$id", JSONObject().put("token", token))
     }
 
-    private fun call(method: String, path: String, body: JSONObject? = null): Task<JSONObject> = Tasks.call(executor) {
+    private fun call(method: String, path: String, body: JSONObject? = null): Task<JSONObject> =
+        response(method, path, body).continueWith { task ->
+            if (!task.isSuccessful) throw task.exception ?: IllegalStateException("Request failed")
+            task.result.json
+        }
+
+    internal fun dispatchConfiguration(etag: String?) =
+        response("GET", "/api/dispatch/configuration", etag = etag)
+
+    internal fun requestDispatchAccess() = call("POST", "/api/dispatch/access",
+        JSONObject().put("volunteer", true))
+
+    private fun response(method: String, path: String, body: JSONObject? = null, etag: String? = null): Task<ApiResponse> = Tasks.call(executor) {
         for (refresh in listOf(false, true)) {
             val bearer = Tasks.await(credentials(refresh), 30, TimeUnit.SECONDS)
             val connection = openConnection(URL(BuildConfig.BACKEND_URL + path))
@@ -45,6 +59,7 @@ class FirebaseActivationBackend internal constructor(
                 connection.readTimeout = 15_000
                 connection.setRequestProperty("Authorization", "Bearer $bearer")
                 connection.setRequestProperty("Accept", "application/json")
+                if (etag != null) connection.setRequestProperty("If-None-Match", etag)
                 if (body != null) {
                     connection.doOutput = true
                     connection.setRequestProperty("Content-Type", "application/json")
@@ -52,6 +67,8 @@ class FirebaseActivationBackend internal constructor(
                 }
                 val status = connection.responseCode
                 if (status == 401 && !refresh) continue
+                if (status == 304 && etag != null)
+                    return@call ApiResponse(status, connection.getHeaderField("ETag"), JSONObject())
                 val stream = if (status in 200..299) connection.inputStream else connection.errorStream
                 val bytes = stream?.use {
                     val output = java.io.ByteArrayOutputStream()
@@ -67,7 +84,7 @@ class FirebaseActivationBackend internal constructor(
                 val result = if (bytes.isEmpty()) JSONObject() else JSONObject(String(bytes, Charsets.UTF_8))
                 if (status !in 200..299) throw AccessApiException(status, result.optString("error", "unavailable"),
                     result.optJSONObject("request")?.let(::requestFromJson))
-                return@call result
+                return@call ApiResponse(status, connection.getHeaderField("ETag"), result)
             } finally {
                 connection.disconnect()
             }

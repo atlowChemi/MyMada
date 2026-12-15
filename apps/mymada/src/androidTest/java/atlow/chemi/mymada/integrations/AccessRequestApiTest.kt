@@ -28,9 +28,67 @@ class AccessRequestApiTest {
         override fun getInputStream() = ByteArrayInputStream(response.toByteArray())
         override fun getErrorStream() = inputStream
         override fun getOutputStream() = sent
+        override fun getHeaderField(name: String?) = if (name == "ETag") "\"fixture\"" else null
         override fun connect() {}
         override fun disconnect() { closed = true }
         override fun usingProxy() = false
+    }
+
+    @Test fun detectedVolunteerDownloadsWithoutPriorActivationAndPreservesAtomicCacheAcrossFailures() {
+        val file = java.io.File(app.noBackupFilesDir, "dispatch-test-${java.util.UUID.randomUUID()}.json")
+        val cache = DispatchConfigStore(file)
+        val config = JSONObject().put("version", 1).put("phones", JSONObject(DispatchConfigFixture.phones))
+        val connections = mutableListOf<Connection>()
+        val responses = ArrayDeque(listOf(403 to "{}", 204 to "", 200 to config.toString(),
+            401 to "{}", 304 to "", 503 to "{}", 200 to config.toString().replace("+12025550100", "invalid")))
+        val refreshes = mutableListOf<Boolean>()
+        val backend = FirebaseActivationBackend(app, { refresh -> refreshes += refresh; Tasks.forResult("fixture") }, { url ->
+            val (status, body) = responses.removeFirst()
+            Connection(url, status, body).also { connections += it }
+        })
+        try {
+            assertNull(cache.read())
+            DispatchConfiguration.update(cache, backend)
+            assertEquals("/api/dispatch/access", connections[1].url.path)
+            assertEquals(true, JSONObject(connections[1].sent.toString()).getBoolean("volunteer"))
+            assertEquals(DispatchConfigFixture.phones, cache.read()!!.phones)
+            val original = file.readBytes()
+            DispatchConfiguration.update(cache, backend)
+            assertEquals(listOf(false, false, false, false, true), refreshes)
+            assertEquals("\"fixture\"", connections.last().getRequestProperty("If-None-Match"))
+            assertArrayEquals(original, file.readBytes())
+            repeat(2) { assertThrows(Exception::class.java) {
+                DispatchConfiguration.update(cache, backend)
+            } }
+            assertArrayEquals(original, file.readBytes())
+            assertEquals(DispatchConfigFixture.phones, DispatchConfigStore(file).read()!!.phones)
+            val interrupted = android.util.AtomicFile(file).startWrite()
+            interrupted.write("partial".toByteArray())
+            interrupted.close()
+            assertEquals(DispatchConfigFixture.phones, DispatchConfigStore(file).read()!!.phones)
+            val deniedConnections = mutableListOf<Connection>()
+            val denied = FirebaseActivationBackend(app, { Tasks.forResult("fixture") }, { url ->
+                Connection(url, 403, "{}").also { deniedConnections += it }
+            })
+            assertThrows(ExecutionException::class.java) { DispatchConfiguration.update(cache, denied) }
+            assertEquals(2, deniedConnections.size)
+            assertArrayEquals(original, file.readBytes())
+            assertTrue(connections.all { it.closed })
+        } finally { android.util.AtomicFile(file).delete() }
+    }
+
+    @Test fun invalidNamedConfigurationIsRejectedRegardlessOfPropertyOrder() {
+        val reordered = JSONObject().put("version", 1).put("phones",
+            JSONObject(DispatchConfigFixture.phones.entries.reversed().associate { it.toPair() }))
+        assertEquals(DispatchConfigFixture.phones, DispatchConfigStore.parse(reordered))
+        for (phones in listOf(JSONObject(DispatchConfigFixture.phones).apply { remove("dan") },
+            JSONObject(DispatchConfigFixture.phones).put("unexpected", "+12025550100"),
+            JSONObject(DispatchConfigFixture.phones).put("dan", 123),
+            org.json.JSONArray(DispatchConfigFixture.phones.values.toList()))) {
+            assertThrows(Exception::class.java) {
+                DispatchConfigStore.parse(JSONObject().put("version", 1).put("phones", phones))
+            }
+        }
     }
 
     @Test fun authRefreshPreservesSubmissionAndRejectsRedirectsAndPrivateConflict() {

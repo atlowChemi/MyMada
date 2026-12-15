@@ -35,8 +35,10 @@ class Applicatio : Application() {
                     atlow.chemi.mymada.integrations.DeviceRegistration.retry(this@Applicatio)
                 }
                 override fun onCapabilitiesChanged(network: android.net.Network, capabilities: android.net.NetworkCapabilities) {
-                    if (capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+                    if (capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                        atlow.chemi.mymada.integrations.DispatchConfiguration.invalidateRefresh()
                         atlow.chemi.mymada.sync.AppSync.refresh(this@Applicatio)
+                    }
                 }
             })
         registerActivityLifecycleCallbacks(atlow.chemi.mymada.integrations.SdkAnalytics { name, parameters ->

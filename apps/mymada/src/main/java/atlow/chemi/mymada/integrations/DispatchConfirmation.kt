@@ -41,6 +41,9 @@ class DispatchConfirmation : DialogFragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val body = requireArguments().getString("body").orEmpty()
         val region = DispatchContract.region(requireArguments().getInt("region"))
+        val phone = requireArguments().getString("phone") ?: DispatchConfiguration.phone(requireContext(), region)?.also {
+            requireArguments().putString("phone", it)
+        }
         val target = getString(R.string.toDispatch) + resources.getStringArray(R.array.region)[region] + "."
         // ponytail: retain the published 70-character estimate; actual carrier segmentation is separate.
         val count = "${body.length} ${getString(R.string.smsCountChar)} ${1 + body.length / 70} ${getString(R.string.smsCountMsg)}"
@@ -56,10 +59,10 @@ class DispatchConfirmation : DialogFragment() {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 TextButton(onClick = { dismiss() }, modifier = Modifier.testTag("dispatch-cancel")) { Text(getString(R.string.ret), color = colorResource(R.color.OldPrimary)) }
                                 TextButton(onClick = {
-                                    try { startActivity(intent(region, body)) }
+                                    try { startActivity(intent(requireNotNull(phone), body)) }
                                     catch (_: ActivityNotFoundException) { Toast.makeText(requireContext(), R.string.smsAppUnavailable, Toast.LENGTH_LONG).show() }
                                     dismiss()
-                                }, modifier = Modifier.testTag("dispatch-confirm")) { Text(getString(R.string.ok)) }
+                                }, enabled = phone != null, modifier = Modifier.testTag("dispatch-confirm")) { Text(getString(R.string.ok)) }
                             }
                         }
                 }) {
@@ -70,15 +73,22 @@ class DispatchConfirmation : DialogFragment() {
         }
     }
     companion object {
-        fun intent(region: Int, body: String): Intent {
+        fun intent(phone: String, body: String): Intent {
             require(body.isNotBlank())
-            return Intent(Intent.ACTION_VIEW, Uri.fromParts("sms", DispatchContract.phones[DispatchContract.region(region)], null))
+            require(Regex("^\\+[1-9]\\d{7,14}$").matches(phone))
+            return Intent(Intent.ACTION_VIEW, Uri.fromParts("sms", phone, null))
                 .putExtra("sms_body", body)
         }
         @JvmStatic fun show(fragment: Fragment, body: String) {
             if (body.isBlank() || fragment.parentFragmentManager.findFragmentByTag("dispatch-confirmation") != null) return
             val region = fragment.requireContext().getSharedPreferences("Settings", Context.MODE_PRIVATE).getInt("merhav", 0)
-            DispatchConfirmation().apply { arguments = Bundle().apply { putInt("region", region); putString("body", body) } }
+            val phone = DispatchConfiguration.phone(fragment.requireContext(), region)
+            if (phone == null) {
+                Toast.makeText(fragment.requireContext(), R.string.dispatchConfigurationUnavailable, Toast.LENGTH_LONG).show()
+                DispatchConfiguration.retry(fragment.requireActivity().application)
+                return
+            }
+            DispatchConfirmation().apply { arguments = Bundle().apply { putInt("region", region); putString("body", body); putString("phone", phone) } }
                 .show(fragment.parentFragmentManager, "dispatch-confirmation")
         }
     }
