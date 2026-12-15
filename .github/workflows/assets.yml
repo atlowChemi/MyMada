@@ -1,15 +1,29 @@
-name: Public assets
+name: Assets
 
 on:
   pull_request:
     paths:
       - 'public-assets/**'
-      - '.github/workflows/public-assets.yml'
+      - 'protected-assets/**'
+      - '.github/workflows/assets.yml'
+      - 'services/backend/src/dispatch-config.ts'
+      - 'services/backend/scripts/protected-assets.ts'
+      - '.nvmrc'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
   push:
     branches: [master]
     paths:
       - 'public-assets/**'
-      - '.github/workflows/public-assets.yml'
+      - 'protected-assets/**'
+      - '.github/workflows/assets.yml'
+      - 'services/backend/src/dispatch-config.ts'
+      - 'services/backend/scripts/protected-assets.ts'
+      - '.nvmrc'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
   workflow_dispatch:
 
 permissions:
@@ -23,6 +37,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          require-lockfile: true
+      - name: Validate protected configuration
+        run: node services/backend/scripts/protected-assets.ts
       - name: Compute asset hashes and check PDF parsing
         run: |
           set -euo pipefail
@@ -54,6 +73,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes rclone
+      - name: Reject superseded publication
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ruby .github/scripts/component-ci.rb --require-current
       - name: Preview or publish changed assets
         env:
           RCLONE_CONFIG_R2_TYPE: s3
@@ -71,6 +95,10 @@ jobs:
           if [[ "$PREVIEW" == true ]]; then flags+=(--dry-run); fi
           rclone copy public-assets/ r2:mymada-assets \
             --checksum --verbose "${flags[@]}"
+          rclone copy protected-assets/ r2:mymada-backend-production-dispatch-config \
+            --include /dispatch-v1.json --checksum --verbose "${flags[@]}"
           if [[ "$PREVIEW" != true ]]; then
             rclone check public-assets/ r2:mymada-assets --one-way --download
+            rclone check protected-assets/ r2:mymada-backend-production-dispatch-config \
+              --include /dispatch-v1.json --one-way --download
           fi

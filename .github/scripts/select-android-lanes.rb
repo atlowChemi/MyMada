@@ -83,11 +83,12 @@ def test_lanes(lanes, klass)
 end
 
 def domain(path)
-  return 'backend' if path.start_with?('services/backend/', 'protected-assets/') ||
+  return 'backend' if path.start_with?('services/backend/') ||
     %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml].include?(path)
   return 'sync' if path.start_with?('packages/syncular-android/', 'apps/mymada/src/main/java/atlow/chemi/mymada/sync/') ||
     path == '.github/workflows/syncular-android.yml'
-  return 'public-assets' if path.start_with?('public-assets/') || path == '.github/workflows/public-assets.yml'
+  return 'public-assets' if path.start_with?('public-assets/', 'protected-assets/') ||
+    %w[.github/workflows/assets.yml .github/workflows/public-assets.yml].include?(path)
   return 'docs' if path.match?(%r{\A(?:docs/.*|[^/]+\.md|LICENSE(?:\.[^/]+)?)\z})
   return 'jvm-tests' if path.start_with?('apps/mymada/src/test/')
   source = path[%r{\Aapps/mymada/src/(?:main|test)/java/atlow/chemi/mymada/(.+\.kt)\z}, 1]
@@ -337,7 +338,8 @@ def self_test(lanes)
   check.call(vitals.any? { |lane| lane['case'] == 'home-and-integrations' }, 'Medical integration consumer lost')
   docs, = select_lanes(lanes, ['AGENTS.md', 'README.md'])
   check.call(docs.empty?, 'Docs-only must omit emulators')
-  assets = ['public-assets/als[1].pdf', 'public-assets/privacy.html', '.github/workflows/public-assets.yml']
+  assets = ['public-assets/als[1].pdf', 'public-assets/privacy.html', 'protected-assets/dispatch-v1.json',
+    '.github/workflows/assets.yml', '.github/workflows/public-assets.yml']
   check.call(select_lanes(lanes, assets).first.empty?, 'Assets and publishing workflow must omit emulators')
   check.call(select_lanes(lanes, assets + [main + 'oxygen/OxygenScreen.kt']).first == oxygen,
     'Assets and publishing workflow must not hide app changes')
@@ -354,7 +356,7 @@ def self_test(lanes)
     'Native bridge must not hide shared build changes')
   check.call(select_lanes(lanes, ['packages/unknown/library.kt']).first == lanes,
     'Unknown packages must retain full fallback')
-  backend = %w[services/backend/src/index.ts protected-assets/dispatch-v1.json package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml]
+  backend = %w[services/backend/src/index.ts package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml]
   check.call(select_lanes(lanes, backend).first.empty? && !android_required?(backend + ['README.md']),
     'Backend-only changes must skip every Android job')
   check.call(select_lanes(lanes, backend + [main + 'oxygen/OxygenScreen.kt']).first == oxygen &&

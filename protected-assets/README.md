@@ -25,16 +25,16 @@ irrelevant. Each value must be an E.164 number.
 | sharon | שרון |
 | moked4 | מוקד 4 |
 
-GitHub Actions (`backend.yml`) validates changes on PRs. After merge to `master`,
-it deploys the backend, publishes this JSON to the private
+GitHub Actions (`assets.yml`) validates changes on PRs alongside public assets.
+After merge to `master`, it publishes this JSON to the private
 `mymada-backend-production-dispatch-config` bucket, and verifies byte-for-byte
 delivery through the S3 API. README files are not uploaded.
 Same-repository PRs perform a read-only dry run using `r2-preview`; production
-publishing uses `r2-production` after backend deployment succeeds. Both reuse
+publishing uses `r2-production`, independently of backend deployment. Both reuse
 the public-assets R2 key secrets, with the dispatch bucket added to their scope
 (read-only for preview, read/write for production).
 Failed uploads/read-back checks fail deployment and can be retried by manually
-running the Backend workflow on `master`.
+running the Assets workflow on `master`.
 
 The app fetches `/api/dispatch/configuration`; the endpoint authorizes access and
 returns an ETag for conditional background refresh. Keep R2 public access disabled.

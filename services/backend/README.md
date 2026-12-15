@@ -94,14 +94,16 @@ endpoint reads `dispatch-v1.json` from the private
 `mymada-backend-<mode>-dispatch-config` R2 bucket (`DISPATCH_CONFIG` binding).
 Keep public bucket access disabled. The source of truth is
 [`protected-assets/dispatch-v1.json`](../../protected-assets/dispatch-v1.json).
-Edit it through a PR; the backend workflow validates it with the same validator as
-the endpoint. On master, after deploying the Worker, the workflow uploads the
-file and verifies the downloaded bytes in a serialized asset-publication job.
-That job uses `r2-production` credentials after successful backend deployment.
+Edit it through a PR; the Assets workflow (`.github/workflows/assets.yml`)
+validates it with the same validator as the endpoint. On master, it uploads the
+file and verifies the downloaded bytes in a serialized asset-publication job
+using `r2-production` credentials, independently of backend deployment.
 Same-repository PRs use `r2-preview` credentials for a read-only rclone dry run;
 forks receive validation only. Both environments need the existing
 `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` secrets scoped to the dispatch bucket:
 read-only for preview, read/write for production.
+Schema changes must remain compatible with deployed consumers; coordinate API
+changes separately from asset publication. An unsupported file returns 503.
 
 The file is at most 8 KiB: `{ "version": 1, "phones": { "jerusalem": "...", ... } }`,
 with exactly the 12 stable region keys in `src/dispatch-config.ts`, each holding

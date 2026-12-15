@@ -84,7 +84,10 @@ custom report definitions and BigQuery export are separate configuration steps.
 
 ## GitHub Actions publishing
 
-`.github/workflows/public-assets.yml` runs on asset and workflow changes.
+`.github/workflows/assets.yml` runs on public/protected asset and workflow changes.
+It also validates and publishes `protected-assets/dispatch-v1.json` to its separate
+private bucket; see `protected-assets/README.md`. Both use the existing asset
+preview/production environments.
 Every PR computes SHA-256 hashes in the CI log and parses the PDFs. Same-repo
 PRs also run `rclone copy --checksum --dry-run` against R2. Fork PRs run validation
 only because they cannot receive credentials.
