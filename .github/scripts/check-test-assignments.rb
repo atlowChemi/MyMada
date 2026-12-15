@@ -15,7 +15,7 @@ end
 abort 'Usage: check-test-assignments.rb [--self-test]' unless ARGV.empty?
 
 jobs = YAML.load_file('.github/android-lanes.yml').fetch('include')
-tests = Dir['{apps/mymada,packages/ui-android}/src/androidTest/java/**/*.kt'].flat_map do |path|
+tests = Dir['{apps/mymada,apps/admin,packages/ui-android}/src/androidTest/java/**/*.kt'].flat_map do |path|
   source = File.read(path)
   annotations = source.scan(/^\s*@(?:org\.junit\.)?Test\b/).length
   next [] if annotations.zero?
@@ -37,7 +37,13 @@ jobs.each do |job|
 end
 tests.each do |test|
   owners = jobs.select { |job| assigned?(job, test) }
-  expected_module = test.start_with?('dev.mymada.ui.') ? 'ui-android' : 'app'
+  expected_module = if test.start_with?('dev.mymada.ui.')
+    'ui-android'
+  elsif test.start_with?('atlow.mymadaadmin.')
+    'admin'
+  else
+    'app'
+  end
   errors << "Wrong instrumentation module: #{test}" unless owners.all? { |job| job.fetch('module', 'app') == expected_module }
   errors << "Unassigned: #{test}" if owners.empty?
   errors << "No primary API37 owner: #{test}" unless owners.any? { |job| job['api'] == 37 }

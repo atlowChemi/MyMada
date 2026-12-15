@@ -1,0 +1,10 @@
+<!-- Vector redraw of the recovered admin gear/pulse artwork in its original 432px frame. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="432" android:viewportHeight="432">
+    <path android:fillColor="#00000000" android:strokeColor="#FF0040"
+        android:strokeWidth="11" android:strokeLineJoin="round"
+        android:pathData="M200,133 L214,136 L220,156 L236,166 L255,159 L268,174 L255,190 L264,208 L277,216 L274,237 L254,241 L243,258 L249,277 L230,288 L214,276 L197,283 L190,297 L169,292 L167,275 L149,263 L132,270 L121,251 L134,236 L129,220 L115,213 L119,193 L136,191 L147,174 L139,155 L157,143 L174,154 L190,149 Z M228,214 A32,32 0,1 1,164 214 A32,32 0,1 1,228 214" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF"
+        android:strokeWidth="10" android:strokeLineJoin="round"
+        android:pathData="M97,243 L172,243 L199,216 L218,243 L245,243 L268,276 L289,119 L310,301 L324,243 L335,243" />
+</vector>

@@ -117,7 +117,7 @@ jobs:
         # Downloads finish before any isolated emulator is started.
         run: |
           bash .github/scripts/download-test-fixtures.sh
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :ui-android:assembleDebugAndroidTest :app:resolveInstrumentationRunner \
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :ui-android:assembleDebugAndroidTest :admin:assembleDebug :admin:assembleDebugAndroidTest :app:resolveInstrumentationRunner \
             -Pandroid.experimental.androidTest.builtin_test_platform=true \
             --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx3g'
           # Seed the standalone fixture's plugin graph in the sole cache writer.
@@ -133,6 +133,7 @@ jobs:
         run: >-
           ./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:lintRelease
           :ui-android:lintDebug :ui-android:lintRelease
+          :admin:lintDebug :admin:lintRelease
           --continue --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx3g'
       - name: Publish JUnit summary
         if: ${{ !cancelled() }}
@@ -154,6 +155,7 @@ jobs:
             apps/mymada/build/test-results/test*UnitTest/TEST-*.xml
             apps/mymada/build/reports/tests/test*UnitTest/
             packages/ui-android/build/reports/lint-results-*
+            apps/admin/build/reports/lint-results-*
             apps/mymada/build/reports/lint-results-*.html
             apps/mymada/build/reports/lint-results-*.xml
           if-no-files-found: warn
@@ -167,6 +169,8 @@ jobs:
             apps/mymada/build/outputs/apk/debug/app-debug.apk
             apps/mymada/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             packages/ui-android/build/outputs/apk/androidTest/debug/*.apk
+            apps/admin/build/outputs/apk/debug/*.apk
+            apps/admin/build/outputs/apk/androidTest/debug/*.apk
           if-no-files-found: error
           retention-days: 2
       - name: Snapshot resolved Gradle dependencies
@@ -256,7 +260,7 @@ jobs:
           rm -rf "${ANDROID_HOME:?}/cmdline-tools/latest"
           ln -s 16111833 "$ANDROID_HOME/cmdline-tools/latest"
           bash .github/scripts/download-test-fixtures.sh
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :ui-android:assembleDebugAndroidTest --offline --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx3g'
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :ui-android:assembleDebugAndroidTest :admin:assembleDebug :admin:assembleDebugAndroidTest --offline --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx3g'
           if [[ "$CALL_SOURCE" == true ]]; then
             ./gradlew -p apps/mymada/src/androidTest/fixtures/call-source assembleDebug --offline --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx2g'
           fi

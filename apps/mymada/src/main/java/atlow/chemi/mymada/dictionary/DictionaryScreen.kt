@@ -82,7 +82,7 @@ internal fun DictionaryScreen(model: DictionaryModel, query: String, addRequest:
                         AndroidView(factory = { context ->
                             AppCompatTextView(context).apply {
                                 textSize = 16f
-                                setTypeface(androidx.core.content.res.ResourcesCompat.getFont(context, R.font.opensans_hebrew), Typeface.BOLD)
+                                setTypeface(androidx.core.content.res.ResourcesCompat.getFont(context, dev.mymada.ui.R.font.opensans_hebrew), Typeface.BOLD)
                                 setTextColor(android.graphics.Color.BLACK)
                                 gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
                                 importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -171,7 +171,7 @@ private fun DictionaryEditor(edit: Boolean, name: String, definition: String, or
                 // Material's new caption top inset was absent from the published dialog.
                 val caption = layout.findViewById<TextView>(com.google.android.material.R.id.textinput_error)
                 caption?.apply {
-                    typeface = androidx.core.content.res.ResourcesCompat.getFont(content.context, R.font.opensans_hebrew)
+                    typeface = androidx.core.content.res.ResourcesCompat.getFont(content.context, dev.mymada.ui.R.font.opensans_hebrew)
                     if (android.os.Build.VERSION.SDK_INT >= 35) setLocalePreferredLineHeightForMinimumUsed(false)
                 }
                 layout.isExpandedHintEnabled = layout.error == null

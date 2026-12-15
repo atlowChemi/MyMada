@@ -30,6 +30,7 @@ import atlow.chemi.mymada.PrivacyActivity
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.SettingsPage
 import atlow.chemi.mymada.home.homeDestination
+import atlow.chemi.mymada.waitForShellCondition
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -64,7 +65,25 @@ class AboutScreenTest {
                         focused
                     }
                     instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_MENU)
-                    onView(withText(title)).perform(click())
+                    val settingsItem = onView(withText(title))
+                    lateinit var menuView: View
+                    settingsItem.check { view, error ->
+                        if (error != null) throw error
+                        menuView = view
+                    }
+                    // Activity focus precedes the separate hardware-menu window's input readiness.
+                    compose.waitForShellCondition("about-menu-$language") {
+                        var ready = false
+                        instrumentation.runOnMainSync {
+                            ready = menuView.isShown && menuView.hasWindowFocus() &&
+                                !menuView.rootView.isLayoutRequested
+                        }
+                        ready
+                    }
+                    settingsItem.perform(click())
+                    compose.waitForShellCondition("about-settings-launch-$language") {
+                        settings.hits == if (language == "en") 1 else 2
+                    }
                     assertEquals(if (language == "en") 1 else 2, settings.hits)
                     scenario.onActivity {
                         val menu = androidx.appcompat.widget.PopupMenu(it, View(it)).menu

@@ -22,7 +22,7 @@ class HomeLayoutTest {
     @Test fun customDestinationsAndTrailingFullWidthTile() {
         val tapped = mutableListOf<String>()
         compose.setContent {
-            MaterialTheme {
+            MaterialTheme(typography = AppTypography) {
                 HomeLayout(
                     gridModifier = Modifier.testTag("alternate-home"),
                     topBar = { Text("Alternate home") },

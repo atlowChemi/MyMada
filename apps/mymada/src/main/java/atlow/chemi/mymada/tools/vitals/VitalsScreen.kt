@@ -134,7 +134,7 @@ private fun VitalInput(value: String, onChange: (String) -> Unit, label: Int, vi
         if (viewId == R.id.pulsa && status == true) {
             layout.isErrorEnabled = true
             val caption = layout.findViewById<TextView>(com.google.android.material.R.id.textinput_error)
-            caption.typeface = androidx.core.content.res.ResourcesCompat.getFont(layout.context, R.font.opensans_hebrew)
+            caption.typeface = androidx.core.content.res.ResourcesCompat.getFont(layout.context, dev.mymada.ui.R.font.opensans_hebrew)
             if (android.os.Build.VERSION.SDK_INT >= 28) caption.setFallbackLineSpacing(false)
             if (android.os.Build.VERSION.SDK_INT >= 35) caption.setLocalePreferredLineHeightForMinimumUsed(false)
             ((caption.parent as? View)?.parent as? View)?.let { area ->

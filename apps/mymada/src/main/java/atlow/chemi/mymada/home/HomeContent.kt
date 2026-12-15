@@ -114,7 +114,7 @@ internal fun HomeScreen(
                 AndroidView(factory = { context ->
                     AppCompatTextView(ContextThemeWrapper(context, R.style.AppTheme_AppBarOverlay)).apply {
                         setTextAppearance(androidx.appcompat.R.style.TextAppearance_Widget_AppCompat_Toolbar_Title)
-                        typeface = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.opensans_hebrew)
+                        typeface = androidx.core.content.res.ResourcesCompat.getFont(context, dev.mymada.ui.R.font.opensans_hebrew)
                         setTextColor(android.graphics.Color.WHITE)
                         gravity = android.view.Gravity.CENTER_VERTICAL
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO

@@ -97,7 +97,7 @@ internal fun IntegrationField(value: String, update: (String) -> Unit, modifier:
     }, factory = { context ->
         TextInputLayout(context).apply {
             isHintAnimationEnabled = false
-            val font = ResourcesCompat.getFont(context, R.font.opensans_hebrew)
+            val font = ResourcesCompat.getFont(context, dev.mymada.ui.R.font.opensans_hebrew)
             typeface = font
             addView(TextInputEditText(context).apply {
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -163,7 +163,7 @@ internal fun IntegrationField(value: String, update: (String) -> Unit, modifier:
         layout.isErrorEnabled = error != null
         layout.error = error
         layout.findViewById<android.widget.TextView>(com.google.android.material.R.id.textinput_error)?.let { caption ->
-            caption.typeface = ResourcesCompat.getFont(layout.context, R.font.opensans_hebrew)
+            caption.typeface = ResourcesCompat.getFont(layout.context, dev.mymada.ui.R.font.opensans_hebrew)
             if (Build.VERSION.SDK_INT >= 35) caption.setLocalePreferredLineHeightForMinimumUsed(false)
             // Material 1.0 (published native) aligns indicators to the editor with no extra top gap.
             // 1.14 adds a caption gap, including a larger font-scale-specific one.
