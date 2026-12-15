@@ -13,6 +13,8 @@ widgets, WebView, Fragments and Android components retained where needed.
 - `public-assets/` — public PDFs and privacy pages, published independently to R2.
 - `packages/syncular-android/` — standalone Syncular JNI/Kotlin binding;
   [native build and tests](packages/syncular-android/README.md).
+- `packages/ui-android/` — shared Compose home layout and tiles; apps supply
+  localized labels, artwork, colors, toolbar actions and banner content.
 - `services/backend/` — TypeScript/Syncular Worker foundation;
   [pnpm, tsrs and cf development](services/backend/README.md).
 - `.github/` — repository workflows and their scripts.

@@ -127,6 +127,7 @@ jobs:
       - name: Run JVM tests and Android Lint
         run: >-
           ./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:lintRelease
+          :ui-android:lintDebug :ui-android:lintRelease
           --continue --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx3g'
       - name: Publish JUnit summary
         if: ${{ !cancelled() }}
@@ -147,6 +148,7 @@ jobs:
           path: |
             apps/mymada/build/test-results/test*UnitTest/TEST-*.xml
             apps/mymada/build/reports/tests/test*UnitTest/
+            packages/ui-android/build/reports/lint-results-*
             apps/mymada/build/reports/lint-results-*.html
             apps/mymada/build/reports/lint-results-*.xml
           if-no-files-found: warn

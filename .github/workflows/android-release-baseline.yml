@@ -23,6 +23,8 @@ on:
       - '.github/scripts/release-features.sh'
       - '.github/scripts/release-ui.rb'
       - 'apps/mymada/**'
+      - 'packages/ui-android/**'
+      - 'settings.gradle'
       - 'build.gradle'
       - 'gradle.properties'
       - 'gradle/**'

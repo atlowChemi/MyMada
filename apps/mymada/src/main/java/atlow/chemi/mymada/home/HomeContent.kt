@@ -8,13 +8,7 @@ import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -24,13 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -41,20 +29,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import atlow.chemi.mymada.HomePage
@@ -64,6 +47,8 @@ import atlow.chemi.mymada.ui.DetectionActions
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
+import dev.mymada.ui.HomeLayout
+import dev.mymada.ui.HomeTile
 
 /** Compose presentation backed by the Kotlin launcher and native platform actions. */
 object HomeContent {
@@ -116,10 +101,13 @@ internal fun HomeScreen(
     banner: @Composable () -> Unit = {},
 ) {
     val appTitle = stringResource(R.string.app_name)
-    Box(Modifier.fillMaxSize()) {
-        AndroidView(factory = { View(it).apply { setBackgroundResource(R.drawable.ic_bgg) } },
-            modifier = Modifier.fillMaxSize())
-        Scaffold(containerColor = Color.Transparent, topBar = {
+    HomeLayout(
+        gridModifier = Modifier.testTag("homeCards"),
+        background = {
+            AndroidView(factory = { View(it).apply { setBackgroundResource(R.drawable.ic_bgg) } },
+                modifier = Modifier.fillMaxSize())
+        },
+        topBar = {
             Row(Modifier.fillMaxWidth().shadow(4.dp).background(colorResource(R.color.ColorPrimary))
                 .windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 56.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -136,59 +124,37 @@ internal fun HomeScreen(
                         .semantics { text = AnnotatedString(appTitle) })
                 DetectionActions(detecting, onDetection, onSettings)
             }
-        }) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding)) {
-                Box(Modifier.weight(1f)) {
-                    AndroidView(factory = { View(it).apply { setBackgroundResource(R.drawable.curve_toolbar_bg) } },
-                        modifier = Modifier.fillMaxWidth().height(130.dp))
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        modifier = Modifier.fillMaxSize().testTag("homeCards"),
-                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        item(key = "tol", span = { GridItemSpan(maxLineSpan) }) {
-                            HomeTile(R.string.home_tools, R.drawable.ic_home_tools) { onDestination("tol") }
-                        }
-                        item(key = "mok") {
-                            HomeTile(R.string.home_reports, R.drawable.ic_home_reports) { onDestination("mok") }
-                        }
-                        item(key = "tes") {
-                            HomeTile(R.string.home_test_call, R.drawable.ic_home_test_call) { onDestination("tes") }
-                        }
-                        item(key = "con") {
-                            HomeTile(R.string.home_contact, R.drawable.ic_home_contact) { onDestination("con") }
-                        }
-                        item(key = "inf") {
-                            HomeTile(R.string.home_about, R.drawable.ic_info) { onDestination("inf") }
-                        }
-                    }
-                }
-                // Approved empty-ad policy: reserve space, exposing the artwork when no ad loads.
-                Box(Modifier.fillMaxWidth().heightIn(min = 50.dp)
-                    .testTag("homeBanner")) { banner() }
-            }
+        },
+        gridBackground = {
+            AndroidView(factory = { View(it).apply { setBackgroundResource(R.drawable.curve_toolbar_bg) } },
+                modifier = Modifier.fillMaxWidth().height(130.dp))
+        },
+        banner = {
+            // Approved empty-ad policy: reserve space, exposing the artwork when no ad loads.
+            Box(Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("homeBanner")) { banner() }
+        },
+    ) {
+        item(key = "tol", span = { GridItemSpan(maxLineSpan) }) {
+            HomeTile(R.string.home_tools, R.drawable.ic_home_tools) { onDestination("tol") }
+        }
+        item(key = "mok") {
+            HomeTile(R.string.home_reports, R.drawable.ic_home_reports) { onDestination("mok") }
+        }
+        item(key = "tes") {
+            HomeTile(R.string.home_test_call, R.drawable.ic_home_test_call) { onDestination("tes") }
+        }
+        item(key = "con") {
+            HomeTile(R.string.home_contact, R.drawable.ic_home_contact) { onDestination("con") }
+        }
+        item(key = "inf") {
+            HomeTile(R.string.home_about, R.drawable.ic_info) { onDestination("inf") }
         }
     }
 }
 
 @Composable
 private fun HomeTile(label: Int, image: Int, onClick: () -> Unit) {
-    val title = stringResource(label)
-    val shape = RoundedCornerShape(10.dp)
-    Column(Modifier.fillMaxWidth().shadow(5.dp, shape).clip(shape).background(Color.White)
-        .clickable(role = Role.Button, onClick = onClick)
-        .heightIn(min = 150.dp).padding(horizontal = 8.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
-        Icon(painterResource(image), contentDescription = null,
-            modifier = Modifier.size(80.dp), tint = Color(0xFFBD0000))
-        // Grow with wrapped/scaled text rather than clipping to the RN reference height.
-        Text(title, modifier = Modifier.fillMaxWidth(), color = Color.Black,
-            style = MaterialTheme.typography.headlineSmall, fontSize = 20.sp,
-            lineHeight = 28.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
-    }
+    HomeTile(stringResource(label), painterResource(image), iconTint = Color(0xFFBD0000), onClick = onClick)
 }
 
 @Preview(name = "English", locale = "en", showBackground = true)
