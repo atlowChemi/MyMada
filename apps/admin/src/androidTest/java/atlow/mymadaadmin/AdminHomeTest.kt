@@ -32,14 +32,32 @@ import java.io.File
 
 class AdminHomeTest {
     private val events = mutableListOf<Pair<String, Bundle>>()
+    private lateinit var auth: AdminSessionFixture
     private val compose = createAndroidComposeRule<MainActivity>()
     private val trace = object : ExternalResource() {
         override fun before() {
             MainActivity.traceOverride = { event, parameters -> events += event to Bundle(parameters) }
+            auth = AdminSessionFixture()
+            MainActivity.sessionOverride = auth.session
         }
-        override fun after() { MainActivity.traceOverride = null }
+        override fun after() { MainActivity.traceOverride = null; MainActivity.sessionOverride = null }
     }
     @get:Rule val rules: RuleChain = RuleChain.outerRule(trace).around(compose)
+
+    @Test fun revokedAuthorizationHidesHomeAndLogoutReturnsToLogin() {
+        compose.onNodeWithTag("home-grid").assertExists()
+        compose.runOnIdle {
+            auth.authorize = { com.google.android.gms.tasks.Tasks.forException(AdminApiException(403)) }
+            auth.session.refresh()
+        }
+        compose.onNodeWithText(compose.activity.getString(R.string.login_denied)).assertIsDisplayed()
+        compose.onNodeWithTag("home-grid").assertDoesNotExist()
+        compose.onNodeWithTag("logout").performClick()
+        compose.onNodeWithTag("google-login").assertIsDisplayed()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("home-grid").assertDoesNotExist()
+        compose.onNodeWithTag("google-login").assertIsDisplayed()
+    }
 
     @Test fun everyRecoveredTileTracesClickAndPlaceholderAndBack() {
         assertEquals(listOf("FakeCall", "AdminUsers", "AdminCodes", "VitalsAdmin", "ChatAdmin", "dicAdmin", "LogOut"),
@@ -52,7 +70,7 @@ class AdminHomeTest {
             assertTrue(launcher.foreground is VectorDrawable)
             assertTrue(launcher.background is VectorDrawable)
         }
-        AdminDestination.entries.forEachIndexed { index, destination ->
+        AdminDestination.entries.filter { it != AdminDestination.LogOut }.forEachIndexed { index, destination ->
             compose.runOnIdle {
                 assertTrue("Home symbols must be density-independent vectors",
                     compose.activity.getDrawable(destination.image) is VectorDrawable)
@@ -76,10 +94,15 @@ class AdminHomeTest {
             }
         }
         compose.runOnIdle {
-            assertEquals(15, screens().size)
-            assertEquals(14, clicks().size)
-            assertTrue("Debug must not initialize production Firebase", FirebaseApp.getApps(compose.activity).isEmpty())
+            assertEquals(13, screens().size)
+            assertEquals(12, clicks().size)
+            assertTrue("Injected tests must not initialize production Firebase", FirebaseApp.getApps(compose.activity).isEmpty())
         }
+        compose.onNodeWithTag("home-grid").performScrollToIndex(6)
+        compose.onNodeWithTag("LogOut").performClick()
+        compose.onNodeWithTag("google-login").assertIsDisplayed()
+        compose.onNodeWithTag("home-grid").assertDoesNotExist()
+        compose.runOnIdle { assertEquals("LogOut", clicks().last()) }
     }
 
     @Test fun recreatedPlaceholderRetainsDestinationWithoutReplayingClick() {

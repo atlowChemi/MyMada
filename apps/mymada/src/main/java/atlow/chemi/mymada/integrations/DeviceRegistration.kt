@@ -13,29 +13,15 @@ internal class DeviceRegistration(
     private val token: () -> Task<String>,
     private val upload: (String) -> Task<*>,
 ) {
-    private var running = false
+    private val registration = dev.mymada.common.DeviceRegistration(token,
+        { preferences.getString("fcm", null) },
+        { owner, sent -> preferences.edit().putString("accessRegisteredToken", "${owner.installationId}:$sent").apply() })
 
     @Synchronized fun retry() {
         val id = installation() ?: return
-        if (running) return
-        running = true
-        val fetch = try { token() } catch (error: Exception) { com.google.android.gms.tasks.Tasks.forException(error) }
-        fetch.addOnCompleteListener { fetched ->
-            if (!fetched.isSuccessful) {
-                synchronized(this) { running = false }
-            } else {
-                val sent = fetched.result
-                val send = try { upload(sent) } catch (error: Exception) { com.google.android.gms.tasks.Tasks.forException<Any>(error) }
-                send.addOnCompleteListener { result ->
-                    synchronized(this) {
-                        if (result.isSuccessful) preferences.edit().putString("accessRegisteredToken", "$id:$sent").apply()
-                        running = false
-                    }
-                    // A rotation during the PUT must be sent after, never concurrently with, the old token.
-                    if (preferences.getString("fcm", null)?.let { it != sent } == true) retry()
-                }
-            }
-        }
+        // MyMada has one anonymous owner per installation and no account-switch UI.
+        registration.retry(dev.mymada.common.DeviceSession(id, id, upload,
+            { com.google.android.gms.tasks.Tasks.forException<Void>(UnsupportedOperationException("No logout")) }))
     }
 
     companion object {
