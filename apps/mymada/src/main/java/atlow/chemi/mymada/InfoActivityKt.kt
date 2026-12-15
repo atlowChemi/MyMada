@@ -1,22 +1,17 @@
 package atlow.chemi.mymada
 
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import androidx.activity.compose.setContent
 import androidx.appcompat.widget.PopupMenu
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import atlow.chemi.mymada.settings.DetectionControls
+import atlow.chemi.mymada.settings.DetectionMenuActivity
 import atlow.chemi.mymada.settings.DetectionStateEffect
 import atlow.chemi.mymada.about.AboutScreen
-import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.ads.adNavigationCallback
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.interstitial.InterstitialAd
@@ -24,8 +19,7 @@ import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.MobileAds
 import java.lang.ref.WeakReference
 
-class InfoActivityKt : AppCompatActivity() {
-    private lateinit var detect:MenuItem
+class InfoActivityKt : DetectionMenuActivity() {
     private var goToPriv: InterstitialAd? = null
     private var detecting by mutableStateOf(false)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,9 +27,9 @@ class InfoActivityKt : AppCompatActivity() {
         resetTitle()
         MobileAds.initialize(applicationContext) {}
         loadPrivacyAd()
-        // Keep detection/service behavior in its existing handler until #24.
         val menu = PopupMenu(this, View(this)).menu
         onCreateOptionsMenu(menu)
+        val detect = menu.findItem(R.id.one)
         val preferences = getSharedPreferences("Settings", 0)
         setContent {
             DetectionStateEffect(preferences, detect) { detecting = it }
@@ -48,9 +42,6 @@ class InfoActivityKt : AppCompatActivity() {
         }
     }
 
-    override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(LocalHelper.onAttach(base))
-    }
     private fun resetTitle() {
         try {
             val label = packageManager.getActivityInfo(componentName, PackageManager.GET_META_DATA).labelRes
@@ -89,36 +80,5 @@ class InfoActivityKt : AppCompatActivity() {
         val intent = Intent(applicationContext, PrivacyActivity::class.java)
         intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
         startActivity(intent)
-    }
-    override fun onResume() {
-        super.onResume()
-        val sp = getSharedPreferences("Settings", 0)
-        if(::detect.isInitialized)
-            DetectionControls.render(detect, sp.getBoolean("Mapp", false))
-    }
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        val sp = getSharedPreferences("Settings", 0)
-        menuInflater.inflate(R.menu.popup_menu, menu)
-        detect = menu.findItem(R.id.one)
-        detect.isCheckable = true
-        DetectionControls.render(detect, sp.getBoolean("Mapp", false))
-        return true
-    }
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            android.R.id.home -> {
-                finish()
-                return true
-            }
-            R.id.one -> {
-                atlow.chemi.mymada.settings.DetectionControls.toggle(this, item)
-                return true
-            }
-            R.id.action_settings -> {
-                startActivity(Intent(this, SettingsPage::class.java))
-                return true
-            }
-            else -> return super.onOptionsItemSelected(item)
-        }
     }
 }
