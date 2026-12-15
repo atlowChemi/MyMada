@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.matchPublishedSpacing
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -67,14 +68,7 @@ internal fun MetronomeScreen(seconds: Long, running: Boolean, visible: Boolean, 
         AndroidView(factory = { context ->
             object : AppCompatTextView(context) {
                 override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                    // Preserve target29's fallback metrics, including wrapped/RTL headings.
-                    if (android.os.Build.VERSION.SDK_INT >= 28) {
-                        val direction = if (layoutDirection == View.LAYOUT_DIRECTION_RTL)
-                            android.text.TextDirectionHeuristics.FIRSTSTRONG_RTL else android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR
-                        val boring = android.text.BoringLayout.isBoring(text, paint)
-                        setFallbackLineSpacing(direction.isRtl(text, 0, text.length) || boring == null ||
-                            boring.width > MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight)
-                    }
+                    matchPublishedSpacing(widthMeasureSpec)
                     super.onMeasure(widthMeasureSpec, heightMeasureSpec)
                 }
             }.apply {

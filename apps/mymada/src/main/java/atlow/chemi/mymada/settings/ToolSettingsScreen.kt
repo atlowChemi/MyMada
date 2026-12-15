@@ -63,11 +63,7 @@ private fun NativeSettingsLabel(label: String, size: Float, color: Int, modifier
     AndroidView(factory = { context ->
         object : AppCompatTextView(context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                if (android.os.Build.VERSION.SDK_INT >= 33) {
-                    val boring = android.text.BoringLayout.isBoring(text, paint)
-                    setFallbackLineSpacing(boring == null || (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED &&
-                        boring.width > MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight))
-                }
+                matchSettingsSpacing(widthMeasureSpec)
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             }
         }.apply {

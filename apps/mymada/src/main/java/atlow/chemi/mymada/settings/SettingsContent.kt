@@ -68,14 +68,7 @@ import atlow.chemi.mymada.ui.AppDialogButton
         AndroidView(factory = { context ->
             object : AppCompatTextView(context) {
                 override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                    if (Build.VERSION.SDK_INT >= 33) {
-                        // Native12822 uses fallback spacing for StaticLayout, not BoringLayout.
-                        // Open Sans Hebrew's ascent exceeds its top: enabling it for both adds
-                        // 12px per English settings row at 420dpi. Keep wrapped/RTL fallback.
-                        val boring = BoringLayout.isBoring(this.text, paint)
-                        setFallbackLineSpacing(boring == null || (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && boring.width >
-                            MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight))
-                    }
+                    matchSettingsSpacing(widthMeasureSpec)
                     super.onMeasure(widthMeasureSpec, heightMeasureSpec)
                 }
             }.apply {
@@ -89,6 +82,17 @@ import atlow.chemi.mymada.ui.AppDialogButton
             it.setTextColor(color.toArgb())
             it.minLines = minLines
         }, modifier = Modifier.clearAndSetSemantics {})
+    }
+}
+
+/** Settings retain their pre-33 defaults and treat UNSPECIFIED width as unbounded. */
+internal fun android.widget.TextView.matchSettingsSpacing(widthMeasureSpec: Int) {
+    if (Build.VERSION.SDK_INT >= 33) {
+        // Native12822 uses fallback spacing for StaticLayout, not BoringLayout.
+        // Enabling both adds 12px per English Open Sans Hebrew row at 420dpi.
+        val boring = BoringLayout.isBoring(text, paint)
+        setFallbackLineSpacing(boring == null || (View.MeasureSpec.getMode(widthMeasureSpec) != View.MeasureSpec.UNSPECIFIED &&
+            boring.width > View.MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight))
     }
 }
 
