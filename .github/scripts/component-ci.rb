@@ -156,6 +156,18 @@ def component_ci_self_test
     check.call(component_paths_required?(component, ['.github/scripts/component-ci.rb']),
       'Shared planner changes must verify every component')
   end
+  assets = YAML.load_file('.github/workflows/backend.yml').fetch('jobs').fetch('assets')
+  check.call(assets.fetch('needs') == %w[check deploy] &&
+    assets.fetch('if').include?("needs.deploy.result == 'success'") &&
+    assets.fetch('if').include?('github.event.pull_request.head.repo.full_name == github.repository'),
+    'Asset publication must require deployment; preview must exclude forks')
+  check.call(assets.fetch('environment').include?("'r2-preview' || 'r2-production'"),
+    'Protected assets must use asset environments')
+  commands = assets.fetch('steps').last.fetch('run')
+  check.call(commands.include?('flags+=(--dry-run)') &&
+    commands.include?('if [[ "$PREVIEW" != true ]]') &&
+    commands.include?('--include /dispatch-v1.json'),
+    'Preview must dry-run; publication must select only the configuration')
   puts 'Component baseline, release retry, isolation and workflow checks passed'
 end
 

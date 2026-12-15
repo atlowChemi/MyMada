@@ -131,17 +131,6 @@ jobs:
             { mode: 0o600 });
           JS
           pnpm --filter @mymada/backend deploy:production --secrets-file "$RUNNER_TEMP/backend-secrets.json"
-      - name: Publish and verify protected configuration
-        run: |
-          set -euo pipefail
-          pnpm --filter @mymada/backend exec node scripts/protected-assets.ts
-          pnpm --filter @mymada/backend exec cf r2 objects put dispatch-v1.json \
-            --bucket-name mymada-backend-production-dispatch-config --mode production \
-            --content-type application/json --file ../../protected-assets/dispatch-v1.json
-          pnpm --filter @mymada/backend exec cf r2 objects get dispatch-v1.json \
-            --bucket-name mymada-backend-production-dispatch-config --mode production \
-            > "$RUNNER_TEMP/dispatch-v1.json"
-          cmp protected-assets/dispatch-v1.json "$RUNNER_TEMP/dispatch-v1.json"
       - name: Verify production requires authentication
         run: |
           node --input-type=module <<'JS'
@@ -161,3 +150,52 @@ jobs:
             }
           }
           JS
+  assets:
+    name: Preview or publish protected assets
+    needs: [check, deploy]
+    if: >-
+      always() && !cancelled() && needs.check.result == 'success' &&
+      ((github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository) ||
+       (github.event_name != 'pull_request' && github.ref == 'refs/heads/master' &&
+        needs.deploy.result == 'success'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: ${{ github.event_name == 'pull_request' && 'r2-preview' || 'r2-production' }}
+    concurrency:
+      group: protected-assets-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'production' }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reject superseded publication
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ruby .github/scripts/component-ci.rb --require-current
+      - name: Install rclone
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes rclone
+      - name: Preview or publish changed configuration
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://7ea3b1c660aac32659b8a6cea5120764.r2.cloudflarestorage.com
+          PREVIEW: ${{ github.event_name == 'pull_request' }}
+        run: |
+          set -euo pipefail
+          test -n "$RCLONE_CONFIG_R2_ACCESS_KEY_ID"
+          test -n "$RCLONE_CONFIG_R2_SECRET_ACCESS_KEY"
+          flags=()
+          if [[ "$PREVIEW" == true ]]; then flags+=(--dry-run); fi
+          rclone copy protected-assets/ r2:mymada-backend-production-dispatch-config \
+            --include /dispatch-v1.json --checksum --verbose "${flags[@]}"
+          if [[ "$PREVIEW" != true ]]; then
+            rclone check protected-assets/ r2:mymada-backend-production-dispatch-config \
+              --include /dispatch-v1.json --one-way --download
+          fi
