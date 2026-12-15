@@ -71,6 +71,11 @@ export async function testDelivery(
       .bind(id)
       .first('activated_at');
   const arr: Promise<void>[] = [];
+  const outcome = (id: string) =>
+    db
+      .prepare('SELECT outcome FROM activation_notifications WHERE request_id=?')
+      .bind(id)
+      .first('outcome');
   let staleId = '';
 
   arr[arr.length] = t.test(
@@ -400,6 +405,7 @@ export async function testDelivery(
       };
       await notifyActivation(env, row.id, installation, fcm);
       assert.equal(sends, 1);
+      assert.equal(await outcome(row.id), 'unregistered_preserved');
       assert.equal(
         await db
           .prepare('SELECT fcm_token FROM user_devices WHERE installation_id=?')
@@ -451,6 +457,7 @@ export async function testDelivery(
       assert.equal(sends, 1);
       await notifyActivation(env, row.id, installation, fcm);
       assert.equal(sends, 1);
+      assert.equal(await outcome(row.id), 'retryable_failure');
       assert.ok((await email(row.id))!.sent_at);
       await db
         .prepare(
@@ -467,12 +474,36 @@ export async function testDelivery(
       status = 404;
       await notifyActivation(env, row.id, installation, fcm);
       assert.equal(sends, 2);
+      assert.equal(await outcome(row.id), 'unregistered_removed');
       assert.equal(
         await db
           .prepare('SELECT count(*) n FROM user_devices WHERE installation_id=?')
           .bind(installation)
           .first('n'),
         0,
+      );
+    },
+  );
+  arr[arr.length] = t.test(
+    'missing device is terminal but is not reported as FCM acceptance',
+    async () => {
+      const row = await seed();
+      const installation = crypto.randomUUID();
+      await db
+        .prepare('INSERT INTO user_devices VALUES (?,?,?,?)')
+        .bind(row.uid, installation, `missing-${row.id}`, Date.now())
+        .run();
+      await deliverEmail(env, row.id, async () => Response.json({ id: 'missing-device-email' }));
+      await db.prepare('DELETE FROM user_devices WHERE installation_id=?').bind(installation).run();
+      await notifyActivation(env, row.id, installation, async () => {
+        assert.fail('No FCM request should be made without a device');
+      });
+      assert.equal(await outcome(row.id), 'device_missing');
+      assert.ok(
+        await db
+          .prepare('SELECT completed_at FROM activation_notifications WHERE request_id=?')
+          .bind(row.id)
+          .first('completed_at'),
       );
     },
   );
@@ -511,12 +542,13 @@ export async function testDelivery(
       );
       const notification = await db
         .prepare(
-          'SELECT completed_at,last_error FROM activation_notifications WHERE request_id=? AND installation_id=?',
+          'SELECT completed_at,last_error,outcome FROM activation_notifications WHERE request_id=? AND installation_id=?',
         )
         .bind(row.id, installation)
         .first();
       assert.equal(notification?.last_error, null);
       assert.ok(notification?.completed_at, 'Worker must complete the FCM notification');
+      assert.equal(notification?.outcome, 'accepted');
     },
   );
 }

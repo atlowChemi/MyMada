@@ -30,6 +30,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.settings.DetectionStateEffect
+import atlow.chemi.mymada.settings.DetectionMenuActivity
 import atlow.chemi.mymada.ui.ScreenToolbar
 
 internal fun policyUrl(language: String): String {
@@ -39,7 +40,7 @@ internal fun policyUrl(language: String): String {
     return atlow.chemi.mymada.documents.PublicAssets.url(document)
 }
 
-open class PrivacyActivity : PrivacyDetectionActivity() {
+open class PrivacyActivity : DetectionMenuActivity() {
     private var webView: WebView? = null
     private var policyLanguage: String? = null
     private var loading by mutableStateOf(true)
