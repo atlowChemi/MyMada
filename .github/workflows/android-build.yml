@@ -131,9 +131,9 @@ jobs:
           retention-days: 2
       - name: Run JVM tests and Android Lint
         run: >-
-          ./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest :messaging-android:testDebugUnitTest :messaging-android:testReleaseUnitTest :app:lintDebug :app:lintRelease
+          ./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest :common-android:testDebugUnitTest :common-android:testReleaseUnitTest :app:lintDebug :app:lintRelease
           :ui-android:lintDebug :ui-android:lintRelease
-          :messaging-android:lintDebug :messaging-android:lintRelease
+          :common-android:lintDebug :common-android:lintRelease
           :admin:lintDebug :admin:lintRelease
           --continue --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx3g'
       - name: Publish JUnit summary
@@ -156,9 +156,9 @@ jobs:
             apps/mymada/build/test-results/test*UnitTest/TEST-*.xml
             apps/mymada/build/reports/tests/test*UnitTest/
             packages/ui-android/build/reports/lint-results-*
-            packages/messaging-android/build/test-results/test*UnitTest/TEST-*.xml
-            packages/messaging-android/build/reports/tests/test*UnitTest/
-            packages/messaging-android/build/reports/lint-results-*
+            packages/common-android/build/test-results/test*UnitTest/TEST-*.xml
+            packages/common-android/build/reports/tests/test*UnitTest/
+            packages/common-android/build/reports/lint-results-*
             apps/admin/build/reports/lint-results-*
             apps/mymada/build/reports/lint-results-*.html
             apps/mymada/build/reports/lint-results-*.xml

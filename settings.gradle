@@ -6,5 +6,5 @@ include ':ui-android'
 project(':ui-android').projectDir = file('packages/ui-android')
 include ':admin'
 project(':admin').projectDir = file('apps/admin')
-include ':messaging-android'
-project(':messaging-android').projectDir = file('packages/messaging-android')
+include ':common-android'
+project(':common-android').projectDir = file('packages/common-android')

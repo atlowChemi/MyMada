@@ -4,8 +4,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.TaskCompletionSource
 import com.google.android.gms.tasks.Tasks
-import dev.mymada.messaging.DeviceRegistration
-import dev.mymada.messaging.DeviceSession
+import dev.mymada.common.DeviceRegistration
+import dev.mymada.common.DeviceSession
 import org.junit.Assert.*
 import org.junit.Test
 

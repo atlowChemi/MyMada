@@ -1,4 +1,4 @@
-package dev.mymada.messaging
+package dev.mymada.common
 
 import com.google.android.gms.tasks.TaskCompletionSource
 import com.google.android.gms.tasks.Tasks

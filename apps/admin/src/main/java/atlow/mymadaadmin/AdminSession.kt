@@ -4,8 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.google.android.gms.tasks.Task
-import dev.mymada.messaging.DeviceRegistration
-import dev.mymada.messaging.DeviceSession
+import dev.mymada.common.DeviceRegistration
+import dev.mymada.common.DeviceSession
 
 internal class AdminAccount(val uid: String, val bearer: (Boolean) -> Task<String>)
 internal enum class LoginState { SignedOut, Checking, Ready, Denied, Unavailable, SigningOut, CleanupFailed }

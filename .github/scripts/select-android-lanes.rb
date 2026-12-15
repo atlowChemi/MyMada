@@ -93,8 +93,8 @@ def test_lanes(lanes, klass)
 end
 
 def domain(path)
-  return 'messaging' if path == 'packages/messaging-android/src/main/java/dev/mymada/messaging/DeviceRegistration.kt'
-  return 'jvm-tests' if path.start_with?('packages/messaging-android/src/test/')
+  return 'messaging' if path == 'packages/common-android/src/main/java/dev/mymada/common/DeviceRegistration.kt'
+  return 'jvm-tests' if path.start_with?('packages/common-android/src/test/')
   return 'typography' if %w[
     packages/ui-android/src/main/java/dev/mymada/ui/AppTypography.kt
     packages/ui-android/src/main/res/font/opensans_hebrew.ttf
@@ -237,11 +237,13 @@ def self_test(lanes)
   end
   check.call(select_lanes(lanes, [main + 'tools/UnknownControls.kt']).first == lanes, 'Unknown shared controls must retain full fallback')
   shared_home = 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
-  messaging = 'packages/messaging-android/src/main/java/dev/mymada/messaging/DeviceRegistration.kt'
+  messaging = 'packages/common-android/src/main/java/dev/mymada/common/DeviceRegistration.kt'
   check.call(select_lanes(lanes, [messaging]).first == lanes.reject { |lane| lane['module'] == 'ui-android' },
     'Shared messaging must cover both app consumers, including Application hosts')
-  check.call(select_lanes(lanes, ['packages/messaging-android/src/main/java/dev/mymada/messaging/Unknown.kt']).first == lanes,
-    'Unknown messaging paths retain full fallback')
+  check.call(select_lanes(lanes, ['packages/common-android/src/main/java/dev/mymada/common/Unknown.kt']).first == lanes,
+    'Unknown common business-logic paths retain full fallback')
+  check.call(select_lanes(lanes, ['packages/common-android/build.gradle']).first == lanes,
+    'Common module configuration retains full fallback')
   %w[settings/SettingsContent.kt fragments/SettingsAdvanced.kt].each do |path|
     chosen, why = select_lanes(lanes, [main + path])
     check.call(chosen.map { |lane| lane['case'] }.uniq.sort == HOST_LANES.fetch('SettingsPage').sort &&

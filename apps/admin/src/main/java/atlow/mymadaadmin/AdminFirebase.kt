@@ -7,8 +7,8 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
-import dev.mymada.messaging.DeviceRegistration
-import dev.mymada.messaging.DeviceSession
+import dev.mymada.common.DeviceRegistration
+import dev.mymada.common.DeviceSession
 import java.io.File
 import java.util.UUID
 

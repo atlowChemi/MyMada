@@ -1,7 +1,7 @@
 apply plugin: 'com.android.library'
 
 android {
-    namespace 'dev.mymada.messaging'
+    namespace 'dev.mymada.common'
     compileSdk 37
     defaultConfig { minSdk 24 }
     compileOptions {

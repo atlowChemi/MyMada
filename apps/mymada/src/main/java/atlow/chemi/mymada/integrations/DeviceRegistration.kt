@@ -13,14 +13,14 @@ internal class DeviceRegistration(
     private val token: () -> Task<String>,
     private val upload: (String) -> Task<*>,
 ) {
-    private val registration = dev.mymada.messaging.DeviceRegistration(token,
+    private val registration = dev.mymada.common.DeviceRegistration(token,
         { preferences.getString("fcm", null) },
         { owner, sent -> preferences.edit().putString("accessRegisteredToken", "${owner.installationId}:$sent").apply() })
 
     @Synchronized fun retry() {
         val id = installation() ?: return
         // MyMada has one anonymous owner per installation and no account-switch UI.
-        registration.retry(dev.mymada.messaging.DeviceSession(id, id, upload,
+        registration.retry(dev.mymada.common.DeviceSession(id, id, upload,
             { com.google.android.gms.tasks.Tasks.forException<Void>(UnsupportedOperationException("No logout")) }))
     }
 
