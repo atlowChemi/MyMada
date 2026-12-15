@@ -1,6 +1,11 @@
 apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
+def backendUrl = providers.gradleProperty('backendUrl').getOrElse('https://mymada-backend-production.chemiatlow.workers.dev')
+def backendUri = new URI(backendUrl)
+if (backendUri.scheme != 'https' || !backendUri.host || backendUri.rawUserInfo || backendUri.rawQuery || backendUri.rawFragment ||
+        !(backendUri.path in ['', '/'])) throw new GradleException('backendUrl must be an HTTPS origin')
+
 android {
     namespace 'atlow.mymadaadmin'
     compileSdk 37
@@ -17,6 +22,7 @@ android {
         versionCode 11
         versionName '1.9-seed'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        buildConfigField 'String', 'BACKEND_URL', "\"${backendUrl.replaceAll('/$', '')}\""
     }
     buildTypes {
         debug { applicationIdSuffix '.debug' }
@@ -34,10 +40,14 @@ android {
 }
 
 dependencies {
+    implementation project(':messaging-android')
     implementation project(':ui-android')
     implementation 'androidx.activity:activity-compose:1.13.0'
     implementation platform('com.google.firebase:firebase-bom:35.1.0')
     implementation 'com.google.firebase:firebase-analytics'
+    implementation 'com.google.firebase:firebase-auth'
+    implementation 'com.google.firebase:firebase-messaging'
+    implementation 'com.google.android.gms:play-services-auth:21.4.0'
     androidTestImplementation platform('androidx.compose:compose-bom:2026.09.00')
     androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
     androidTestImplementation 'androidx.test:runner:1.7.0'

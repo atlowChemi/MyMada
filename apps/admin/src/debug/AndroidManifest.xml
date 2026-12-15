@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <application>
-        <!-- Debug uses the injectable local trace sink, never the production SDK. -->
+        <!-- Tests inject auth/registration; manual debug login initializes Firebase explicitly. -->
         <provider android:name="com.google.firebase.provider.FirebaseInitProvider"
             android:authorities="${applicationId}.firebaseinitprovider" tools:node="remove" />
         <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />

@@ -93,6 +93,8 @@ def test_lanes(lanes, klass)
 end
 
 def domain(path)
+  return 'messaging' if path == 'packages/messaging-android/src/main/java/dev/mymada/messaging/DeviceRegistration.kt'
+  return 'jvm-tests' if path.start_with?('packages/messaging-android/src/test/')
   return 'typography' if %w[
     packages/ui-android/src/main/java/dev/mymada/ui/AppTypography.kt
     packages/ui-android/src/main/res/font/opensans_hebrew.ttf
@@ -140,6 +142,11 @@ def select_lanes(lanes, paths, full_reason: nil)
     # Both apps inherit this family in Compose/native text. Every MyMada activity
     # (including test hosts) is a consumer; the standalone UI test uses it too.
     return [lanes, 'Shared typography: all MyMada activity, admin and standalone UI consumers'] if domain(path) == 'typography'
+    # MyMada retries from Application activity callbacks; admin retries after auth/FCM rotation.
+    if domain(path) == 'messaging'
+      return [lanes.reject { |lane| lane['module'] == 'ui-android' },
+        'Shared registration: MyMada Application and admin auth/messaging consumers']
+    end
     next if %w[docs jvm-tests public-assets backend].include?(domain(path))
     code_changed = true
     klass = path[%r{\A(?:apps/mymada|apps/admin|packages/ui-android)/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
@@ -230,6 +237,11 @@ def self_test(lanes)
   end
   check.call(select_lanes(lanes, [main + 'tools/UnknownControls.kt']).first == lanes, 'Unknown shared controls must retain full fallback')
   shared_home = 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
+  messaging = 'packages/messaging-android/src/main/java/dev/mymada/messaging/DeviceRegistration.kt'
+  check.call(select_lanes(lanes, [messaging]).first == lanes.reject { |lane| lane['module'] == 'ui-android' },
+    'Shared messaging must cover both app consumers, including Application hosts')
+  check.call(select_lanes(lanes, ['packages/messaging-android/src/main/java/dev/mymada/messaging/Unknown.kt']).first == lanes,
+    'Unknown messaging paths retain full fallback')
   %w[settings/SettingsContent.kt fragments/SettingsAdvanced.kt].each do |path|
     chosen, why = select_lanes(lanes, [main + path])
     check.call(chosen.map { |lane| lane['case'] }.uniq.sort == HOST_LANES.fetch('SettingsPage').sort &&
@@ -253,6 +265,9 @@ def self_test(lanes)
   check.call(android_required?([shared_home]), 'Shared UI must build and lint the consuming app')
   %w[apps/admin/build.gradle apps/admin/src/main/AndroidManifest.xml
      apps/admin/src/main/java/atlow/mymadaadmin/MainActivity.kt
+     apps/admin/src/main/java/atlow/mymadaadmin/AdminSession.kt
+     apps/admin/src/main/java/atlow/mymadaadmin/AdminFirebase.kt
+     apps/admin/src/androidTest/java/atlow/mymadaadmin/AdminSessionTest.kt
      apps/admin/src/main/res/values/strings.xml
      apps/admin/src/androidTest/java/atlow/mymadaadmin/AdminHomeTest.kt].each do |path|
     chosen, = select_lanes(lanes, [path])

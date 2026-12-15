@@ -78,13 +78,24 @@ Its versioned `D1ServerStorage.ensureSchema`/`migrateSchema` owns internal SQL
 migrations; the schema is versioned in `src/schema.ts`. The integration test
 applies that migration twice before sending requests. There is no HTTP `/setup`
 endpoint. Private APIs use `/api/requests`, `/api/profile`, `/api/devices` and
-`/api/admin/{codes,permissions}`. Access-request mutations atomically enqueue
+`/api/admin/{session,codes,permissions}`. Access-request mutations atomically enqueue
 sanitized history snapshots through D1 triggers. The partition coordinator publishes
 these snapshots through Syncular; its durable reactions apply queued submissions
 through the same idempotent validation/uniqueness path as HTTP. Maintenance runs
 after successful POSTs and on the minute cron. External clients cannot publish
 history, change an existing submission, or supply its server-owned receipt.
 Versioned SQL migrations run before production deployment.
+
+`GET /api/admin/session` checks live grants and returns only the caller's UID and
+administrative grants with `Cache-Control: no-store`. No administrative grants
+(including a dispatch-only volunteer) returns 403; missing authentication returns 401. This is a login gate, not authorization for subsequent operations: each
+privileged endpoint still checks its own live grants.
+
+`PUT /api/devices/:id` supports multiple installations per UID and rejects ownership
+or token collisions. Account switching must finish the old owner's
+`DELETE /api/devices/:id` before registering the same installation/token for the
+new owner. An offline client must preserve pending cleanup; rotating an FCM token
+does not transfer ownership. Deletion affects only the caller's specified device.
 
 ## Private dispatch configuration
 

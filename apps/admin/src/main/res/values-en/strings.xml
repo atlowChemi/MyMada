@@ -1,4 +1,11 @@
 <resources>
+    <string name="login_required">Sign in with an authorized administrator account</string>
+    <string name="login_google">Sign in with Google</string>
+    <string name="login_checking">Checking authorization…</string>
+    <string name="login_denied">This account does not have administrator access</string>
+    <string name="login_unavailable">Could not sign in or verify access. Please retry.</string>
+    <string name="logout_cleanup">Access is locked. Connect to remove this device’s registration before switching accounts. If sign-in is needed again, use the previous account.</string>
+    <string name="retry">Retry</string>
     <string name="app_name">ניהול דיווחי מדא</string>
     <string name="fake_call">Simulate a call</string>
     <string name="admin_users">Manage users</string>

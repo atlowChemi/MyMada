@@ -1,4 +1,8 @@
 <resources>
     <!-- Existing admin analytics app from apps/mymada/google-services.json. -->
     <string name="google_app_id" translatable="false">1:973214169451:android:b229261087d6efff</string>
+    <string name="google_api_key" translatable="false">AIzaSyBI6bv6jJM1Ei32GcCiSTxMAto2AKv_7ww</string>
+    <string name="project_id" translatable="false">project-3918384647339420127</string>
+    <string name="gcm_defaultSenderId" translatable="false">973214169451</string>
+    <string name="default_web_client_id" translatable="false">973214169451-kuefu5586r7k8j4naeje9h0bu2co2pcn.apps.googleusercontent.com</string>
 </resources>

@@ -22,6 +22,9 @@ import com.google.firebase.analytics.FirebaseAnalytics
 import dev.mymada.ui.HomeLayout
 import dev.mymada.ui.HomeTile
 import dev.mymada.ui.AppTypography
+import androidx.activity.result.contract.ActivityResultContracts
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 
 enum class AdminDestination(val title: Int, val image: Int) {
     FakeCall(R.string.fake_call, R.drawable.fake_call),
@@ -34,9 +37,17 @@ enum class AdminDestination(val title: Int, val image: Int) {
 }
 
 class MainActivity : ComponentActivity() {
+    private lateinit var session: AdminSession
+    private val googleResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val token = runCatching { GoogleSignIn.getSignedInAccountFromIntent(result.data).result.idToken }.getOrNull()
+        if (token != null) session.login(token)
+        else if (result.resultCode != RESULT_CANCELED) session.signInUnavailable()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        session = sessionOverride ?: AdminFirebase.session(application)
         val log: (String, Bundle) -> Unit = traceOverride ?: if (BuildConfig.DEBUG) {
             { event, parameters -> Log.d("AdminAnalytics", "$event $parameters") }
         } else {
@@ -44,20 +55,35 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             MaterialTheme(typography = AppTypography, colorScheme = lightColorScheme(primary = Color(0xffbf1616))) {
-                AdminHome(log)
+                if (session.state == LoginState.Ready) key(session.uid) {
+                    AdminHome(log, session::logout)
+                } else LoginScreen(session) {
+                    val google = GoogleSignIn.getClient(this,
+                        GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                            .requestIdToken(getString(R.string.default_web_client_id)).requestEmail().build())
+                    // Always offer account selection; Firebase identity changes only after cleanup.
+                    google.signOut().addOnSuccessListener { googleResult.launch(google.signInIntent) }
+                        .addOnFailureListener { session.signInUnavailable() }
+                }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        session.refresh()
     }
 
     companion object {
         // Same injected event-sink pattern as MyMada's SdkAnalytics.
         internal var traceOverride: ((String, Bundle) -> Unit)? = null
+        internal var sessionOverride: AdminSession? = null
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AdminHome(log: (String, Bundle) -> Unit) {
+internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {}) {
     var route by rememberSaveable { mutableStateOf<AdminDestination?>(null) }
     val page = route?.name ?: "Home"
     // Explicit screen_view contract: initial entry, navigation, Back and recreated view.
@@ -100,7 +126,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit) {
                             putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_home")
                             putString(FirebaseAnalytics.Param.ITEM_ID, destination.name)
                         })
-                        route = destination
+                        if (destination == AdminDestination.LogOut) logout() else route = destination
                     }
                 }
             }
