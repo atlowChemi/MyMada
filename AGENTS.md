@@ -25,6 +25,9 @@
 
 ## Verification and device work
 
+- New shared UI components and added/changed consumers require explicit affected-lane
+  mappings in `.github/scripts/select-android-lanes.rb` and selector regression checks
+  in the same PR. Map actual consumers; retain full coverage for unknown paths.
 - Investigate failed PR checks proactively: inspect the failed job and available
   reports before retrying. Record the failure and retry outcome rather than
   presenting a green rerun as evidence that the original failure was fixed.
