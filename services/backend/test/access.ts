@@ -47,6 +47,16 @@ export async function testAccessApi(
     await seed('session-volunteer', ['dispatch:read']);
     await seed('session-admin', ['codes:view', 'dispatch:read']);
     await seed('session-other', all);
+    const denied = await call('session-volunteer', '/admin/session');
+    assert.equal(denied.status, 403);
+    assert.equal(denied.headers.get('cache-control'), 'no-store');
+    await assert.rejects(
+      db
+        .prepare('INSERT INTO user_permissions(user_uid,permission) VALUES (?,?)')
+        .bind('session-volunteer', 'unknown:admin')
+        .run(),
+      /CHECK constraint failed/,
+    );
     assert.equal((await call('session-volunteer', '/admin/session')).status, 403);
     assert.deepEqual(await (await call('session-no-grants', '/admin/session')).json(), {
       error: 'forbidden',
