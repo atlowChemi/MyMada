@@ -53,6 +53,7 @@ jobs:
           ruby .github/scripts/check-emulator-watchdog.rb
           ruby .github/scripts/android-shards.rb --self-test
           ruby .github/scripts/check-android-shard-runner.rb
+          ruby .github/scripts/check-gradle-dependency-snapshot.rb
       - name: Select affected emulator lanes
         id: lanes
         env:
@@ -164,6 +165,16 @@ jobs:
             packages/ui-android/build/outputs/apk/androidTest/debug/*.apk
           if-no-files-found: error
           retention-days: 2
+      - name: Snapshot resolved Gradle dependencies
+        run: bash .github/scripts/gradle-dependency-snapshot.sh pack "$RUNNER_TEMP/gradle-dependencies.tgz"
+      - name: Share exact dependencies with emulator jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gradle-dependencies-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gradle-dependencies.tgz
+          compression-level: 0
+          retention-days: 2
+          if-no-files-found: error
   emulator:
     name: Emulator API ${{ matrix.api }} / ${{ matrix.case }}
     needs: build
@@ -196,9 +207,20 @@ jobs:
         run: bash .github/scripts/install-sdk.sh
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          # Restore the build job's seed; dozens of shard writes otherwise evict
-          # shared entries. Gradle still fetches genuinely missing dependencies.
+          # Reuse transforms/build outputs; exact dependency metadata is restored
+          # below. Only the build job writes the cross-branch Gradle cache.
           cache-read-only: true
+      - name: Download build dependency snapshot
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: gradle-dependencies-${{ github.run_id }}-*
+          path: ${{ runner.temp }}/gradle-dependency-snapshots
+      - name: Restore latest successful build snapshot
+        # Failed-job reruns can reuse a build from an earlier attempt.
+        run: |
+          snapshot=$(find "$RUNNER_TEMP/gradle-dependency-snapshots" -name gradle-dependencies.tgz | sort -V | tail -n 1)
+          test -n "$snapshot"
+          bash .github/scripts/gradle-dependency-snapshot.sh restore "$snapshot"
       - name: Restore verified fixtures from build job
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -215,9 +237,9 @@ jobs:
           rm -rf "${ANDROID_HOME:?}/cmdline-tools/latest"
           ln -s 16111833 "$ANDROID_HOME/cmdline-tools/latest"
           bash .github/scripts/download-test-fixtures.sh
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :ui-android:assembleDebugAndroidTest --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx3g'
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :ui-android:assembleDebugAndroidTest --offline --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx3g'
           if [[ "$CALL_SOURCE" == true ]]; then
-            ./gradlew -p apps/mymada/src/androidTest/fixtures/call-source assembleDebug --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx2g'
+            ./gradlew -p apps/mymada/src/androidTest/fixtures/call-source assembleDebug --offline --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx2g'
           fi
           sudo chmod 666 /dev/kvm
           if [ '${{ matrix.api }}' = '24' ]; then
