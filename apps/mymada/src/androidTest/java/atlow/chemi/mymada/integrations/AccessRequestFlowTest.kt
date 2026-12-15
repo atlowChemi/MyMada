@@ -151,9 +151,18 @@ class AccessRequestFlowTest {
         }
         main { assertEquals(2, calls); put.setResult(null) }
         main {
+            assertEquals("$id:delivery-token", prefs.getString("accessRegisteredToken", null))
+            // The backend can remove an invalid token after acknowledging its registration.
+            // A later reconnect must fetch and PUT again, even with an unchanged local receipt.
+            fetch = TaskCompletionSource()
+            put = TaskCompletionSource()
             registration.retry()
             assertEquals(2, calls)
-            assertEquals("$id:delivery-token", prefs.getString("accessRegisteredToken", null))
+            fetch.setResult("delivery-token")
+        }
+        main {
+            assertEquals(3, calls)
+            put.setResult(null)
         }
         prefs.edit().clear().commit()
     }

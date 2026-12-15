@@ -6,7 +6,7 @@ import android.content.SharedPreferences
 import com.google.android.gms.tasks.Task
 import atlow.chemi.mymada.helpers.MyFirebaseMessagingService
 
-/** Persist acknowledgement, not failure: foreground/API/reconnect work retries an unacknowledged token. */
+/** Refresh the SDK token and reassert registration: the server may have removed an invalid token. */
 internal class DeviceRegistration(
     private val preferences: SharedPreferences,
     private val installation: () -> String?,
@@ -17,8 +17,7 @@ internal class DeviceRegistration(
 
     @Synchronized fun retry() {
         val id = installation() ?: return
-        val cached = preferences.getString("fcm", null)
-        if (running || (cached != null && preferences.getString("accessRegisteredToken", null) == "$id:$cached")) return
+        if (running) return
         running = true
         val fetch = try { token() } catch (error: Exception) { com.google.android.gms.tasks.Tasks.forException(error) }
         fetch.addOnCompleteListener { fetched ->
