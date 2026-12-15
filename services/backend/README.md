@@ -88,8 +88,10 @@ Versioned SQL migrations run before production deployment.
 
 ## Private dispatch configuration
 
-`GET /api/dispatch/configuration` requires an authenticated installation with a
-redeemed activation. Approval awaiting redemption does not grant access. The
+`GET /api/dispatch/configuration` requires the effective installation permission
+`dispatch:read`, conferred by redeemed activation or separately grandfathered
+dispatch access. This is separate from administrator management permissions.
+Approval awaiting redemption does not grant access. The
 endpoint reads `dispatch-v1.json` from the private
 `mymada-backend-<mode>-dispatch-config` R2 bucket (`DISPATCH_CONFIG` binding).
 Keep public bucket access disabled. The source of truth is
@@ -114,8 +116,13 @@ Missing or invalid objects return 503. Successful responses include an ETag;
 `If-None-Match` returns 304 only after authentication, authorization and validation.
 Clients retain their last valid private offline copy when refreshing fails.
 
-This endpoint covers redeemed installations. Transparent authorization of existing
-locally unlocked installations is separate migration work in #239.
+`POST /api/dispatch/legacy-access` accepts `{ "legacyUnlocked": true }` from an
+authenticated installation and idempotently records dispatch-only access.
+This is the explicitly accepted legacy migration tradeoff: eligibility is
+client-reported and a modified client can make the same assertion. It is not
+verified volunteer status, redeemed activation or an administrator grant.
+Android captures existing unlocked eligibility once before new activation flows;
+there is no reapplication screen. Grants remain scoped to the authenticated UID.
 
 ## Native offline consumers
 

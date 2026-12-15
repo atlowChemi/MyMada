@@ -59,6 +59,48 @@ export async function testDispatch(
       }
       assert.equal((await call(null, etag)).status, 401);
       assert.equal((await call('dispatch-other', etag)).status, 403);
+      const migrate = async (uid: string | null, body: unknown) =>
+        mf.dispatchFetch('https://backend/api/dispatch/legacy-access', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(uid ? { authorization: `Bearer ${await token(uid)}` } : {}),
+          },
+          body: JSON.stringify(body),
+        });
+      assert.equal((await migrate(null, { legacyUnlocked: true })).status, 401);
+      for (const body of [
+        {},
+        { legacyUnlocked: false },
+        { legacyUnlocked: 'true' },
+        { legacyUnlocked: true, uid: 'dispatch-owner' },
+      ]) {
+        assert.equal((await migrate('dispatch-legacy', body)).status, 400);
+      }
+      assert.equal((await call('dispatch-legacy', etag)).status, 403);
+      assert.deepEqual(
+        await Promise.all([
+          migrate('dispatch-legacy', { legacyUnlocked: true }),
+          migrate('dispatch-legacy', { legacyUnlocked: true }),
+        ]).then((responses) => responses.map((r) => r.status)),
+        [204, 204],
+      );
+      assert.equal((await call('dispatch-legacy', etag)).status, 304);
+      assert.equal((await call('dispatch-other', etag)).status, 403);
+      assert.equal(
+        (await db
+          .prepare('SELECT count(*) AS n FROM dispatch_legacy_access WHERE installation_uid=?')
+          .bind('dispatch-legacy')
+          .first())!.n,
+        1,
+      );
+      assert.equal(
+        (await db
+          .prepare('SELECT count(*) AS n FROM access_requests WHERE installation_uid=?')
+          .bind('dispatch-legacy')
+          .first())!.n,
+        0,
+      );
       const updated = { ...fixture, phones: { ...fixture.phones, dan: '+12025550101' } };
       await bucket.put('dispatch-v1.json', JSON.stringify(updated));
       const changed = await call('dispatch-owner', etag);
