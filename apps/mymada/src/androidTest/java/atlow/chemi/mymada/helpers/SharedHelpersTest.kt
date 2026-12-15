@@ -55,6 +55,9 @@ class SharedHelpersTest {
             assertTrue(Modifier.isStatic(color.modifiers))
             assertEquals(context.getColor(android.R.color.black), color.invoke(null, context, android.R.color.black))
             assertNotNull(UtilsJava.getDrawable(context, R.drawable.round_button))
+            val drawable = UtilsJava::class.java.getMethod("getDrawable", Context::class.java, Int::class.javaPrimitiveType)
+            assertTrue(Modifier.isStatic(drawable.modifiers))
+            assertNotNull(drawable.invoke(null, context, R.drawable.round_button))
             assertTrue(Modifier.isStatic(rateUs::class.java.getMethod("app_launched", Context::class.java).modifiers))
         }
     }
