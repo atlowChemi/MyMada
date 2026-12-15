@@ -60,23 +60,6 @@ internal object DispatchConfiguration {
     internal var readSnapshot: (Context) -> DispatchSnapshot? = { context ->
         FirebaseAuth.getInstance().currentUser?.uid?.let { store(context, it)?.read() }
     }
-    private fun legacyFile(context: Context) = File(context.noBackupFilesDir, "dispatch-legacy")
-
-    fun initialize(app: Application) {
-        val file = legacyFile(app)
-        val info = app.packageManager.getPackageInfo(app.packageName, 0)
-        captureLegacyEligibility(file, eligible = info.firstInstallTime < info.lastUpdateTime && eligible(app))
-    }
-
-    internal fun captureLegacyEligibility(file: File, eligible: Boolean) {
-        if (!file.exists() && !File(file.path + ".bak").exists()) {
-            val atomic = AtomicFile(file)
-            val output = atomic.startWrite()
-            try { output.write(if (eligible) byteArrayOf(1) else byteArrayOf(0)); atomic.finishWrite(output) }
-            catch (error: Exception) { atomic.failWrite(output); throw error }
-        }
-    }
-
     fun eligible(context: Context) =
         context.getSharedPreferences("Settings", 0).getBoolean("realM", false) ||
             context.packageManager.getLaunchIntentForPackage("com.groboot.mdaemergency") != null
@@ -111,21 +94,21 @@ internal object DispatchConfiguration {
             val user = Tasks.await(InstallationIdentity.user(app), 30, TimeUnit.SECONDS)
             val cache = requireNotNull(store(app, user.uid))
             val backend = FirebaseActivationBackend(app)
-            val legacy = runCatching { AtomicFile(legacyFile(app)).readFully().contentEquals(byteArrayOf(1)) }.getOrDefault(false)
-            update(cache, backend, legacyEligible = legacy)
+            update(cache, backend)
             return true
         } catch (_: Exception) {
             return false
         } finally { main.post { revision++ } }
     }
 
-    internal fun update(cache: DispatchConfigStore, backend: FirebaseActivationBackend, legacyEligible: Boolean) {
+    /** Invoked only for locally eligible volunteers, on fresh installs and upgrades alike. */
+    internal fun update(cache: DispatchConfigStore, backend: FirebaseActivationBackend) {
         val previous = cache.read()
         val response = try {
             Tasks.await(backend.dispatchConfiguration(previous?.etag), 30, TimeUnit.SECONDS)
         } catch (error: java.util.concurrent.ExecutionException) {
-            if ((error.cause as? AccessApiException)?.status != 403 || !legacyEligible) throw error
-            Tasks.await(backend.migrateDispatch(), 30, TimeUnit.SECONDS)
+            if ((error.cause as? AccessApiException)?.status != 403) throw error
+            Tasks.await(backend.requestDispatchAccess(), 30, TimeUnit.SECONDS)
             Tasks.await(backend.dispatchConfiguration(previous?.etag), 30, TimeUnit.SECONDS)
         }
         if (response.status == 200) cache.replace(response.json, response.etag)

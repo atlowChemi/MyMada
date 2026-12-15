@@ -38,7 +38,6 @@ internal object AppSync {
     @Synchronized fun register(spec: ReplicaSpec) { specs[spec.name] = spec }
 
     fun install(app: Application) {
-        runCatching { DispatchConfiguration.initialize(app) }
         if (DispatchConfiguration.eligible(app)) schedule(app)
         settingsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == "realM" && DispatchConfiguration.eligible(app)) {

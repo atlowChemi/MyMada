@@ -45,8 +45,8 @@ class FirebaseActivationBackend internal constructor(
     internal fun dispatchConfiguration(etag: String?) =
         response("GET", "/api/dispatch/configuration", etag = etag)
 
-    internal fun migrateDispatch() = call("POST", "/api/dispatch/legacy-access",
-        JSONObject().put("legacyUnlocked", true))
+    internal fun requestDispatchAccess() = call("POST", "/api/dispatch/access",
+        JSONObject().put("volunteer", true))
 
     private fun response(method: String, path: String, body: JSONObject? = null, etag: String? = null): Task<ApiResponse> = Tasks.call(executor) {
         for (refresh in listOf(false, true)) {
