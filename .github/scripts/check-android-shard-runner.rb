@@ -10,7 +10,7 @@ Dir.mktmpdir('shard-runner') do |dir|
   FileUtils.mkdir_p(scripts)
   File.write(File.join(scripts, 'emulator-smoke.sh'), <<~'SH')
     set -eu
-    printf '%s|%s|%s\n' "$TEST_CLASSES" "$TEST_PACKAGES" "$PERMISSION_ROUTE" >> executed
+    printf '%s|%s|%s|%s\n' "$TEST_CLASSES" "$TEST_PACKAGES" "$PERMISSION_ROUTE" "$TEST_MODULE" >> executed
     printf '%s\n' "$TEST_CLASSES" > "$EVIDENCE_DIR/evidence.txt"
     test "$TEST_CLASSES" != fail
   SH
@@ -29,14 +29,14 @@ Dir.mktmpdir('shard-runner') do |dir|
   SH
   base = {'api' => 24, 'image' => '24', 'target' => 'google_apis'}
   groups = [
-    base.merge('case' => 'first', 'tests' => 'Fixture#seed', 'permission-route' => 'deny'),
+    base.merge('case' => 'first', 'tests' => 'Fixture#seed', 'permission-route' => 'deny', 'module' => 'ui-android'),
     base.merge('case' => 'second', 'packages' => 'example.test')
   ]
   env = {'ANDROID_SHARD' => JSON.generate(base.merge('groups' => groups)),
          'GITHUB_STEP_SUMMARY' => File.join(dir, 'summary')}
   output, error, status = Open3.capture3(env, 'ruby', runner, chdir: dir)
   abort output + error unless status.success?
-  abort 'Group state leaked or order changed' unless File.readlines(File.join(dir, 'executed')).map(&:strip) == ['Fixture#seed||deny', '|example.test|']
+  abort 'Group state leaked or order changed' unless File.readlines(File.join(dir, 'executed')).map(&:strip) == ['Fixture#seed||deny|ui-android', '|example.test||']
   abort 'Reset missing or ran before first group' unless File.readlines(File.join(dir, 'resets')).size == 1
   abort 'Per-group result missing' unless Dir.glob(dir + '/emulator-evidence/groups/*/group-result.json').size == 2
   abort 'Early result not published' unless File.read(File.join(dir, 'summary')).include?('first | PASS')

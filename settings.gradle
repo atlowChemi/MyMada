@@ -2,3 +2,5 @@ include ':app'
 project(':app').projectDir = file('apps/mymada')
 include ':syncular-android'
 project(':syncular-android').projectDir = file('packages/syncular-android')
+include ':ui-android'
+project(':ui-android').projectDir = file('packages/ui-android')

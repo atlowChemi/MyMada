@@ -28,6 +28,10 @@ DOMAIN_LANES = {
   'tools' => /\A(legacy-ui|legacy-settings|tools-ui|pulse-audio-compatibility|vitals-.*|home-and-integrations|settings-and-history)\z/,
   'documents' => /\Adocument-policy-fixtures\z/,
   'home' => /\A(home-and-integrations|chat-theme-alone|document-policy-fixtures)\z/,
+  # Shared home cards/layout: Home/ads/About tests and the Settings locale-return
+  # flow which clicks Home's Tools tile. Primary platform smoke is added below.
+  'home-ui' => /\A(shared-home-ui|home-and-integrations|settings-and-history)\z/,
+  'ui-tests' => /\Ashared-home-ui\z/,
   # Call delivery and audio share settings, permissions, overlays and entry points.
   'calls' => /\A(call-|listener-|monitor-|overlay-|notification-|detection-|metronome-|audio-|sound-|external-|platform-after-|home-|integrations-|chat-|widget-|startup-|settings-|legacy-settings|navigation-and-compatibility)/
 }.freeze
@@ -83,6 +87,8 @@ def test_lanes(lanes, klass)
 end
 
 def domain(path)
+  return 'home-ui' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
+  return 'ui-tests' if path.start_with?('packages/ui-android/src/androidTest/')
   return 'backend' if path.start_with?('services/backend/') ||
     %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml].include?(path)
   return 'sync' if path.start_with?('packages/syncular-android/', 'apps/mymada/src/main/java/atlow/chemi/mymada/sync/') ||
@@ -120,7 +126,7 @@ def select_lanes(lanes, paths, full_reason: nil)
   paths.each do |path|
     next if %w[docs jvm-tests public-assets backend].include?(domain(path))
     code_changed = true
-    klass = path[%r{\Aapps/mymada/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
+    klass = path[%r{\A(?:apps/mymada|packages/ui-android)/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
     source = path[%r{\Aapps/mymada/src/main/java/atlow/chemi/mymada/(.+)\z}, 1]
     helper = path[%r{\Aapps/mymada/src/androidTest/java/atlow/chemi/mymada/(.+)\z}, 1]
     helper ||= 'LocalizedComposeTestActivity.kt' if path == 'apps/mymada/src/debug/java/atlow/chemi/mymada/LocalizedComposeTestActivity.kt'
@@ -207,6 +213,31 @@ def self_test(lanes)
     check.call(!owners.empty? && (owners - scores).empty?, "Score consumer lost: #{test}")
   end
   check.call(select_lanes(lanes, [main + 'tools/UnknownControls.kt']).first == lanes, 'Unknown shared controls must retain full fallback')
+  shared_home = 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
+  home_ui, = select_lanes(lanes, [shared_home])
+  check.call(home_ui.map { |lane| [lane['api'], lane['case']] }.sort ==
+    [[37, 'home-and-integrations'], [37, 'platform-alone'], [37, 'settings-and-history'], [37, 'shared-home-ui']],
+    'Shared Home UI must select only its consumer batches and primary smoke')
+  check.call(android_required?([shared_home]), 'Shared UI must build and lint the consuming app')
+  library_test = 'packages/ui-android/src/androidTest/java/dev/mymada/ui/HomeLayoutTest.kt'
+  library_lanes, = select_lanes(lanes, [library_test])
+  check.call(library_lanes.map { |lane| lane['case'] }.sort == %w[platform-alone shared-home-ui] &&
+    library_lanes.find { |lane| lane['case'] == 'shared-home-ui' }['module'] == 'ui-android',
+    'Library tests must run their own instrumentation module, not the app test APK')
+  check.call(select_lanes(lanes, [shared_home, 'services/backend/src/index.ts']).first == home_ui &&
+    android_required?([shared_home, 'services/backend/src/index.ts']),
+    'Backend changes must not hide shared UI consumers')
+  check.call(select_lanes(lanes, [shared_home, main + 'tools/ScoreControls.kt']).first ==
+    lanes.select { |lane| (home_ui + scores).include?(lane) }, 'Mixed UI changes must union consumer lanes')
+  %w[packages/ui-android/build.gradle packages/ui-android/src/main/java/dev/mymada/ui/Unknown.kt
+     packages/ui-android/src/main/res/values/colors.xml].each do |path|
+    check.call(select_lanes(lanes, [path]).first == lanes, "Unmapped/shared build changes need full coverage: #{path}")
+  end
+  %w[home.HomeCardsTest home.HomeScreenTest home.AdsLocalAcceptanceTest home.HomeMemoryTest
+     about.AboutScreenTest about.AboutMemoryTest settings.ContractionNavigationTest].each do |consumer|
+    owners = test_lanes(lanes, "atlow.chemi.mymada.#{consumer}")
+    check.call(!owners.empty? && (owners - home_ui).empty?, "Shared Home UI consumer lost: #{consumer}")
+  end
   %w[legacy-settings integrations-legacy-input integrations-platform navigation-and-compatibility].each do |name|
     lane = lanes.find { |job| job['api'] == 24 && job['case'] == name }
     check.call(lane && !lane.key?('packages'), "#{name} must use reviewed legacy contracts, not whole packages")
@@ -304,13 +335,20 @@ def self_test(lanes)
     'ScreenToolbar' => ['ui/ScreenToolbar.kt', %w[about/AboutScreen.kt privacy/PrivacyActivity.kt]],
     'ToolsWindow' => ['tools/ToolsWindow.kt', %w[SettingsPage.kt UtillitiesAndTools.kt]],
     'ScoreChoice' => ['tools/ScoreControls.kt', %w[tools/apgar/ApgarScreen.kt tools/glasgow/GlasgowScreen.kt]],
-    'ScoreInfoCard' => ['tools/ScoreControls.kt', %w[tools/apgar/ApgarScreen.kt tools/glasgow/GlasgowScreen.kt]]
+    'ScoreInfoCard' => ['tools/ScoreControls.kt', %w[tools/apgar/ApgarScreen.kt tools/glasgow/GlasgowScreen.kt]],
+    'HomeLayout' => [nil, %w[home/HomeContent.kt]],
+    'HomeTile' => [nil, %w[home/HomeContent.kt]]
   }.each do |symbol, (definition, callers)|
     Dir.glob("#{main}**/*.kt").each do |file|
       relative = file.delete_prefix(main)
       next if relative == definition || !File.read(file).match?(/\b#{symbol}\s*\(/)
       check.call(callers.include?(relative), "Unmapped #{symbol} caller: #{relative}")
     end
+  end
+  Dir.glob('apps/*/src/{main,androidTest}/**/*.kt').each do |file|
+    next unless File.read(file).match?(/\bdev\.mymada\.ui\.(?:HomeLayout|HomeTile)\b/)
+    check.call(file == main + 'home/HomeContent.kt',
+      "New shared Home UI consumer needs a lane mapping: #{file}")
   end
   Dir.glob("#{android_test}**/*Test.kt").each do |file|
     next unless File.read(file).include?('assertNativeDetectionUpdates(')

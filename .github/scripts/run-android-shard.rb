@@ -11,7 +11,7 @@ fields = {
   'permission-route' => 'PERMISSION_ROUTE', 'call-source' => 'CALL_SOURCE',
   'listeners' => 'LISTENER_FIXTURE', 'overlay' => 'OVERLAY_FIXTURE',
   'external-audio' => 'EXTERNAL_AUDIO', 'language' => 'TEST_LANGUAGE',
-  'grant-notifications' => 'GRANT_NOTIFICATIONS'
+  'grant-notifications' => 'GRANT_NOTIFICATIONS', 'module' => 'TEST_MODULE'
 }
 root = File.expand_path('emulator-evidence/groups')
 FileUtils.mkdir_p(root)
