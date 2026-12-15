@@ -209,7 +209,9 @@ result cannot be inferred. The outcome stores the latest attempt; retry limits a
 expiry still apply to `retryable_failure`. Each saved attempt also emits an
 `activation_fcm_outcome` JSON log with request/installation IDs, attempt, outcome,
 HTTP status and sanitized error category. Provider bodies, FCM tokens and activation
-secrets are excluded. Persisted log availability depends on Worker Observability.
+secrets are excluded. `cloudflare.config.ts` enables persisted invocation/application
+logs, traces and Issues, with 100% sampling and query-string redaction. Keep these
+settings in deployment configuration so dashboard changes survive deployments.
 
 Links carry request ID and token in the URL fragment. `GET /activate` is an inert,
 non-cacheable fallback: browsers and email scanners cannot redeem. Android App Link
