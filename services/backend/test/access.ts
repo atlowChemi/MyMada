@@ -442,7 +442,7 @@ export async function testAccessApi(
           await db
             .prepare("SELECT count(*) AS n FROM user_permissions WHERE user_uid='grant-target'")
             .first('n'),
-          0,
+          1,
         );
         assert.equal(
           await db

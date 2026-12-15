@@ -2,7 +2,33 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { applyLocal, prepareIngestion, reconcile } from '../scripts/prepare-ingestion.ts';
+import {
+  applyLocal,
+  prepareIngestion as prepareSelected,
+  reconcile,
+} from '../scripts/prepare-ingestion.ts';
+
+const prepareIngestion = (
+  users: unknown,
+  codes: unknown,
+  auth: unknown,
+  project: string,
+  now: number,
+) =>
+  prepareSelected(
+    users,
+    codes,
+    auth,
+    project,
+    [
+      'codes:view',
+      'codes:approve',
+      'admin_permissions:view',
+      'admin_permissions:add',
+      'admin_permissions:delete',
+    ],
+    now,
+  );
 
 await test('ingestion preserves rejected history, verifies admin identities and is repeatable without side effects', () => {
   const now = Date.now();

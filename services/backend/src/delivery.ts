@@ -6,6 +6,42 @@ const retryWindow = 23 * 60 * 60 * 1000;
 const leaseTime = 60_000;
 const backoff = (attempt: number) => Math.min(60 * 60_000, 60_000 * 2 ** Math.min(attempt, 6));
 
+export async function sendFcmHint(
+  env: ApiBindings,
+  deviceToken: string,
+  data: Record<string, string>,
+  fetcher: typeof fetch = fetch,
+) {
+  const account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
+  const client = new JWT({
+    email: account.client_email,
+    key: account.private_key,
+    scopes: ['https://www.googleapis.com/auth/firebase.messaging'],
+    transporterOptions: { fetchImplementation: fetcher },
+  });
+  const token = await client.authorize();
+  if (!token.access_token) throw new Error('OAuth token unavailable');
+  return fetcher(
+    `https://fcm.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/messages:send`,
+    {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${token.access_token}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        message: {
+          token: deviceToken,
+          data,
+          android: { ttl: '3600s', collapse_key: data.event },
+        },
+      }),
+      signal: AbortSignal.timeout(15_000),
+      redirect: 'manual',
+    },
+  );
+}
+
 export async function deliverEmail(env: ApiBindings, id: string, fetcher: typeof fetch = fetch) {
   if (!env.RESEND_API_KEY || !env.ACTIVATION_KEY || !env.ACTIVATION_LINK_URL) return;
   const now = Date.now();
@@ -116,39 +152,17 @@ export async function notifyActivation(
   let httpStatus: number | null = null;
   if (device) {
     try {
-      const account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
-      const client = new JWT({
-        email: account.client_email,
-        key: account.private_key,
-        scopes: ['https://www.googleapis.com/auth/firebase.messaging'],
-        transporterOptions: { fetchImplementation: fetcher },
-      });
-      const token = await client.authorize();
-      if (!token.access_token) throw new Error('OAuth token unavailable');
-      const response = await fetcher(
-        `https://fcm.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/messages:send`,
+      const response = await sendFcmHint(
+        env,
+        device.fcm_token,
         {
-          method: 'POST',
-          headers: {
-            authorization: `Bearer ${token.access_token}`,
-            'content-type': 'application/json',
-          },
-          body: JSON.stringify({
-            message: {
-              token: device.fcm_token,
-              data: {
-                event: 'activation_email_sent',
-                request_id: id,
-                code: '',
-                title: 'MyMada',
-                msg: 'Your activation email is ready. Check your inbox.',
-              },
-              android: { ttl: '3600s', collapse_key: 'activation_email_sent' },
-            },
-          }),
-          signal: AbortSignal.timeout(15_000),
-          redirect: 'manual',
+          event: 'activation_email_sent',
+          request_id: id,
+          code: '',
+          title: 'MyMada',
+          msg: 'Your activation email is ready. Check your inbox.',
         },
+        fetcher,
       );
       httpStatus = response.status;
       const body = (await response.json()) as {

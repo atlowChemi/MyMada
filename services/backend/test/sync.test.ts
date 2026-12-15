@@ -19,6 +19,7 @@ import { testAccessApi } from './access.ts';
 import { testDispatch } from './dispatch.ts';
 import { testDelivery } from './delivery.ts';
 import { testAccessSync } from './access-sync.ts';
+import { testChat } from './chat.ts';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -224,6 +225,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     await testAccessSync(t, mf, token);
     await testAccessApi(t, mf, token);
     await testDispatch(t, mf, token);
+    await testChat(t, mf, token, serviceAccount);
     if (process.env.NATIVE_SYNC_SERIAL)
       await t.test('native Android binding reconnects through the built Worker', async () => {
         const adb = process.env.ADB ?? 'adb';

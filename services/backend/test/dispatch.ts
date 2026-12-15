@@ -92,7 +92,7 @@ export async function testDispatch(
           .prepare('SELECT count(*) AS n FROM user_permissions WHERE user_uid=?')
           .bind('dispatch-new-volunteer')
           .first())!.n,
-        1,
+        2,
       );
       assert.equal(
         (await db
@@ -103,11 +103,11 @@ export async function testDispatch(
       );
       assert.deepEqual(
         await db
-          .prepare('SELECT permission FROM user_permissions WHERE user_uid=?')
+          .prepare('SELECT permission FROM user_permissions WHERE user_uid=? ORDER BY permission')
           .bind('dispatch-new-volunteer')
           .all()
           .then((r) => r.results),
-        [{ permission: 'dispatch:read' }],
+        [{ permission: 'chat:view' }, { permission: 'dispatch:read' }],
       );
       await db
         .prepare("DELETE FROM user_permissions WHERE user_uid=? AND permission='dispatch:read'")
