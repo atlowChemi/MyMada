@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import type { Miniflare } from 'miniflare';
+import { dispatchRegions } from '../src/dispatch-config.ts';
 
 export async function testDispatch(
   t: TestContext,
@@ -38,7 +39,10 @@ export async function testDispatch(
       assert.equal((await call('dispatch-owner')).status, 403);
       await db.prepare('UPDATE access_requests SET activated_at=? WHERE id=?').bind(now, id).run();
       assert.equal((await call('dispatch-owner')).status, 503);
-      const fixture = { version: 1, phones: Array.from({ length: 12 }, () => '+12025550100') };
+      const fixture = {
+        version: 1,
+        phones: Object.fromEntries(dispatchRegions.map((region) => [region, '+12025550100'])),
+      };
       await bucket.put('dispatch-v1.json', JSON.stringify(fixture));
       const first = await call('dispatch-owner');
       assert.equal(first.status, 200);
@@ -55,22 +59,33 @@ export async function testDispatch(
       }
       assert.equal((await call(null, etag)).status, 401);
       assert.equal((await call('dispatch-other', etag)).status, 403);
-      const updated = { ...fixture, phones: Array.from({ length: 12 }, () => '+12025550101') };
+      const updated = { ...fixture, phones: { ...fixture.phones, dan: '+12025550101' } };
       await bucket.put('dispatch-v1.json', JSON.stringify(updated));
       const changed = await call('dispatch-owner', etag);
       assert.equal(changed.status, 200);
       assert.notEqual(changed.headers.get('etag'), etag);
       assert.deepEqual(await changed.json(), updated);
+      const reordered = {
+        ...fixture,
+        phones: Object.fromEntries(Object.entries(fixture.phones).reverse()),
+      };
+      await bucket.put('dispatch-v1.json', JSON.stringify(reordered));
+      assert.deepEqual(await (await call('dispatch-owner')).json(), fixture);
       for (const invalid of [
         '{',
         'null',
         '[]',
         'x'.repeat(8193),
         JSON.stringify({ ...fixture, version: 2 }),
-        JSON.stringify({ ...fixture, phones: fixture.phones.slice(1) }),
-        JSON.stringify({ ...fixture, phones: [...fixture.phones, '+12025550100'] }),
-        JSON.stringify({ ...fixture, phones: fixture.phones.map(() => 'sms:+12025550100') }),
-        JSON.stringify({ ...fixture, phones: fixture.phones.map(() => 12025550100) }),
+        JSON.stringify({ ...fixture, phones: Object.values(fixture.phones) }),
+        JSON.stringify({ ...fixture, phones: { ...fixture.phones, dan: undefined } }),
+        JSON.stringify({ ...fixture, phones: { ...fixture.phones, unknown: '+12025550100' } }),
+        JSON.stringify({
+          ...fixture,
+          phones: { ...fixture.phones, dan: undefined, typo: '+12025550100' },
+        }),
+        JSON.stringify({ ...fixture, phones: { ...fixture.phones, dan: 'sms:+12025550100' } }),
+        JSON.stringify({ ...fixture, phones: { ...fixture.phones, dan: 12025550100 } }),
         JSON.stringify({ ...fixture, unexpected: true }),
       ]) {
         await bucket.put('dispatch-v1.json', invalid);

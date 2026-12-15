@@ -76,6 +76,8 @@ def component_ci_self_test
   require 'fileutils'
   require 'yaml'
   check = ->(condition, message) { raise message unless condition }
+  check.call(!component_paths_required?('backend', ['protected-assets/dispatch-v1.json', '.github/workflows/assets.yml']),
+    'Asset-only changes must not deploy the backend')
   Dir.mktmpdir('component-ci') do |dir|
     git = lambda do |*args|
       output, error, status = Open3.capture3('git', '-C', dir, '-c', 'user.name=CI test',
@@ -154,6 +156,24 @@ def component_ci_self_test
     check.call(component_paths_required?(component, ['.github/scripts/component-ci.rb']),
       'Shared planner changes must verify every component')
   end
+  asset_workflow = YAML.load_file('.github/workflows/assets.yml')
+  asset_triggers = asset_workflow.fetch('on', asset_workflow[true])
+  %w[pull_request push].each do |event|
+    paths = asset_triggers.fetch(event).fetch('paths')
+    check.call(%w[public-assets/** protected-assets/** services/backend/src/dispatch-config.ts].all? { |path| paths.include?(path) },
+      'Assets workflow must validate both asset families and schema changes')
+  end
+  assets = asset_workflow.fetch('jobs').fetch('sync')
+  check.call(assets.fetch('needs') == 'validate' &&
+    assets.fetch('if').include?('github.event.pull_request.head.repo.full_name == github.repository'),
+    'Asset publication must require validation; preview must exclude forks')
+  check.call(assets.fetch('environment').include?("'r2-preview' || 'r2-production'"),
+    'Protected assets must use asset environments')
+  commands = assets.fetch('steps').last.fetch('run')
+  check.call(commands.include?('flags+=(--dry-run)') &&
+    commands.include?('if [[ "$PREVIEW" != true ]]') &&
+    commands.include?('--include /dispatch-v1.json'),
+    'Preview must dry-run; publication must select only the configuration')
   puts 'Component baseline, release retry, isolation and workflow checks passed'
 end
 
