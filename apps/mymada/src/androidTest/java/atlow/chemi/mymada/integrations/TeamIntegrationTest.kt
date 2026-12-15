@@ -42,6 +42,7 @@ import java.io.File
 import kotlin.math.roundToInt
 
 class TeamIntegrationTest {
+    @get:org.junit.Rule val configuration = DispatchConfigFixture()
     @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext

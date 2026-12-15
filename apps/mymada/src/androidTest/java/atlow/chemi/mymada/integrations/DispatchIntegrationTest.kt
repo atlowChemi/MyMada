@@ -33,6 +33,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsOff
@@ -42,6 +43,7 @@ import java.io.File
 
 /** A blocking Instrumentation monitor intercepts approval: no SMS composer or transmission. */
 class DispatchIntegrationTest {
+    @get:Rule val configuration = DispatchConfigFixture()
     @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -70,6 +72,23 @@ class DispatchIntegrationTest {
                     } finally { image.recycle() }
                     capture("background-$page-$recreated", "en")
                 }
+            }
+        }
+    }
+
+    @Test fun missingConfigurationRetainsUnlockAndBlocksComposerUntilDownload() {
+        val prefs = context.getSharedPreferences("Settings", 0)
+        prefs.edit().putBoolean("realM", true).putBoolean("pickedMoked", true).commit()
+        DispatchConfiguration.readSnapshot = { null }
+        ActivityScenario.launch(MokedPage::class.java).use { scenario ->
+            compose.onNodeWithTag("dispatch-configuration-status").assertIsDisplayed()
+            scenario.onActivity { it.selectPage(2) }
+            compose.onNodeWithTag("custom-body").performTextReplacement("Fixture")
+            closeSoftKeyboard()
+            compose.onNodeWithTag("custom-send").performClick()
+            scenario.onActivity {
+                assertNull(it.supportFragmentManager.findFragmentByTag("dispatch-confirmation"))
+                assertTrue(prefs.getBoolean("realM", false))
             }
         }
     }
@@ -178,7 +197,7 @@ class DispatchIntegrationTest {
                         val dialog = activity.supportFragmentManager.findFragmentByTag("dispatch-confirmation")!!
                         assertEquals(body, dialog.requireArguments().getString("body"))
                     }
-                    assertEquals(body, DispatchConfirmation.intent(0, body).getStringExtra("sms_body"))
+                    assertEquals(body, DispatchConfirmation.intent(DispatchConfigFixture.phones.getValue("jerusalem"), body).getStringExtra("sms_body"))
                     compose.onNodeWithTag("dispatch-cancel").performClick()
                     assertEquals(0, monitor.hits)
                 }
@@ -254,8 +273,8 @@ class DispatchIntegrationTest {
     }
     @Test fun everyRecipientKeepsLiteralBodyOutsideUri() {
         val body = "  שם & #? +%\nSecond line  "
-        DispatchContract.phones.forEachIndexed { region, phone ->
-            val intent = DispatchConfirmation.intent(region, body)
+        DispatchConfigFixture.phones.values.forEach { phone ->
+            val intent = DispatchConfirmation.intent(phone, body)
             assertEquals(Intent.ACTION_VIEW, intent.action)
             assertEquals("sms", intent.data!!.scheme)
             assertEquals(phone, intent.data!!.schemeSpecificPart)
@@ -286,6 +305,8 @@ class DispatchIntegrationTest {
                 scenario.onActivity { it.supportFragmentManager.executePendingTransactions() }
                 assertEquals(0, monitor.hits)
                 preferences.edit().putInt("merhav", 0).commit()
+                DispatchConfiguration.readSnapshot = { DispatchSnapshot(
+                    DispatchConfigFixture.phones.mapValues { "+12025550199" }, "\"updated\"") }
                 lateinit var oldHost: androidx.compose.ui.platform.ComposeView
                 scenario.onActivity {
                     oldHost = it.supportFragmentManager.findFragmentByTag("dispatch-confirmation")!!.requireView() as androidx.compose.ui.platform.ComposeView
@@ -299,6 +320,7 @@ class DispatchIntegrationTest {
                     assertNotSame(oldHost, fragment.requireView())
                     assertEquals(android.view.View.NO_ID, fragment.requireView().id)
                     assertEquals(11, fragment.requireArguments().getInt("region"))
+                    assertEquals(DispatchConfigFixture.phones.getValue("moked4"), fragment.requireArguments().getString("phone"))
                     assertEquals(body, fragment.requireArguments().getString("body"))
                 }
                 compose.onNodeWithTag("dispatch-summary")

@@ -1,4 +1,6 @@
 <resources>
+    <string name="dispatchConfigurationUnavailable">Dispatch details are not available yet. We will retry when connected.</string>
+    <string name="dispatchConfigurationRetry">Retry</string>
     <string name="smsAppUnavailable">No SMS app is available to compose this message.</string>
     <string name="Fna">First name</string>
     <string name="HN">Patient form</string>

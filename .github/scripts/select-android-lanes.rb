@@ -77,7 +77,8 @@ SOURCE_HOSTS = {
 }.freeze
 HELPER_TESTS = {
   'LocalizedComposeTestActivity.kt' => %w[integrations.IntegrationFieldErrorTest integrations.ChatDialogGeometryTest settings.DetectionStateEffectTest],
-  'integrations/NativeDetectionAssertions.kt' => %w[integrations.ChatIntegrationTest integrations.ActivationIntegrationTest]
+  'integrations/NativeDetectionAssertions.kt' => %w[integrations.ChatIntegrationTest integrations.ActivationIntegrationTest],
+  'integrations/DispatchConfigFixture.kt' => %w[integrations.DispatchIntegrationTest integrations.TeamIntegrationTest integrations.MedicalPickerTest integrations.AccessRequestApiTest]
 }.freeze
 
 def test_lanes(lanes, klass)

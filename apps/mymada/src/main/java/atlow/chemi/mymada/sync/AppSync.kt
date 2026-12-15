@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import atlow.chemi.mymada.BuildConfig
 import atlow.chemi.mymada.integrations.InstallationIdentity
+import atlow.chemi.mymada.integrations.DispatchConfiguration
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import dev.mymada.syncular.SyncReplica
@@ -32,10 +33,19 @@ internal object AppSync {
     @Volatile private var foreground = false
     private const val JOB = 3001
     private var refreshing: Task<Boolean>? = null
+    private var settingsListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     @Synchronized fun register(spec: ReplicaSpec) { specs[spec.name] = spec }
 
     fun install(app: Application) {
+        runCatching { DispatchConfiguration.initialize(app) }
+        if (DispatchConfiguration.eligible(app)) schedule(app)
+        settingsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "realM" && DispatchConfiguration.eligible(app)) {
+                schedule(app)
+                DispatchConfiguration.retry(app)
+            }
+        }.also { app.getSharedPreferences("Settings", 0).registerOnSharedPreferenceChangeListener(it) }
         executor.scheduleWithFixedDelay({ if (foreground) refresh(app) }, 30, 30, TimeUnit.SECONDS)
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             private var started = 0
@@ -108,13 +118,18 @@ internal object AppSync {
                 try { if (!open(app, name).second.sync(foreground)) success = false }
                 catch (_: Exception) { success = false }
             }
+            if (!DispatchConfiguration.refresh(app)) success = false
             success
         }.also { refreshing = it }
     }
 
     fun foreground(app: Application, active: Boolean) {
         foreground = active
-        if (active) refresh(app)
+        if (active) {
+            if (DispatchConfiguration.eligible(app)) schedule(app)
+            DispatchConfiguration.invalidateRefresh()
+            refresh(app)
+        }
         else executor.execute { replicas.values.forEach { runCatching { it.second.disconnect() } } }
     }
 
