@@ -200,6 +200,17 @@ hint. Only explicit `UNREGISTERED` responses remove tokens, conditionally on the
 token still matching. The runtime service account needs
 `cloudmessaging.messages.create` in addition to `firebaseauth.users.get`.
 
+Inspect `activation_notifications.outcome` to distinguish `accepted` (FCM accepted
+the request, not proof of phone delivery), `device_missing`, `unregistered_removed`,
+`unregistered_preserved` (the conditional deletion preserved a changed registration),
+and `retryable_failure`. `completed_at` means processing is terminal, not that a
+notification arrived. Historical rows retain a NULL outcome because their original
+result cannot be inferred. The outcome stores the latest attempt; retry limits and
+expiry still apply to `retryable_failure`. Each saved attempt also emits an
+`activation_fcm_outcome` JSON log with request/installation IDs, attempt, outcome,
+HTTP status and sanitized error category. Provider bodies, FCM tokens and activation
+secrets are excluded. Persisted log availability depends on Worker Observability.
+
 Links carry request ID and token in the URL fragment. `GET /activate` is an inert,
 non-cacheable fallback: browsers and email scanners cannot redeem. Android App Link
 association is served at `/.well-known/assetlinks.json` for `atlow.chemi.mymada`
