@@ -20,6 +20,7 @@ import { testDispatch } from './dispatch.ts';
 import { testDelivery } from './delivery.ts';
 import { testAccessSync } from './access-sync.ts';
 import { testChat } from './chat.ts';
+import { testAdminRequests } from './admin-requests.ts';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -224,6 +225,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     assert.equal((await mf.dispatchFetch('https://backend/api/unknown')).status, 404);
     await testAccessSync(t, mf, token);
     await testAccessApi(t, mf, token);
+    await testAdminRequests(t, mf, token);
     await testDispatch(t, mf, token);
     await testChat(t, mf, token, serviceAccount);
     if (process.env.NATIVE_SYNC_SERIAL)

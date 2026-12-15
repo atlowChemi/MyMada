@@ -3,6 +3,7 @@ import { accountStillValid, firebaseAuth, type AuthConfig } from './auth.ts';
 import { accessPartition, accessTables } from './access-sync.ts';
 import { chatPartition, chatTables } from './chat-sync.ts';
 import { ownRoom } from './chat.ts';
+import { adminRequestPartition, adminRequestTable } from './admin/request-sync.ts';
 
 export const legacySchema: ServerSchema = {
   version: 2,
@@ -22,11 +23,15 @@ export const legacySchema: ServerSchema = {
 };
 
 // Additive chat rollout keeps the already-shipped access replica serving v2.
-export const schema: ServerSchema = {
+export const chatSchema: ServerSchema = {
   version: 3,
   tables: [...legacySchema.tables, ...chatTables],
 };
-export const supportedSchemas = [schema, legacySchema] as const;
+export const schema: ServerSchema = {
+  version: 4,
+  tables: [...chatSchema.tables, adminRequestTable],
+};
+export const supportedSchemas = [schema, chatSchema, legacySchema] as const;
 
 export const resolveScopes =
   (config: AuthConfig & { DB?: D1Database }): ResolveScopes =>
@@ -35,7 +40,8 @@ export const resolveScopes =
       clientId === 'access-receipts' ||
       clientId === 'access-history' ||
       clientId === 'chat-publisher' ||
-      !['synthetic-v1', accessPartition, chatPartition].includes(partition) ||
+      clientId === 'admin-request-revision' ||
+      !['synthetic-v1', accessPartition, chatPartition, adminRequestPartition].includes(partition) ||
       !(await accountStillValid(firebaseAuth(config), actorId, context))
     ) {
       throw new SyncError('sync.auth_required');
@@ -60,6 +66,15 @@ export const resolveScopes =
             ? [ownRoom(actorId)]
             : [],
       };
+    }
+    if (partition === adminRequestPartition) {
+      if (!config.DB) throw new SyncError('sync.auth_required');
+      const granted = await config.DB.prepare(
+        "SELECT 1 FROM user_permissions WHERE user_uid=? AND permission='codes:view'",
+      )
+        .bind(actorId)
+        .first();
+      return { admin_scope: granted ? ['requests'] : [], owner_id: [] };
     }
     return { owner_id: [actorId] } as Record<string, string[]>;
   };

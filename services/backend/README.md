@@ -91,6 +91,34 @@ administrative grants with `Cache-Control: no-store`. No administrative grants
 (including a dispatch-only volunteer) returns 403; missing authentication returns 401. This is a login gate, not authorization for subsequent operations: each
 privileged endpoint still checks its own live grants.
 
+### Admin request history
+
+`GET /api/admin/codes?filter=pending` requires `codes:view` and returns at most 50
+rows plus `next`, `revision`, `asOf` and `nextExpiry`. Filters are `all`, `pending`
+(default), `approved`, `rejected`, `expired` and `activated`. Activated is derived
+first; only unactivated approvals expire. Imported requests remain rejected and
+unknown timestamps remain null. Ordering is immutable `(COALESCE(created_at,0), id)`
+descending. Pass `next` unchanged as the URL-encoded `after` parameter with the same
+filter. Expiry is evaluated at the cursor's fixed `asOf`; cursors expire after one
+hour. Any intervening request insert/update/delete returns 409 `stale_cursor`,
+requiring a first-page refresh rather than silently skipping or duplicating rows.
+`GET /api/admin/codes/:id` returns safe details and current `canApprove`; the existing
+`POST /api/admin/codes/:id/review` independently enforces live `codes:approve`.
+Neither endpoint exposes credentials or raw legacy records. Responses are no-store.
+
+The pinned Syncular scope subscription is not a filtered, bounded history query.
+The admin therefore downloads HTTP pages on demand and subscribes through
+`/admin-requests` to partition `admin-requests-v1`, scope `admin_scope=requests`.
+Only a singleton `admin_request_revision` is replicated, with no requester PII.
+Live `codes:view` grants govern this scope, including socket scope refresh; clients
+cannot write the signal. SQL migration 0007 increments a durable generation in the
+same transaction as request changes; POST maintenance and the existing minute cron
+publish it. The Android screen reconnects/syncs every 30 seconds while started,
+refreshes its first page on a changed revision or earliest approval expiry, and
+closes its replica on stop. This trades scroll-position retention during mutations
+for consistent bounded pagination. It is not full-history offline synchronization.
+Volunteer `access-v1` subscriptions remain owner-only.
+
 `PUT /api/devices/:id` supports multiple installations per UID and rejects ownership
 or token collisions. Account switching must finish the old owner's
 `DELETE /api/devices/:id` before registering the same installation/token for the

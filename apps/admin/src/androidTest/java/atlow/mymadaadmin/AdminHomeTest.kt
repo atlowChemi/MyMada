@@ -39,8 +39,9 @@ class AdminHomeTest {
             MainActivity.traceOverride = { event, parameters -> events += event to Bundle(parameters) }
             auth = AdminSessionFixture()
             MainActivity.sessionOverride = auth.session
+            MainActivity.requestsOverride = { RequestsFixture() }
         }
-        override fun after() { MainActivity.traceOverride = null; MainActivity.sessionOverride = null }
+        override fun after() { MainActivity.traceOverride = null; MainActivity.sessionOverride = null; MainActivity.requestsOverride = null }
     }
     @get:Rule val rules: RuleChain = RuleChain.outerRule(trace).around(compose)
 
@@ -78,7 +79,7 @@ class AdminHomeTest {
             compose.onNodeWithTag("home-grid").performScrollToIndex(index)
             assertSharedFont(compose.onNodeWithText(compose.activity.getString(destination.title), useUnmergedTree = true))
             compose.onNodeWithTag(destination.name).assertHasClickAction().performClick()
-            compose.onNodeWithTag("placeholder").assertIsDisplayed()
+            compose.onNodeWithTag(if (destination == AdminDestination.AdminCodes) "requests-screen" else "placeholder").assertIsDisplayed()
             compose.runOnIdle {
                 assertEquals(destination.name, screens().last())
                 assertEquals(destination.name, clicks().last())

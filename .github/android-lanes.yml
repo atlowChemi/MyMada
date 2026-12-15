@@ -1,5 +1,5 @@
 include:
-  - {api: 37, case: admin-home, module: admin, tests: 'atlow.mymadaadmin.AdminHomeTest,atlow.mymadaadmin.AdminSessionTest,atlow.mymadaadmin.AdminApiTest', image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 37, case: admin-home, module: admin, tests: 'atlow.mymadaadmin.AdminHomeTest,atlow.mymadaadmin.AdminSessionTest,atlow.mymadaadmin.AdminApiTest,atlow.mymadaadmin.ActivationRequestsTest', image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
   - {api: 37, case: shared-home-ui, module: ui-android, tests: dev.mymada.ui.HomeLayoutTest, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
   - {api: 37, case: metronome-call-visuals, tests: atlow.chemi.mymada.MetronomeCallVisualTest, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
   - {api: 37, case: metronome-notifications-granted, tests: atlow.chemi.mymada.MetronomeNotificationTest, grant-notifications: 'true', image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}

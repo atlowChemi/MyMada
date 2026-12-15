@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "tables": [
     {
       "name": "private_notes",
@@ -97,6 +97,32 @@
       "scopes": [
         {
           "pattern": "owner:{owner_id}"
+        }
+      ]
+    },
+    {
+      "name": "admin_request_revision",
+      "primaryKey": "id",
+      "columns": [
+        {
+          "name": "id",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "admin_scope",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "revision",
+          "type": "integer",
+          "nullable": false
+        }
+      ],
+      "scopes": [
+        {
+          "pattern": "admin:{admin_scope}"
         }
       ]
     }
