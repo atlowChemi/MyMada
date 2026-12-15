@@ -1,4 +1,5 @@
 import { authenticatedRoutes, fail } from './http.ts';
+import { validateDispatchConfig } from './dispatch-config.ts';
 
 export const dispatch = authenticatedRoutes();
 
@@ -15,24 +16,11 @@ dispatch.get('/configuration', async (c) => {
   const stored = await c.env.DISPATCH_CONFIG?.get('dispatch-v1.json');
   if (!stored || stored.size > 8192) fail(503, 'dispatch_configuration_unavailable');
   const content = await stored.text();
-  let value: unknown;
   try {
-    value = JSON.parse(content);
+    validateDispatchConfig(content);
   } catch {
     fail(503, 'dispatch_configuration_unavailable');
   }
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    fail(503, 'dispatch_configuration_unavailable');
-  const config = value as Record<string, unknown>;
-  // These positions are the installed Android merhav indices; never reorder them.
-  if (
-    Object.keys(config).some((key) => key !== 'version' && key !== 'phones') ||
-    config.version !== 1 ||
-    !Array.isArray(config.phones) ||
-    config.phones.length !== 12 ||
-    config.phones.some((phone) => typeof phone !== 'string' || !/^\+[1-9]\d{7,14}$/.test(phone))
-  )
-    fail(503, 'dispatch_configuration_unavailable');
   c.header('ETag', stored.httpEtag);
   const matches = c.req
     .header('If-None-Match')

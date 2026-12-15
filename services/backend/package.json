@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "oxfmt --check . && oxlint --type-aware --type-check && node scripts/client-schema.ts",
+    "check": "oxfmt --check . && oxlint --type-aware --type-check && node scripts/client-schema.ts && node scripts/protected-assets.ts",
     "format": "oxfmt .",
     "test": "pnpm build && node --test --test-reporter=@reporters/gh test/*.test.ts",
     "build": "cf build --mode development",

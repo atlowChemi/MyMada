@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'services/backend/**'
+      - 'protected-assets/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
@@ -130,6 +131,17 @@ jobs:
             { mode: 0o600 });
           JS
           pnpm --filter @mymada/backend deploy:production --secrets-file "$RUNNER_TEMP/backend-secrets.json"
+      - name: Publish and verify protected configuration
+        run: |
+          set -euo pipefail
+          pnpm --filter @mymada/backend exec node scripts/protected-assets.ts
+          pnpm --filter @mymada/backend exec cf r2 objects put dispatch-v1.json \
+            --bucket-name mymada-backend-production-dispatch-config --mode production \
+            --content-type application/json --file ../../protected-assets/dispatch-v1.json
+          pnpm --filter @mymada/backend exec cf r2 objects get dispatch-v1.json \
+            --bucket-name mymada-backend-production-dispatch-config --mode production \
+            > "$RUNNER_TEMP/dispatch-v1.json"
+          cmp protected-assets/dispatch-v1.json "$RUNNER_TEMP/dispatch-v1.json"
       - name: Verify production requires authentication
         run: |
           node --input-type=module <<'JS'

@@ -34,7 +34,7 @@ def component_paths_required?(component, paths)
     shared = path == '.github/scripts/component-ci.rb'
     case component
     when 'backend'
-      shared || path.start_with?('services/backend/') ||
+      shared || path.start_with?('services/backend/', 'protected-assets/') ||
         %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml].include?(path)
     when 'syncular-android'
       shared || path.start_with?('packages/syncular-android/', 'gradle/') ||
@@ -76,6 +76,8 @@ def component_ci_self_test
   require 'fileutils'
   require 'yaml'
   check = ->(condition, message) { raise message unless condition }
+  check.call(component_paths_required?('backend', ['protected-assets/dispatch-v1.json']),
+    'Protected asset changes must validate and publish')
   Dir.mktmpdir('component-ci') do |dir|
     git = lambda do |*args|
       output, error, status = Open3.capture3('git', '-C', dir, '-c', 'user.name=CI test',

@@ -92,12 +92,18 @@ Versioned SQL migrations run before production deployment.
 redeemed activation. Approval awaiting redemption does not grant access. The
 endpoint reads `dispatch-v1.json` from the private
 `mymada-backend-<mode>-dispatch-config` R2 bucket (`DISPATCH_CONFIG` binding).
-Keep public bucket access disabled and upload configuration through operator
-credentials, never a client-facing write endpoint.
+Keep public bucket access disabled. The source of truth is
+[`protected-assets/dispatch-v1.json`](../../protected-assets/dispatch-v1.json).
+Edit it through a PR; the backend workflow validates it with the same validator as
+the endpoint. On master, after deploying the Worker, the workflow uploads the
+file and verifies the downloaded bytes under the production deployment lock.
+It uses existing `backend-production` credentials; PRs cannot publish.
 
-The file is at most 8 KiB: `{ "version": 1, "phones": [...] }`, with exactly 12
-E.164 phone strings in the installed Android `merhav` index order. No other keys
-are accepted. Keep actual configuration out of source control and public logs.
+The file is at most 8 KiB: `{ "version": 1, "phones": { "jerusalem": "...", ... } }`,
+with exactly the 12 stable region keys in `src/dispatch-config.ts`, each holding
+an E.164 phone string. Property order does not matter. No other keys are accepted.
+The configuration is intentionally versioned in this public repository; private
+R2/API access does not make its source contents secret. Never put credentials here.
 Missing or invalid objects return 503. Successful responses include an ETag;
 `If-None-Match` returns 304 only after authentication, authorization and validation.
 Clients retain their last valid private offline copy when refreshing fails.
