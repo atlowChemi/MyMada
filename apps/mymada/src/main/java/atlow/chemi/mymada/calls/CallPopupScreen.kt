@@ -12,7 +12,6 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.View
 import android.view.animation.AlphaAnimation
 import android.view.animation.Animation
 import androidx.appcompat.view.ContextThemeWrapper
@@ -36,6 +35,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.matchPublishedSpacing
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -103,7 +103,6 @@ internal fun CallPopupScreen(event: CallEvent, text: CallText, onClose: () -> Un
         }
     }
 }
-
 @Composable
 private fun CallTextView(value: CharSequence, size: Float, viewId: Int, color: Int = R.color.Black,
     modifier: Modifier = Modifier, padding: Int = 0, lines: Int? = null, flash: Boolean = false) {
@@ -176,15 +175,4 @@ private fun CallButton(label: Int, viewId: Int, modifier: Modifier, action: () -
             }
         }
     })
-}
-
-private fun android.widget.TextView.matchPublishedSpacing(widthMeasureSpec: Int) {
-    // Match target29's StaticLayout/BoringLayout distinction, as in HistoryText.
-    if (android.os.Build.VERSION.SDK_INT >= 28) {
-        val direction = if (layoutDirection == View.LAYOUT_DIRECTION_RTL)
-            android.text.TextDirectionHeuristics.FIRSTSTRONG_RTL else android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR
-        val boring = android.text.BoringLayout.isBoring(text, paint)
-        setFallbackLineSpacing(direction.isRtl(text, 0, text.length) || boring == null ||
-            boring.width > View.MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight)
-    }
 }

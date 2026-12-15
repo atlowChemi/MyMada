@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.roundToInt
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.ui.matchPublishedSpacing
 
 @Composable
 fun ContractionScreen(entries: List<ContractionEntry>, dialog: Int, onToggle: () -> Unit, onDialog: (Boolean) -> Unit) {
@@ -118,15 +119,7 @@ private fun HistoryText(text: String, size: Int, title: Boolean = false, centere
     AndroidView(factory = { context ->
         object : AppCompatTextView(context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                // Target29 uses fallback spacing for StaticLayout, not BoringLayout.
-                // Target33+ enables it for both; preserve the published distinction.
-                if (android.os.Build.VERSION.SDK_INT >= 28) {
-                    val direction = if (layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL)
-                        android.text.TextDirectionHeuristics.FIRSTSTRONG_RTL else android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR
-                    val boring = android.text.BoringLayout.isBoring(text, paint)
-                    setFallbackLineSpacing(direction.isRtl(text, 0, text.length) || boring == null ||
-                        boring.width > MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight)
-                }
+                matchPublishedSpacing(widthMeasureSpec)
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             }
         }.apply {

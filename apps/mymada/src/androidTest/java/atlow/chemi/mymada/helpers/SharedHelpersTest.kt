@@ -10,11 +10,52 @@ import androidx.appcompat.view.ContextThemeWrapper
 import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.classes.AnimatedColor
+import atlow.chemi.mymada.settings.matchSettingsSpacing
+import atlow.chemi.mymada.ui.matchPublishedSpacing
 import org.junit.Assert.*
 import org.junit.Test
 import java.lang.reflect.Modifier
 
 class SharedHelpersTest {
+    @Test fun spacingPoliciesRetainWrappingRtlAndUnboundedWidthDifferences() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val label = android.widget.TextView(instrumentation.targetContext).apply {
+                text = "123"
+                textSize = 18f
+                layoutDirection = android.view.View.LAYOUT_DIRECTION_LTR
+            }
+            val unbounded = android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED)
+            val wide = android.view.View.MeasureSpec.makeMeasureSpec(1000, android.view.View.MeasureSpec.AT_MOST)
+            label.matchPublishedSpacing(wide)
+            label.matchSettingsSpacing(wide)
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                label.matchPublishedSpacing(wide)
+                assertFalse(label.isFallbackLineSpacing)
+                label.matchPublishedSpacing(unbounded)
+                assertTrue(label.isFallbackLineSpacing)
+                label.matchSettingsSpacing(unbounded)
+                // Settings only override the platform default from API33 onward.
+                assertEquals(android.os.Build.VERSION.SDK_INT < 33, label.isFallbackLineSpacing)
+                label.layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+                label.matchPublishedSpacing(wide)
+                assertTrue("Neutral numbers follow the RTL layout", label.isFallbackLineSpacing)
+                label.layoutDirection = android.view.View.LAYOUT_DIRECTION_LTR
+                label.setPadding(500, 0, 500, 0)
+                label.matchPublishedSpacing(wide)
+                assertTrue("Compound padding reduces the available width", label.isFallbackLineSpacing)
+                label.setPadding(0, 0, 0, 0)
+                for (text in listOf("First\nSecond", "שלום")) {
+                    label.text = text
+                    label.matchPublishedSpacing(wide)
+                    assertTrue(text, label.isFallbackLineSpacing)
+                    label.matchSettingsSpacing(wide)
+                    assertTrue(text, label.isFallbackLineSpacing)
+                }
+            }
+        }
+    }
+
     @Test fun ratingLaunchCounterRetainsStoredKeysAndOptOutShortCircuit() {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = target.getSharedPreferences("shared-helpers-rating-test", 0)
