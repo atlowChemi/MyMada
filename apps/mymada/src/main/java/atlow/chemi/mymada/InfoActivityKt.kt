@@ -1,11 +1,8 @@
 package atlow.chemi.mymada
 
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.DialogInterface
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
 import android.view.Menu
@@ -13,16 +10,13 @@ import android.view.MenuItem
 import android.view.View
 import androidx.activity.compose.setContent
 import androidx.appcompat.widget.PopupMenu
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import atlow.chemi.mymada.settings.DetectionControls
 import atlow.chemi.mymada.settings.DetectionStateEffect
 import atlow.chemi.mymada.about.AboutScreen
-import androidx.core.content.ContextCompat
 import atlow.chemi.mymada.helpers.LocalHelper
-import atlow.chemi.mymada.recieversAndServices.SMSMonitorService
 import atlow.chemi.mymada.ads.adNavigationCallback
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.interstitial.InterstitialAd
@@ -31,7 +25,6 @@ import com.google.android.gms.ads.MobileAds
 import java.lang.ref.WeakReference
 
 class InfoActivityKt : AppCompatActivity() {
-    private val _requestPermissionSetting = 101
     private lateinit var detect:MenuItem
     private var goToPriv: InterstitialAd? = null
     private var detecting by mutableStateOf(false)
@@ -112,7 +105,6 @@ class InfoActivityKt : AppCompatActivity() {
         return true
     }
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        val sp = getSharedPreferences("Settings", 0)
         when (item.itemId) {
             android.R.id.home -> {
                 finish()
@@ -127,15 +119,6 @@ class InfoActivityKt : AppCompatActivity() {
                 return true
             }
             else -> return super.onOptionsItemSelected(item)
-        }
-    }
-    private fun isCallable(intent: Intent): Boolean {
-        return try {
-            packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).size > 0
-        }
-        catch (e: Exception) {
-//            Crashlytics.logException(e)
-            false
         }
     }
 }
