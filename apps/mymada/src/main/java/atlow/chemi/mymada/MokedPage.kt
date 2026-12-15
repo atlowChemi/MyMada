@@ -66,7 +66,10 @@ class MokedPage : AppCompatActivity() {
         menuInflater.inflate(R.menu.popup_menu, menu)
         detection = menu.findItem(R.id.one).apply { isCheckable = true }
         prompt = savedInstanceState?.getBoolean("dispatch-region-prompt") ?: !preferences.getBoolean("pickedMoked", false)
-        pager = ViewPager(this).apply { id = R.id.viewpager }
+        pager = ViewPager(this).apply {
+            id = R.id.viewpager
+            setBackgroundResource(R.drawable.ic_bgg)
+        }
         // Native pager is the fragment-state/swipe bridge. Host bars and prompt are Compose.
         // The outer CoordinatorLayout owns system bars; prevent pre-R redispatch loops.
         if (Build.VERSION.SDK_INT < 30) pager.setOnApplyWindowInsetsListener { _, insets -> insets.consumeSystemWindowInsets().consumeStableInsets() }

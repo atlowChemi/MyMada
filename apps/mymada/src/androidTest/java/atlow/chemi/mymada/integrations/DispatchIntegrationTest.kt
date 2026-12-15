@@ -45,6 +45,34 @@ class DispatchIntegrationTest {
     @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
+    @Test fun everyDispatchTabPaintsSharedBackgroundAfterRecreation() {
+        context.getSharedPreferences("Settings", 0).edit().putBoolean("realM", true)
+            .putBoolean("pickedMoked", true).commit()
+        ActivityScenario.launch(MokedPage::class.java).use { scenario ->
+            for (recreated in listOf(false, true)) {
+                if (recreated) scenario.recreate()
+                for (page in 0..2) {
+                    scenario.onActivity { it.selectPage(page) }
+                    compose.waitForIdle()
+                    closeSoftKeyboard()
+                    instrumentation.waitForIdleSync()
+                    val location = IntArray(2)
+                    var height = 0
+                    scenario.onActivity {
+                        val pager = it.findViewById<android.view.View>(R.id.viewpager)
+                        pager.getLocationOnScreen(location)
+                        height = pager.height
+                    }
+                    val image = instrumentation.uiAutomation.takeScreenshot()!!
+                    try {
+                        assertNotEquals("Dispatch content must not inherit the navy toolbar fill",
+                            context.getColor(R.color.ColorPrimary), image.getPixel(location[0] + 2, location[1] + height / 2))
+                    } finally { image.recycle() }
+                    capture("background-$page-$recreated", "en")
+                }
+            }
+        }
+    }
     @Test fun detectionTracksResumedPausedAndRecreatedState() {
         val preferences = context.getSharedPreferences("Settings", 0)
         preferences.edit().putBoolean("pickedMoked", true).putBoolean("realM", true)
