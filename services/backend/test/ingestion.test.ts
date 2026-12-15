@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { applyLocal, prepareIngestion, reconcile } from '../scripts/prepare-ingestion.ts';
@@ -85,7 +85,9 @@ await test('ingestion preserves rejected history, verifies admin identities and 
   const db = new DatabaseSync(':memory:');
   try {
     db.exec('PRAGMA foreign_keys=ON');
-    for (const file of ['0001_access_requests.sql', '0002_users.sql']) {
+    for (const file of readdirSync(`${import.meta.dirname}/../migrations`)
+      .filter((file) => file.endsWith('.sql'))
+      .sort()) {
       db.exec(readFileSync(`${import.meta.dirname}/../migrations/${file}`, 'utf8'));
     }
     const statements = [...plan.adminStatements, ...plan.codeStatements];
