@@ -8,7 +8,7 @@ third-party components. Dependencies retain their respective licenses.
 Bundled copies:
 
 - `apps/mymada/src/main/assets/fonts/opensanshebrew.ttf`
-- `apps/mymada/src/main/res/font/opensans_hebrew.ttf`
+- `packages/ui-android/src/main/res/font/opensans_hebrew.ttf`
 
 Both files contain the following copyright and license metadata:
 
@@ -17,8 +17,8 @@ Both files contain the following copyright and license metadata:
 >
 > Licensed under the Apache License, Version 2.0
 
-The license is included in `apps/mymada/src/main/assets/licenses/Apache-2.0.txt`, which
-is also packaged in the application.
+The license is included in `packages/ui-android/src/main/assets/licenses/Apache-2.0.txt`,
+which is packaged in both applications.
 
 Upstream: <https://github.com/google/fonts/tree/main/apache/opensanshebrew>.
 The bundled files are identical to each other, but are not byte-identical to
@@ -38,7 +38,7 @@ Upstream sources: `RadialSelectorView.java`, `RadialPickerLayout.java`,
 Copyright (C) 2013 The Android Open Source Project.
 Copyright (C) 2016 Wouter Dullaert.
 Licensed under Apache-2.0; the complete license is packaged at
-`apps/mymada/src/main/assets/licenses/Apache-2.0.txt`.
+`packages/ui-android/src/main/assets/licenses/Apache-2.0.txt`.
 
 Changes: Kotlin/Compose, hour-only selection, Open Sans Hebrew text, accessible
 24-hour controls and caller-owned Settings persistence. Unused date, minute,

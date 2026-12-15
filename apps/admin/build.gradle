@@ -11,7 +11,7 @@ android {
     }
     defaultConfig {
         applicationId 'atlow.mymadaadmin'
-        minSdk 24
+        minSdk 26
         targetSdk 37
         // Recovered APK is version 10 / 1.8; not a verified Play release version.
         versionCode 11

@@ -2,6 +2,8 @@ package atlow.mymadaadmin
 
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.drawable.VectorDrawable
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
@@ -13,6 +15,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import dev.mymada.ui.AppFont
+import dev.mymada.ui.AppTypography
 import com.google.firebase.FirebaseApp
 import com.google.firebase.analytics.FirebaseAnalytics
 import androidx.test.platform.app.InstrumentationRegistry
@@ -40,8 +46,19 @@ class AdminHomeTest {
             AdminDestination.entries.map { it.name })
         compose.waitForIdle()
         assertEquals(listOf("Home"), screens())
+        compose.runOnIdle {
+            assertEquals(26, compose.activity.applicationInfo.minSdkVersion)
+            val launcher = compose.activity.getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable
+            assertTrue(launcher.foreground is VectorDrawable)
+            assertTrue(launcher.background is VectorDrawable)
+        }
         AdminDestination.entries.forEachIndexed { index, destination ->
+            compose.runOnIdle {
+                assertTrue("Home symbols must be density-independent vectors",
+                    compose.activity.getDrawable(destination.image) is VectorDrawable)
+            }
             compose.onNodeWithTag("home-grid").performScrollToIndex(index)
+            assertSharedFont(compose.onNodeWithText(compose.activity.getString(destination.title), useUnmergedTree = true))
             compose.onNodeWithTag(destination.name).assertHasClickAction().performClick()
             compose.onNodeWithTag("placeholder").assertIsDisplayed()
             compose.runOnIdle {
@@ -93,11 +110,12 @@ class AdminHomeTest {
                     CompositionLocalProvider(LocalContext provides context,
                         LocalDensity provides Density(context.resources.displayMetrics.density, 2f),
                         LocalLayoutDirection provides if (language == "he") LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                        MaterialTheme { AdminHome(MainActivity.traceOverride!!) }
+                        MaterialTheme(typography = AppTypography) { AdminHome(MainActivity.traceOverride!!) }
                     }
                 }
             }
             compose.onNodeWithText(title).assertExists()
+            assertSharedFont(compose.onNodeWithText(title, useUnmergedTree = true))
             compose.waitForIdle()
             InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().let { bitmap ->
                 File(compose.activity.filesDir, "admin-home-$language-font2.png").outputStream().use {
@@ -107,6 +125,7 @@ class AdminHomeTest {
             }
             compose.onNodeWithTag("AdminUsers").performClick()
             compose.onNodeWithText(placeholder).assertIsDisplayed()
+            assertSharedFont(compose.onNodeWithText(placeholder))
             compose.onNodeWithTag("back").performClick()
         }
     }
@@ -115,4 +134,10 @@ class AdminHomeTest {
         .map { it.second.getString(FirebaseAnalytics.Param.SCREEN_NAME) }
     private fun clicks() = events.filter { it.first == FirebaseAnalytics.Event.SELECT_CONTENT }
         .map { it.second.getString(FirebaseAnalytics.Param.ITEM_ID) }
+
+    private fun assertSharedFont(node: SemanticsNodeInteraction) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(AppFont, layouts.single().layoutInput.style.fontFamily)
+    }
 }

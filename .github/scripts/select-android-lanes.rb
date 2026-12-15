@@ -68,6 +68,8 @@ SOURCE_HOSTS = {
   'privacy/PrivacyActivity.kt' => %w[PrivacyActivity],
   'UtillitiesAndTools.kt' => %w[UtillitiesAndTools],
   'SettingsPage.kt' => %w[SettingsPage],
+  'settings/SettingsContent.kt' => %w[SettingsPage],
+  'fragments/SettingsAdvanced.kt' => %w[SettingsPage],
   'tools/ToolsWindow.kt' => %w[UtillitiesAndTools SettingsPage],
   'MokedPage.kt' => %w[MokedPage],
   'contactChatActivity.kt' => %w[contactChatActivity],
@@ -89,6 +91,12 @@ def test_lanes(lanes, klass)
 end
 
 def domain(path)
+  return 'typography' if %w[
+    packages/ui-android/src/main/java/dev/mymada/ui/AppTypography.kt
+    packages/ui-android/src/main/res/font/opensans_hebrew.ttf
+    apps/mymada/src/main/res/font/opensans_hebrew.ttf
+    apps/mymada/src/main/java/atlow/chemi/mymada/ui/AppTypography.kt
+  ].include?(path)
   return 'admin' if path.start_with?('apps/admin/')
   return 'home-ui' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
   return 'ui-tests' if path.start_with?('packages/ui-android/src/androidTest/')
@@ -127,6 +135,9 @@ def select_lanes(lanes, paths, full_reason: nil)
   consumers = []
   code_changed = false
   paths.each do |path|
+    # Both apps inherit this family in Compose/native text. Every MyMada activity
+    # (including test hosts) is a consumer; the standalone UI test uses it too.
+    return [lanes, 'Shared typography: all MyMada activity, admin and standalone UI consumers'] if domain(path) == 'typography'
     next if %w[docs jvm-tests public-assets backend].include?(domain(path))
     code_changed = true
     klass = path[%r{\A(?:apps/mymada|apps/admin|packages/ui-android)/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
@@ -217,6 +228,22 @@ def self_test(lanes)
   end
   check.call(select_lanes(lanes, [main + 'tools/UnknownControls.kt']).first == lanes, 'Unknown shared controls must retain full fallback')
   shared_home = 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
+  %w[settings/SettingsContent.kt fragments/SettingsAdvanced.kt].each do |path|
+    chosen, why = select_lanes(lanes, [main + path])
+    check.call(chosen.map { |lane| lane['case'] }.uniq.sort == HOST_LANES.fetch('SettingsPage').sort &&
+      why.include?('verified consumers: SettingsPage'),
+      "Native font consumer must retain all Settings host lanes: #{path}")
+  end
+  %w[packages/ui-android/src/main/java/dev/mymada/ui/AppTypography.kt
+     packages/ui-android/src/main/res/font/opensans_hebrew.ttf
+     apps/mymada/src/main/res/font/opensans_hebrew.ttf
+     apps/mymada/src/main/java/atlow/chemi/mymada/ui/AppTypography.kt].each do |path|
+    chosen, why = select_lanes(lanes, [path])
+    check.call(chosen == lanes && why.start_with?('Shared typography:'),
+      "Shared font must explicitly cover both apps, native hosts and standalone UI: #{path}")
+  end
+  check.call(select_lanes(lanes, ['packages/ui-android/src/main/java/dev/mymada/ui/UnknownTheme.kt']).first == lanes,
+    'Unknown shared UI must retain full fallback')
   home_ui, = select_lanes(lanes, [shared_home])
   check.call(home_ui.map { |lane| [lane['api'], lane['case']] }.sort ==
     [[37, 'admin-home'], [37, 'home-and-integrations'], [37, 'platform-alone'], [37, 'settings-and-history'], [37, 'shared-home-ui']],
@@ -231,6 +258,8 @@ def self_test(lanes)
       chosen.find { |lane| lane['case'] == 'admin-home' }['module'] == 'admin',
       "Admin consumer must run its own APK and baseline: #{path}")
   end
+  check.call(lanes.select { |lane| lane['module'] == 'admin' }.all? { |lane| lane['api'] >= 26 },
+    'Admin-only minSdk26 must not be assigned to legacy API24 devices')
   library_test = 'packages/ui-android/src/androidTest/java/dev/mymada/ui/HomeLayoutTest.kt'
   library_lanes, = select_lanes(lanes, [library_test])
   check.call(library_lanes.map { |lane| lane['case'] }.sort == %w[platform-alone shared-home-ui] &&

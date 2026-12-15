@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.google.firebase.analytics.FirebaseAnalytics
 import dev.mymada.ui.HomeLayout
 import dev.mymada.ui.HomeTile
+import dev.mymada.ui.AppTypography
 
 enum class AdminDestination(val title: Int, val image: Int) {
     FakeCall(R.string.fake_call, R.drawable.fake_call),
@@ -42,7 +43,7 @@ class MainActivity : ComponentActivity() {
             FirebaseAnalytics.getInstance(this)::logEvent
         }
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xffbf1616))) {
+            MaterialTheme(typography = AppTypography, colorScheme = lightColorScheme(primary = Color(0xffbf1616))) {
                 AdminHome(log)
             }
         }

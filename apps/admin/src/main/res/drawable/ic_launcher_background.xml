@@ -1,0 +1,38 @@
+<!-- Native gradients preserve the recovered shaded cyan-square design without raster layers. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="432" android:viewportHeight="432">
+    <path android:pathData="M54,54 H378 V378 H54 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="216" android:startY="54" android:endX="216" android:endY="378">
+                <item android:offset="0" android:color="#60CADA" />
+                <item android:offset="0.5" android:color="#60CADA" />
+                <item android:offset="1" android:color="#289FB5" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M54,54 H378 V72 H54 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="0" android:startY="54" android:endX="0" android:endY="72"
+                android:startColor="#AA17434B" android:endColor="#0017434B" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M54,54 H72 V378 H54 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="54" android:startY="0" android:endX="72" android:endY="0"
+                android:startColor="#AA17434B" android:endColor="#0017434B" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M360,54 H378 V378 H360 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="378" android:startY="0" android:endX="360" android:endY="0"
+                android:startColor="#6617434B" android:endColor="#0017434B" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M54,362 H378 V378 H54 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="0" android:startY="378" android:endX="0" android:endY="362"
+                android:startColor="#5517434B" android:endColor="#0017434B" />
+        </aapt:attr>
+    </path>
+</vector>

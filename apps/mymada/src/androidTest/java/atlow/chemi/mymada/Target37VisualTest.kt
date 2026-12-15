@@ -67,7 +67,7 @@ class Target37VisualTest {
     @Test fun themeFontAndStatusProtectionMatchInBothLocalesAndOrientations() {
         val font = Typeface.createFromAsset(context.assets, "fonts/opensanshebrew.ttf")
         assertArrayEquals(context.assets.open("fonts/opensanshebrew.ttf").use { it.readBytes() },
-            context.resources.openRawResource(R.font.opensans_hebrew).use { it.readBytes() })
+            context.resources.openRawResource(dev.mymada.ui.R.font.opensans_hebrew).use { it.readBytes() })
         for (language in listOf("en", "he")) {
             instrumentation.runOnMainSync { LocalHelper.setLocale(context, language) }
             context.getSharedPreferences("Settings", 0).edit().putBoolean("Mapp", false)
