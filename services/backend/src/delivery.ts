@@ -112,6 +112,8 @@ export async function notifyActivation(
     .first<{ user_uid: string; fcm_token: string }>();
   let completed = !device;
   let error: string | null = null;
+  let outcome = device ? 'retryable_failure' : 'device_missing';
+  let httpStatus: number | null = null;
   if (device) {
     try {
       const account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
@@ -148,11 +150,13 @@ export async function notifyActivation(
           redirect: 'manual',
         },
       );
+      httpStatus = response.status;
       const body = (await response.json()) as {
         name?: string;
         error?: { details?: { '@type'?: string; errorCode?: string }[] };
       };
       completed = response.ok && typeof body.name === 'string';
+      if (completed) outcome = 'accepted';
       const unregistered = body.error?.details?.some(
         (detail) =>
           detail['@type'] === 'type.googleapis.com/google.firebase.fcm.v1.FcmError' &&
@@ -160,10 +164,11 @@ export async function notifyActivation(
       );
       if (response.status === 404 && unregistered) {
         // A concurrent rotation must not delete the replacement token.
-        await env.DB.prepare(`DELETE FROM user_devices
+        const removed = await env.DB.prepare(`DELETE FROM user_devices
           WHERE user_uid=? AND installation_id=? AND fcm_token=?`)
           .bind(device.user_uid, installation, device.fcm_token)
           .run();
+        outcome = removed.meta.changes === 1 ? 'unregistered_removed' : 'unregistered_preserved';
         completed = true;
       }
       if (!completed) error = `fcm_http_${response.status}`;
@@ -171,17 +176,33 @@ export async function notifyActivation(
       error = 'notification_failed';
     }
   }
-  await env.DB.prepare(`UPDATE activation_notifications SET completed_at=?,last_error=?,
+  const saved =
+    await env.DB.prepare(`UPDATE activation_notifications SET completed_at=?,last_error=?,outcome=?,
     lease_until=0,next_attempt_at=? WHERE request_id=? AND installation_id=? AND lease_id=?`)
-    .bind(
-      completed ? Date.now() : null,
-      error,
-      now + backoff(job.attempts),
-      id,
-      installation,
-      lease,
-    )
-    .run();
+      .bind(
+        completed ? Date.now() : null,
+        error,
+        outcome,
+        now + backoff(job.attempts),
+        id,
+        installation,
+        lease,
+      )
+      .run();
+  if (saved.meta.changes === 1) {
+    // Allowlisted metadata only: never log provider bodies, tokens or activation material.
+    console.info(
+      JSON.stringify({
+        event: 'activation_fcm_outcome',
+        request_id: id,
+        installation_id: installation,
+        attempt: job.attempts,
+        outcome,
+        http_status: httpStatus,
+        error,
+      }),
+    );
+  }
 }
 
 export async function deliverPending(env: ApiBindings) {

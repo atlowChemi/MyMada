@@ -21,6 +21,12 @@ export default defineConfig(({ mode }) => {
       name,
       entrypoint: './src/index.ts',
       compatibilityDate: '2026-12-08',
+      observability: {
+        redactQueryString: true,
+        logs: { enabled: true, headSamplingRate: 1, invocationLogs: true, persist: true },
+        traces: { enabled: true, headSamplingRate: 1, persist: true },
+        issues: { enabled: true },
+      },
       env: {
         DB: bindings.d1({
           name: `${name}-sync`,
