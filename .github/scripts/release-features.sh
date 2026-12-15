@@ -1,6 +1,23 @@
 #!/usr/bin/env bash
 # Called with the candidate still installed by release-persistence.sh.
 set -euo pipefail
+listener_pattern() {
+  printf 'ComponentInfo\\{%s\\} \\(user 0\\): android[.]service[.]notification[.]INotificationListener' "${1//./[.]}"
+}
+if [[ ${1:-} == --self-test ]]; then
+  component=atlow.chemi.mymada/atlow.chemi.mymada.NotificationService
+  pattern=$(listener_pattern "$component")
+  # API24 and API37 live-service entries, not the approved-component list.
+  for suffix in '' ' (sc=83fe02a)'; do
+    grep -Eq "$pattern" <<< "ComponentInfo{$component} (user 0): android.service.notification.INotificationListener\$Stub\$Proxy@4a1408c$suffix"
+  done
+  for pending in "ComponentInfo{$component}" "ServiceRecord{123 u0 $component}" \
+    "ComponentInfo{atlow.chemi.mymada/atlow.chemi.mymada.recieversAndServices.NotificationService} (user 0): android.service.notification.INotificationListener"; do
+    if grep -Eq "$pattern" <<< "$pending"; then echo "Accepted unconnected/wrong listener: $pending" >&2; exit 1; fi
+  done
+  echo 'Release listener readiness checks passed'
+  exit
+fi
 export ANDROID_SERIAL=emulator-5554
 adb() { timeout --signal=TERM --kill-after=5 30 adb "$@"; }
 package=atlow.chemi.mymada
@@ -98,6 +115,9 @@ for listener in NotificationService recieversAndServices.NotificationService; do
     adb shell settings put secure enabled_notification_listeners "$component"
   fi
   wait_dump "listener-$listener" "ServiceRecord.*$listener" dumpsys activity services "$package"
+  # Service creation precedes binding. First connection baselines old notifications,
+  # so post only after NotificationManager exposes this exact listener's live binder.
+  wait_dump "listener-connected-$listener" "$(listener_pattern "$component")" dumpsys notification --noredact
   id=$((4100 + ${#listener}))
   adb shell am broadcast --receiver-foreground --include-stopped-packages \
     -n atlow.mymadaadmin/.Source --ei id "$id" --es text "release-fixture-$id"

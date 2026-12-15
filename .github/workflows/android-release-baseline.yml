@@ -65,7 +65,9 @@ jobs:
         with:
           cache-read-only: true
       - name: Check archive accounting
-        run: ruby .github/scripts/release-size.rb --self-test
+        run: |
+          ruby .github/scripts/release-size.rb --self-test
+          bash .github/scripts/release-features.sh --self-test
       - name: Build and measure unchanged release configuration
         run: bash .github/scripts/release-baseline.sh
       - name: Preserve measurement and release-quality evidence
