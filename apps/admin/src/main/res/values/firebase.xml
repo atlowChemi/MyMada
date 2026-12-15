@@ -1,0 +1,4 @@
+<resources>
+    <!-- Existing admin analytics app from apps/mymada/google-services.json. -->
+    <string name="google_app_id" translatable="false">1:973214169451:android:b229261087d6efff</string>
+</resources>

@@ -30,7 +30,8 @@ DOMAIN_LANES = {
   'home' => /\A(home-and-integrations|chat-theme-alone|document-policy-fixtures)\z/,
   # Shared home cards/layout: Home/ads/About tests and the Settings locale-return
   # flow which clicks Home's Tools tile. Primary platform smoke is added below.
-  'home-ui' => /\A(shared-home-ui|home-and-integrations|settings-and-history)\z/,
+  'home-ui' => /\A(shared-home-ui|home-and-integrations|settings-and-history|admin-home)\z/,
+  'admin' => /\Aadmin-home\z/,
   'ui-tests' => /\Ashared-home-ui\z/,
   # Call delivery and audio share settings, permissions, overlays and entry points.
   'calls' => /\A(call-|listener-|monitor-|overlay-|notification-|detection-|metronome-|audio-|sound-|external-|platform-after-|home-|integrations-|chat-|widget-|startup-|settings-|legacy-settings|navigation-and-compatibility)/
@@ -88,6 +89,7 @@ def test_lanes(lanes, klass)
 end
 
 def domain(path)
+  return 'admin' if path.start_with?('apps/admin/')
   return 'home-ui' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
   return 'ui-tests' if path.start_with?('packages/ui-android/src/androidTest/')
   return 'backend' if path.start_with?('services/backend/') ||
@@ -127,7 +129,7 @@ def select_lanes(lanes, paths, full_reason: nil)
   paths.each do |path|
     next if %w[docs jvm-tests public-assets backend].include?(domain(path))
     code_changed = true
-    klass = path[%r{\A(?:apps/mymada|packages/ui-android)/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
+    klass = path[%r{\A(?:apps/mymada|apps/admin|packages/ui-android)/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
     source = path[%r{\Aapps/mymada/src/main/java/atlow/chemi/mymada/(.+)\z}, 1]
     helper = path[%r{\Aapps/mymada/src/androidTest/java/atlow/chemi/mymada/(.+)\z}, 1]
     helper ||= 'LocalizedComposeTestActivity.kt' if path == 'apps/mymada/src/debug/java/atlow/chemi/mymada/LocalizedComposeTestActivity.kt'
@@ -217,9 +219,18 @@ def self_test(lanes)
   shared_home = 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
   home_ui, = select_lanes(lanes, [shared_home])
   check.call(home_ui.map { |lane| [lane['api'], lane['case']] }.sort ==
-    [[37, 'home-and-integrations'], [37, 'platform-alone'], [37, 'settings-and-history'], [37, 'shared-home-ui']],
+    [[37, 'admin-home'], [37, 'home-and-integrations'], [37, 'platform-alone'], [37, 'settings-and-history'], [37, 'shared-home-ui']],
     'Shared Home UI must select only its consumer batches and primary smoke')
   check.call(android_required?([shared_home]), 'Shared UI must build and lint the consuming app')
+  %w[apps/admin/build.gradle apps/admin/src/main/AndroidManifest.xml
+     apps/admin/src/main/java/atlow/mymadaadmin/MainActivity.kt
+     apps/admin/src/main/res/values/strings.xml
+     apps/admin/src/androidTest/java/atlow/mymadaadmin/AdminHomeTest.kt].each do |path|
+    chosen, = select_lanes(lanes, [path])
+    check.call(chosen.map { |lane| lane['case'] }.sort == %w[admin-home platform-alone] &&
+      chosen.find { |lane| lane['case'] == 'admin-home' }['module'] == 'admin',
+      "Admin consumer must run its own APK and baseline: #{path}")
+  end
   library_test = 'packages/ui-android/src/androidTest/java/dev/mymada/ui/HomeLayoutTest.kt'
   library_lanes, = select_lanes(lanes, [library_test])
   check.call(library_lanes.map { |lane| lane['case'] }.sort == %w[platform-alone shared-home-ui] &&
@@ -348,7 +359,7 @@ def self_test(lanes)
   end
   Dir.glob('apps/*/src/{main,androidTest}/**/*.kt').each do |file|
     next unless File.read(file).match?(/\bdev\.mymada\.ui\.(?:HomeLayout|HomeTile)\b/)
-    check.call(file == main + 'home/HomeContent.kt',
+    check.call([main + 'home/HomeContent.kt', 'apps/admin/src/main/java/atlow/mymadaadmin/MainActivity.kt'].include?(file),
       "New shared Home UI consumer needs a lane mapping: #{file}")
   end
   Dir.glob("#{android_test}**/*Test.kt").each do |file|
@@ -550,6 +561,19 @@ def self_test(lanes)
   end
 
   jobs = YAML.load_file('.github/workflows/android-build.yml').fetch('jobs')
+  build_commands = jobs.fetch('build').fetch('steps').map { |step| step['run'] }.compact.join("\n")
+  emulator_commands = jobs.fetch('emulator').fetch('steps').map { |step| step['run'] }.compact.join("\n")
+  %w[:admin:assembleDebug :admin:assembleDebugAndroidTest :admin:lintDebug :admin:lintRelease].each do |task|
+    check.call(build_commands.include?(task), "Admin build/quality task missing: #{task}")
+  end
+  check.call(emulator_commands.include?(':admin:assembleDebugAndroidTest'),
+    'Offline emulator setup must build the admin instrumentation APK')
+  check.call(File.read('.github/scripts/emulator-smoke.sh').include?('admin) module_dir=apps/admin; target_package=atlow.mymadaadmin.debug ;;'),
+    'Admin lane must collect results and diagnostics from its own package/module')
+  %w[atlow.mymadaadmin.debug.test atlow.mymadaadmin.debug].each do |package|
+    check.call(File.read('.github/scripts/reset-android-group.sh').include?(package),
+      "Reusable emulator must remove admin fixture state: #{package}")
+  end
   check.call(jobs.dig('selection-comment', 'needs') == 'plan' && jobs.dig('build', 'needs') == 'plan',
     'Selection reporting must start alongside the build, not after emulators')
   check.call(jobs.dig('selection-comment', 'if').include?('head.repo.full_name == github.repository'),

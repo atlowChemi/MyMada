@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">ניהול דיווחי מדא</string>
+    <string name="fake_call">Simulate a call</string>
+    <string name="admin_users">Manage users</string>
+    <string name="admin_codes">Manage codes</string>
+    <string name="admin_vitals">Manage vital signs</string>
+    <string name="chat_admin">Chats</string>
+    <string name="dictionary_admin">Medical dictionary</string>
+    <string name="logout">Log out!</string>
+    <string name="not_implemented">Not implemented yet</string>
+    <string name="back">Back</string>
+</resources>
