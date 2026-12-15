@@ -2,14 +2,8 @@ package atlow.chemi.mymada.home
 
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.painter.ColorPainter
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -27,8 +21,6 @@ import atlow.chemi.mymada.UtillitiesAndTools
 import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.ui.AppFont
 import atlow.chemi.mymada.ui.AppTheme
-import dev.mymada.ui.HomeLayout
-import dev.mymada.ui.HomeTile
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -39,52 +31,6 @@ class HomeCardsTest {
     @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
-
-    @Test fun sharedHomeAcceptsDifferentDestinationsAndTrailingFullWidthTile() {
-        context.getSharedPreferences("Settings", 0).edit().putBoolean("Mapp", false)
-            .putStringSet("Tools", setOf("oxy")).commit()
-        val tapped = mutableListOf<String>()
-        ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                activity.setContent {
-                    AppTheme {
-                        HomeLayout(
-                            gridModifier = Modifier.testTag("alternate-home"),
-                            topBar = { Text("Alternate home") },
-                            banner = { Text("Local footer") },
-                        ) {
-                            for (destination in listOf("Requests", "Users", "Logout")) {
-                                item(key = destination, span = {
-                                    GridItemSpan(if (destination == "Logout") maxLineSpan else 1)
-                                }) {
-                                    HomeTile(destination, ColorPainter(Color.Blue),
-                                        iconTint = Color.Blue, containerColor = Color.LightGray) {
-                                        tapped += destination
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            compose.onNodeWithText("Alternate home").assertIsDisplayed()
-            compose.onNodeWithText("Local footer").assertIsDisplayed()
-            val grid = compose.onNodeWithTag("alternate-home")
-            val first = compose.onNodeWithText("Requests").fetchSemanticsNode().boundsInRoot
-            val second = compose.onNodeWithText("Users").fetchSemanticsNode().boundsInRoot
-            assertEquals(first.top, second.top, 1f)
-            grid.performScrollToIndex(2)
-            val last = compose.onNodeWithText("Logout").fetchSemanticsNode().boundsInRoot
-            assertTrue("Trailing tile spans both columns", last.width > first.width * 2)
-            for ((index, destination) in listOf("Requests", "Users", "Logout").withIndex()) {
-                grid.performScrollToIndex(index)
-                compose.onNodeWithText(destination).assertIsDisplayed()
-                    .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
-                    .performClick()
-            }
-            compose.runOnIdle { assertEquals(listOf("Requests", "Users", "Logout"), tapped) }
-        }
-    }
 
     @Test fun localizedCardsWrapAndRemainSingleButtonsAtNarrowAndLargeSizes() {
         context.getSharedPreferences("Settings", 0).edit().putBoolean("Mapp", false)

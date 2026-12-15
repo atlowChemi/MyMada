@@ -43,6 +43,13 @@ export ANDROID_SERIAL=emulator-5554
 # A disconnected/hung device must not block cleanup until the job is cancelled.
 adb() { timeout --signal=TERM --kill-after=5 30 adb "$@"; }
 out="${EVIDENCE_DIR:-$PWD/emulator-evidence}"
+test_module=${TEST_MODULE:-app}
+case "$test_module" in
+  app) module_dir=apps/mymada; target_package=atlow.chemi.mymada.debug ;;
+  ui-android) module_dir=packages/ui-android; target_package=dev.mymada.ui.test ;;
+  *) echo "Unknown instrumentation module: $test_module" >&2; exit 1 ;;
+esac
+test_results="$module_dir/build/outputs/androidTest-results/connected"
 mkdir -p "$out"
 recorder=''
 test_log=''
@@ -52,7 +59,7 @@ dump_app_threads() {
   # and the selected PID so an empty diagnostic cannot masquerade as a dump.
   adb shell 'ps -A 2>/dev/null || ps' | tr -d '\r' > "$out/process-list.txt"
   local pid
-  pid=$(awk '$NF == "atlow.chemi.mymada.debug" {print $2; exit}' "$out/process-list.txt")
+  pid=$(awk -v package="$target_package" '$NF == package {print $2; exit}' "$out/process-list.txt")
   if [[ $pid =~ ^[0-9]+$ ]]; then
     # Pre-O ART writes a shared file directly; unlike debuggerd it cannot create
     # that file in /data/anr. Prepare it without truncating existing ANR evidence.
@@ -98,12 +105,12 @@ cleanup() {
   adb shell dumpsys activity activities > "$out/activities.txt"
   adb shell dumpsys window windows > "$out/windows.txt"
   { free -m; cat /proc/pressure/cpu /proc/pressure/memory; ps -eo pid,comm,pcpu,rss --sort=-rss | head -20; } > "$out/host-after-tests.txt"
-  adb shell dumpsys package atlow.chemi.mymada.debug > "$out/package.txt"
+  adb shell dumpsys package "$target_package" > "$out/package.txt"
   # Tests write visual evidence to both Context.filesDir and getExternalFilesDir.
   # Retain it on successful lanes too; preflight failures may have no app files.
-  adb pull /data/user/0/atlow.chemi.mymada.debug/files "$out/app-files" > "$out/app-files-pull.log" 2>&1 ||
+  adb pull "/data/user/0/$target_package/files" "$out/app-files" > "$out/app-files-pull.log" 2>&1 ||
     echo 'Internal app evidence unavailable; see app-files-pull.log' >> "$out/capture.log"
-  adb pull /sdcard/Android/data/atlow.chemi.mymada.debug/files "$out/app-external-files" > "$out/app-external-files-pull.log" 2>&1 ||
+  adb pull "/sdcard/Android/data/$target_package/files" "$out/app-external-files" > "$out/app-external-files-pull.log" 2>&1 ||
     echo 'External app evidence unavailable; see app-external-files-pull.log' >> "$out/capture.log"
   { sudo iptables -nvL OUTPUT; sudo ip6tables -nvL OUTPUT; } > "$out/host-firewall.txt"
   if (( status != 0 )); then
@@ -154,7 +161,10 @@ adb shell settings put secure show_ime_with_hard_keyboard 0
   adb shell getprop ro.build.version.sdk
   adb shell 'getconf PAGE_SIZE || echo PAGE_SIZE_UNAVAILABLE'
   adb shell settings get system font_scale
-  sha256sum apps/mymada/build/outputs/apk/debug/app-debug.apk apps/mymada/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+  if [[ $test_module == app ]]; then
+    sha256sum apps/mymada/build/outputs/apk/debug/app-debug.apk
+  fi
+  sha256sum "$module_dir"/build/outputs/apk/androidTest/debug/*-debug-androidTest.apk
 } > "$out/build-device.txt"
 # Check every lane, not just Vitals. Preserve boot failure evidence via EXIT.
 bash .github/scripts/emulator-health.sh preflight "$out/health"
@@ -239,8 +249,8 @@ for phase in "${phases[@]}"; do
     adb shell am force-stop atlow.chemi.mymada.debug
   fi
   status=0
-  printf '%q ' ./gradlew :app:connectedDebugAndroidTest "${test_args[@]}" "${phase_args[@]}" > "$out/command-$phase.txt"
-  rm -rf apps/mymada/build/outputs/androidTest-results/connected
+  printf '%q ' ./gradlew ":$test_module:connectedDebugAndroidTest" "${test_args[@]}" "${phase_args[@]}" > "$out/command-$phase.txt"
+  rm -rf "$test_results"
   # Gradle terminates instrumentation on timeout, too early for EXIT cleanup to
   # recover the blocked test's stack. Capture it while the process still exists.
   (
@@ -259,15 +269,15 @@ for phase in "${phases[@]}"; do
   # AGP 9.5 qualifies install options by device; engine 1.0.8 reads only the global key.
   # JAVA_TOOL_OPTIONS reaches its worker JVM; this task is not a Gradle Test task.
   JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Dandroid-test.apk-install-options=$install_options" \
-  timeout --signal=TERM --kill-after=30 "$test_timeout" ./gradlew :app:connectedDebugAndroidTest \
+  timeout --signal=TERM --kill-after=30 "$test_timeout" ./gradlew ":$test_module:connectedDebugAndroidTest" \
     "${test_args[@]}" "${phase_args[@]}" \
     --no-daemon --build-cache --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx2g' || status=$?
   kill "$watchdog" 2>/dev/null || true
   wait "$watchdog" 2>/dev/null || true
   watchdog=''
   mkdir -p "$out/results/$phase"
-  if [[ -d apps/mymada/build/outputs/androidTest-results/connected ]]; then
-    cp -R apps/mymada/build/outputs/androidTest-results/connected/. "$out/results/$phase/"
+  if [[ -d $test_results ]]; then
+    cp -R "$test_results/." "$out/results/$phase/"
   fi
   if (( status != 0 )); then exit "$status"; fi
   # AGP can return success after a device-install failure without any test results.

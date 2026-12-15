@@ -30,7 +30,8 @@ DOMAIN_LANES = {
   'home' => /\A(home-and-integrations|chat-theme-alone|document-policy-fixtures)\z/,
   # Shared home cards/layout: Home/ads/About tests and the Settings locale-return
   # flow which clicks Home's Tools tile. Primary platform smoke is added below.
-  'home-ui' => /\A(home-and-integrations|settings-and-history)\z/,
+  'home-ui' => /\A(shared-home-ui|home-and-integrations|settings-and-history)\z/,
+  'ui-tests' => /\Ashared-home-ui\z/,
   # Call delivery and audio share settings, permissions, overlays and entry points.
   'calls' => /\A(call-|listener-|monitor-|overlay-|notification-|detection-|metronome-|audio-|sound-|external-|platform-after-|home-|integrations-|chat-|widget-|startup-|settings-|legacy-settings|navigation-and-compatibility)/
 }.freeze
@@ -87,6 +88,7 @@ end
 
 def domain(path)
   return 'home-ui' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
+  return 'ui-tests' if path.start_with?('packages/ui-android/src/androidTest/')
   return 'backend' if path.start_with?('services/backend/') ||
     %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml].include?(path)
   return 'sync' if path.start_with?('packages/syncular-android/', 'apps/mymada/src/main/java/atlow/chemi/mymada/sync/') ||
@@ -123,7 +125,7 @@ def select_lanes(lanes, paths, full_reason: nil)
   paths.each do |path|
     next if %w[docs jvm-tests public-assets backend].include?(domain(path))
     code_changed = true
-    klass = path[%r{\Aapps/mymada/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
+    klass = path[%r{\A(?:apps/mymada|packages/ui-android)/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
     source = path[%r{\Aapps/mymada/src/main/java/atlow/chemi/mymada/(.+)\z}, 1]
     helper = path[%r{\Aapps/mymada/src/androidTest/java/atlow/chemi/mymada/(.+)\z}, 1]
     helper ||= 'LocalizedComposeTestActivity.kt' if path == 'apps/mymada/src/debug/java/atlow/chemi/mymada/LocalizedComposeTestActivity.kt'
@@ -213,9 +215,14 @@ def self_test(lanes)
   shared_home = 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
   home_ui, = select_lanes(lanes, [shared_home])
   check.call(home_ui.map { |lane| [lane['api'], lane['case']] }.sort ==
-    [[37, 'home-and-integrations'], [37, 'platform-alone'], [37, 'settings-and-history']],
+    [[37, 'home-and-integrations'], [37, 'platform-alone'], [37, 'settings-and-history'], [37, 'shared-home-ui']],
     'Shared Home UI must select only its consumer batches and primary smoke')
   check.call(android_required?([shared_home]), 'Shared UI must build and lint the consuming app')
+  library_test = 'packages/ui-android/src/androidTest/java/dev/mymada/ui/HomeLayoutTest.kt'
+  library_lanes, = select_lanes(lanes, [library_test])
+  check.call(library_lanes.map { |lane| lane['case'] }.sort == %w[platform-alone shared-home-ui] &&
+    library_lanes.find { |lane| lane['case'] == 'shared-home-ui' }['module'] == 'ui-android',
+    'Library tests must run their own instrumentation module, not the app test APK')
   check.call(select_lanes(lanes, [shared_home, 'services/backend/src/index.ts']).first == home_ui &&
     android_required?([shared_home, 'services/backend/src/index.ts']),
     'Backend changes must not hide shared UI consumers')
@@ -339,7 +346,7 @@ def self_test(lanes)
   end
   Dir.glob('apps/*/src/{main,androidTest}/**/*.kt').each do |file|
     next unless File.read(file).match?(/\bdev\.mymada\.ui\.(?:HomeLayout|HomeTile)\b/)
-    check.call([main + 'home/HomeContent.kt', android_test + 'home/HomeCardsTest.kt'].include?(file),
+    check.call(file == main + 'home/HomeContent.kt',
       "New shared Home UI consumer needs a lane mapping: #{file}")
   end
   Dir.glob("#{android_test}**/*Test.kt").each do |file|
