@@ -6,7 +6,8 @@ import {
   SyncularRealtimeHost,
 } from '@syncular/server-workers';
 import { authenticate, type AuthConfig } from './auth.ts';
-import { resolveScopes, schema } from './schema.ts';
+import { resolveScopes, schema, supportedSchemas } from './schema.ts';
+import { compileSchema } from '@syncular/server';
 import { Hono } from 'hono';
 import { admin } from './admin.ts';
 import { requests } from './requests.ts';
@@ -16,6 +17,9 @@ import { dispatch } from './dispatch.ts';
 import { activation } from './activation.ts';
 import { deliverPending } from './delivery.ts';
 import type { ApiBindings } from './http.ts';
+import { chat } from './chat.ts';
+import { deliverChatNotifications } from './chat-delivery.ts';
+import { chatPartition, chatValidators, chatReactions, drainChatSync } from './chat-sync.ts';
 import {
   accessValidators,
   accessReactions,
@@ -30,13 +34,18 @@ interface Env extends AuthConfig, ApiBindings {
   ACTIVATION_KEY?: string;
 }
 
+const schemaWindow = supportedSchemas.map(compileSchema);
 const config = (env: Env, storage: D1ServerStorage) => ({
   schema,
+  schemaWindow,
   storage,
   segments: new R2SegmentStore(env.SEGMENTS),
   resolveScopes: resolveScopes(env),
-  validators: accessValidators,
-  reactionPlanner: accessReactions,
+  validators: { ...accessValidators, ...chatValidators },
+  reactionPlanner: async (input: Parameters<typeof accessReactions>[0]) => [
+    ...(await accessReactions(input)),
+    ...(await chatReactions(input)),
+  ],
 });
 
 export class Coordinator {
@@ -60,10 +69,20 @@ export class Coordinator {
     this.refresh = async () => {
       await notifier.refreshScopes('synthetic-v1');
       await notifier.refreshScopes(accessPartition);
+      await notifier.refreshScopes(chatPartition);
     };
   }
   async fetch(request: Request) {
     await this.refresh();
+    if (new URL(request.url).pathname === '/_internal/chat-drain') {
+      await this.host.serialized((contextFor) =>
+        drainChatSync(
+          this.env,
+          contextFor({ partition: chatPartition, actorId: 'chat-publisher' }),
+        ),
+      );
+      return new Response(null, { status: 204 });
+    }
     if (new URL(request.url).pathname === '/_internal/access-drain') {
       await this.host.serialized((contextFor) =>
         drainAccessSync(
@@ -115,6 +134,14 @@ const syncHandler = (partition: string) =>
   });
 const sync = syncHandler('synthetic-v1');
 const accessSync = syncHandler(accessPartition);
+const chatSync = syncHandler(chatPartition);
+const wakeChatSync = async (env: Env) => {
+  const result = await env.COORDINATOR.get(env.COORDINATOR.idFromName(chatPartition)).fetch(
+    'https://coordinator/_internal/chat-drain',
+  );
+  if (!result.ok) throw new Error('Chat sync maintenance failed');
+  await deliverChatNotifications(env);
+};
 const wakeAccessSync = async (env: Env) => {
   const result = await env.COORDINATOR.get(env.COORDINATOR.idFromName(accessPartition)).fetch(
     'https://coordinator/_internal/access-drain',
@@ -123,6 +150,11 @@ const wakeAccessSync = async (env: Env) => {
 };
 
 const app = new Hono<{ Bindings: Env }>();
+app.all('/chat/*', (c) => {
+  const url = new URL(c.req.url);
+  url.pathname = url.pathname.slice('/chat'.length);
+  return chatSync(new Request(url, c.req.raw), c.env, c.executionCtx);
+});
 app.all('/access/*', (c) => {
   const url = new URL(c.req.url);
   url.pathname = url.pathname.slice('/access'.length);
@@ -154,6 +186,7 @@ app.route('/api/requests', activation);
 app.route('/api/profile', profile);
 app.route('/api/devices', devices);
 app.route('/api/dispatch', dispatch);
+app.route('/api/chat', chat);
 app.all('/api/*', (context) => context.json({ error: 'not_found' }, 404));
 app.get('/activate', (c) => {
   c.header('Cache-Control', 'no-store');
@@ -169,10 +202,23 @@ export default {
   fetch: async (request: Request, env: Env, ctx: ExecutionContext) => {
     const response = await app.fetch(request, env, ctx);
     if (request.method === 'POST' && response.ok) ctx.waitUntil(wakeAccessSync(env));
+    if (
+      request.method === 'POST' &&
+      response.ok &&
+      new URL(request.url).pathname.startsWith('/chat/')
+    )
+      ctx.waitUntil(wakeChatSync(env));
+    if (
+      request.method === 'POST' &&
+      response.ok &&
+      new URL(request.url).pathname.startsWith('/api/chat/')
+    )
+      ctx.waitUntil(wakeChatSync(env));
     return response;
   },
   scheduled: (_event: ScheduledController, env: Env, ctx: ExecutionContext) => {
     ctx.waitUntil(deliverPending(env));
     ctx.waitUntil(wakeAccessSync(env));
+    ctx.waitUntil(wakeChatSync(env));
   },
 };

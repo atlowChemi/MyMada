@@ -12,7 +12,7 @@ import {
   registrationDigest,
   unitId,
 } from '@syncular/core';
-import { schema } from '../src/schema.ts';
+import { legacySchema as schema } from '../src/schema.ts';
 import { accessPartition } from '../src/access-sync.ts';
 
 export async function testAccessSync(

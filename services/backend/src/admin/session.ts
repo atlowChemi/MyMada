@@ -1,8 +1,17 @@
 import { authenticatedRoutes } from '../http.ts';
-import { permissions } from '../access.ts';
+import type { Permission } from '../access.ts';
 
 export const session = authenticatedRoutes();
-const adminPermissions = permissions.filter((permission) => permission !== 'dispatch:read');
+const adminPermissions = [
+  'codes:view',
+  'codes:approve',
+  'admin_permissions:view',
+  'admin_permissions:add',
+  'admin_permissions:delete',
+  'chat:view_all',
+  'chat:reply',
+  'chat:delete',
+] satisfies Permission[];
 session.get('/', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT permission FROM user_permissions WHERE user_uid=? AND permission IN (${adminPermissions.map(() => '?').join(',')}) ORDER BY permission`,

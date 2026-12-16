@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { parseArgs } from 'node:util';
-import { permissions } from '../src/access.ts';
+import { permissions, type Permission } from '../src/access.ts';
 
 type RecordMap = Record<string, Record<string, unknown>>;
 type Statement = { sql: string; params: SQLInputValue[] };
@@ -54,8 +54,16 @@ export function prepareIngestion(
   codesInput: unknown,
   authInput: unknown,
   project: string,
+  selectedScopes: Permission[],
   now = Date.now(),
 ) {
+  assert.ok(
+    Array.isArray(selectedScopes) &&
+      selectedScopes.length > 0 &&
+      selectedScopes.every((scope) => permissions.includes(scope)) &&
+      new Set(selectedScopes).size === selectedScopes.length,
+    'Select explicit valid administrator scopes',
+  );
   const users = records(usersInput);
   const codes = records(codesInput);
   assert.equal(Object.keys(users).length, 3, 'Expected exactly the three approved administrators');
@@ -116,7 +124,9 @@ export function prepareIngestion(
       sql: 'INSERT INTO users(firebase_uid,name,email) VALUES (?,?,?) ON CONFLICT(firebase_uid) DO NOTHING',
       params: [admin.uid, admin.name, admin.email],
     });
-    for (const permission of permissions) {
+    for (const permission of [...selectedScopes].sort(
+      (a, b) => Number(!a.endsWith(':view')) - Number(!b.endsWith(':view')),
+    )) {
       adminStatements.push({
         sql: `INSERT INTO user_permissions(user_uid,permission)
           SELECT ?,? WHERE EXISTS (SELECT 1 FROM users WHERE firebase_uid=? AND name=? AND email=?)
@@ -136,7 +146,7 @@ export function prepareIngestion(
         OR access_requests.legacy_record IS NOT excluded.legacy_record`,
     params: [row.id, row.name, row.email, row.reason, row.createdAt, row.key, row.original, now],
   }));
-  return { admins, legacy, adminStatements, codeStatements };
+  return { admins, legacy, adminStatements, codeStatements, selectedScopes };
 }
 
 export function reconcile(db: DatabaseSync, plan: ReturnType<typeof prepareIngestion>) {
@@ -151,7 +161,7 @@ export function reconcile(db: DatabaseSync, plan: ReturnType<typeof prepareInges
       .all(admin.uid);
     assert.deepEqual(
       actual.map((row) => row.permission),
-      [...permissions].sort(),
+      [...new Set(['chat:view', ...plan.selectedScopes])].sort(),
       'Admin grants mismatch',
     );
   }
@@ -202,11 +212,17 @@ if (import.meta.main) {
         auth: { type: 'string' },
         project: { type: 'string' },
         out: { type: 'string' },
+        'admin-scopes': { type: 'string' },
       },
     });
     assert.ok(
-      values.users && values.codes && values.auth && values.project && values.out,
-      'Required: --users --codes --auth --project --out (private directory outside the repository)',
+      values.users &&
+        values.codes &&
+        values.auth &&
+        values.project &&
+        values.out &&
+        values['admin-scopes'],
+      'Required: --users --codes --auth --project --admin-scopes (comma-separated) --out (private directory outside the repository)',
     );
     assert.ok(isAbsolute(values.out), 'Output directory must be absolute');
     await mkdir(values.out, { recursive: true, mode: 0o700 });
@@ -224,11 +240,14 @@ if (import.meta.main) {
       JSON.parse(sources[1]!),
       JSON.parse(sources[2]!),
       values.project,
+      values['admin-scopes'].split(',') as Permission[],
     );
     const db = new DatabaseSync(':memory:');
     try {
       db.exec('PRAGMA foreign_keys=ON');
-      for (const name of ['0001_access_requests.sql', '0002_users.sql']) {
+      for (const name of (await readdir(resolve(import.meta.dirname, '../migrations')))
+        .filter((name) => name.endsWith('.sql'))
+        .sort()) {
         db.exec(await readFile(resolve(import.meta.dirname, '../migrations', name), 'utf8'));
       }
       const statements = [...plan.adminStatements, ...plan.codeStatements];
@@ -256,7 +275,7 @@ if (import.meta.main) {
       preparedAt: new Date().toISOString(),
       project: values.project,
       admins: plan.admins.length,
-      grants: plan.admins.length * permissions.length,
+      grants: plan.admins.length * plan.selectedScopes.length,
       legacyCodes: plan.legacy.length,
       missingTimestamps: plan.legacy.filter((row) => row.createdAt === null).length,
       sourceSha256: {

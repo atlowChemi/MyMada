@@ -1,6 +1,10 @@
 import { fail } from './http.ts';
 
 export const permissions = [
+  'chat:view',
+  'chat:view_all',
+  'chat:reply',
+  'chat:delete',
   'dispatch:read',
   'codes:view',
   'codes:approve',

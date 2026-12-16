@@ -135,11 +135,113 @@ client can make the same assertion. This does not create redeemed activation his
 Grants remain scoped to the authenticated UID. Redemption grants the same permission
 atomically; the migration backfills previously redeemed installations.
 
+## Private chat contract
+
+Chat uses `/chat/{sync,realtime,segments/...}` (partition `chat-v1`), with
+`chat_commands` scoped to the authenticated `owner_id`, and read-only
+`chat_room_rows` / `chat_message_rows` scoped by `room_id`. The native adapter
+optimistically displays pending `send` commands alongside accepted message rows,
+deduplicating by command/message UUID. A queued command is not acceptance.
+On receipt, remove its optimistic display; show rejected operations as errors.
+Command receipts clear their text/name/legacy identifier after processing.
+The reviewed Syncular schema window serves versions 3 and 2, so existing access
+replicas continue to work during the backend-first rollout. Regenerate the native
+schema asset when integrating chat/version 3.
+
+`POST /api/chat/commands` is the equivalent authenticated admin/HTTP contract:
+`{id: UUID, kind, ...}`. Allowed kinds/fields:
+
+| Kind     | Additional fields                     | Permission      |
+| -------- | ------------------------------------- | --------------- |
+| `open`   | none                                  | `chat:view`     |
+| `name`   | `name` (1–200 characters)             | `chat:view`     |
+| `send`   | `text` (1–4000 characters, multiline) | `chat:view`     |
+| `claim`  | `legacy_id`                           | `chat:view`     |
+| `reply`  | `room_id`, `text`                     | `chat:reply`    |
+| `delete` | `room_id`                             | `chat:delete`   |
+| `seen`   | `room_id`                             | `chat:view_all` |
+
+Success returns `{id,result,room_id}`. `result=accepted` means the authoritative
+mutation committed; `forbidden`, `rate_limited`, `room_not_found`,
+`claim_unavailable` and sync-only `invalid` are terminal receipts. Retry the same
+UUID and identical input after an ambiguous response; reusing an ID with another
+actor/input returns HTTP 409. New attempts after a terminal rejection use a new
+UUID. No actor, administrator UID, timestamp or status is accepted from clients.
+An installation has one room, independent of its notification registrations.
+There are at most 30 new commands per UID/minute, including rejected commands.
+
+`GET /api/chat/room` returns the caller's room or null; `GET /api/chat/rooms`
+requires `chat:view_all`, returns `{rooms,next}` (50 rows, `?after=<last id>`).
+`GET /api/chat/rooms/:id/messages` requires own-room `chat:view` or
+`chat:view_all`, returns `{messages,next}` (50 rows). Encode the returned
+`{sent_at,id}` cursor as JSON in `?after=`; ordering is timestamp then ID, with
+unknown historical timestamps first. Deleted messages are excluded.
+
+Every newly recorded installation initially receives only `chat:view`.
+Migration 0007 adds the three new admin scopes **once** to existing users holding
+the five scopes granted by the verified legacy-admin ingestion policy
+(`codes:view`, `codes:approve`, and all three `admin_permissions:*` scopes).
+`dispatch:read` and partial delegated scopes are not admin evidence.
+There is no continuing admin-default trigger. Revocations stay revoked.
+The offline ingestion CLI now requires explicit comma-separated `--admin-scopes`;
+permission-management APIs likewise require an explicit list.
+
+`delete` soft-deletes all messages currently in a room, with deleting UID/time.
+The sync publisher emits actual row deletes (including scope-move deletes on
+claims), not empty upserts. Cron physically removes authority rows after 30 days
+and prunes completed reactions and the Syncular log using its retention/horizon
+API, without retaining a minimum number of old commits. Reconnecting replicas
+behind that horizon must bootstrap. Permanent ID/hash receipts prevent old
+commands or a repeat import from recreating purged messages.
+**Before rollout, configure the private SEGMENTS bucket's lifecycle expiration
+for two days**, above Syncular's 24-hour segment TTL. Expiry denies old segment
+downloads but does not itself physically remove R2 cache objects; lifecycle GC
+is required for complete physical retention. Operator backups have their own
+retention policy. No lifecycle settings are changed by local tests.
+
+Replies atomically enqueue one notification per registered device. The cron
+and post-command wake use leases and up to ten retry attempts, reading the latest
+token each time. `chat_notifications` records attempts, outcome and completion.
+The FCM hint contains room/message IDs and generic text, never message content.
+Clients deduplicate on `message_id` and sync the authoritative conversation.
+FCM has no exactly-once send key: an ambiguous provider response can produce a
+duplicate hint. Explicit `UNREGISTERED` removes only the still-matching token.
+FCM acceptance is not phone delivery.
+
+### Offline legacy chat preparation
+
+`node scripts/prepare-chat-ingestion.ts --input /private/chats.json --out /private/plan.json`
+prepares a private parameterized SQL plan; it has no network or remote-apply path.
+Input is the exported `chats` object, not a full Firebase root. Execute all plan
+statements in one transaction only after separately authorized source review and
+backup/reconciliation. Repeated identical imports are no-ops, including after a
+claim/purge; conflicting source content fails closed. The planner rejects unknown
+fields or timestamp formats rather than silently discarding them.
+
+The retained Android `Settings.chatIdentity`, falling back to `Settings.fcm`,
+matches Firebase `chats/{identifier}`. Rooms preserve `Name`, `LastSent`,
+`SeenByAdmin`; messages preserve `sender`, `msg`, optional millisecond `time`,
+and `WhatsApp`. The retired `WhatsApp` flag is discarded; message text is preserved
+as ordinary chat history. Name-only rooms are valid. Missing times remain null.
+Sender equal to the legacy identifier means historical installation author;
+other values remain `legacy_unknown`, with original sender text and NULL UID.
+No historical administrator identity is invented.
+
+Authenticated `claim` is a one-time, first-claimant migration exception approved
+in #244: possession of a previously exposed identifier is **not** ownership proof.
+The claimant atomically moves that history into its own room; competing claimants
+and a second successful claim by the same UID are refused. The retained key is
+SHA-256 indexed in D1; Firebase client chat access remains denied.
+No production import or Firebase rule change is part of this code.
+
 ## Native offline consumers
 
 `src/schema.ts` is the wire schema. After changing it, run
 `pnpm --filter @mymada/backend exec node scripts/client-schema.ts --write`;
-`backend:check` rejects a stale Android schema asset.
+`backend:check` verifies the Android asset against its explicitly supported
+schema version; an unsupported version or mismatched shape fails. `--write`
+always emits the newest schema. Remove an older schema window only after its
+clients have migrated.
 
 The reusable Android `AppSync` runtime owns per-identity replicas, Firebase header
 refresh, foreground sockets, reconnect retries and a network-constrained persisted
