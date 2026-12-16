@@ -23,7 +23,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
-/** Offline client fixtures only: no Firebase SDK writes, FCM delivery or WhatsApp launch. */
+/** Offline client fixtures only: no Firebase SDK writes or FCM delivery. */
 class FirebaseClientLocalAcceptanceTest {
     @get:org.junit.Rule val offlineIdentity = OfflineActivationRule()
     @get:Rule val compose = createEmptyComposeRule()
@@ -185,10 +185,12 @@ class FirebaseClientLocalAcceptanceTest {
                     changed("-c", mapOf("sender" to "admin", "msg" to "WhatsApp fixture", "WhatsApp" to true))
                 }
                 compose.onNodeWithTag("chat-seen").assertTextEquals(context.getString(R.string.msgSeen))
-                compose.onNodeWithTag("chat-messages").performScrollToNode(hasContentDescription("WhatsApp"))
-                compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.whatsapp_instructions)).assertIsDisplayed()
-                compose.onNodeWithContentDescription("WhatsApp").assertIsDisplayed()
-                capture("chat-whatsapp-seen")
+                compose.onNodeWithTag("chat-messages").performScrollToNode(hasText("WhatsApp fixture"))
+                compose.onNodeWithText("WhatsApp fixture").assertIsDisplayed().assertHasNoClickAction()
+                compose.onAllNodes(hasClickAction() and hasAnyDescendant(hasText("WhatsApp fixture")))
+                    .assertCountEquals(0)
+                compose.onNodeWithContentDescription("WhatsApp").assertDoesNotExist()
+                capture("chat-retired-flag-text-seen")
                 compose.onNodeWithTag("chat-draft").performTextReplacement("Retry draft שלום")
                 compose.onNodeWithTag("chat-send").performClick()
                 main { model.send("duplicate"); assertEquals(1, sends); assertEquals(0L, model.state.value!!.sent) }

@@ -9,7 +9,4 @@
     <string name="user">You:</string>
     <string name="msgSeen">Your message has been seen by a administrator</string>
     <string name="msgNotSeen">Your message was\'nt seen yet</string>
-    <string name="whatsapp_instructions">Tap the WhatsApp button to contact us on WhatsApp.</string>
-    <string name="whatsapp_message">Hello, I am %1$s and I am contacting you about our conversation in the app.</string>
-    <string name="whatsapp_missing">WhatsApp does not appear to be installed!</string>
 </resources>
