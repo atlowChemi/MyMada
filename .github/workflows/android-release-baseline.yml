@@ -3,6 +3,10 @@ name: Android release baseline
 on:
   workflow_dispatch:
     inputs:
+      native_candidate_run:
+        description: Optional tested native-bundle artifact run for measurement only
+        type: string
+        default: ''
       channel_order_evidence:
         description: Record fresh-install background channel entry orders on the existing emulator
         type: boolean
@@ -32,6 +36,7 @@ on:
 permissions:
   contents: read
   packages: read
+  actions: read
 
 env:
   GITHUB_ACTOR: ${{ github.actor }}
@@ -69,7 +74,21 @@ jobs:
           ruby .github/scripts/release-size.rb --self-test
           bash .github/scripts/release-features.sh --self-test
       - name: Build and measure unchanged release configuration
-        run: bash .github/scripts/release-baseline.sh
+        env:
+          NATIVE_CANDIDATE_RUN: ${{ inputs.native_candidate_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ -n "$NATIVE_CANDIDATE_RUN" ]]; then
+            [[ "$NATIVE_CANDIDATE_RUN" =~ ^[0-9]+$ ]]
+            gh run download "$NATIVE_CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" --name native-bundle --dir native-candidate
+            export ORG_GRADLE_PROJECT_syncularNativeLock="$PWD/native-candidate/native-bundle.properties"
+            export ORG_GRADLE_PROJECT_syncularNativeArchive="$PWD/native-candidate/syncular-android-native.zip"
+          fi
+          bash .github/scripts/release-baseline.sh
+          if [[ -n "$NATIVE_CANDIDATE_RUN" ]]; then
+            cp native-candidate/{size-report.txt,native-bundle.properties} release-baseline/
+            printf '%s\n' "$NATIVE_CANDIDATE_RUN" > release-baseline/native-candidate-run.txt
+          fi
       - name: Preserve measurement and release-quality evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
