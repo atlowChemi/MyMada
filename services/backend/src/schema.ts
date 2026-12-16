@@ -41,7 +41,9 @@ export const resolveScopes =
       clientId === 'access-history' ||
       clientId === 'chat-publisher' ||
       clientId === 'admin-request-revision' ||
-      !['synthetic-v1', accessPartition, chatPartition, adminRequestPartition].includes(partition) ||
+      !['synthetic-v1', accessPartition, chatPartition, adminRequestPartition].includes(
+        partition,
+      ) ||
       !(await accountStillValid(firebaseAuth(config), actorId, context))
     ) {
       throw new SyncError('sync.auth_required');

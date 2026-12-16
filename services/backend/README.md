@@ -111,15 +111,15 @@ The admin therefore downloads HTTP pages on demand and subscribes through
 `/admin-requests` to partition `admin-requests-v1`, scope `admin_scope=requests`.
 Only a singleton `admin_request_revision` is replicated, with no requester PII.
 Live `codes:view` grants govern this scope, including socket scope refresh; clients
-cannot write the signal. SQL migration 0007 increments a durable generation in the
+cannot write the signal. SQL migration 0008 increments a durable generation in the
 same transaction as request changes; POST maintenance and the existing minute cron
 publish it. The Android screen reconnects/syncs every 30 seconds while started,
 refreshes its first page on a changed revision or earliest approval expiry, and
 closes its replica on stop. This trades scroll-position retention during mutations
 for consistent bounded pagination. It is not full-history offline synchronization.
 Volunteer `access-v1` subscriptions remain owner-only.
-The server retains schema version 2 in its supported schema window so existing
-volunteer installations continue to sync when version 3 adds the admin signal.
+The server retains schema versions 2 (access) and 3 (chat) in its supported schema
+window so existing installations continue to sync when version 4 adds the admin signal.
 
 `PUT /api/devices/:id` supports multiple installations per UID and rejects ownership
 or token collisions. Account switching must finish the old owner's

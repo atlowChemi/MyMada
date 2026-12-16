@@ -110,7 +110,9 @@ class DayNightSettingsTest {
                     var ready = false
                     scenario.onActivity { activity ->
                         val decor = activity.supportFragmentManager.fragments
-                            .filterIsInstance<HourPickerDialog>().singleOrNull()
+                            .filterIsInstance<SettingsAmpm>().singleOrNull()
+                            ?.childFragmentManager?.findFragmentByTag("nightStart")
+                            .let { it as? HourPickerDialog }
                             ?.dialog?.window?.decorView
                         if (decor != null && decor.hasWindowFocus() && !decor.isLayoutRequested) {
                             val location = IntArray(2)
@@ -136,7 +138,8 @@ class DayNightSettingsTest {
                     var dismissed = false
                     scenario.onActivity { activity ->
                         dismissed = activity.hasWindowFocus() &&
-                            activity.supportFragmentManager.fragments.none { it is HourPickerDialog }
+                            activity.supportFragmentManager.fragments.filterIsInstance<SettingsAmpm>()
+                                .single().childFragmentManager.findFragmentByTag("nightStart") == null
                     }
                     dismissed
                 }
