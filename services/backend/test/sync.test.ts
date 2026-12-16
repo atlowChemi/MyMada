@@ -276,12 +276,17 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     await t.test('activation delivery and redemption', { concurrency: true }, (t) =>
       testDelivery(t, mf, token, serviceAccount),
     );
-    const send = async (bearer: string, clientId: string, frames: RequestFrame[]) => {
+    const send = async (
+      bearer: string,
+      clientId: string,
+      frames: RequestFrame[],
+      schemaVersion = schema.version,
+    ) => {
       const bytes = encodeMessage({
         wireVersion: PROTOCOL_WIRE_VERSION,
         msgKind: 'request',
         frames: [
-          { type: 'REQ_HEADER', clientId, schemaVersion: schema.version, logEpoch: 'test-epoch' },
+          { type: 'REQ_HEADER', clientId, schemaVersion, logEpoch: 'test-epoch' },
           ...frames,
         ],
       });
@@ -323,6 +328,8 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     );
     const own = await frames(await send(alice, 'alice-1', [push('alice', 'a', 'שלום 🚑')]));
     assert.ok(own.some((frame) => frame.type === 'PUSH_RESULT' && frame.status === 'applied'));
+    const legacy = await frames(await send(alice, 'alice-v2', [push('alice', 'a', 'שלום 🚑')], 2));
+    assert.ok(legacy.some((frame) => frame.type === 'PUSH_RESULT' && frame.status === 'applied'));
     const other = await frames(await send(bob, 'bob-1', [push('bob', 'b', 'private')]));
     assert.ok(other.some((frame) => frame.type === 'PUSH_RESULT' && frame.status === 'applied'));
     for (const [client, owner, id] of [

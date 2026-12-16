@@ -118,6 +118,8 @@ refreshes its first page on a changed revision or earliest approval expiry, and
 closes its replica on stop. This trades scroll-position retention during mutations
 for consistent bounded pagination. It is not full-history offline synchronization.
 Volunteer `access-v1` subscriptions remain owner-only.
+The server retains schema version 2 in its supported schema window so existing
+volunteer installations continue to sync when version 3 adds the admin signal.
 
 `PUT /api/devices/:id` supports multiple installations per UID and rejects ownership
 or token collisions. Account switching must finish the old owner's
