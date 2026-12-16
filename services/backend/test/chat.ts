@@ -289,7 +289,6 @@ export async function testChat(
             sender_kind: 'admin',
             sender_uid: 'chat-admin',
             sent_at: 0,
-            whats_app: 0,
           },
         ],
       ] as const) {
@@ -347,7 +346,6 @@ export async function testChat(
           sender_kind: 'admin',
           sender_uid: 'chat-admin',
           sent_at: 1,
-          whats_app: 0,
         }),
       ]);
       assert.ok(
@@ -388,13 +386,13 @@ export async function testChat(
       await apply();
       await apply();
       const unknown = await DB.prepare(
-        "SELECT sender_uid,sent_at,sender_kind,whats_app FROM chat_messages WHERE legacy_key='b'",
+        "SELECT sender_uid,sent_at,sender_kind,text FROM chat_messages WHERE legacy_key='b'",
       ).first();
       assert.deepEqual(unknown, {
         sender_uid: null,
         sent_at: null,
         sender_kind: 'legacy_unknown',
-        whats_app: 1,
+        text: 'history',
       });
       const results = await Promise.all(
         ['claim-first', 'claim-second'].map((uid) =>

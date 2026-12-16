@@ -78,7 +78,6 @@ CREATE TABLE chat_messages (
   sent_at INTEGER,
   legacy_sender TEXT,
   legacy_key TEXT,
-  whats_app INTEGER NOT NULL DEFAULT 0 CHECK(whats_app IN (0,1)),
   deleted_at INTEGER,
   deleted_by TEXT,
   CHECK((deleted_at IS NULL)=(deleted_by IS NULL)),

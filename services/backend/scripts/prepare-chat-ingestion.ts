@@ -88,19 +88,10 @@ export function prepareChatIngestion(input: unknown, now = Date.now()) {
       if (kind === 'legacy_unknown') unknownAuthors++;
       if (time === null) missingTimes++;
       const id = `legacy:${hash(JSON.stringify([identity, key]))}`;
-      const values: SQLInputValue[] = [
-        id,
-        roomId,
-        message.msg,
-        kind,
-        time,
-        message.sender,
-        key,
-        message.WhatsApp === true ? 1 : 0,
-      ];
+      const values: SQLInputValue[] = [id, roomId, message.msg, kind, time, message.sender, key];
       statements.push({
-        sql: `INSERT INTO chat_messages(id,room_id,text,sender_kind,sent_at,legacy_sender,legacy_key,whats_app)
-          SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM chat_import_records WHERE id=?)`,
+        sql: `INSERT INTO chat_messages(id,room_id,text,sender_kind,sent_at,legacy_sender,legacy_key)
+          SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM chat_import_records WHERE id=?)`,
         params: [...values, id],
       });
       remember(id, values);

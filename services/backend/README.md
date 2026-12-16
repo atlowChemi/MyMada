@@ -221,7 +221,8 @@ fields or timestamp formats rather than silently discarding them.
 The retained Android `Settings.chatIdentity`, falling back to `Settings.fcm`,
 matches Firebase `chats/{identifier}`. Rooms preserve `Name`, `LastSent`,
 `SeenByAdmin`; messages preserve `sender`, `msg`, optional millisecond `time`,
-and `WhatsApp`. Name-only rooms are valid. Missing times remain null.
+and `WhatsApp`. The retired `WhatsApp` flag is discarded; message text is preserved
+as ordinary chat history. Name-only rooms are valid. Missing times remain null.
 Sender equal to the legacy identifier means historical installation author;
 other values remain `legacy_unknown`, with original sender text and NULL UID.
 No historical administrator identity is invented.

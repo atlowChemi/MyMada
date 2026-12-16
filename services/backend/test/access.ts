@@ -61,6 +61,27 @@ export async function testAccessApi(
     assert.deepEqual(await (await call('session-no-grants', '/admin/session')).json(), {
       error: 'forbidden',
     });
+    assert.deepEqual(
+      (
+        await db
+          .prepare('SELECT permission FROM user_permissions WHERE user_uid=?')
+          .bind('session-no-grants')
+          .all()
+      ).results,
+      [{ permission: 'chat:view' }],
+    );
+    for (const grant of ['chat:view_all', 'chat:reply', 'chat:delete']) {
+      const uid = `session-${grant}`;
+      await seed(uid, [grant]);
+      const chatAdmin = await call(uid, '/admin/session');
+      assert.equal(chatAdmin.status, 200);
+      assert.deepEqual(await chatAdmin.json(), { uid, grants: [grant] });
+      await db
+        .prepare('DELETE FROM user_permissions WHERE user_uid=? AND permission=?')
+        .bind(uid, grant)
+        .run();
+      assert.equal((await call(uid, '/admin/session')).status, 403);
+    }
     const response = await call('session-admin', '/admin/session');
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await response.json(), { uid: 'session-admin', grants: ['codes:view'] });

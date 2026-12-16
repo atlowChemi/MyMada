@@ -55,7 +55,6 @@ export const chatTables: ServerSchema['tables'] = [
       { name: 'sender_uid', type: 'string', nullable: true },
       { name: 'sent_at', type: 'integer', nullable: true },
       { name: 'legacy_sender', type: 'string', nullable: true },
-      { name: 'whats_app', type: 'integer', nullable: false },
     ],
     indexes: [{ name: 'chat_room_time', columns: ['room_id', 'sent_at', 'id'] }],
   },

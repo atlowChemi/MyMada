@@ -259,7 +259,7 @@ chat.get('/rooms/:id/messages', async (c) => {
   )
     fail(403, 'forbidden');
   const { results } =
-    await c.env.DB.prepare(`SELECT id,room_id,text,sender_kind,sender_uid,sent_at,legacy_sender,whats_app
+    await c.env.DB.prepare(`SELECT id,room_id,text,sender_kind,sender_uid,sent_at,legacy_sender
     FROM chat_messages WHERE room_id=? AND deleted_at IS NULL
     AND (coalesce(sent_at,-1),id)>(?,?) AND ${visible}
     ORDER BY coalesce(sent_at,-1),id LIMIT 51`)
