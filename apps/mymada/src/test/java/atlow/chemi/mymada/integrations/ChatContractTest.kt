@@ -15,8 +15,16 @@ class ChatContractTest {
         assertNull(ChatContract.message("Name", "name"))
         assertNull(ChatContract.message("bad", mapOf("sender" to 42)))
         val message = ChatContract.message("-key", mapOf("sender" to "admin", "msg" to "שלום", "WhatsApp" to true))!!
-        assertTrue(message.whatsApp)
+        assertEquals("שלום", message.text)
         assertNull(message.time)
         assertEquals(123L, ChatContract.message("-key", mapOf("sender" to "admin", "msg" to "x", "time" to 123L))!!.time)
+    }
+    @Test fun retiredWhatsAppFlagDoesNotAlterOrdinaryMessages() {
+        val payload = mapOf("sender" to "admin", "msg" to "WhatsApp שלום\n& #", "time" to 123L)
+        val expected = ChatContract.Message("-key", "admin", "WhatsApp שלום\n& #", 123L)
+        assertEquals(expected, ChatContract.message("-key", payload))
+        listOf(true, false, "true", null).forEach { flag ->
+            assertEquals(expected, ChatContract.message("-key", payload + ("WhatsApp" to flag)))
+        }
     }
 }

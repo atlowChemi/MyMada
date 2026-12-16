@@ -73,6 +73,8 @@ SOURCE_HOSTS = {
   'tools/ToolsWindow.kt' => %w[UtillitiesAndTools SettingsPage],
   'MokedPage.kt' => %w[MokedPage],
   'contactChatActivity.kt' => %w[contactChatActivity],
+  'integrations/ChatScreen.kt' => %w[contactChatActivity],
+  'integrations/ChatContract.kt' => %w[contactChatActivity],
   'codeRequest.kt' => %w[codeRequest],
   'settings/DetectionMenuActivity.kt' => %w[HomePage InfoActivityKt PrivacyActivity contactChatActivity codeRequest],
   'privacy/PrivacyDetectionActivity.kt' => %w[PrivacyActivity],
@@ -236,6 +238,16 @@ def self_test(lanes)
     check.call(!owners.empty? && (owners - scores).empty?, "Score consumer lost: #{test}")
   end
   check.call(select_lanes(lanes, [main + 'tools/UnknownControls.kt']).first == lanes, 'Unknown shared controls must retain full fallback')
+  %w[integrations/ChatScreen.kt integrations/ChatContract.kt].each do |path|
+    chosen, why = select_lanes(lanes, [main + path])
+    check.call(chosen == select_lanes(lanes, [main + 'contactChatActivity.kt']).first &&
+      why.include?('verified consumers: contactChatActivity'),
+      "Chat rendering/model must retain every activity consumer: #{path}")
+    owners = test_lanes(lanes, 'atlow.chemi.mymada.integrations.FirebaseClientLocalAcceptanceTest')
+    check.call(!owners.empty? && (owners - chosen).empty?, "Chat fixture consumer lost: #{path}")
+  end
+  check.call(select_lanes(lanes, [main + 'integrations/ChatScreen.kt', 'apps/mymada/src/main/res/drawable/unknown.xml']).first == lanes,
+    'Known chat consumers must not hide unknown resource changes')
   shared_home = 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
   messaging = 'packages/common-android/src/main/java/dev/mymada/common/DeviceRegistration.kt'
   check.call(select_lanes(lanes, [messaging]).first == lanes.reject { |lane| lane['module'] == 'ui-android' },
@@ -396,6 +408,7 @@ def self_test(lanes)
     'DetectionActions' => ['ui/ScreenToolbar.kt', %w[home/HomeContent.kt tools/ToolsWindow.kt MokedPage.kt]],
     'ScreenToolbar' => ['ui/ScreenToolbar.kt', %w[about/AboutScreen.kt privacy/PrivacyActivity.kt]],
     'ToolsWindow' => ['tools/ToolsWindow.kt', %w[SettingsPage.kt UtillitiesAndTools.kt]],
+    'ChatScreen' => ['integrations/ChatScreen.kt', %w[contactChatActivity.kt]],
     'ScoreChoice' => ['tools/ScoreControls.kt', %w[tools/apgar/ApgarScreen.kt tools/glasgow/GlasgowScreen.kt]],
     'ScoreInfoCard' => ['tools/ScoreControls.kt', %w[tools/apgar/ApgarScreen.kt tools/glasgow/GlasgowScreen.kt]],
     'HomeLayout' => [nil, %w[home/HomeContent.kt]],

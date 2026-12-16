@@ -9,7 +9,4 @@
     <string name="user">אתה:</string>
     <string name="msgSeen">מנהל ראה את הודעתך</string>
     <string name="msgNotSeen">מנהל טרם ראה את הודעתך</string>
-    <string name="whatsapp_instructions">לחץ על כפתור הוואטסאפ בכדי לתקשר איתנו בוואטסאפ.</string>
-    <string name="whatsapp_message">שלום, אני %1$s ואני פונה לגבי השיחה שלנו באפליקציה</string>
-    <string name="whatsapp_missing">וואטסאפ לא מותקן כנראה!</string>
 </resources>
