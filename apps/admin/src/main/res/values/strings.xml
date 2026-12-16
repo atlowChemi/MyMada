@@ -1,0 +1,19 @@
+<resources>
+    <string name="login_required">יש להתחבר עם חשבון מנהל מורשה</string>
+    <string name="login_google">התחברות עם Google</string>
+    <string name="login_checking">בודק הרשאה…</string>
+    <string name="login_denied">אין לחשבון זה הרשאת ניהול</string>
+    <string name="login_unavailable">לא ניתן להתחבר או לבדוק הרשאה. נסה שוב.</string>
+    <string name="logout_cleanup">הגישה נעולה. יש להתחבר לרשת כדי להסיר את רישום המכשיר לפני החלפת חשבון. אם נדרשת התחברות מחדש, יש להשתמש בחשבון הקודם.</string>
+    <string name="retry">נסה שוב</string>
+    <string name="app_name">ניהול דיווחי מדא</string>
+    <string name="fake_call">דמה אירוע</string>
+    <string name="admin_users">נהל משתמשים</string>
+    <string name="admin_codes">קודי הפעלה</string>
+    <string name="admin_vitals">ניהול מדדים</string>
+    <string name="chat_admin">ניהול צ\'אט</string>
+    <string name="dictionary_admin">ניהול מילון</string>
+    <string name="logout">התנתקות מהמערכת</string>
+    <string name="not_implemented">עדיין לא מומש</string>
+    <string name="back">חזרה</string>
+</resources>

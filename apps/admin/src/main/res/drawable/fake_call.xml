@@ -1,0 +1,11 @@
+<!-- Redrawn from the recovered flat-color home symbol, not a lossless raster conversion. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="130dp" android:height="130dp" android:viewportWidth="130" android:viewportHeight="130">
+    <path android:fillColor="#267994"
+        android:pathData="M33,118 L33,112 L36,112 L36,83 C36,65 48,53 65,53 C82,53 94,65 94,83 L94,112 L98,112 L98,118 Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="2"
+        android:pathData="M70,59 C83,63 90,71 90,84 L90,110" />
+    <path android:fillColor="#00000000" android:strokeColor="#267994"
+        android:strokeWidth="3" android:strokeLineCap="round"
+        android:pathData="M65,21 L65,43 M35,29 L46,48 M13,51 L32,62 M5,81 L27,81 M96,29 L85,48 M118,51 L99,62 M126,81 L104,81" />
+</vector>

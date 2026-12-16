@@ -1,0 +1,16 @@
+apply plugin: 'com.android.library'
+
+android {
+    namespace 'dev.mymada.common'
+    compileSdk 37
+    defaultConfig { minSdk 24 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    api 'com.google.android.gms:play-services-tasks:18.4.1'
+    testImplementation 'junit:junit:4.13.2'
+}

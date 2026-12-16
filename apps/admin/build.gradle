@@ -1,0 +1,56 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+def backendUrl = providers.gradleProperty('backendUrl').getOrElse('https://mymada-backend-production.chemiatlow.workers.dev')
+def backendUri = new URI(backendUrl)
+if (backendUri.scheme != 'https' || !backendUri.host || backendUri.rawUserInfo || backendUri.rawQuery || backendUri.rawFragment ||
+        !(backendUri.path in ['', '/'])) throw new GradleException('backendUrl must be an HTTPS origin')
+
+android {
+    namespace 'atlow.mymadaadmin'
+    compileSdk 37
+    buildToolsVersion '37.0.0'
+    buildFeatures {
+        compose true
+        buildConfig true
+    }
+    defaultConfig {
+        applicationId 'atlow.mymadaadmin'
+        minSdk 26
+        targetSdk 37
+        // Recovered APK is version 10 / 1.8; not a verified Play release version.
+        versionCode 11
+        versionName '1.9-seed'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        buildConfigField 'String', 'BACKEND_URL', "\"${backendUrl.replaceAll('/$', '')}\""
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.debug' }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    installation.installOptions.add('--no-streaming')
+}
+
+dependencies {
+    implementation project(':common-android')
+    implementation project(':ui-android')
+    implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation platform('com.google.firebase:firebase-bom:35.1.0')
+    implementation 'com.google.firebase:firebase-analytics'
+    implementation 'com.google.firebase:firebase-auth'
+    implementation 'com.google.firebase:firebase-messaging'
+    implementation 'com.google.android.gms:play-services-auth:21.4.0'
+    androidTestImplementation platform('androidx.compose:compose-bom:2026.09.00')
+    androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
+    androidTestImplementation 'androidx.test:runner:1.7.0'
+    androidTestImplementation 'androidx.test.ext:junit:1.3.0'
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
+}

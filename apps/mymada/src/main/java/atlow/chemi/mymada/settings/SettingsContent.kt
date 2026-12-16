@@ -72,7 +72,7 @@ import atlow.chemi.mymada.ui.AppDialogButton
                     super.onMeasure(widthMeasureSpec, heightMeasureSpec)
                 }
             }.apply {
-                typeface = ResourcesCompat.getFont(context, R.font.opensans_hebrew)
+                typeface = ResourcesCompat.getFont(context, dev.mymada.ui.R.font.opensans_hebrew)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 if (Build.VERSION.SDK_INT >= 35) setLocalePreferredLineHeightForMinimumUsed(false)
             }

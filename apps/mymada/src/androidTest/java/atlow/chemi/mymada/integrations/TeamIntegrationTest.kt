@@ -82,7 +82,7 @@ class TeamIntegrationTest {
                 val layouts = mutableListOf<TextLayoutResult>()
                 compose.onNode(hasText(text) and hasAnyAncestor(hasTestTag("member-dialog")), useUnmergedTree = true)
                     .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-                assertEquals(FontFamily(Font(R.font.opensans_hebrew)), layouts.single().layoutInput.style.fontFamily)
+                assertEquals(FontFamily(Font(dev.mymada.ui.R.font.opensans_hebrew)), layouts.single().layoutInput.style.fontFamily)
                 return layouts.single().also {
                     android.util.Log.i("TeamTypography", "$text size=${it.size} baseline=${it.firstBaseline} style=${it.layoutInput.style}")
                 }

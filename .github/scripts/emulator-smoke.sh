@@ -47,6 +47,7 @@ test_module=${TEST_MODULE:-app}
 case "$test_module" in
   app) module_dir=apps/mymada; target_package=atlow.chemi.mymada.debug ;;
   ui-android) module_dir=packages/ui-android; target_package=dev.mymada.ui.test ;;
+  admin) module_dir=apps/admin; target_package=atlow.mymadaadmin.debug ;;
   *) echo "Unknown instrumentation module: $test_module" >&2; exit 1 ;;
 esac
 test_results="$module_dir/build/outputs/androidTest-results/connected"
@@ -163,6 +164,8 @@ adb shell settings put secure show_ime_with_hard_keyboard 0
   adb shell settings get system font_scale
   if [[ $test_module == app ]]; then
     sha256sum apps/mymada/build/outputs/apk/debug/app-debug.apk
+  elif [[ $test_module == admin ]]; then
+    sha256sum apps/admin/build/outputs/apk/debug/admin-debug.apk
   fi
   sha256sum "$module_dir"/build/outputs/apk/androidTest/debug/*-debug-androidTest.apk
 } > "$out/build-device.txt"

@@ -73,6 +73,7 @@ android {
 }
 
 dependencies {
+    implementation project(':common-android')
     implementation project(':syncular-android')
     implementation project(':ui-android')
     testImplementation 'junit:junit:4.13.2'

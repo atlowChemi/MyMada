@@ -1,0 +1,69 @@
+package atlow.mymadaadmin
+
+import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.Tasks
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+internal class AdminApiException(val status: Int) : Exception("Admin API failed ($status)")
+
+internal class AdminApi(
+    private val account: AdminAccount,
+    private val connect: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
+) {
+    companion object { private val executor = Executors.newFixedThreadPool(2) }
+
+    fun authorize(): Task<Unit> = call("GET", "/api/admin/session").continueWith { result ->
+        if (!result.isSuccessful) throw result.exception ?: IllegalStateException("No authorization")
+        val json = result.result
+        require(json.getString("uid") == account.uid)
+        val grants = json.getJSONArray("grants")
+        require((0 until grants.length()).any {
+            grants.getString(it) in setOf("codes:view", "codes:approve", "admin_permissions:view",
+                "admin_permissions:add", "admin_permissions:delete")
+        })
+    }
+
+    fun register(id: String, token: String) = call("PUT", "/api/devices/$id", JSONObject().put("token", token))
+    fun revoke(id: String) = call("DELETE", "/api/devices/$id")
+
+    private fun call(method: String, path: String, body: JSONObject? = null): Task<JSONObject> = Tasks.call(executor) {
+        for (refresh in listOf(false, true)) {
+            // account is captured, including forced refresh; never use FirebaseAuth.currentUser here.
+            val bearer = Tasks.await(account.bearer(refresh), 30, TimeUnit.SECONDS)
+            val connection = connect(URL(BuildConfig.BACKEND_URL + path))
+            try {
+                connection.requestMethod = method
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 15_000
+                connection.setRequestProperty("Authorization", "Bearer $bearer")
+                connection.setRequestProperty("Accept", "application/json")
+                if (body != null) {
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "application/json")
+                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                }
+                val status = connection.responseCode
+                if (status == 401 && !refresh) continue
+                if (status !in 200..299) throw AdminApiException(status)
+                val bytes = connection.inputStream.use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (output.size() <= 8192) {
+                        val count = input.read(buffer)
+                        if (count == -1) break
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                }
+                require(bytes.size <= 8192)
+                return@call if (bytes.isEmpty()) JSONObject() else JSONObject(String(bytes, Charsets.UTF_8))
+            } finally { connection.disconnect() }
+        }
+        throw AdminApiException(401)
+    }
+}

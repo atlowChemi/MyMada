@@ -216,7 +216,7 @@ class DictionaryScreenTest {
                     assertEquals("Native populated editable text retains fallback height", 113, edit.height)
             }
             val caption = view.findViewById<android.widget.TextView>(com.google.android.material.R.id.textinput_error)
-            val font = androidx.core.content.res.ResourcesCompat.getFont(view.context, R.font.opensans_hebrew)
+            val font = androidx.core.content.res.ResourcesCompat.getFont(view.context, dev.mymada.ui.R.font.opensans_hebrew)
             assertEquals("Final error font must survive TextAppearance", font, caption.typeface)
             val area = caption.parent.parent as android.view.View
             assertEquals("Native indicator has no top inset", 0, area.paddingTop)

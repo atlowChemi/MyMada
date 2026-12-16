@@ -1,0 +1,142 @@
+package atlow.mymadaadmin
+
+import android.os.Bundle
+import android.util.Log
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.google.firebase.analytics.FirebaseAnalytics
+import dev.mymada.ui.HomeLayout
+import dev.mymada.ui.HomeTile
+import dev.mymada.ui.AppTypography
+import androidx.activity.result.contract.ActivityResultContracts
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+
+enum class AdminDestination(val title: Int, val image: Int) {
+    FakeCall(R.string.fake_call, R.drawable.fake_call),
+    AdminUsers(R.string.admin_users, R.drawable.admin_users),
+    AdminCodes(R.string.admin_codes, R.drawable.admin_codes),
+    VitalsAdmin(R.string.admin_vitals, R.drawable.admin_vitals),
+    ChatAdmin(R.string.chat_admin, R.drawable.chat_admin),
+    dicAdmin(R.string.dictionary_admin, R.drawable.dictionary_admin),
+    LogOut(R.string.logout, R.drawable.logout),
+}
+
+class MainActivity : ComponentActivity() {
+    private lateinit var session: AdminSession
+    private val googleResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val token = runCatching { GoogleSignIn.getSignedInAccountFromIntent(result.data).result.idToken }.getOrNull()
+        if (token != null) session.login(token)
+        else if (result.resultCode != RESULT_CANCELED) session.signInUnavailable()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        session = sessionOverride ?: AdminFirebase.session(application)
+        val log: (String, Bundle) -> Unit = traceOverride ?: if (BuildConfig.DEBUG) {
+            { event, parameters -> Log.d("AdminAnalytics", "$event $parameters") }
+        } else {
+            FirebaseAnalytics.getInstance(this)::logEvent
+        }
+        setContent {
+            MaterialTheme(typography = AppTypography, colorScheme = lightColorScheme(primary = Color(0xffbf1616))) {
+                if (session.state == LoginState.Ready) key(session.uid) {
+                    AdminHome(log, session::logout)
+                } else LoginScreen(session) {
+                    val google = GoogleSignIn.getClient(this,
+                        GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                            .requestIdToken(getString(R.string.default_web_client_id)).requestEmail().build())
+                    // Always offer account selection; Firebase identity changes only after cleanup.
+                    google.signOut().addOnSuccessListener { googleResult.launch(google.signInIntent) }
+                        .addOnFailureListener { session.signInUnavailable() }
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        session.refresh()
+    }
+
+    companion object {
+        // Same injected event-sink pattern as MyMada's SdkAnalytics.
+        internal var traceOverride: ((String, Bundle) -> Unit)? = null
+        internal var sessionOverride: AdminSession? = null
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {}) {
+    var route by rememberSaveable { mutableStateOf<AdminDestination?>(null) }
+    val page = route?.name ?: "Home"
+    // Explicit screen_view contract: initial entry, navigation, Back and recreated view.
+    // Recomposition alone does not emit a second view.
+    LaunchedEffect(page) {
+        log(FirebaseAnalytics.Event.SCREEN_VIEW, Bundle().apply {
+            putString(FirebaseAnalytics.Param.SCREEN_NAME, page)
+            putString(FirebaseAnalytics.Param.SCREEN_CLASS, page)
+        })
+    }
+    fun back() {
+        log(FirebaseAnalytics.Event.SELECT_CONTENT, Bundle().apply {
+            putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_navigation")
+            putString(FirebaseAnalytics.Param.ITEM_ID, "Back")
+        })
+        route = null
+    }
+    BackHandler(enabled = route != null) { back() }
+    val topBar: @Composable () -> Unit = {
+        TopAppBar(
+            title = { Text(stringResource(route?.title ?: R.string.app_name)) },
+            navigationIcon = {
+                if (route != null) TextButton(onClick = ::back, modifier = Modifier.testTag("back")) {
+                    Text(stringResource(R.string.back), color = Color.White)
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primary,
+                titleContentColor = Color.White),
+        )
+    }
+    if (route == null) {
+        HomeLayout(topBar = topBar, gridModifier = Modifier.testTag("home-grid")) {
+            AdminDestination.entries.forEach { destination ->
+                item(key = destination.name, span = {
+                    GridItemSpan(if (destination == AdminDestination.LogOut) maxLineSpan else 1)
+                }) {
+                    HomeTile(stringResource(destination.title), painterResource(destination.image),
+                        modifier = Modifier.testTag(destination.name)) {
+                        log(FirebaseAnalytics.Event.SELECT_CONTENT, Bundle().apply {
+                            putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_home")
+                            putString(FirebaseAnalytics.Param.ITEM_ID, destination.name)
+                        })
+                        if (destination == AdminDestination.LogOut) logout() else route = destination
+                    }
+                }
+            }
+        }
+    } else {
+        Scaffold(topBar = topBar) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding).padding(24.dp),
+                contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.not_implemented), modifier = Modifier.testTag("placeholder"))
+            }
+        }
+    }
+}

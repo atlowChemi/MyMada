@@ -42,6 +42,32 @@ export async function testAccessApi(
   });
   const cases: Promise<void>[] = [];
 
+  cases[cases.length] = t.test('admin session exposes only own live admin grants', async () => {
+    assert.equal((await call(null, '/admin/session')).status, 401);
+    await seed('session-volunteer', ['dispatch:read']);
+    await seed('session-admin', ['codes:view', 'dispatch:read']);
+    await seed('session-other', all);
+    const denied = await call('session-volunteer', '/admin/session');
+    assert.equal(denied.status, 403);
+    assert.equal(denied.headers.get('cache-control'), 'no-store');
+    await assert.rejects(
+      db
+        .prepare('INSERT INTO user_permissions(user_uid,permission) VALUES (?,?)')
+        .bind('session-volunteer', 'unknown:admin')
+        .run(),
+      /CHECK constraint failed/,
+    );
+    assert.equal((await call('session-volunteer', '/admin/session')).status, 403);
+    assert.deepEqual(await (await call('session-no-grants', '/admin/session')).json(), {
+      error: 'forbidden',
+    });
+    const response = await call('session-admin', '/admin/session');
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { uid: 'session-admin', grants: ['codes:view'] });
+    await db.prepare('DELETE FROM user_permissions WHERE user_uid=?').bind('session-admin').run();
+    assert.equal((await call('session-admin', '/admin/session')).status, 403);
+  });
+
   cases[cases.length] = t.test(
     'request API validates payloads, isolates ownership and handles concurrent retries',
     async () => {
@@ -420,6 +446,18 @@ export async function testAccessApi(
           .bind('device-owner')
           .first('n'),
         1,
+      );
+      assert.equal(
+        (await register('device-next-owner', first, 'rotated-device-token')).status,
+        200,
+      );
+      assert.equal((await call('device-owner', `/devices/${first}`, 'DELETE')).status, 204);
+      assert.equal(
+        await db
+          .prepare('SELECT user_uid FROM user_devices WHERE installation_id=?')
+          .bind(first)
+          .first('user_uid'),
+        'device-next-owner',
       );
     },
   );

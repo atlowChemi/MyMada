@@ -59,7 +59,7 @@ class VitalsScreenTest {
             val reservedTop = fieldTop()
             scenario.onActivity { activity ->
                 val caption = activity.findViewById<android.widget.TextView>(com.google.android.material.R.id.textinput_error)
-                val font = androidx.core.content.res.ResourcesCompat.getFont(activity, R.font.opensans_hebrew)
+                val font = androidx.core.content.res.ResourcesCompat.getFont(activity, dev.mymada.ui.R.font.opensans_hebrew)
                 assertEquals("Final caption uses app font after appearance", font, caption.typeface)
                 val reference = android.widget.TextView(activity).apply {
                     typeface = font

@@ -18,7 +18,7 @@ baseline=${SHARD_BASELINE:?Missing boot-time state}
 # No reboot and no health-history clearing. A core crash in any prior group
 # still fails preflight. Uninstall removes permissions, channels, locale, jobs,
 # alarms, services, providers, preferences and pending intents for our fixtures.
-for package in atlow.chemi.mymada.debug.test atlow.chemi.mymada.debug atlow.mymadaadmin dev.mymada.ui.test; do
+for package in atlow.chemi.mymada.debug.test atlow.chemi.mymada.debug atlow.mymadaadmin atlow.mymadaadmin.debug.test atlow.mymadaadmin.debug dev.mymada.ui.test; do
   installed=$(adb shell pm list packages "$package" | tr -d '\r')
   if grep -qx "package:$package" <<< "$installed"; then
     adb uninstall "$package"

@@ -3,7 +3,7 @@ package atlow.chemi.mymada.ui
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import atlow.chemi.mymada.R
+import dev.mymada.ui.R
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
