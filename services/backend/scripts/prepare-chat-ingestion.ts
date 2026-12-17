@@ -96,12 +96,7 @@ export function prepareChatIngestion(input: unknown, now = Date.now()) {
           SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM chat_import_records WHERE id=?)`,
         params: [...values, id],
       });
-      // Preserve 0007 receipt encoding, including receipts for already-purged rows.
-      // This is a hash format only, never a persisted or replicated sender kind.
-      remember(
-        id,
-        values.map((value, index) => (index === 3 && kind === 'admin' ? 'legacy_unknown' : value)),
-      );
+      remember(id, values);
       messages++;
     }
   }

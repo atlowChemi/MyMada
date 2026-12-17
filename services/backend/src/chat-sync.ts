@@ -209,7 +209,7 @@ export async function drainChatSync(env: { DB: D1Database }, config: SyncServerC
       FROM ${event.table_name} WHERE id=? AND ${event.table_name === 'chat_rooms' ? 'claimed_at IS NULL' : 'deleted_at IS NULL'}`)
       .bind(event.row_id)
       .first<Record<string, RowValue>>();
-    // Command receipts have a separate namespace from old, possibly rejected seeds.
+    // A stable event ID makes retry after publication/before outbox deletion a no-op.
     const published = await publishChatRow.run(
       { ...internal, partition: chatPartition, actorId: 'chat-publisher' },
       'chat-publisher',

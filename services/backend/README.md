@@ -174,7 +174,7 @@ optimistically displays pending `send` commands alongside accepted message rows,
 deduplicating by command/message UUID. A queued command is not acceptance.
 On receipt, remove its optimistic display; show rejected operations as errors.
 Command receipts clear their text/name/legacy identifier after processing.
-The reviewed Syncular schema window serves versions 3 and 2, so existing access
+The reviewed Syncular schema window serves versions 4, 3 and 2, so existing access
 replicas continue to work during the backend-first rollout. Regenerate the native
 schema asset when integrating chat/version 3.
 
@@ -257,16 +257,15 @@ Sender equal to the legacy identifier means historical installation author;
 otherwise only literal `admin` is accepted, as historical administrator with NULL UID.
 Unexpected senders fail preparation. Original sender text remains in `legacy_sender`.
 New replies always carry the authenticated administrator's actual UID.
-The wire schema stays at v3 with string `sender_kind` (`installation` or `admin`)
+The chat wire columns remain unchanged with string `sender_kind` (`installation` or `admin`)
 and nullable `sender_uid`; clients must support historical admins without a UID.
 
 Forward migration 0008 reclassifies only the retired sender kind whose original
 sender is `admin`, preserving all message fields, deletion state and import receipts.
 Any other retired-kind row aborts the migration transaction for source review.
 Corrected rows enter the sync outbox; existing replicas converge when it drains.
-Receipt hashes retain their original encoding so identical reimports remain no-ops
-even after claims or purges. Regenerate old private import plans with the updated
-planner before applying: old plans use a sender kind the new constraint rejects.
+Import receipts hash the accepted source values so identical reimports remain
+no-ops even after claims or purges; changed source content fails closed.
 
 Authenticated `claim` is a one-time, first-claimant migration exception approved
 in #244: possession of a previously exposed identifier is **not** ownership proof.

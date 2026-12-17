@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
@@ -106,23 +105,10 @@ await test('sender migration preserves history, receipts, constraints and trigge
       .filter((file) => file.endsWith('.sql') && file < '0008')
       .sort())
       db.exec(readFileSync(`${directory}/${file}`, 'utf8'));
-    // Reproduce the deployed 0007 importer, including its immutable hash encoding.
-    for (const { sql, params } of plan.statements) {
-      const old = [...params];
-      if (sql.startsWith('INSERT INTO chat_messages') && old[3] === 'admin')
-        old[3] = 'legacy_unknown';
-      db.prepare(sql).run(...old);
-      if (sql.startsWith('INSERT INTO chat_messages')) {
-        const hash = createHash('sha256')
-          .update(JSON.stringify(old.slice(0, -1)))
-          .digest('hex');
-        const receipt = plan.statements.find(
-          (s) => s.sql.startsWith('INSERT INTO chat_import_records') && s.params[0] === old[0],
-        )!;
-        assert.equal(receipt.params[1], hash);
-      }
-    }
+    apply();
+    // Synthetic old-schema rows exercise the migration's preservation safeguards.
     db.exec(`
+      UPDATE chat_messages SET sender_kind='legacy_unknown' WHERE sender_kind='admin';
       UPDATE chat_messages SET deleted_at=999,deleted_by='actual-admin' WHERE legacy_key='c';
       DELETE FROM chat_messages WHERE legacy_key='d';
       INSERT INTO chat_messages(id,room_id,text,sender_kind,sender_uid,sent_at)
