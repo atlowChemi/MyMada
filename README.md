@@ -73,6 +73,21 @@ After initial identity setup, submissions queue durably offline and private hist
 is available from the local replica. Shared sync ownership, authentication and
 Android scheduling are described in [the backend guide](services/backend/README.md#native-offline-consumers).
 
+### Private chat
+
+Chat uses the same silent installation UID and persisted Syncular runtime at `/chat`,
+with schema **4** (including the v3 chat tables). The backend must serve v4 before
+distributing this client; its v2/v3 compatibility window continues serving older replicas. Regenerate
+`apps/mymada/src/main/assets/sync-schema.json` with the backend's
+`scripts/client-schema.ts --write` command when the shared schema changes.
+Queued messages are local optimistic rows; only server receipts establish acceptance.
+Notification hints wake sync and open the conversation, independently of token rotation.
+The retained `Settings.chatIdentity` (falling back to the pre-upgrade `fcm`) is used
+for one durable legacy claim. A terminal claim rejection is surfaced, not retried
+with a new ID automatically. Complete the private import and retention prerequisites
+in the [backend chat contract](services/backend/README.md#private-chat-contract)
+before rollout; this migration never reads Firebase chat data directly.
+
 ## Maintainer references
 
 - [Historical migration decisions](https://github.com/atlowChemi/MyMada/issues/19#issuecomment-6624636403)

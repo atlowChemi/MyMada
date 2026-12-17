@@ -3,10 +3,7 @@ package atlow.chemi.mymada.integrations
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.MutableLiveData
-import atlow.chemi.mymada.helpers.MyFirebaseMessagingService
 import com.google.android.gms.tasks.Task
-import com.google.android.gms.tasks.Tasks
-import com.google.firebase.database.*
 
 interface ChatBackend {
     fun identity(): Task<String>
@@ -15,43 +12,8 @@ interface ChatBackend {
     fun name(identity: String, name: String): Task<Void>
 }
 
-class FirebaseChatBackend(private val application: Application) : ChatBackend {
-    override fun identity(): Task<String> {
-        val saved = ChatContract.identity(MyFirebaseMessagingService.chatIdentity(application))
-        if (saved != null) return Tasks.forResult(saved)
-        return MyFirebaseMessagingService.getToken(application).continueWith { task ->
-            if (!task.isSuccessful) throw task.exception ?: IllegalStateException("Token unavailable")
-            MyFirebaseMessagingService.saveToken(application, task.result)
-            requireNotNull(ChatContract.identity(MyFirebaseMessagingService.chatIdentity(application)))
-        }
-    }
-    private fun root(identity: String): DatabaseReference {
-        require(ChatContract.identity(identity) != null)
-        return FirebaseDatabase.getInstance().getReference("chats").child(identity)
-    }
-    override fun listen(identity: String, changed: (String, Any?) -> Unit, failed: () -> Unit): () -> Unit {
-        val ref = root(identity)
-        val listener = object : ChildEventListener {
-            override fun onChildAdded(snapshot: DataSnapshot, previous: String?) = update(snapshot)
-            override fun onChildChanged(snapshot: DataSnapshot, previous: String?) = update(snapshot)
-            override fun onChildRemoved(snapshot: DataSnapshot) { snapshot.key?.let { changed(it, null) } }
-            override fun onChildMoved(snapshot: DataSnapshot, previous: String?) = Unit
-            override fun onCancelled(error: DatabaseError) = failed()
-            private fun update(snapshot: DataSnapshot) { snapshot.key?.let { changed(it, snapshot.value) } }
-        }
-        ref.addChildEventListener(listener)
-        return { ref.removeEventListener(listener) }
-    }
-    override fun send(identity: String, name: String, text: String): Task<Void> {
-        val ref = root(identity)
-        // One acknowledgement covers metadata and message; no partially successful split writes.
-        return ref.updateChildren(ChatContract.payload(requireNotNull(ref.push().key), identity, name, text, System.currentTimeMillis()))
-    }
-    override fun name(identity: String, name: String) = root(identity).child("Name").setValue(name)
-}
-
 class ChatModel(application: Application) : AndroidViewModel(application) {
-    internal var backend: ChatBackend = FirebaseChatBackend(application)
+    internal var backend: ChatBackend = SyncChatBackend(application)
     data class State(val ready: Boolean = false, val busy: Boolean = false, val error: Boolean = false,
         val messages: List<ChatContract.Message> = emptyList(), val seen: Boolean? = null, val sent: Long = 0)
     val state = MutableLiveData(State())
@@ -77,10 +39,17 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
             unsubscribe = backend.listen(key, { child, value ->
                 if (!closed) {
                     if (child == "SeenByAdmin") state.value = state.value!!.copy(seen = value as? Boolean)
-                    else if (child != "Name" && child != "LastSent") {
+                    else if (child == "CommandError") state.value = state.value!!.copy(error = true)
+                    else if (child == "Name") {
+                        if (value is String) preferences.edit().putString("UserName", value).apply()
+                        state.value = state.value!!.copy()
+                    }
+                    else if (child != "LastSent") {
                         val message = ChatContract.message(child, value)
                         if (message == null) messages.remove(child) else messages[child] = message
-                        state.value = state.value!!.copy(messages = messages.values.toList())
+                        state.value = state.value!!.copy(messages = messages.values.sortedWith(
+                            compareBy<ChatContract.Message> { it.pending }
+                                .thenBy { if (it.pending) it.localOrder else it.time ?: -1 }.thenBy { it.key }))
                     }
                 }
             }, {

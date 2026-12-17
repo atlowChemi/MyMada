@@ -32,6 +32,85 @@ class ChatIntegrationTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private fun main(block: () -> Unit) { instrumentation.runOnMainSync(block); instrumentation.waitForIdleSync() }
+    @Test fun offlineChatCommandsSurviveReplicaReopenAndReceiptsReconcile() {
+        val file = File.createTempFile("chat-offline-", ".db", context.cacheDir).apply { delete() }
+        val schema = org.json.JSONObject(context.assets.open("sync-schema.json").bufferedReader().use { it.readText() })
+        assertEquals(4, schema.getInt("version"))
+        fun open() = dev.mymada.syncular.SyncReplica(file, schema, "offline-chat",
+            org.json.JSONObject().put("baseUrl", "http://127.0.0.1:9"), { null }, {})
+        val uid = "fixture-installation"
+        val send = ChatSync.command(uid, "send", "שלום\nOffline")
+        try {
+            open().use { replica ->
+                ChatSync.enqueue(replica, listOf(ChatSync.command(uid, "claim", "retained-legacy"),
+                    ChatSync.command(uid, "name", "Fixture"), send))
+                assertEquals(1, replica.command("pendingCommitIds").getJSONArray("ids").length())
+            }
+            open().use { replica ->
+                val commands = ChatSync.rows(replica, "chat_commands")
+                assertEquals(3, commands.size)
+                assertEquals("retained-legacy", commands.single { it.getString("kind") == "claim" }.getString("legacy_id"))
+                val pending = ChatSync.snapshot(uid, emptyList(), emptyList(), commands, emptySet())
+                assertEquals("שלום\nOffline", pending.messages.single().text)
+                assertTrue(pending.messages.single().pending)
+                assertNull(pending.messages.single().time)
+                assertEquals(false, pending.seen)
+                assertEquals(1, replica.command("pendingCommitIds").getJSONArray("ids").length())
+            }
+            val message = org.json.JSONObject().put("id", send.getString("id")).put("room_id", "installation:$uid")
+                .put("text", "שלום\nOffline").put("sender_kind", "installation").put("sent_at", 123L)
+            val room = org.json.JSONObject().put("id", "installation:$uid").put("name", "Server name").put("seen_by_admin", 1)
+            // Projection may precede receipt: never render a second copy.
+            assertEquals(1, ChatSync.snapshot(uid, listOf(room), listOf(message), listOf(send), emptySet()).messages.size)
+            send.put("result", "accepted").put("text", org.json.JSONObject.NULL)
+            val accepted = ChatSync.snapshot(uid, listOf(room), listOf(message), listOf(send), emptySet())
+            assertFalse(accepted.messages.single().pending)
+            assertEquals(123L, accepted.messages.single().time)
+            assertEquals(true, accepted.seen)
+            assertEquals("Server name", accepted.name)
+            // Receipt preceding the projection is not a pending message.
+            assertTrue(ChatSync.snapshot(uid, listOf(room), emptyList(), listOf(send), emptySet()).messages.isEmpty())
+            val rejected = ChatSync.command(uid, "send", "Rejected").put("result", "forbidden")
+            val nativeRejected = ChatSync.command(uid, "send", "Invalid")
+            val failed = ChatSync.snapshot(uid, emptyList(), emptyList(), listOf(rejected, nativeRejected),
+                setOf(nativeRejected.getString("id")))
+            assertTrue(failed.messages.isEmpty())
+            assertEquals(setOf(rejected.getString("id"), nativeRejected.getString("id")), failed.errors)
+            message.put("sender_kind", "admin").put("sender_uid", org.json.JSONObject.NULL)
+                .put("legacy_sender", "admin").put("sent_at", org.json.JSONObject.NULL)
+            val historicalAdmin = ChatSync.snapshot(uid, listOf(room), listOf(message), emptyList(), emptySet()).messages.single()
+            assertEquals("admin", historicalAdmin.sender)
+            assertNull(historicalAdmin.time)
+            message.put("sender_uid", "authenticated-admin").put("sent_at", 456L)
+            val newAdmin = ChatSync.snapshot(uid, listOf(room), listOf(message), emptyList(), emptySet()).messages.single()
+            assertEquals("admin", newAdmin.sender)
+            assertEquals(456L, newAdmin.time)
+            assertTrue(ChatSync.snapshot("other-owner", listOf(room), listOf(message), emptyList(), emptySet()).messages.isEmpty())
+            message.put("sender_kind", "unsupported")
+            assertThrows(IllegalStateException::class.java) {
+                ChatSync.snapshot(uid, listOf(room), listOf(message), emptyList(), emptySet())
+            }
+        } finally { file.delete(); File(file.path + "-wal").delete(); File(file.path + "-shm").delete() }
+    }
+
+    @Test fun newInstallationNeverClaimsItsRotatingDeliveryToken() {
+        val preferences = context.getSharedPreferences("Settings", 0)
+        val oldIdentity = preferences.getString("chatIdentity", null)
+        val oldToken = preferences.getString("fcm", null)
+        try {
+            preferences.edit().remove("chatIdentity").remove("fcm").commit()
+            MyFirebaseMessagingService.preserveLegacyIdentity(context)
+            MyFirebaseMessagingService.saveToken(context, "first-delivery")
+            MyFirebaseMessagingService.saveToken(context, "rotated-delivery")
+            assertNull(ChatContract.identity(MyFirebaseMessagingService.chatIdentity(context)))
+            preferences.edit().remove("chatIdentity").putString("fcm", "historical").commit()
+            MyFirebaseMessagingService.preserveLegacyIdentity(context)
+            MyFirebaseMessagingService.saveToken(context, "new-delivery")
+            assertEquals("historical", MyFirebaseMessagingService.chatIdentity(context))
+        } finally {
+            preferences.edit().putString("chatIdentity", oldIdentity).putString("fcm", oldToken).commit()
+        }
+    }
     private class Backend : ChatBackend {
         var token = TaskCompletionSource<String>()
         var write = TaskCompletionSource<Void>()
@@ -187,8 +266,7 @@ class ChatIntegrationTest {
             assertEquals("valid-token", backend.identity); store.clear()
             context.getSharedPreferences("Settings", 0).edit().remove("chatIdentity").putString("fcm", "old-token").commit()
             MyFirebaseMessagingService.saveToken(context, "new-delivery-token")
-            val cached = FirebaseChatBackend(context.applicationContext as Application).identity()
-            assertTrue(cached.isComplete); assertEquals("old-token", cached.result)
+            assertEquals("old-token", MyFirebaseMessagingService.chatIdentity(context))
         }
     }
     @Test fun awaitsIdentityHandlesLiveSeenUpdatesRetryAndListenerCleanup() {

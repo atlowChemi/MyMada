@@ -17,7 +17,7 @@ end
 
 BASELINE = %w[platform-alone].freeze
 DOMAIN_LANES = {
-  'sync' => /\A(integrations-platform|home-and-integrations|admin-home)\z/,
+  'sync' => /\A(integrations-platform|home-and-integrations|integrations-legacy-input|integrations-hebrew|navigation-and-compatibility|chat-theme-alone|admin-home)\z/,
   'oxygen' => /\A(tools-ui|oxygen-hebrew)\z/,
   # ScoreChoice/ScoreInfoCard serve Apgar and Glasgow; navigation also opens Apgar.
   'scores' => /\A(tools-ui|pulse-audio-compatibility|navigation-and-compatibility)\z/,
@@ -75,6 +75,8 @@ SOURCE_HOSTS = {
   'contactChatActivity.kt' => %w[contactChatActivity],
   'integrations/ChatScreen.kt' => %w[contactChatActivity],
   'integrations/ChatContract.kt' => %w[contactChatActivity],
+  'integrations/ChatModel.kt' => %w[contactChatActivity],
+  'integrations/ChatSync.kt' => %w[contactChatActivity],
   'codeRequest.kt' => %w[codeRequest],
   'settings/DetectionMenuActivity.kt' => %w[HomePage InfoActivityKt PrivacyActivity contactChatActivity codeRequest],
   'privacy/PrivacyDetectionActivity.kt' => %w[PrivacyActivity],
@@ -95,6 +97,10 @@ def test_lanes(lanes, klass)
 end
 
 def domain(path)
+  return 'app-startup' if %w[
+    apps/mymada/src/main/java/atlow/chemi/mymada/Applicatio.kt
+    apps/mymada/src/main/java/atlow/chemi/mymada/helpers/MyFirebaseMessagingService.kt
+  ].include?(path)
   return 'back-icon' if %w[
     packages/ui-android/src/main/res/drawable/ic_back.xml
     apps/mymada/src/main/res/drawable/ic_back.xml
@@ -181,6 +187,9 @@ def select_lanes(lanes, paths, full_reason: nil)
         (cases - lanes.map { |lane| lane.fetch('case') }).empty?
       selected.concat(lanes.select { |lane| cases.include?(lane.fetch('case')) })
       consumers.concat(hosts)
+    elsif domain(path) == 'app-startup'
+      # Application runs in every volunteer test process; FCM token preservation is installed there.
+      selected.concat(lanes.reject { |lane| %w[admin ui-android].include?(lane['module']) })
     elsif (pattern = DOMAIN_LANES[domain(path)])
       selected.concat(lanes.select { |lane| lane.fetch('case').match?(pattern) })
     else
@@ -494,6 +503,21 @@ def self_test(lanes)
     packages/syncular-android/src/main/java/dev/mymada/syncular/SyncularClient.kt
     .github/workflows/syncular-android.yml]
   sync_lanes = select_lanes(lanes, bridge).first
+  %w[Applicatio.kt helpers/MyFirebaseMessagingService.kt].each do |source|
+    chosen, = select_lanes(lanes, [main + source])
+    check.call(chosen == lanes.reject { |lane| %w[admin ui-android].include?(lane['module']) },
+      'Application/FCM identity preservation must exercise every volunteer process')
+    check.call(select_lanes(lanes, [main + source, 'unknown.kt']).first == lanes,
+      'Startup mappings must preserve unknown-path fallback')
+  end
+  %w[integrations/ChatSync.kt integrations/ChatModel.kt integrations/ChatContract.kt integrations/ChatScreen.kt].each do |source|
+    chosen, = select_lanes(lanes, [main + source])
+    HOST_LANES.fetch('contactChatActivity').each do |name|
+      check.call(chosen.select { |lane| lane['case'] == name } == lanes.select { |lane| lane['case'] == name },
+        "Chat adapter lost consumer #{name}")
+    end
+    check.call((chosen - sync_lanes).empty?, 'Shared Syncular runtime must cover every chat adapter consumer')
+  end
   check.call(%w[integrations-platform home-and-integrations].all? { |name| sync_lanes.any? { |lane| lane['case'] == name } },
     'Native bridge must exercise its MyMada consumers')
   check.call(select_lanes(lanes, bridge + [main + 'oxygen/OxygenScreen.kt']).first ==
