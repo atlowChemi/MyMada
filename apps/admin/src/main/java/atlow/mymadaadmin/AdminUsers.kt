@@ -108,10 +108,10 @@ internal class AdminUsers(private val backend: AdminUsersBackend) {
             if (grant !in current.grants) return R.string.users_need_possession
         }
         if (grant in draft && ((grant == "codes:view" && "codes:approve" in draft) ||
-            (grant == "admin_permissions:view" && draft.any { it == "admin_permissions:add" || it == "admin_permissions:delete" })))
+            (grant == "admin_permissions:view" && draft.any { it in setOf("admin_permissions:add", "admin_permissions:delete", "admin_permissions:invite") })))
             return R.string.users_remove_dependents
         if (grant !in draft && ((grant == "codes:approve" && "codes:view" !in draft) ||
-            (grant in setOf("admin_permissions:add", "admin_permissions:delete") && "admin_permissions:view" !in draft)))
+            (grant in setOf("admin_permissions:add", "admin_permissions:delete", "admin_permissions:invite") && "admin_permissions:view" !in draft)))
             return R.string.users_add_prerequisite
         return if (editing) R.string.users_saving else null
     }
@@ -120,7 +120,7 @@ internal class AdminUsers(private val backend: AdminUsersBackend) {
         if (canChange(grant)) draft = if (grant in draft) draft - grant else draft + grant
     }
     val valid: Boolean get() = ("codes:approve" !in draft || "codes:view" in draft) &&
-        (draft.none { it == "admin_permissions:add" || it == "admin_permissions:delete" } ||
+        (draft.none { it in setOf("admin_permissions:add", "admin_permissions:delete", "admin_permissions:invite") } ||
             "admin_permissions:view" in draft)
     fun save() {
         val current = detail ?: return

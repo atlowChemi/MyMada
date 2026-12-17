@@ -38,7 +38,7 @@ internal fun LoginScreen(session: AdminSession, login: () -> Unit) {
                     Text(stringResource(R.string.login_google))
                 }
             } else {
-                TextButton(onClick = session::logout, modifier = Modifier.testTag("logout")) {
+                TextButton(onClick = { session.logout() }, modifier = Modifier.testTag("logout")) {
                     Text(stringResource(R.string.logout))
                 }
             }

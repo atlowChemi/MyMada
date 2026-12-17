@@ -23,7 +23,7 @@ internal class AdminApi(
         val grants = json.getJSONArray("grants")
         require((0 until grants.length()).any {
             grants.getString(it) in setOf("codes:view", "codes:approve", "admin_permissions:view",
-                "admin_permissions:add", "admin_permissions:delete")
+                "admin_permissions:add", "admin_permissions:delete", "admin_permissions:invite", "chat:view_all", "chat:reply", "chat:delete")
         })
     }
 

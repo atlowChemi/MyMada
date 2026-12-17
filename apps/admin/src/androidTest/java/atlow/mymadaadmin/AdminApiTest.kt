@@ -100,4 +100,28 @@ class AdminApiTest {
         assertEquals("""{"token":"fcm-token"}""", requests.first().written.toString("UTF-8"))
         assertEquals(0, requests.last().written.size())
     }
+
+    @Test fun invitationDtoAndWritesPreserveOperationIdsAndNewAdminGrantsUnlockOnlyOwnSession() {
+        val account = AdminAccount("a") { Tasks.forResult("bearer") }
+        val requests = mutableListOf<Response>()
+        val json = """{"invitations":[{"id":"i","email":"new@example.test","inviter_uid":"a",
+            "permissions":["codes:view"],"status":"pending","expires_at":123,"sent_at":null,
+            "last_error":null,"resend_count":0}],"next":null,"actor_uid":"a",
+            "actor_permissions":["admin_permissions:view","admin_permissions:invite"]}"""
+        val backend = AdminInvitationsApi(AdminApi(account) { Response(it, 200, json).also(requests::add) })
+        val page = Tasks.await(backend.page(null), 5, TimeUnit.SECONDS)
+        assertEquals("new@example.test", page.rows.single().email)
+        assertFalse(page.rows.single().sent)
+        assertTrue("admin_permissions:invite" in page.grants)
+        Tasks.await(backend.create("operation", "new@example.test", setOf("codes:view")), 5, TimeUnit.SECONDS)
+        Tasks.await(backend.resend("i", "resend-operation"), 5, TimeUnit.SECONDS)
+        assertEquals("operation", org.json.JSONObject(requests[1].written.toString("UTF-8")).getString("id"))
+        assertEquals("resend-operation", org.json.JSONObject(requests[2].written.toString("UTF-8")).getString("id"))
+        for (grant in listOf("admin_permissions:invite", "chat:reply")) {
+            Tasks.await(AdminApi(account) { Response(it, 200, """{"uid":"a","grants":["$grant"]}""") }.authorize(), 5, TimeUnit.SECONDS)
+        }
+        val wrongUid = AdminApi(account) { Response(it, 200, """{"uid":"other","grants":["admin_permissions:invite"]}""") }.authorize()
+        runCatching { Tasks.await(wrongUid, 5, TimeUnit.SECONDS) }
+        assertFalse(wrongUid.isSuccessful)
+    }
 }
