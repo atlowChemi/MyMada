@@ -170,7 +170,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     assert.equal((await storage.migrateSchema(compiled)).complete, true);
     await storage.touchPartition('synthetic-v1', 0, 'test-epoch');
     const token = (sub: string, authTime = Math.floor(Date.now() / 1000) - 60) =>
-      new SignJWT({ auth_time: authTime })
+      new SignJWT({ auth_time: authTime, name: `Verified ${sub}` })
         .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
         .setSubject(sub)
         .setAudience('test-project')

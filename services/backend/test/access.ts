@@ -85,6 +85,24 @@ export async function testAccessApi(
     const response = await call('session-admin', '/admin/session');
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await response.json(), { uid: 'session-admin', grants: ['codes:view'] });
+    assert.equal(
+      await db.prepare("SELECT name FROM users WHERE firebase_uid='session-admin'").first('name'),
+      'Verified session-admin',
+    );
+    await db
+      .prepare("UPDATE users SET name='Custom profile' WHERE firebase_uid='session-admin'")
+      .run();
+    await call('session-admin', '/admin/session');
+    assert.equal(
+      await db.prepare("SELECT name FROM users WHERE firebase_uid='session-admin'").first('name'),
+      'Custom profile',
+    );
+    assert.equal(
+      await db
+        .prepare("SELECT name FROM users WHERE firebase_uid='session-volunteer'")
+        .first('name'),
+      null,
+    );
     await db.prepare('DELETE FROM user_permissions WHERE user_uid=?').bind('session-admin').run();
     assert.equal((await call('session-admin', '/admin/session')).status, 403);
   });
@@ -333,13 +351,85 @@ export async function testAccessApi(
       assert.equal((await call('permission-target', '/admin/codes')).status, 200);
       assert.equal((await put('permission-admin', [])).status, 200);
       assert.equal((await call('permission-target', '/admin/codes')).status, 403);
-      assert.deepEqual(
-        await (await call('permission-admin', '/admin/permissions/permission-target')).json(),
-        { uid: 'permission-target', permissions: [] },
-      );
+      const detail = (await (
+        await call('permission-admin', '/admin/permissions/permission-target')
+      ).json()) as {
+        uid: string;
+        permissions: string[];
+        revision: string;
+      };
+      assert.equal(detail.uid, 'permission-target');
+      assert.deepEqual(detail.permissions, []);
+      assert.ok(detail.revision);
       await assert.rejects(
         seed('invalid-direct', ['codes:approve']),
         /missing_permission_prerequisite/,
+      );
+    },
+  );
+  cases[cases.length] = t.test(
+    'admin directory is bounded, grant gated and edits reject stale forms with an atomic audit',
+    async () => {
+      await seed('directory-reader', ['admin_permissions:view']);
+      await seed('directory-editor', all);
+      await seed('directory-volunteer', ['dispatch:read']);
+      for (let i = 0; i < 105; i++)
+        await seed(`directory-target-${String(i).padStart(3, '0')}`, ['codes:view']);
+      assert.equal((await call(null, '/admin/permissions')).status, 401);
+      assert.equal((await call('directory-volunteer', '/admin/permissions')).status, 403);
+      const seen = new Set<string>();
+      let next: string | null = null;
+      do {
+        const response = await call(
+          'directory-reader',
+          `/admin/permissions${next ? `?after=${encodeURIComponent(next)}` : ''}`,
+        );
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        const page = (await response.json()) as { users: { uid: string }[]; next: string | null };
+        assert.ok(page.users.length <= 50);
+        for (const row of page.users) {
+          assert.ok(!seen.has(row.uid));
+          seen.add(row.uid);
+        }
+        next = page.next;
+      } while (next);
+      assert.equal([...seen].filter((uid) => uid.startsWith('directory-target-')).length, 105);
+      assert.ok(!seen.has('directory-volunteer'));
+      const path = '/admin/permissions/directory-target-000';
+      const before = (await (await call('directory-editor', path)).json()) as { revision: string };
+      const update = { revision: before.revision, permissions: ['codes:view', 'codes:approve'] };
+      assert.equal((await call('directory-reader', path, 'PUT', update)).status, 403);
+      assert.equal((await call('directory-editor', path, 'PUT', update)).status, 200);
+      assert.equal(
+        (await call('directory-editor', path, 'PUT', { ...update, permissions: [] })).status,
+        409,
+      );
+      assert.equal(
+        await db
+          .prepare(
+            "SELECT count(*) AS n FROM permission_audit WHERE target_uid='directory-target-000'",
+          )
+          .first('n'),
+        1,
+      );
+      const current = (await (await call('directory-editor', path)).json()) as { revision: string };
+      const competing = await Promise.all([
+        call('directory-editor', path, 'PUT', {
+          revision: current.revision,
+          permissions: ['codes:view'],
+        }),
+        call('directory-editor', path, 'PUT', { revision: current.revision, permissions: [] }),
+      ]);
+      assert.deepEqual(
+        competing.map((response) => response.status).sort((a, b) => a - b),
+        [200, 409],
+      );
+      await db.prepare("DELETE FROM user_permissions WHERE user_uid='directory-reader'").run();
+      assert.equal((await call('directory-reader', path)).status, 403);
+      assert.equal(
+        (await call('directory-reader', '/admin/permissions?after=directory-target-050')).status,
+        403,
       );
     },
   );
