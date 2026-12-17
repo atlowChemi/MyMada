@@ -104,6 +104,9 @@ hour. Any intervening request insert/update/delete returns 409 `stale_cursor`,
 requiring a first-page refresh rather than silently skipping or duplicating rows.
 `GET /api/admin/codes/:id` returns safe details and current `canApprove`; the existing
 `POST /api/admin/codes/:id/review` independently enforces live `codes:approve`.
+Both responses include `reviewer_name` from the selected reviewer's stored profile,
+or null when absent. It is a display label, not authorization evidence; no profile
+email or administrator directory is exposed.
 Neither endpoint exposes credentials or raw legacy records. Responses are no-store.
 
 The pinned Syncular scope subscription is not a filtered, bounded history query.

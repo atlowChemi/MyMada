@@ -95,7 +95,7 @@ class MokedPage : AppCompatActivity() {
                 val foreground = colorResource(R.color.White)
                 Column(Modifier.background(background)) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        IconButton(onClick = { finish() }) { Icon(painterResource(R.drawable.ic_back), contentDescription = getString(androidx.appcompat.R.string.abc_action_bar_up_description), tint = foreground) }
+                        IconButton(onClick = { finish() }) { Icon(painterResource(dev.mymada.ui.R.drawable.ic_back), contentDescription = getString(androidx.appcompat.R.string.abc_action_bar_up_description), tint = foreground) }
                         Text(title.toString(), color = foreground, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, modifier = Modifier.weight(1f).padding(start = 24.dp))
                         DetectionActions(detecting,
                             { DetectionControls.toggle(this@MokedPage, detection) },

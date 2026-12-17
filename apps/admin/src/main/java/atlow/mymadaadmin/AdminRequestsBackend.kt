@@ -77,6 +77,6 @@ internal class AdminRequestsBackend(private val app: Application, private val ac
         json.getString("id"), json.getString("name"), json.getString("email"), json.getString("reason"),
         json.getString("state"), json.longOrNull("created_at"), json.longOrNull("reviewed_at"),
         json.longOrNull("expires_at"), json.longOrNull("activated_at"), json.stringOrNull("decision_reason"),
-        json.stringOrNull("reviewed_by"), json.stringOrNull("legacy_key"), json.optBoolean("canApprove"),
+        json.stringOrNull("reviewer_name"), json.stringOrNull("legacy_key"), json.optBoolean("canApprove"),
     )
 }

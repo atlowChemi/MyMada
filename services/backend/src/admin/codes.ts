@@ -4,6 +4,8 @@ import { columns, publicRequest } from '../requests.ts';
 import { credentials } from '../activation.ts';
 
 const ttl = 72 * 60 * 60 * 1000;
+const reviewer = `reviewed_by,
+  (SELECT name FROM users WHERE firebase_uid=access_requests.reviewed_by) AS reviewer_name`;
 const filters = ['all', 'pending', 'approved', 'rejected', 'expired', 'activated'];
 const stateSql = `CASE WHEN activated_at IS NOT NULL THEN 'activated'
   WHEN status='approved' AND expires_at<=? THEN 'expired' ELSE status END`;
@@ -95,7 +97,7 @@ codes.get('/:id', async (c) => {
   const uid = c.get('uid');
   await requireGrant(c.env.DB, uid, 'codes:view');
   const row = await c.env.DB.prepare(
-    `SELECT ${columns}, reviewed_by, legacy_key, ${hasGrant} AS canApprove
+    `SELECT ${columns}, ${reviewer}, legacy_key, ${hasGrant} AS canApprove
      FROM access_requests WHERE id=? AND ${hasGrant}`,
   )
     .bind(uid, 'codes:approve', c.req.param('id'), uid, 'codes:view')
@@ -115,7 +117,7 @@ codes.post('/:id/review', async (c) => {
   if (body.decision !== 'approved' && body.decision !== 'rejected') fail(400, 'invalid_decision');
   const reason = body.reason === undefined ? null : text(body.reason, 2000, { multiline: true });
   const row = await c.env.DB.prepare(
-    `SELECT ${columns}, reviewed_by FROM access_requests WHERE id=?`,
+    `SELECT ${columns}, ${reviewer} FROM access_requests WHERE id=?`,
   )
     .bind(id)
     .first();
@@ -157,7 +159,7 @@ codes.post('/:id/review', async (c) => {
   if (results[0]!.results.length !== 1) {
     await requireGrant(c.env.DB, uid, 'codes:approve');
     const current = await c.env.DB.prepare(
-      `SELECT ${columns}, reviewed_by FROM access_requests WHERE id=?`,
+      `SELECT ${columns}, ${reviewer} FROM access_requests WHERE id=?`,
     )
       .bind(id)
       .first();
@@ -171,7 +173,7 @@ codes.post('/:id/review', async (c) => {
     fail(409, 'already_reviewed');
   }
   const updated = await c.env.DB.prepare(
-    `SELECT ${columns}, reviewed_by FROM access_requests WHERE id=?`,
+    `SELECT ${columns}, ${reviewer} FROM access_requests WHERE id=?`,
   )
     .bind(id)
     .first();

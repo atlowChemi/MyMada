@@ -28,6 +28,35 @@ internal class AdminSessionFixture {
 }
 
 class AdminSessionTest {
+    @Test fun sameUserRechecksRetainOnlyPresentationAndAccountChangesRequireFreshAuthorization() {
+        val fixture = AdminSessionFixture()
+        main { fixture.session.refresh() }
+        val sameUser = TaskCompletionSource<Unit>()
+        main {
+            fixture.authorize = { sameUser.task }
+            fixture.session.refresh()
+            assertEquals(LoginState.Rechecking, fixture.session.state)
+            assertNull(fixture.session.account())
+        }
+        val otherUser = TaskCompletionSource<Unit>()
+        main {
+            fixture.account = AdminAccount("b") { Tasks.forResult("b-bearer") }
+            fixture.authorize = { otherUser.task }
+            fixture.session.refresh()
+            assertEquals(LoginState.Checking, fixture.session.state)
+            sameUser.setResult(Unit)
+        }
+        main {
+            assertEquals(LoginState.Checking, fixture.session.state)
+            assertNull(fixture.session.account())
+            otherUser.setException(AdminApiException(401))
+        }
+        main {
+            assertEquals(LoginState.Unavailable, fixture.session.state)
+            assertNull(fixture.session.account())
+        }
+    }
+
     private fun main(block: () -> Unit) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync(block)

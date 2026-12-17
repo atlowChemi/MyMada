@@ -127,7 +127,7 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
                             else if (locked) activity.finish()
                             else scope.launch { if (openingOrOpen) drawer.close() else drawer.open() }
                         }) {
-                            if (locked || searchExpanded || openingOrOpen) Icon(painterResource(R.drawable.ic_back),
+                            if (locked || searchExpanded || openingOrOpen) Icon(painterResource(dev.mymada.ui.R.drawable.ic_back),
                                 stringResource(if (openingOrOpen && !locked && !searchExpanded) R.string.navigation_drawer_close else R.string.back), tint = Color.White)
                             else Canvas(Modifier.size(24.dp).semantics {
                                 contentDescription = activity.getString(R.string.navigation_drawer_open)

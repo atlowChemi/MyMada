@@ -14,7 +14,7 @@ internal data class ActivationRequest(
     val id: String, val name: String, val email: String, val reason: String,
     val state: String, val createdAt: Long?, val reviewedAt: Long? = null,
     val expiresAt: Long? = null, val activatedAt: Long? = null, val decisionReason: String? = null,
-    val reviewedBy: String? = null, val legacyKey: String? = null, val canApprove: Boolean = false,
+    val reviewerName: String? = null, val legacyKey: String? = null, val canApprove: Boolean = false,
 )
 internal data class RequestPage(val rows: List<ActivationRequest>, val next: String?, val revision: Long,
     val nextExpiry: Long? = null, val asOf: Long = System.currentTimeMillis())
@@ -45,6 +45,7 @@ internal class ActivationRequests(private val backend: ActivationRequestsBackend
     private var revision: Long? = null
     private var pendingRevision: Long? = null
     private var nextExpiry: Long? = null
+    val refreshing: Boolean get() = loading && !started
 
     fun selectFilter(value: RequestFilter) { filter = value; refresh() }
     fun refresh() {
