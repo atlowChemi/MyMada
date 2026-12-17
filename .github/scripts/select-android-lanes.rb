@@ -483,7 +483,7 @@ def self_test(lanes)
     check.call(select_lanes(lanes, [main + source, 'unknown.kt']).first == lanes,
       'Startup mappings must preserve unknown-path fallback')
   end
-  %w[integrations/ChatSync.kt integrations/ChatModel.kt integrations/ChatContract.kt].each do |source|
+  %w[integrations/ChatSync.kt integrations/ChatModel.kt integrations/ChatContract.kt integrations/ChatScreen.kt].each do |source|
     chosen, = select_lanes(lanes, [main + source])
     HOST_LANES.fetch('contactChatActivity').each do |name|
       check.call(chosen.select { |lane| lane['case'] == name } == lanes.select { |lane| lane['case'] == name },

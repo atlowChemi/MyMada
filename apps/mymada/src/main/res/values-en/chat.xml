@@ -1,5 +1,4 @@
 <resources>
-    <string name="chatUnknownAuthor">Unknown historical sender:</string>
     <string name="mailBT">Write your message here</string>
     <string name="writeName">Write your name</string>
     <string name="changeName">Click here to change your name</string>

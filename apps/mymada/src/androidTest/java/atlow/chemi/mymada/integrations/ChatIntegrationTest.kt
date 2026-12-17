@@ -76,9 +76,20 @@ class ChatIntegrationTest {
                 setOf(nativeRejected.getString("id")))
             assertTrue(failed.messages.isEmpty())
             assertEquals(setOf(rejected.getString("id"), nativeRejected.getString("id")), failed.errors)
-            message.put("sender_kind", "legacy_unknown").put("sent_at", org.json.JSONObject.NULL)
-            assertEquals("legacy_unknown", ChatSync.snapshot(uid, listOf(room), listOf(message), emptyList(), emptySet()).messages.single().sender)
+            message.put("sender_kind", "admin").put("sender_uid", org.json.JSONObject.NULL)
+                .put("legacy_sender", "admin").put("sent_at", org.json.JSONObject.NULL)
+            val historicalAdmin = ChatSync.snapshot(uid, listOf(room), listOf(message), emptyList(), emptySet()).messages.single()
+            assertEquals("admin", historicalAdmin.sender)
+            assertNull(historicalAdmin.time)
+            message.put("sender_uid", "authenticated-admin").put("sent_at", 456L)
+            val newAdmin = ChatSync.snapshot(uid, listOf(room), listOf(message), emptyList(), emptySet()).messages.single()
+            assertEquals("admin", newAdmin.sender)
+            assertEquals(456L, newAdmin.time)
             assertTrue(ChatSync.snapshot("other-owner", listOf(room), listOf(message), emptyList(), emptySet()).messages.isEmpty())
+            message.put("sender_kind", "unsupported")
+            assertThrows(IllegalStateException::class.java) {
+                ChatSync.snapshot(uid, listOf(room), listOf(message), emptyList(), emptySet())
+            }
         } finally { file.delete(); File(file.path + "-wal").delete(); File(file.path + "-shm").delete() }
     }
 

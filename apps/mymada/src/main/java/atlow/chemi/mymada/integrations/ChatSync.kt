@@ -71,7 +71,7 @@ internal object ChatSync {
             ChatContract.Message(it.getString("id"), when (it.getString("sender_kind")) {
                 "admin" -> "admin"
                 "installation" -> uid
-                else -> "legacy_unknown"
+                else -> error("Unsupported chat sender kind")
             }, it.getString("text"), if (it.isNull("sent_at")) null else it.getLong("sent_at"))
         }
         val pending = commands.filter {
