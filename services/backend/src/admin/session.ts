@@ -2,7 +2,7 @@ import { authenticatedRoutes } from '../http.ts';
 import type { Permission } from '../access.ts';
 
 export const session = authenticatedRoutes();
-const adminPermissions = [
+export const adminPermissions = [
   'codes:view',
   'codes:approve',
   'admin_permissions:view',
@@ -21,5 +21,13 @@ session.get('/', async (c) => {
   const grants = results.map((row) => row.permission);
   c.header('Cache-Control', 'no-store');
   if (!grants.length) return c.json({ error: 'forbidden' }, 403);
+  if (c.get('displayName'))
+    await c.env.DB.prepare(
+      `UPDATE users SET name=? WHERE firebase_uid=? AND name IS NULL
+     AND EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=users.firebase_uid
+       AND permission IN (${adminPermissions.map(() => '?').join(',')}))`,
+    )
+      .bind(c.get('displayName'), c.get('uid'), ...adminPermissions)
+      .run();
   return c.json({ uid: c.get('uid'), grants });
 });

@@ -56,6 +56,14 @@ export async function authenticate(request: Request, config: AuthConfig) {
       return null;
     return {
       actorId: identity.uid,
+      displayName:
+        typeof identity.name === 'string' &&
+        identity.name.trim().length <= 200 &&
+        !identity.name
+          .split('')
+          .some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)
+          ? identity.name.trim() || null
+          : null,
       partition: 'synthetic-v1',
       context: JSON.stringify([identity.auth_time, identity.exp]),
     };
