@@ -93,5 +93,6 @@ fun ComposeTestRule.selectShellDestination(id: Int) {
     if (!onNodeWithTag("shell-destination-${R.id.homeDrawer}").isDisplayed()) {
         onNodeWithTag("shell-navigation").performClick()
     }
+    waitForShellDrawer(open = true)
     onNodeWithTag("shell-destination-$id").performScrollTo().performClick()
 }

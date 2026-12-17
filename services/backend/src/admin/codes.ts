@@ -4,23 +4,107 @@ import { columns, publicRequest } from '../requests.ts';
 import { credentials } from '../activation.ts';
 
 const ttl = 72 * 60 * 60 * 1000;
+const filters = ['all', 'pending', 'approved', 'rejected', 'expired', 'activated'];
+const stateSql = `CASE WHEN activated_at IS NOT NULL THEN 'activated'
+  WHEN status='approved' AND expires_at<=? THEN 'expired' ELSE status END`;
+type Cursor = { filter: string; at: number; revision: number; time: number; id: string };
 
 export const codes = authenticatedRoutes();
+codes.use('*', async (c, next) => {
+  c.header('Cache-Control', 'no-store');
+  await next();
+});
 
 codes.get('/', async (c) => {
   const uid = c.get('uid');
   await requireGrant(c.env.DB, uid, 'codes:view');
-  const cursor = c.req.query('after') ?? '';
-  if (cursor.length > 128) fail(400, 'invalid_cursor');
-  const { results } =
-    await c.env.DB.prepare(`SELECT ${columns}, installation_uid, reviewed_by, legacy_key
-    FROM access_requests WHERE id>? AND ${hasGrant} ORDER BY id LIMIT 51`)
-      .bind(cursor, uid, 'codes:view')
-      .all();
+  const filter = c.req.query('filter') ?? 'pending';
+  if (!filters.includes(filter)) fail(400, 'invalid_filter');
+  const after = c.req.query('after');
+  let cursor: Cursor | undefined;
+  if (after) {
+    try {
+      if (after.length > 1024) throw new Error();
+      cursor = JSON.parse(after) as Cursor;
+      if (
+        cursor.filter !== filter ||
+        !Number.isSafeInteger(cursor.at) ||
+        cursor.at > Date.now() ||
+        cursor.at < 0 ||
+        !Number.isSafeInteger(cursor.revision) ||
+        cursor.revision < 0 ||
+        !Number.isSafeInteger(cursor.time) ||
+        cursor.time < 0 ||
+        typeof cursor.id !== 'string' ||
+        !cursor.id.length ||
+        cursor.id.length > 128
+      )
+        throw new Error();
+    } catch {
+      fail(400, 'invalid_cursor');
+    }
+  }
+  if (cursor && cursor.at < Date.now() - 3600000) fail(409, 'stale_cursor');
+  const at = cursor?.at ?? Date.now();
+  // D1 batch reads share a transaction: revision, grants and rows describe one generation.
+  const [meta, page] = await c.env.DB.batch<Record<string, unknown>>([
+    c.env.DB.prepare(`SELECT revision, ${hasGrant} AS can_view, ${hasGrant} AS can_approve,
+      (SELECT MIN(expires_at) FROM access_requests WHERE status='approved' AND activated_at IS NULL AND expires_at>?) AS next_expiry
+      FROM admin_request_generation WHERE id=1`).bind(uid, 'codes:view', uid, 'codes:approve', at),
+    c.env.DB.prepare(`SELECT ${columns}, ${stateSql} AS state
+      FROM access_requests WHERE (?='all' OR (${stateSql})=?)
+      AND (? IS NULL OR COALESCE(created_at,0)<? OR (COALESCE(created_at,0)=? AND id<?))
+      AND ${hasGrant} ORDER BY COALESCE(created_at,0) DESC, id DESC LIMIT 51`).bind(
+      at,
+      filter,
+      at,
+      filter,
+      cursor?.id ?? null,
+      cursor?.time ?? 0,
+      cursor?.time ?? 0,
+      cursor?.id ?? '',
+      uid,
+      'codes:view',
+    ),
+  ]);
+  const authority = meta!.results[0]!;
+  if (!authority.can_view) fail(403, 'forbidden');
+  if (cursor && cursor.revision !== authority.revision) fail(409, 'stale_cursor');
+  const results = page!.results;
+  const last = results[49];
   return c.json({
-    requests: results.slice(0, 50).map(publicRequest),
-    next: results.length > 50 ? results[49]!.id : null,
+    requests: results.slice(0, 50),
+    canApprove: !!authority.can_approve,
+    revision: authority.revision,
+    asOf: at,
+    nextExpiry: authority.next_expiry,
+    next:
+      results.length > 50
+        ? JSON.stringify({
+            filter,
+            at,
+            revision: authority.revision,
+            time: last!.created_at ?? 0,
+            id: last!.id,
+          })
+        : null,
   });
+});
+
+codes.get('/:id', async (c) => {
+  const uid = c.get('uid');
+  await requireGrant(c.env.DB, uid, 'codes:view');
+  const row = await c.env.DB.prepare(
+    `SELECT ${columns}, reviewed_by, legacy_key, ${hasGrant} AS canApprove
+     FROM access_requests WHERE id=? AND ${hasGrant}`,
+  )
+    .bind(uid, 'codes:approve', c.req.param('id'), uid, 'codes:view')
+    .first();
+  if (!row) {
+    await requireGrant(c.env.DB, uid, 'codes:view');
+    fail(404, 'not_found');
+  }
+  return c.json({ ...publicRequest(row), canApprove: !!row.canApprove });
 });
 
 codes.post('/:id/review', async (c) => {

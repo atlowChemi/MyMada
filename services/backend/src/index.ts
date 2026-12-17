@@ -20,6 +20,7 @@ import type { ApiBindings } from './http.ts';
 import { chat } from './chat.ts';
 import { deliverChatNotifications } from './chat-delivery.ts';
 import { chatPartition, chatValidators, chatReactions, drainChatSync } from './chat-sync.ts';
+import { adminRequestPartition, publishAdminRequestRevision } from './admin/request-sync.ts';
 import {
   accessValidators,
   accessReactions,
@@ -70,6 +71,7 @@ export class Coordinator {
       await notifier.refreshScopes('synthetic-v1');
       await notifier.refreshScopes(accessPartition);
       await notifier.refreshScopes(chatPartition);
+      await notifier.refreshScopes(adminRequestPartition);
     };
   }
   async fetch(request: Request) {
@@ -79,6 +81,15 @@ export class Coordinator {
         drainChatSync(
           this.env,
           contextFor({ partition: chatPartition, actorId: 'chat-publisher' }),
+        ),
+      );
+      return new Response(null, { status: 204 });
+    }
+    if (new URL(request.url).pathname === '/_internal/admin-request-drain') {
+      await this.host.serialized((contextFor) =>
+        publishAdminRequestRevision(
+          this.env.DB,
+          contextFor({ partition: adminRequestPartition, actorId: 'access-publisher' }),
         ),
       );
       return new Response(null, { status: 204 });
@@ -142,11 +153,16 @@ const wakeChatSync = async (env: Env) => {
   if (!result.ok) throw new Error('Chat sync maintenance failed');
   await deliverChatNotifications(env);
 };
+const adminRequestSync = syncHandler(adminRequestPartition);
 const wakeAccessSync = async (env: Env) => {
   const result = await env.COORDINATOR.get(env.COORDINATOR.idFromName(accessPartition)).fetch(
     'https://coordinator/_internal/access-drain',
   );
   if (!result.ok) throw new Error('Access sync maintenance failed');
+  const adminResult = await env.COORDINATOR.get(
+    env.COORDINATOR.idFromName(adminRequestPartition),
+  ).fetch('https://coordinator/_internal/admin-request-drain');
+  if (!adminResult.ok) throw new Error('Admin request sync maintenance failed');
 };
 
 const app = new Hono<{ Bindings: Env }>();
@@ -154,6 +170,11 @@ app.all('/chat/*', (c) => {
   const url = new URL(c.req.url);
   url.pathname = url.pathname.slice('/chat'.length);
   return chatSync(new Request(url, c.req.raw), c.env, c.executionCtx);
+});
+app.all('/admin-requests/*', (c) => {
+  const url = new URL(c.req.url);
+  url.pathname = url.pathname.slice('/admin-requests'.length);
+  return adminRequestSync(new Request(url, c.req.raw), c.env, c.executionCtx);
 });
 app.all('/access/*', (c) => {
   const url = new URL(c.req.url);

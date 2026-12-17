@@ -43,6 +43,9 @@ export const accessTables: ServerSchema['tables'] = [
 ];
 
 export const accessValidators: ValidatorRegistry = {
+  admin_request_revision: () => {
+    throw new ValidationRejection('access.read_only');
+  },
   access_history: () => {
     throw new ValidationRejection('access.read_only');
   },

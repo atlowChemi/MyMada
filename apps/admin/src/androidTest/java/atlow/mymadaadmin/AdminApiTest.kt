@@ -10,6 +10,33 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 
 class AdminApiTest {
+    @Test fun requestPagesDecodeBeyondTheOldAuthResponseLimitAndPreserveCursorAndErrors() {
+        val account = AdminAccount("a") { Tasks.forResult("bearer") }
+        val rows = org.json.JSONArray()
+        repeat(50) { index -> rows.put(org.json.JSONObject().put("id", "$index")
+            .put("name", "Name $index").put("email", "test@example.test").put("reason", "x".repeat(2000))
+            .put("state", "pending").put("created_at", org.json.JSONObject.NULL)) }
+        val json = org.json.JSONObject().put("requests", rows).put("next", "{\"id\":\"tie\"}")
+            .put("revision", 7).put("nextExpiry", 123456789L).put("asOf", 123450000L)
+        var path = ""
+        val api = AdminApi(account) {
+            path = it.toString()
+            Response(it, 200, json.toString())
+        }
+        val app = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as android.app.Application
+        val backend = AdminRequestsBackend(app, account, api)
+        val page = Tasks.await(backend.page(RequestFilter.Pending, "{\"id\":\"tie\"}"), 5, TimeUnit.SECONDS)
+        assertEquals(50, page.rows.size)
+        assertNull(page.rows.first().createdAt)
+        assertEquals(2000, page.rows.last().reason.length)
+        assertEquals(123456789L, page.nextExpiry)
+        assertTrue(path.contains("filter=pending&after=%7B%22id%22%3A%22tie%22%7D"))
+        val denied = AdminRequestsBackend(app, account, AdminApi(account) { Response(it, 403, "") })
+            .detail("private")
+        runCatching { Tasks.await(denied, 5, TimeUnit.SECONDS) }
+        assertEquals(403, (denied.exception as AdminApiException).status)
+    }
     private class Response(url: URL, val status: Int, val body: String) : HttpURLConnection(url) {
         val written = ByteArrayOutputStream()
         override fun connect() {}
