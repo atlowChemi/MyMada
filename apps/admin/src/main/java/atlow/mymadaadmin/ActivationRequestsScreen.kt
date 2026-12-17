@@ -10,10 +10,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -22,6 +26,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.DateFormat
 import java.util.Date
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ActivationRequestsScreen(store: ActivationRequests, modifier: Modifier = Modifier) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -57,9 +62,7 @@ internal fun ActivationRequestsScreen(store: ActivationRequests, modifier: Modif
             }
             if (store.liveUnavailable) Text(stringResource(R.string.requests_live_unavailable),
                 Modifier.padding(horizontal = 16.dp))
-            TextButton(onClick = store::refresh, modifier = Modifier.testTag("requests-refresh")) {
-                Text(stringResource(R.string.requests_refresh))
-            }
+            val refreshLabel = stringResource(R.string.requests_refresh)
             key(store.filter) {
                 val list = rememberLazyListState()
                 LaunchedEffect(list, store) {
@@ -70,22 +73,30 @@ internal fun ActivationRequestsScreen(store: ActivationRequests, modifier: Modif
                         if (nearEnd && !busy && store.error == null) store.loadMore()
                     }
                 }
-                LazyColumn(state = list, modifier = Modifier.weight(1f).testTag("requests-list"),
-                    contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(store.rows, key = { it.id }) { row ->
-                        OutlinedCard(Modifier.fillMaxWidth().testTag("request-${row.id}")
-                            .clickable { store.openDetail(row.id) }) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text(row.name, style = MaterialTheme.typography.titleMedium)
-                                Text(requestTime(row.createdAt), style = MaterialTheme.typography.bodySmall)
-                                Text(requestState(row.state), style = MaterialTheme.typography.labelLarge)
+                PullToRefreshBox(isRefreshing = store.refreshing, onRefresh = store::refresh,
+                    modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(state = list, modifier = Modifier.fillMaxSize().testTag("requests-list").semantics {
+                        customActions = listOf(CustomAccessibilityAction(refreshLabel) {
+                            store.refresh()
+                            true
+                        })
+                    },
+                        contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(store.rows, key = { it.id }) { row ->
+                            OutlinedCard(Modifier.fillMaxWidth().testTag("request-${row.id}")
+                                .clickable { store.openDetail(row.id) }) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(row.name, style = MaterialTheme.typography.titleMedium)
+                                    Text(requestTime(row.createdAt), style = MaterialTheme.typography.bodySmall)
+                                    Text(requestState(row.state), style = MaterialTheme.typography.labelLarge)
+                                }
                             }
                         }
-                    }
-                    item {
-                        if (store.loading) CircularProgressIndicator(Modifier.testTag("requests-loading"))
-                        else if (store.error != null) ErrorRetry(store.error!!, store::loadMore)
-                        else if (store.rows.isEmpty()) Text(stringResource(R.string.requests_empty))
+                        item {
+                            if (store.loading && !store.refreshing) CircularProgressIndicator(Modifier.testTag("requests-loading"))
+                            else if (store.error != null) ErrorRetry(store.error!!, store::loadMore)
+                            else if (!store.loading && store.rows.isEmpty()) Text(stringResource(R.string.requests_empty))
+                        }
                     }
                 }
             }

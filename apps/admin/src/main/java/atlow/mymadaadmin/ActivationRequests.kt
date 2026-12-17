@@ -45,6 +45,7 @@ internal class ActivationRequests(private val backend: ActivationRequestsBackend
     private var revision: Long? = null
     private var pendingRevision: Long? = null
     private var nextExpiry: Long? = null
+    val refreshing: Boolean get() = loading && !started
 
     fun selectFilter(value: RequestFilter) { filter = value; refresh() }
     fun refresh() {
