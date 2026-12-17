@@ -4,6 +4,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatContractTest {
+    @Test fun validatesServerTextBoundsBeforeClearingTheDraft() {
+        assertEquals("שלום\nhello", ChatContract.text(" שלום\nhello ", multiline = true))
+        assertEquals("Name", ChatContract.text(" Name "))
+        listOf("", "x".repeat(201), "name\nother", "name\u007f").forEach {
+            assertThrows(IllegalArgumentException::class.java) { ChatContract.text(it) }
+        }
+        listOf("", "x".repeat(4001), "message\u0000").forEach {
+            assertThrows(IllegalArgumentException::class.java) { ChatContract.text(it, multiline = true) }
+        }
+    }
+    @Test fun pendingMessagesHaveNoInventedServerTimestampAndLegacyKeysHaveByteLimit() {
+        val pending = ChatContract.message("uuid", mapOf("sender" to "installation", "msg" to "queued", "pending" to true))!!
+        assertTrue(pending.pending)
+        assertNull(pending.time)
+        assertNotNull(ChatContract.identity("א".repeat(384)))
+        assertNull(ChatContract.identity("א".repeat(385)))
+    }
     @Test fun preservesExactBackendPayloadAndRejectsInvalidIdentity() {
         assertEquals(mapOf("Name" to "שם", "LastSent" to 1234L, "SeenByAdmin" to false,
             "-key" to mapOf("sender" to "historical:token", "msg" to "hello\n& #", "time" to 1234L)),

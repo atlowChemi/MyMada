@@ -21,7 +21,10 @@ import com.google.firebase.messaging.RemoteMessage
 
 class MyFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
-        PushRoute.parse(message.data)?.let { publish(this, it) }
+        PushRoute.parse(message.data)?.let {
+            if (it.kind == PushRoute.Kind.CHAT) atlow.chemi.mymada.sync.AppSync.refresh(application)
+            publish(this, it)
+        }
     }
 
     override fun onNewToken(token: String) {
@@ -30,6 +33,14 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     companion object {
+        internal fun preserveLegacyIdentity(context: Context) {
+            val preferences = context.getSharedPreferences("Settings", 0)
+            if (!preferences.contains("chatIdentity")) {
+                check(preferences.edit().putString("chatIdentity",
+                    preferences.getString("fcm", "").orEmpty()).commit())
+            }
+        }
+
         @JvmStatic fun getToken(context: Context): Task<String> {
             val app = context.applicationContext
             return FirebaseMessaging.getInstance().token.addOnSuccessListener { saveToken(app, it) }
@@ -40,7 +51,6 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             // Preserve the existing chats/{token} identity before updating the delivery token.
             val identity = preferences.getString("chatIdentity", null)
                 ?: preferences.getString("fcm", null)?.takeUnless { it.isBlank() || it == "empty" }
-                ?: token
             preferences.edit().putString("chatIdentity", identity).putString("fcm", token).apply()
             com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance().setUserId(token)
         }
@@ -62,6 +72,13 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
         fun publish(context: Context, route: PushRoute) {
+            if (route.messageId.isNotEmpty()) {
+                val prefs = context.getSharedPreferences("ChatHints", 0)
+                val ids = prefs.getStringSet("messages", emptySet())!!.toSet()
+                if (route.messageId in ids) return
+                // Bounded hint deduplication; the replica independently deduplicates message UUIDs.
+                prefs.edit().putStringSet("messages", (ids.toList().takeLast(99) + route.messageId).toSet()).apply()
+            }
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             // FCM can start the process before Home has ever created channels.
             NotificationChannels.push(context)
@@ -87,7 +104,8 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 .setSmallIcon(R.drawable.ic_siren).setContentTitle(title)
                 .setContentText(message).setStyle(NotificationCompat.BigTextStyle().bigText(message))
                 .setDefaults(NotificationCompat.DEFAULT_ALL).setAutoCancel(true).setContentIntent(pending).build()
-            val id = if (route.kind == PushRoute.Kind.ACTIVATION) (route.key + route.code).hashCode()
+            val id = if (route.messageId.isNotEmpty()) route.messageId.hashCode()
+                else if (route.kind == PushRoute.Kind.ACTIVATION) (route.key + route.code).hashCode()
                 else System.currentTimeMillis().toInt()
             manager.notify(id, notification)
         }

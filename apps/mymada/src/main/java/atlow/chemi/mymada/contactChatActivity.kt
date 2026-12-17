@@ -16,6 +16,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 
 class contactChatActivity : DetectionMenuActivity() {
     private lateinit var model: ChatModel
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        atlow.chemi.mymada.sync.AppSync.refresh(application)
+        model.connect()
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Resize the weighted conversation above the IME instead of panning the toolbar away.

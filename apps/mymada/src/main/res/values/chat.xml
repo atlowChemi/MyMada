@@ -1,4 +1,5 @@
 <resources>
+    <string name="chatUnknownAuthor">שולח היסטורי לא ידוע:</string>
     <string name="title_activity_contact">יצירת קשר</string>
     <string name="writeName">רשום את שמך</string>
     <string name="mailBT">כתוב הודעתך פה</string>

@@ -50,7 +50,11 @@ fun ChatScreen(state: ChatModel.State, name: String, changeName: () -> Unit, sen
             items(state.messages, key = { it.key }) { message ->
                 Surface(Modifier.fillMaxWidth(), color = colorResource(if (message.sender == "admin") R.color.chatAdmin else R.color.White)) {
                     Column(Modifier.padding(10.dp)) {
-                        Text(if (message.sender == "admin") stringResource(R.string.admin) else name.ifBlank { fallbackName }, fontFamily = font)
+                        Text(when (message.sender) {
+                            "admin" -> stringResource(R.string.admin)
+                            "legacy_unknown" -> stringResource(R.string.chatUnknownAuthor)
+                            else -> name.ifBlank { fallbackName }
+                        }, fontFamily = font)
                         Text(message.text, fontFamily = font)
                         Text(message.time?.let { dates.format(Date(it)) }.orEmpty(), fontFamily = font, fontSize = 12.sp)
                     }
