@@ -76,6 +76,7 @@ SOURCE_HOSTS = {
   'contactChatActivity.kt' => %w[contactChatActivity],
   'integrations/ChatScreen.kt' => %w[contactChatActivity],
   'integrations/ChatModel.kt' => %w[contactChatActivity],
+  'integrations/AccessSync.kt' => %w[codeRequest],
   'codeRequest.kt' => %w[codeRequest],
   'settings/DetectionMenuActivity.kt' => %w[HomePage InfoActivityKt PrivacyActivity contactChatActivity codeRequest],
   'privacy/PrivacyDetectionActivity.kt' => %w[PrivacyActivity],
@@ -535,6 +536,11 @@ def self_test(lanes)
     packages/syncular-android/src/main/java/dev/mymada/syncular/SyncularClient.kt
     .github/workflows/syncular-android.yml]
   sync_lanes = select_lanes(lanes, bridge).first
+  access_lanes, = select_lanes(lanes, [main + 'integrations/AccessSync.kt'])
+  test_lanes(lanes, 'atlow.chemi.mymada.integrations.AccessSyncOfflineTest').each do |lane|
+    check.call(access_lanes.include?(lane), 'Access subscription changes must retain native offline/wire checks')
+  end
+  check.call((access_lanes - sync_lanes).empty?, 'Shared runtime must retain every access subscription consumer')
   %w[Applicatio.kt helpers/MyFirebaseMessagingService.kt integrations/ChatSync.kt integrations/ChatContract.kt sync/AppSync.kt].each do |source|
     chosen, = select_lanes(lanes, [main + source])
     check.call(chosen == lanes.reject { |lane| %w[admin ui-android].include?(lane['module']) },

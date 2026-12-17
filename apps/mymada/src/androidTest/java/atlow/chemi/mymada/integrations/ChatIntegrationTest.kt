@@ -45,7 +45,11 @@ class ChatIntegrationTest {
         val file = File.createTempFile("chat-startup-", ".db", context.cacheDir).apply { delete() }
         val schema = org.json.JSONObject(context.assets.open("sync-schema.json").bufferedReader().use { it.readText() })
         fun open() = dev.mymada.syncular.SyncReplica(file, schema, "startup-chat",
-            org.json.JSONObject().put("baseUrl", "http://127.0.0.1:9"), { null }, {})
+            org.json.JSONObject().put("baseUrl", "http://127.0.0.1:9"), { null }, {}).also {
+                // Exercise production subscription setup before prepare, not only the mutation helper.
+                ChatSync.spec.subscribe(it, uid)
+                assertEquals(2, it.command("units").getJSONArray("units").length())
+            }
         try {
             settings.edit().putString("chatIdentity", "saved-legacy").putString("UserName", "Saved Name").commit()
             var initialId = ""
@@ -66,6 +70,8 @@ class ChatIntegrationTest {
                 assertEquals("saved-legacy", command.getString("legacy_id"))
                 assertEquals(uid, command.getString("owner_id"))
                 assertEquals(1, replica.command("pendingCommitIds").getJSONArray("ids").length())
+                ChatSync.spec.subscribe(replica, uid)
+                assertEquals(2, replica.command("units").getJSONArray("units").length())
             }
             open().use { replica ->
                 ChatSync.spec.prepare(app, uid, replica)

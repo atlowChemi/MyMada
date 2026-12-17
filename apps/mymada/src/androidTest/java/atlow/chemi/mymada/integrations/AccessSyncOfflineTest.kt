@@ -25,7 +25,7 @@ class AccessSyncOfflineTest {
         val refreshed = java.util.concurrent.atomic.AtomicBoolean()
         try {
             SyncReplica(path, schema, "native-wire", JSONObject(), { null }, {}).use {
-                it.command("subscribe", JSONObject("""{"scopes":{"owner_id":"native-owner"}}"""))
+                AccessSync.spec.subscribe(it, "native-owner")
                 AccessSync.enqueue(it, "native-owner", payload)
                 assertEquals("queued", AccessSync.history(it).single().state)
             }
@@ -71,7 +71,8 @@ class AccessSyncOfflineTest {
         val payload = ActivationContract.request(id, "offline@example.test", "שם", "First\nשלום 🚑")
         try {
             replica().use { replica ->
-                replica.command("subscribe", JSONObject("""{"scopes":{"owner_id":"fixture-owner"}}"""))
+                AccessSync.spec.subscribe(replica, "fixture-owner")
+                assertEquals(1, replica.command("units").getJSONArray("units").length())
                 assertEquals(id, AccessSync.enqueue(replica, "fixture-owner", payload))
                 assertEquals(1, replica.command("pendingCommitIds").getJSONArray("ids").length())
                 val row = AccessSync.history(replica).single()

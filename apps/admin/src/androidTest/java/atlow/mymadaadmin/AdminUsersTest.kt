@@ -86,9 +86,9 @@ class AdminUsersTest {
         writeError = AdminApiException(409)
         compose.onNodeWithTag("AdminUsers").performClick()
         compose.onNodeWithTag("user-0").performClick()
-        compose.onNodeWithTag("grant-chat:reply").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithTag("grant-codes:view").performScrollTo().performClick()
-        compose.onNodeWithTag("users-save").performScrollTo().performClick()
+        detailNode("grant-chat:reply").assertIsNotEnabled()
+        detailNode("grant-codes:view").performClick()
+        detailNode("users-save").performClick()
         compose.waitUntil { writes.size == 1 }
         compose.onNodeWithText(compose.activity.getString(R.string.requests_conflict)).assertIsDisplayed()
         compose.onNodeWithTag("users-save").assertDoesNotExist()
@@ -136,7 +136,8 @@ class AdminUsersTest {
         compose.runOnIdle { fetch = { append.task } }
         compose.onNodeWithTag("users-list").performScrollToIndex(49)
         compose.waitUntil { "50" in calls }
-        compose.onNodeWithTag("users-loading").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("users-list").performScrollToNode(hasTestTag("users-loading"))
+        compose.onNodeWithTag("users-loading").assertIsDisplayed()
         val paged = calls.size
         pullDown()
         compose.runOnIdle { assertEquals("A drag within the list only scrolls", paged, calls.size) }
@@ -189,6 +190,12 @@ class AdminUsersTest {
         compose.waitForIdle()
     }
 
+    private fun detailNode(tag: String): SemanticsNodeInteraction {
+        // Lazy items outside the viewport may not exist until the container scrolls.
+        compose.onNodeWithTag("user-detail").performScrollToNode(hasTestTag(tag))
+        return compose.onNodeWithTag(tag).assertIsDisplayed()
+    }
+
     @Test fun recreationRetainsDetailAndScrollButDenialAndAccountSwitchClearIt() {
         compose.onNodeWithTag("AdminUsers").performClick()
         compose.onNodeWithTag("users-list").performScrollToIndex(20)
@@ -232,10 +239,10 @@ class AdminUsersTest {
         compose.onNodeWithText(compose.activity.getString(R.string.permission_codes_view)).assertDoesNotExist()
         compose.onNodeWithTag("user-0").performClick()
         compose.onNodeWithTag("grant-dispatch:read").assertDoesNotExist()
-        compose.onNodeWithTag("grant-chat:reply").performScrollTo().assertIsNotEnabled()
+        detailNode("grant-chat:reply").assertIsNotEnabled()
         compose.onAllNodesWithText(compose.activity.getString(R.string.users_need_possession)).onFirst().assertExists()
-        compose.onNodeWithTag("grant-codes:view").performScrollTo().performClick()
-        compose.onNodeWithTag("users-save").performScrollTo().performClick()
+        detailNode("grant-codes:view").performClick()
+        detailNode("users-save").performClick()
         compose.waitUntil { writes.isNotEmpty() }
         compose.runOnIdle { assertEquals(setOf("dispatch:read"), writes.single().second) }
     }
@@ -244,11 +251,11 @@ class AdminUsersTest {
         actor = "0"
         compose.onNodeWithTag("AdminUsers").performClick()
         compose.onNodeWithTag("user-0").performClick()
-        compose.onNodeWithTag("users-name").performScrollTo().performTextReplacement("Chosen name")
+        detailNode("users-name").performTextReplacement("Chosen name")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
-        compose.onNodeWithTag("users-rename").performScrollTo().performClick()
+        detailNode("users-rename").performClick()
         compose.waitUntil { names.isNotEmpty() }
-        compose.onNodeWithTag("grant-codes:view").performScrollTo().assertIsNotEnabled()
+        detailNode("grant-codes:view").assertIsNotEnabled()
         compose.runOnIdle { assertEquals(listOf("Chosen name"), names); assertTrue(writes.isEmpty()) }
     }
 
@@ -318,7 +325,7 @@ class AdminUsersTest {
             for (language in listOf("en", "he")) {
                 compose.runOnUiThread { manager.applicationLocales = android.os.LocaleList.forLanguageTags(language) }
                 compose.waitUntil(5_000) { compose.activity.resources.configuration.locales[0].language == language }
-                compose.onNodeWithTag("grant-codes:view").performScrollTo().assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
+                detailNode("grant-codes:view").assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
                 val checkbox = compose.onNodeWithTag("grant-check-codes:view", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
                 val text = compose.onNodeWithTag("grant-text-codes:view", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
                 val gap = if (language == "he") checkbox.left - text.right else text.left - checkbox.right

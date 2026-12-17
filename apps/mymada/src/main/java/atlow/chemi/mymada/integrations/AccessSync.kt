@@ -9,7 +9,7 @@ import dev.mymada.syncular.SyncReplica
 
 /** Access feature adapter. Only the read-only history table can confer activated status. */
 internal object AccessSync {
-    val spec = ReplicaSpec("access", "/access") { uid -> JSONObject().put("owner_id", uid) }
+    val spec = ReplicaSpec("access", "/access") { uid -> JSONArray().put(JSONObject().put("owner_id", uid)) }
 
     fun enqueue(app: Application, payload: Map<String, Any>) = AppSync.local(app, spec.name) { uid, replica ->
         enqueue(replica, uid, payload)
