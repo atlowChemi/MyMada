@@ -126,8 +126,8 @@ internal fun HomeScreen(
             }
         },
         gridBackground = {
-            AndroidView(factory = { View(it).apply { setBackgroundResource(R.drawable.curve_toolbar_bg) } },
-                modifier = Modifier.fillMaxWidth().height(130.dp))
+            dev.mymada.ui.HomeBackdrop(primaryColor = colorResource(R.color.ColorPrimary),
+                startColor = Color(0xff1f425f))
         },
         banner = {
             // Approved empty-ad policy: reserve space, exposing the artwork when no ad loads.

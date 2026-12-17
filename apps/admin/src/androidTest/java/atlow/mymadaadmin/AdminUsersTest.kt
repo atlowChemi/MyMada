@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.tasks.TaskCompletionSource
@@ -292,10 +293,41 @@ class AdminUsersTest {
         compose.onNodeWithTag("user-self-other", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("user-a").performClick()
         compose.onNodeWithTag("user-self-a").assertTextEquals(label).assertIsDisplayed()
+        val badge = compose.onNodeWithTag("user-badge-a").captureToImage().toPixelMap()
+        val fill = badge[badge.width / 2, 1]
+        val page = compose.onNodeWithTag("user-id-a").captureToImage().toPixelMap()[0, 0]
+        assertNotEquals("Signed-in badge has a filled container", page, fill)
+        val badgeLayouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithTag("user-self-a").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(badgeLayouts) }
+        assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(
+            badgeLayouts.single().layoutInput.style.color.toArgb(), fill.toArgb()) >= 4.5)
         compose.onNodeWithTag("back").performClick()
         compose.onNodeWithTag("user-other").performClick()
         compose.onNodeWithText("Same name").assertIsDisplayed()
         compose.onNodeWithText(label).assertDoesNotExist()
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 33)
+    @Test fun disabledPermissionSpacingAndHitTargetFollowBothLayoutDirections() {
+        actor = "0"
+        compose.onNodeWithTag("AdminUsers").performClick()
+        compose.onNodeWithTag("user-0").performClick()
+        val manager = compose.activity.getSystemService(android.app.LocaleManager::class.java)
+        val previous = manager.applicationLocales
+        try {
+            for (language in listOf("en", "he")) {
+                compose.runOnUiThread { manager.applicationLocales = android.os.LocaleList.forLanguageTags(language) }
+                compose.waitUntil(5_000) { compose.activity.resources.configuration.locales[0].language == language }
+                compose.onNodeWithTag("grant-codes:view").performScrollTo().assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
+                val checkbox = compose.onNodeWithTag("grant-check-codes:view", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                val text = compose.onNodeWithTag("grant-text-codes:view", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                val gap = if (language == "he") checkbox.left - text.right else text.left - checkbox.right
+                assertTrue("Checkbox/text spacing must remain visible in $language",
+                    gap >= 11 * compose.activity.resources.displayMetrics.density)
+            }
+        } finally {
+            compose.runOnUiThread { manager.applicationLocales = previous }
+        }
     }
 
     @Test fun disabledReasonsFollowAddDeletePossessionAndPrerequisites() {

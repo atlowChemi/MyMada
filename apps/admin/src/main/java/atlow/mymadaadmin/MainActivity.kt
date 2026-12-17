@@ -172,7 +172,11 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         )
     }
     if (route == null) {
-        HomeLayout(topBar = topBar, gridModifier = Modifier.testTag("home-grid")) {
+        HomeLayout(topBar = topBar, gridModifier = Modifier.testTag("home-grid"), gridBackground = {
+            dev.mymada.ui.HomeBackdrop(primaryColor = MaterialTheme.colorScheme.primary,
+                startColor = Color(0xffd59e9e), horizontalOverflow = 100.dp, topOverflow = 90.dp,
+                modifier = Modifier.testTag("home-backdrop"))
+        }) {
             AdminDestination.entries.forEach { destination ->
                 item(key = destination.name, span = {
                     GridItemSpan(if (destination == AdminDestination.LogOut) maxLineSpan else 1)

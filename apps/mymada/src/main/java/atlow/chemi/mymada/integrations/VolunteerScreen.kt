@@ -22,8 +22,8 @@ internal fun VolunteerScreen(officialApp: () -> Unit, enterCode: () -> Unit, req
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory = { android.view.View(it).apply { setBackgroundResource(R.drawable.ic_bgg) } },
             modifier = Modifier.fillMaxSize())
-        AndroidView(factory = { android.view.View(it).apply { setBackgroundResource(R.drawable.curve_toolbar_bg) } },
-            modifier = Modifier.fillMaxWidth().height(130.dp))
+        dev.mymada.ui.HomeBackdrop(primaryColor = colorResource(R.color.ColorPrimary),
+            startColor = androidx.compose.ui.graphics.Color(0xff1f425f))
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 22.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.weight(1f).fillMaxWidth()) {

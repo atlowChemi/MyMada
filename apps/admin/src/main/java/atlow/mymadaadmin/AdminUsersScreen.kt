@@ -91,13 +91,14 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                 }
                 items(permissionLabels) { (grant, label) ->
                     val reason = if (!authorized) R.string.login_checking else store.disabledReason(grant)
-                    Row(Modifier.fillMaxWidth().testTag("grant-$grant")
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("grant-$grant")
                         .toggleable(value = grant in store.draft, enabled = authorized && store.canChange(grant),
                             role = Role.Checkbox, onValueChange = { store.toggle(grant) }),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Checkbox(checked = grant in store.draft, onCheckedChange = null,
-                            enabled = authorized && store.canChange(grant))
-                        Column(Modifier.padding(vertical = 8.dp)) {
+                            enabled = authorized && store.canChange(grant), modifier = Modifier.testTag("grant-check-$grant"))
+                        Column(Modifier.weight(1f).padding(vertical = 8.dp).testTag("grant-text-$grant")) {
                             Text(stringResource(label), color = if (reason == null) MaterialTheme.colorScheme.onSurface
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontStyle = if (reason == null) androidx.compose.ui.text.font.FontStyle.Normal
@@ -124,9 +125,13 @@ private fun AdminUserIdentity(user: AdminUser, currentUid: String?, nameStyle: a
     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(user.name ?: stringResource(R.string.users_unnamed), style = nameStyle, modifier = Modifier.weight(1f))
-        if (user.uid == currentUid) Text(stringResource(R.string.users_you),
-            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.testTag("user-self-${user.uid}"))
+        if (user.uid == currentUid) Surface(shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.testTag("user-badge-${user.uid}")) {
+            Text(stringResource(R.string.users_you), style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).testTag("user-self-${user.uid}"))
+        }
     }
     Text(user.email?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.users_email, it) }
         ?: stringResource(R.string.users_no_email), modifier = Modifier.testTag("user-email-${user.uid}"))
