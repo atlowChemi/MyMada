@@ -274,7 +274,7 @@ def self_test(lanes)
     'Unknown common business-logic paths retain full fallback')
   check.call(select_lanes(lanes, ['packages/common-android/build.gradle']).first == lanes,
     'Common module configuration retains full fallback')
-  %w[ActivationRequests.kt ActivationRequestsScreen.kt AdminRequestsBackend.kt MainActivity.kt AdminSession.kt].each do |file|
+  %w[ActivationRequests.kt ActivationRequestsScreen.kt AdminRequestsBackend.kt AdminUsers.kt AdminUsersScreen.kt MainActivity.kt AdminSession.kt].each do |file|
     chosen = select_lanes(lanes, ["apps/admin/src/main/java/atlow/mymadaadmin/#{file}"]).first
     check.call(chosen == lanes.select { |lane| lane['case'] == 'admin-home' ||
       (lane['api'] == 37 && BASELINE.include?(lane['case'])) }, "Admin request consumer missing: #{file}")

@@ -47,4 +47,20 @@
     <string name="logout">Log out!</string>
     <string name="not_implemented">Not implemented yet</string>
     <string name="back">Back</string>
+    <string name="users_empty">No administrators</string>
+    <string name="users_unnamed">Administrator</string>
+    <string name="users_retry">Reload</string>
+    <string name="users_save">Save permissions</string>
+    <string name="users_self">You cannot change your own permissions.</string>
+    <string name="users_prerequisites">Approval requires viewing requests. Adding or removing permissions requires viewing administrators.</string>
+    <string name="permission_chat_view">View own chat</string>
+    <string name="permission_chat_all">View all chats</string>
+    <string name="permission_chat_reply">Reply to chats</string>
+    <string name="permission_chat_delete">Delete chat messages</string>
+    <string name="permission_dispatch">Read dispatches</string>
+    <string name="permission_codes_view">View activation requests</string>
+    <string name="permission_codes_approve">Review activation requests</string>
+    <string name="permission_admin_view">View administrators</string>
+    <string name="permission_admin_add">Add permissions</string>
+    <string name="permission_admin_delete">Remove permissions</string>
 </resources>

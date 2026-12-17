@@ -60,7 +60,9 @@ class MainActivity : ComponentActivity() {
                 if (session.state == LoginState.Ready || session.state == LoginState.Rechecking) key(session.uid) {
                     AdminHome(log, session::logout, requestsOverride ?: {
                         AdminRequestsBackend(application, requireNotNull(session.account()))
-                    }, authorized = session.state == LoginState.Ready)
+                    }, authorized = session.state == LoginState.Ready, users = usersOverride ?: {
+                        AdminUsersApi(AdminApi(requireNotNull(session.account())))
+                    })
                     if (session.state == LoginState.Rechecking) Dialog(onDismissRequest = {},
                         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
                         Surface(shape = MaterialTheme.shapes.medium, modifier = Modifier.testTag("session-rechecking")) {
@@ -93,15 +95,21 @@ class MainActivity : ComponentActivity() {
         internal var traceOverride: ((String, Bundle) -> Unit)? = null
         internal var sessionOverride: AdminSession? = null
         internal var requestsOverride: (() -> ActivationRequestsBackend)? = null
+        internal var usersOverride: (() -> AdminUsersBackend)? = null
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
-    requests: (() -> ActivationRequestsBackend)? = null, authorized: Boolean = true) {
+    requests: (() -> ActivationRequestsBackend)? = null, authorized: Boolean = true,
+    users: (() -> AdminUsersBackend)? = null) {
     var route by rememberSaveable { mutableStateOf<AdminDestination?>(null) }
     var requestStore by remember(route) { mutableStateOf<ActivationRequests?>(null) }
+    var userStore by remember(route) { mutableStateOf<AdminUsers?>(null) }
+    if (authorized && route == AdminDestination.AdminUsers && users != null && userStore == null) {
+        userStore = AdminUsers(users())
+    }
     if (authorized && route == AdminDestination.AdminCodes && requests != null && requestStore == null) {
         requestStore = ActivationRequests(requests())
     }
@@ -119,7 +127,9 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_navigation")
             putString(FirebaseAnalytics.Param.ITEM_ID, "Back")
         })
-        if (requestStore?.selected != null) requestStore?.closeDetail() else route = null
+        if (requestStore?.selected != null) requestStore?.closeDetail()
+        else if (userStore?.selected != null) userStore?.close()
+        else route = null
     }
     BackHandler(enabled = route != null) { back() }
     val topBar: @Composable () -> Unit = {
@@ -156,6 +166,8 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         Scaffold(topBar = topBar) { padding ->
             if (requestStore != null) {
                 ActivationRequestsScreen(requireNotNull(requestStore), Modifier.padding(padding), authorized = authorized)
+            } else if (userStore != null) {
+                AdminUsersScreen(requireNotNull(userStore), Modifier.padding(padding), authorized = authorized)
             } else
             Box(Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 contentAlignment = Alignment.Center) {
