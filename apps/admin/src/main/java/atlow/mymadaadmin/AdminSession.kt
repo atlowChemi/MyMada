@@ -8,7 +8,7 @@ import dev.mymada.common.DeviceRegistration
 import dev.mymada.common.DeviceSession
 
 internal class AdminAccount(val uid: String, val bearer: (Boolean) -> Task<String>)
-internal enum class LoginState { SignedOut, Checking, Ready, Denied, Unavailable, SigningOut, CleanupFailed }
+internal enum class LoginState { SignedOut, Checking, Rechecking, Ready, Denied, Unavailable, SigningOut, CleanupFailed }
 
 /** Auth and UI belong to this app; registration only sees owner-bound operations. */
 internal class AdminSession(
@@ -63,8 +63,9 @@ internal class AdminSession(
 
     private fun check(account: AdminAccount) {
         val request = ++generation
+        val retaining = uid == account.uid && state in listOf(LoginState.Ready, LoginState.Rechecking)
         uid = account.uid
-        state = LoginState.Checking
+        state = if (retaining) LoginState.Rechecking else LoginState.Checking
         authorize(account).addOnCompleteListener { result ->
             if (request != generation || current()?.uid != account.uid) return@addOnCompleteListener
             state = if (result.isSuccessful) LoginState.Ready

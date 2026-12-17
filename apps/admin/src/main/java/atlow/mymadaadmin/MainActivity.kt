@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.google.firebase.analytics.FirebaseAnalytics
 import dev.mymada.ui.HomeLayout
 import dev.mymada.ui.HomeTile
@@ -55,10 +57,20 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             MaterialTheme(typography = AppTypography, colorScheme = lightColorScheme(primary = Color(0xffbf1616))) {
-                if (session.state == LoginState.Ready) key(session.uid) {
+                if (session.state == LoginState.Ready || session.state == LoginState.Rechecking) key(session.uid) {
                     AdminHome(log, session::logout, requestsOverride ?: {
                         AdminRequestsBackend(application, requireNotNull(session.account()))
-                    })
+                    }, authorized = session.state == LoginState.Ready)
+                    if (session.state == LoginState.Rechecking) Dialog(onDismissRequest = {},
+                        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
+                        Surface(shape = MaterialTheme.shapes.medium, modifier = Modifier.testTag("session-rechecking")) {
+                            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                CircularProgressIndicator()
+                                Text(stringResource(R.string.login_checking))
+                            }
+                        }
+                    }
                 } else LoginScreen(session) {
                     val google = GoogleSignIn.getClient(this,
                         GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
@@ -87,8 +99,12 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
-    requests: (() -> ActivationRequestsBackend)? = null) {
+    requests: (() -> ActivationRequestsBackend)? = null, authorized: Boolean = true) {
     var route by rememberSaveable { mutableStateOf<AdminDestination?>(null) }
+    var requestStore by remember(route) { mutableStateOf<ActivationRequests?>(null) }
+    if (authorized && route == AdminDestination.AdminCodes && requests != null && requestStore == null) {
+        requestStore = ActivationRequests(requests())
+    }
     val page = route?.name ?: "Home"
     // Explicit screen_view contract: initial entry, navigation, Back and recreated view.
     // Recomposition alone does not emit a second view.
@@ -103,7 +119,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_navigation")
             putString(FirebaseAnalytics.Param.ITEM_ID, "Back")
         })
-        route = null
+        if (requestStore?.selected != null) requestStore?.closeDetail() else route = null
     }
     BackHandler(enabled = route != null) { back() }
     val topBar: @Composable () -> Unit = {
@@ -137,9 +153,8 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         }
     } else {
         Scaffold(topBar = topBar) { padding ->
-            if (route == AdminDestination.AdminCodes && requests != null) {
-                val store = remember { ActivationRequests(requests()) }
-                ActivationRequestsScreen(store, Modifier.padding(padding))
+            if (requestStore != null) {
+                ActivationRequestsScreen(requireNotNull(requestStore), Modifier.padding(padding), authorized = authorized)
             } else
             Box(Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 contentAlignment = Alignment.Center) {

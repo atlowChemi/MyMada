@@ -40,6 +40,11 @@ export async function testAdminRequests(
           .run();
       }
       await db.prepare("INSERT INTO user_permissions VALUES ('page-admin','codes:approve')").run();
+      await db
+        .prepare(
+          "UPDATE users SET name='Reviewer Name',email='admin-private@example.test' WHERE firebase_uid='page-admin'",
+        )
+        .run();
       const now = Date.now() - 1000;
       await db.batch(
         Array.from({ length: 112 }, (_, i) =>
@@ -132,6 +137,20 @@ export async function testAdminRequests(
       assert.equal(
         (await call('page-admin', '/page-000/review', { decision: 'approved' })).status,
         409,
+      );
+      for (const response of [
+        await call('page-viewer', '/page-000'),
+        await call('page-admin', '/page-000/review', { decision: 'rejected', reason: 'No' }),
+      ]) {
+        const reviewed = (await response.json()) as Record<string, unknown>;
+        assert.equal(reviewed.reviewer_name, 'Reviewer Name');
+        assert.ok(!JSON.stringify(reviewed).includes('admin-private@example.test'));
+      }
+      await db.prepare("UPDATE users SET name=NULL WHERE firebase_uid='page-admin'").run();
+      assert.equal(
+        ((await (await call('page-viewer', '/page-000')).json()) as Record<string, unknown>)
+          .reviewer_name,
+        null,
       );
       assert.equal(
         (await call('page-admin', `?filter=pending&after=${encodeURIComponent(first.next!)}`))

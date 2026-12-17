@@ -3,6 +3,8 @@ package atlow.mymadaadmin
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.font.FontWeight
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.TaskCompletionSource
@@ -19,6 +21,7 @@ internal class RequestsFixture : ActivationRequestsBackend {
     val decisions = mutableListOf<Pair<String, String>>()
     var changed: ((Long?, Boolean) -> Unit)? = null
     var canApprove = true
+    var details: (String) -> ActivationRequest = { row(it) }
     var fetch: (RequestFilter, String?) -> Task<RequestPage> = { filter, after ->
         val start = after?.toInt() ?: 0
         Tasks.forResult(RequestPage((start until minOf(start + 50, 105)).map {
@@ -31,7 +34,7 @@ internal class RequestsFixture : ActivationRequestsBackend {
         calls += filter to after
         return fetch(filter, after)
     }
-    override fun detail(id: String) = Tasks.forResult(row(id))
+    override fun detail(id: String) = Tasks.forResult(details(id))
     override fun review(id: String, decision: String, reason: String): Task<ActivationRequest> {
         decisions += decision to reason
         return Tasks.forResult(row(id, decision).copy(canApprove = false))
@@ -44,11 +47,13 @@ internal class RequestsFixture : ActivationRequestsBackend {
 
 class ActivationRequestsTest {
     private lateinit var backend: RequestsFixture
+    private lateinit var auth: AdminSessionFixture
     private val compose = createAndroidComposeRule<MainActivity>()
     private val fixture = object : ExternalResource() {
         override fun before() {
             backend = RequestsFixture()
-            MainActivity.sessionOverride = AdminSessionFixture().session
+            auth = AdminSessionFixture()
+            MainActivity.sessionOverride = auth.session
             MainActivity.traceOverride = { _, _ -> }
             MainActivity.requestsOverride = { backend }
         }
@@ -81,7 +86,7 @@ class ActivationRequestsTest {
     @Test fun detailsReviewConfirmationAndReadOnlyPermissions() {
         compose.onNodeWithTag("AdminCodes").performClick()
         compose.onNodeWithTag("request-0").performClick()
-        compose.onNodeWithText("Full request reason 0").assertIsDisplayed()
+        compose.onNodeWithText("Full request reason 0", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("review-reason").performScrollTo().performTextInput("Checked")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         compose.onNodeWithTag("approve").performScrollTo().performClick()
@@ -93,10 +98,103 @@ class ActivationRequestsTest {
             assertEquals("approved" to "Checked", backend.decisions.single())
             backend.canApprove = false
         }
-        compose.onNodeWithTag("requests-list-back").performClick()
+        compose.onNodeWithTag("back").performClick()
         compose.onNodeWithTag("request-0").performClick()
         compose.onNodeWithTag("approve").assertDoesNotExist()
         compose.onNodeWithTag("reject").assertDoesNotExist()
+    }
+
+    @Test fun toolbarAndSystemBackRestoreFilteredScrollBeforeHome() {
+        compose.onNodeWithTag("AdminCodes").performClick()
+        compose.onNodeWithTag("filter-rejected").performScrollTo().performClick()
+        compose.onNodeWithTag("requests-list").performScrollToIndex(20)
+        val top = compose.onNodeWithTag("request-20").fetchSemanticsNode().boundsInRoot.top
+        compose.onNodeWithTag("request-20").performClick()
+        compose.onNodeWithTag("requests-list-back").assertDoesNotExist()
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("filter-rejected").assertIsSelected()
+        assertEquals(top, compose.onNodeWithTag("request-20").fetchSemanticsNode().boundsInRoot.top, 1f)
+        compose.onNodeWithTag("request-20").performClick()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithTag("filter-rejected").assertIsSelected()
+        compose.onNodeWithTag("request-20").assertIsDisplayed()
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("home-grid").assertIsDisplayed()
+    }
+
+    @Test fun detailsLabelFieldsAndDatesAndShowReviewerNameOrLocalizedFallback() {
+        backend.details = { backend.row(it, "approved").copy(reviewedAt = 1700000001000, reviewerName = "Reviewer Name") }
+        compose.onNodeWithTag("AdminCodes").performClick()
+        compose.onNodeWithTag("request-0").performClick()
+        compose.onNodeWithTag("request-status").assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.requests_approved)).assertIsDisplayed()
+        compose.onNodeWithTag("request-field-${R.string.requests_email}")
+            .assertTextEquals("${compose.activity.getString(R.string.requests_email)} 0@example.test")
+        compose.onNodeWithTag("request-field-${R.string.requests_request_reason}")
+            .assertTextEquals("${compose.activity.getString(R.string.requests_request_reason)} Full request reason 0")
+        val date = compose.onNodeWithTag("request-field-${R.string.requests_created}")
+            .fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        val label = compose.activity.getString(R.string.requests_created)
+        assertEquals(label.length, date.spanStyles.single { it.item.fontWeight == FontWeight.Bold }.end)
+        assertTrue(date.length > label.length)
+        compose.onNodeWithTag("request-field-${R.string.requests_reviewer}").performScrollTo()
+            .assertTextEquals("${compose.activity.getString(R.string.requests_reviewer)} Reviewer Name")
+        compose.onNodeWithTag("back").performClick()
+        compose.runOnIdle {
+            backend.details = { backend.row(it, "rejected").copy(reviewedAt = 1700000001000) }
+        }
+        compose.onNodeWithTag("request-0").performClick()
+        compose.onNodeWithTag("request-field-${R.string.requests_reviewer}").performScrollTo()
+            .assertTextEquals("${compose.activity.getString(R.string.requests_reviewer)} ${compose.activity.getString(R.string.requests_unknown_reviewer)}")
+    }
+
+    @Test fun sameUserForegroundRevalidationRetainsDetailFilterAndScrollButDenialClearsThem() {
+        compose.onNodeWithTag("AdminCodes").performClick()
+        compose.onNodeWithTag("filter-rejected").performScrollTo().performClick()
+        compose.onNodeWithTag("requests-list").performScrollToIndex(20)
+        compose.onNodeWithTag("request-20").performClick()
+        val check = TaskCompletionSource<Unit>()
+        compose.runOnIdle { auth.authorize = { check.task } }
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        compose.onNodeWithTag("session-rechecking").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(LoginState.Rechecking, auth.session.state)
+            assertNull(auth.session.account())
+            assertTrue(backend.decisions.isEmpty())
+            check.setResult(Unit)
+        }
+        compose.onNodeWithTag("request-detail").assertIsDisplayed()
+        compose.onNodeWithText("Full request reason 20", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("filter-rejected").assertIsSelected()
+        compose.onNodeWithTag("request-20").assertIsDisplayed()
+        compose.onNodeWithTag("request-20").performClick()
+        compose.runOnIdle {
+            auth.authorize = { Tasks.forException(AdminApiException(403)) }
+            auth.session.refresh()
+        }
+        compose.onNodeWithTag("request-detail").assertDoesNotExist()
+        compose.runOnIdle {
+            auth.account = AdminAccount("b") { Tasks.forResult("b-bearer") }
+            auth.authorize = { Tasks.forResult(Unit) }
+            auth.session.refresh()
+        }
+        compose.onNodeWithTag("home-grid").assertIsDisplayed()
+        compose.onNodeWithTag("AdminCodes").performClick()
+        compose.onNodeWithTag("filter-pending").assertIsSelected()
+        compose.onNodeWithTag("request-0").assertIsDisplayed()
+        compose.onNodeWithTag("request-detail").assertDoesNotExist()
+        compose.onNodeWithTag("request-0").performClick()
+        val otherAccount = TaskCompletionSource<Unit>()
+        compose.runOnIdle {
+            auth.account = AdminAccount("c") { Tasks.forResult("c-bearer") }
+            auth.authorize = { otherAccount.task }
+            auth.session.refresh()
+        }
+        compose.onNodeWithTag("requests-screen").assertDoesNotExist()
+        compose.runOnIdle { otherAccount.setResult(Unit) }
+        compose.onNodeWithTag("home-grid").assertIsDisplayed()
     }
 
     @Test fun pullAtTopRefreshesCurrentFilterInsteadOfAppending() {
