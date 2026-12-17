@@ -75,7 +75,7 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                 TextButton(onClick = { store.selected?.let(store::open) }, enabled = authorized && !store.editing) {
                     Text(stringResource(R.string.users_retry))
                 }
-            } else LazyColumn {
+            } else LazyColumn(Modifier.testTag("user-detail")) {
                 item {
                     AdminUserIdentity(detail.user, currentUid, MaterialTheme.typography.titleLarge)
                     if (detail.actor == detail.user.uid) Text(stringResource(R.string.users_self))
