@@ -15,6 +15,7 @@ class AdminApiTest {
         val rows = org.json.JSONArray()
         repeat(50) { index -> rows.put(org.json.JSONObject().put("id", "$index")
             .put("name", "Name $index").put("email", "test@example.test").put("reason", "x".repeat(2000))
+            .put("reviewed_by", "raw-reviewer-uid").put("reviewer_name", "Reviewer Name")
             .put("state", "pending").put("created_at", org.json.JSONObject.NULL)) }
         val json = org.json.JSONObject().put("requests", rows).put("next", "{\"id\":\"tie\"}")
             .put("revision", 7).put("nextExpiry", 123456789L).put("asOf", 123450000L)
@@ -29,6 +30,7 @@ class AdminApiTest {
         val page = Tasks.await(backend.page(RequestFilter.Pending, "{\"id\":\"tie\"}"), 5, TimeUnit.SECONDS)
         assertEquals(50, page.rows.size)
         assertNull(page.rows.first().createdAt)
+        assertEquals("Reviewer Name", page.rows.first().reviewerName)
         assertEquals(2000, page.rows.last().reason.length)
         assertEquals(123456789L, page.nextExpiry)
         assertTrue(path.contains("filter=pending&after=%7B%22id%22%3A%22tie%22%7D"))
