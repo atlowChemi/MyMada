@@ -63,4 +63,14 @@
     <string name="permission_admin_view">צפייה במנהלים</string>
     <string name="permission_admin_add">הוספת הרשאות</string>
     <string name="permission_admin_delete">הסרת הרשאות</string>
+    <string name="users_name">שם לתצוגה</string>
+    <string name="users_save_name">שמירת השם שלי</string>
+    <string name="users_need_view">נדרשת הרשאה לצפייה במנהלים.</string>
+    <string name="users_need_add">אין לך הרשאה להוספת הרשאות.</string>
+    <string name="users_need_delete">אין לך הרשאה להסרת הרשאות.</string>
+    <string name="users_need_possession">ניתן להעניק רק הרשאות שיש לך.</string>
+    <string name="users_remove_dependents">יש להסיר תחילה את ההרשאות התלויות בהרשאה זו.</string>
+    <string name="users_add_prerequisite">יש להפעיל תחילה את הרשאת הצפייה הנדרשת.</string>
+    <string name="users_saving">יש להמתין לסיום הפעולה הנוכחית.</string>
+    <string name="users_volunteer_grant">גישת מתנדבים מנוהלת בנפרד.</string>
 </resources>

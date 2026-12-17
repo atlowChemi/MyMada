@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,8 +37,22 @@ enum class AdminDestination(val title: Int, val image: Int) {
     LogOut(R.string.logout, R.drawable.logout),
 }
 
+/** Session-owned presentation only; never restored for another identity or after denial. */
+internal class AdminNavigation {
+    var route by mutableStateOf<AdminDestination?>(null)
+    var requests by mutableStateOf<ActivationRequests?>(null)
+    var users by mutableStateOf<AdminUsers?>(null)
+    fun navigate(destination: AdminDestination?) {
+        route = destination
+        requests = null
+        users = null
+    }
+    fun clear() = navigate(null)
+}
+
 class MainActivity : ComponentActivity() {
     private lateinit var session: AdminSession
+    private var retainedSession = false
     private val googleResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val token = runCatching { GoogleSignIn.getSignedInAccountFromIntent(result.data).result.idToken }.getOrNull()
         if (token != null) session.login(token)
@@ -50,6 +63,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         session = sessionOverride ?: AdminFirebase.session(application)
+        retainedSession = lastCustomNonConfigurationInstance === session
         val log: (String, Bundle) -> Unit = traceOverride ?: if (BuildConfig.DEBUG) {
             { event, parameters -> Log.d("AdminAnalytics", "$event $parameters") }
         } else {
@@ -62,7 +76,7 @@ class MainActivity : ComponentActivity() {
                         AdminRequestsBackend(application, requireNotNull(session.account()))
                     }, authorized = session.state == LoginState.Ready, users = usersOverride ?: {
                         AdminUsersApi(AdminApi(requireNotNull(session.account())))
-                    })
+                    }, navigation = session.navigation)
                     if (session.state == LoginState.Rechecking) Dialog(onDismissRequest = {},
                         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
                         Surface(shape = MaterialTheme.shapes.medium, modifier = Modifier.testTag("session-rechecking")) {
@@ -87,8 +101,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        session.refresh()
+        if (!retainedSession || session.account() == null) session.refresh()
+        retainedSession = false
     }
+
+    override fun onRetainCustomNonConfigurationInstance(): Any = session
 
     companion object {
         // Same injected event-sink pattern as MyMada's SdkAnalytics.
@@ -103,10 +120,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     requests: (() -> ActivationRequestsBackend)? = null, authorized: Boolean = true,
-    users: (() -> AdminUsersBackend)? = null) {
-    var route by rememberSaveable { mutableStateOf<AdminDestination?>(null) }
-    var requestStore by remember(route) { mutableStateOf<ActivationRequests?>(null) }
-    var userStore by remember(route) { mutableStateOf<AdminUsers?>(null) }
+    users: (() -> AdminUsersBackend)? = null,
+    navigation: AdminNavigation = remember { AdminNavigation() }) {
+    val route = navigation.route
+    var requestStore by navigation::requests
+    var userStore by navigation::users
     if (authorized && route == AdminDestination.AdminUsers && users != null && userStore == null) {
         userStore = AdminUsers(users())
     }
@@ -129,7 +147,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         })
         if (requestStore?.selected != null) requestStore?.closeDetail()
         else if (userStore?.selected != null) userStore?.close()
-        else route = null
+        else navigation.navigate(null)
     }
     BackHandler(enabled = route != null) { back() }
     val topBar: @Composable () -> Unit = {
@@ -157,7 +175,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
                             putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_home")
                             putString(FirebaseAnalytics.Param.ITEM_ID, destination.name)
                         })
-                        if (destination == AdminDestination.LogOut) logout() else route = destination
+                        if (destination == AdminDestination.LogOut) logout() else navigation.navigate(destination)
                     }
                 }
             }

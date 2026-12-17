@@ -15,11 +15,14 @@ import org.junit.rules.RuleChain
 
 class AdminUsersTest {
     private val compose = createAndroidComposeRule<MainActivity>()
+    private lateinit var auth: AdminSessionFixture
     private val calls = mutableListOf<String?>()
     private val writes = mutableListOf<Pair<AdminUser, Set<String>>>()
     private var grants = setOf("admin_permissions:view", "admin_permissions:add", "admin_permissions:delete", "codes:view")
     private var saved = setOf("codes:view")
     private var writeError: Exception? = null
+    private var actor = "actor"
+    private val names = mutableListOf<String>()
     private var fetch: ((String?) -> Task<AdminUserPage>)? = null
     private val backend = object : AdminUsersBackend {
         override fun page(after: String?): Task<AdminUserPage> {
@@ -31,7 +34,11 @@ class AdminUsersTest {
             }, if (start < 100) "${start + 50}" else null))
         }
         override fun detail(uid: String) = Tasks.forResult(AdminUserDetail(
-            AdminUser(uid, "Admin $uid", saved, "revision"), "actor", grants))
+            AdminUser(uid, "Admin $uid", saved, "revision"), actor, grants))
+        override fun rename(name: String): Task<Unit> {
+            names += name
+            return Tasks.forResult(Unit)
+        }
         override fun save(user: AdminUser, grants: Set<String>): Task<Unit> {
             writes += user to grants
             writeError?.let { return Tasks.forException(it) }
@@ -41,7 +48,8 @@ class AdminUsersTest {
     }
     private val fixture = object : ExternalResource() {
         override fun before() {
-            MainActivity.sessionOverride = AdminSessionFixture().session
+            auth = AdminSessionFixture()
+            MainActivity.sessionOverride = auth.session
             MainActivity.traceOverride = { _, _ -> }
             MainActivity.usersOverride = { backend }
         }
@@ -122,7 +130,7 @@ class AdminUsersTest {
         compose.runOnIdle { fetch = { append.task } }
         compose.onNodeWithTag("users-list").performScrollToIndex(49)
         compose.waitUntil { "50" in calls }
-        compose.onNodeWithTag("users-loading").assertIsDisplayed()
+        compose.onNodeWithTag("users-loading").performScrollTo().assertIsDisplayed()
         val paged = calls.size
         pullDown()
         compose.runOnIdle { assertEquals("A drag within the list only scrolls", paged, calls.size) }
@@ -173,5 +181,89 @@ class AdminUsersTest {
                 end = androidx.compose.ui.geometry.Offset(centerX, height * .9f), durationMillis = 600)
         }
         compose.waitForIdle()
+    }
+
+    @Test fun recreationRetainsDetailAndScrollButDenialAndAccountSwitchClearIt() {
+        compose.onNodeWithTag("AdminUsers").performClick()
+        compose.onNodeWithTag("users-list").performScrollToIndex(20)
+        compose.onNodeWithTag("user-20").performClick()
+        var checks = 0
+        compose.runOnIdle { auth.authorize = { checks++; Tasks.forResult(Unit) } }
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Admin 20").assertIsDisplayed()
+        for ((orientation, expected) in listOf(
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE to android.content.res.Configuration.ORIENTATION_LANDSCAPE,
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT to android.content.res.Configuration.ORIENTATION_PORTRAIT)) {
+            compose.runOnUiThread { compose.activity.requestedOrientation = orientation }
+            compose.waitUntil(5_000) { compose.activity.resources.configuration.orientation == expected }
+            compose.onNodeWithText("Admin 20").assertIsDisplayed()
+        }
+        compose.runOnIdle { assertEquals(0, checks) }
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("user-20").assertIsDisplayed()
+        compose.runOnIdle {
+            auth.authorize = { Tasks.forException(AdminApiException(403)) }
+            auth.session.refresh()
+        }
+        compose.onNodeWithTag("users-screen").assertDoesNotExist()
+        compose.runOnIdle {
+            assertNull(auth.session.navigation.users)
+            auth.account = AdminAccount("other") { Tasks.forResult("other") }
+            auth.authorize = { Tasks.forResult(Unit) }
+            auth.session.refresh()
+        }
+        compose.onNodeWithTag("home-grid").assertIsDisplayed()
+        compose.onNodeWithTag("user-20").assertDoesNotExist()
+    }
+
+    @Test fun hiddenVolunteerGrantSurvivesEditingAndDisabledRowsExplainRules() {
+        saved = setOf("codes:view", "dispatch:read")
+        compose.onNodeWithTag("AdminUsers").performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.permission_codes_view)).assertDoesNotExist()
+        compose.onNodeWithTag("user-0").performClick()
+        compose.onNodeWithTag("grant-dispatch:read").assertDoesNotExist()
+        compose.onNodeWithTag("grant-chat:reply").performScrollTo().assertIsNotEnabled()
+        compose.onAllNodesWithText(compose.activity.getString(R.string.users_need_possession)).onFirst().assertExists()
+        compose.onNodeWithTag("grant-codes:view").performScrollTo().performClick()
+        compose.onNodeWithTag("users-save").performScrollTo().performClick()
+        compose.waitUntil { writes.isNotEmpty() }
+        compose.runOnIdle { assertEquals(setOf("dispatch:read"), writes.single().second) }
+    }
+
+    @Test fun selfRenameDoesNotEnablePermissionEditing() {
+        actor = "0"
+        compose.onNodeWithTag("AdminUsers").performClick()
+        compose.onNodeWithTag("user-0").performClick()
+        compose.onNodeWithTag("users-name").performScrollTo().performTextReplacement("Chosen name")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.onNodeWithTag("users-rename").performScrollTo().performClick()
+        compose.waitUntil { names.isNotEmpty() }
+        compose.onNodeWithTag("grant-codes:view").performScrollTo().assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(listOf("Chosen name"), names); assertTrue(writes.isEmpty()) }
+    }
+
+    @Test fun disabledReasonsFollowAddDeletePossessionAndPrerequisites() {
+        val store = AdminUsers(backend)
+        fun openWith(actorGrants: Set<String>, targetGrants: Set<String>) {
+            compose.runOnIdle { grants = actorGrants; saved = targetGrants; store.open("target") }
+            compose.waitUntil { store.detail != null }
+        }
+        openWith(setOf("admin_permissions:view"), setOf("codes:view"))
+        compose.runOnIdle {
+            assertEquals(R.string.users_need_delete, store.disabledReason("codes:view"))
+            assertEquals(R.string.users_need_add, store.disabledReason("codes:approve"))
+        }
+        val manager = setOf("admin_permissions:view", "admin_permissions:add", "admin_permissions:delete", "codes:view", "codes:approve")
+        openWith(manager, setOf("codes:view", "codes:approve"))
+        compose.runOnIdle {
+            assertEquals(R.string.users_remove_dependents, store.disabledReason("codes:view"))
+            store.toggle("codes:approve")
+            assertTrue(store.canChange("codes:view"))
+            store.toggle("codes:view")
+            assertEquals(R.string.users_add_prerequisite, store.disabledReason("codes:approve"))
+            assertEquals(R.string.users_need_possession, store.disabledReason("chat:reply"))
+            store.toggle("dispatch:read")
+            assertFalse("dispatch:read" in store.draft)
+        }
     }
 }

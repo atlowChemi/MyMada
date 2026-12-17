@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -23,7 +22,6 @@ private val permissionLabels = listOf(
     "chat:view_all" to R.string.permission_chat_all,
     "chat:reply" to R.string.permission_chat_reply,
     "chat:delete" to R.string.permission_chat_delete,
-    "dispatch:read" to R.string.permission_dispatch,
     "codes:view" to R.string.permission_codes_view,
     "codes:approve" to R.string.permission_codes_approve,
     "admin_permissions:view" to R.string.permission_admin_view,
@@ -34,9 +32,9 @@ private val permissionLabels = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, authorized: Boolean = true) {
-    val scroll = rememberLazyListState()
+    val scroll = store.listState
     LaunchedEffect(store, authorized) {
-        if (authorized) { store.refresh(); store.selected?.let(store::open) }
+        if (authorized) store.start()
     }
     Column(modifier.fillMaxSize().testTag("users-screen").padding(16.dp)) {
         store.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
@@ -55,9 +53,9 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                         Card(Modifier.fillMaxWidth().testTag("user-${user.uid}").clickable(enabled = authorized) { store.open(user.uid) }) {
                             Column(Modifier.padding(16.dp)) {
                                 Text(user.name ?: stringResource(R.string.users_unnamed), style = MaterialTheme.typography.titleMedium)
-                                Text(user.uid)
-                                Text(permissionLabels.filter { it.first in user.permissions }
-                                    .joinToStringLocalized())
+                                user.email?.let { Text(it) }
+                                Text(user.uid, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -85,14 +83,31 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                     Text(detail.user.uid)
                     if (detail.actor == detail.user.uid) Text(stringResource(R.string.users_self))
                 }
+                if (detail.actor == detail.user.uid) item {
+                    OutlinedTextField(value = store.nameDraft,
+                        onValueChange = { if (it.length <= 200) store.nameDraft = it },
+                        label = { Text(stringResource(R.string.users_name)) }, singleLine = true,
+                        enabled = authorized && !store.editing, modifier = Modifier.fillMaxWidth().testTag("users-name"))
+                    Button(onClick = store::rename, modifier = Modifier.testTag("users-rename"),
+                        enabled = authorized && !store.editing && store.nameDraft.trim().isNotEmpty() &&
+                            store.nameDraft.trim() != detail.user.name) { Text(stringResource(R.string.users_save_name)) }
+                }
                 items(permissionLabels) { (grant, label) ->
+                    val reason = if (!authorized) R.string.login_checking else store.disabledReason(grant)
                     Row(Modifier.fillMaxWidth().testTag("grant-$grant")
                         .toggleable(value = grant in store.draft, enabled = authorized && store.canChange(grant),
                             role = Role.Checkbox, onValueChange = { store.toggle(grant) }),
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Checkbox(checked = grant in store.draft, onCheckedChange = null,
                             enabled = authorized && store.canChange(grant))
-                        Text(stringResource(label))
+                        Column(Modifier.padding(vertical = 8.dp)) {
+                            Text(stringResource(label), color = if (reason == null) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontStyle = if (reason == null) androidx.compose.ui.text.font.FontStyle.Normal
+                                    else androidx.compose.ui.text.font.FontStyle.Italic)
+                            reason?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
                     }
                 }
                 item {
@@ -106,7 +121,3 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
         }
     }
 }
-
-@Composable
-private fun List<Pair<String, Int>>.joinToStringLocalized(): String =
-    map { stringResource(it.second) }.joinToString(" · ")

@@ -21,8 +21,14 @@ internal class AdminSession(
     private val pendingLogout: () -> String?,
     private val saveLogout: (String?) -> Unit,
 ) {
-    var state by mutableStateOf(LoginState.SignedOut)
-        private set
+    val navigation = AdminNavigation()
+    private var loginState by mutableStateOf(LoginState.SignedOut)
+    var state: LoginState
+        get() = loginState
+        private set(value) {
+            loginState = value
+            if (value !in listOf(LoginState.Ready, LoginState.Rechecking)) navigation.clear()
+        }
     var uid by mutableStateOf<String?>(null)
         private set
     private var generation = 0
@@ -71,7 +77,10 @@ internal class AdminSession(
             state = if (result.isSuccessful) LoginState.Ready
                 else if ((result.exception as? AdminApiException)?.status == 403) LoginState.Denied
                 else LoginState.Unavailable
-            if (state == LoginState.Ready) registration.retry(device(account))
+            if (state == LoginState.Ready) {
+                registration.retry(device(account))
+                if (retaining) navigation.users?.let { store -> store.selected?.let(store::open) }
+            }
         }
     }
 

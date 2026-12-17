@@ -278,6 +278,10 @@ def self_test(lanes)
     chosen = select_lanes(lanes, ["apps/admin/src/main/java/atlow/mymadaadmin/#{file}"]).first
     check.call(chosen == lanes.select { |lane| lane['case'] == 'admin-home' ||
       (lane['api'] == 37 && BASELINE.include?(lane['case'])) }, "Admin request consumer missing: #{file}")
+    %w[atlow.mymadaadmin.ActivationRequestsTest atlow.mymadaadmin.AdminUsersTest atlow.mymadaadmin.AdminSessionTest].each do |consumer|
+      check.call(chosen.any? { |lane| assigned?(lane, consumer) },
+        "Session-owned navigation consumer missing for #{file}: #{consumer}")
+    end
   end
   %w[AndroidManifest.xml res/xml/locales_config.xml res/drawable/ic_arrow_back.xml].each do |file|
     chosen = select_lanes(lanes, ["apps/admin/src/main/#{file}"]).first
