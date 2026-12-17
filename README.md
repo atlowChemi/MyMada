@@ -82,9 +82,13 @@ distributing this client; its v2/v3 compatibility window continues serving older
 `scripts/client-schema.ts --write` command when the shared schema changes.
 Queued messages are local optimistic rows; only server receipts establish acceptance.
 Notification hints wake sync and open the conversation, independently of token rotation.
-The retained `Settings.chatIdentity` (falling back to the pre-upgrade `fcm`) is used
-for one durable legacy claim. A terminal claim rejection is surfaced, not retried
-with a new ID automatically. Complete the private import and retention prerequisites
+Opening the app queues initialization in the background; opening chat is not required.
+The updated app must execute at least once: installing a store update alone does not
+run migration. The retained `Settings.chatIdentity` (falling back to the pre-upgrade
+`fcm`) is used for one durable legacy claim. A terminal `claim_unavailable` receipt
+queues a separate idempotent `open` for the caller's own room; it never retries the
+claim or exposes another owner's history. Other terminal failures remain errors.
+The saved display name is retained when the server has no name. Complete retention prerequisites
 in the [backend chat contract](services/backend/README.md#private-chat-contract)
 before rollout; this migration never reads Firebase chat data directly.
 

@@ -32,6 +32,74 @@ class ChatIntegrationTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private fun main(block: () -> Unit) { instrumentation.runOnMainSync(block); instrumentation.waitForIdleSync() }
+    @Test fun startupPreparationQueuesClaimBeforeChatAndRetainsItAcrossReopen() {
+        val app = context.applicationContext as Application
+        val uid = "startup-fixture-${java.util.UUID.randomUUID()}"
+        val settings = context.getSharedPreferences("Settings", 0)
+        val oldIdentity = settings.getString("chatIdentity", null)
+        val oldName = settings.getString("UserName", null)
+        val initialization = context.getSharedPreferences("ChatInitialization", 0)
+        val sync = context.getSharedPreferences("Sync", 0)
+        val startupName = "chat-startup-fixture"
+        val priorReplicas = sync.getStringSet("replicas", emptySet())!!.toSet()
+        val file = File.createTempFile("chat-startup-", ".db", context.cacheDir).apply { delete() }
+        val schema = org.json.JSONObject(context.assets.open("sync-schema.json").bufferedReader().use { it.readText() })
+        fun open() = dev.mymada.syncular.SyncReplica(file, schema, "startup-chat",
+            org.json.JSONObject().put("baseUrl", "http://127.0.0.1:9"), { null }, {})
+        try {
+            settings.edit().putString("chatIdentity", "saved-legacy").putString("UserName", "Saved Name").commit()
+            var initialId = ""
+            // Exercise startup dispatch with an injected local worker, never Firebase authentication.
+            open().use { replica ->
+                val held = TaskCompletionSource<String>()
+                repeat(2) {
+                    val started = atlow.chemi.mymada.sync.AppSync.start(app, startupName) {
+                        assertTrue(startupName in sync.getStringSet("replicas", emptySet())!!)
+                        assertEquals(it == 0, ChatSync.spec.prepare(app, uid, replica))
+                        held.task
+                    }
+                    assertFalse("Startup must return while authentication/sync is outstanding", started.isComplete)
+                }
+                val command = ChatSync.rows(replica, "chat_commands").single()
+                initialId = command.getString("id")
+                assertEquals("claim", command.getString("kind"))
+                assertEquals("saved-legacy", command.getString("legacy_id"))
+                assertEquals(uid, command.getString("owner_id"))
+                assertEquals(1, replica.command("pendingCommitIds").getJSONArray("ids").length())
+            }
+            open().use { replica ->
+                ChatSync.spec.prepare(app, uid, replica)
+                assertEquals(initialId, ChatSync.rows(replica, "chat_commands").single().getString("id"))
+                assertEquals(1, replica.command("pendingCommitIds").getJSONArray("ids").length())
+            }
+            assertEquals("Saved Name", settings.getString("UserName", null))
+        } finally {
+            settings.edit().putString("chatIdentity", oldIdentity).putString("UserName", oldName).commit()
+            initialization.edit().remove(uid).remove("$uid:open").commit()
+            sync.edit().putStringSet("replicas", priorReplicas).commit()
+            file.delete(); File(file.path + "-wal").delete(); File(file.path + "-shm").delete()
+        }
+    }
+
+    @Test fun unavailableClaimAndRejectedNamesNeverInventAnEmptyDisplayName() {
+        val uid = "fixture"
+        val claim = ChatSync.command(uid, "claim", "omitted-legacy").put("result", "claim_unavailable")
+        val rejectedName = ChatSync.command(uid, "name", "Saved Name").put("result", "forbidden")
+        val snapshot = ChatSync.snapshot(uid, emptyList(), emptyList(), listOf(claim, rejectedName), emptySet())
+        assertNull(snapshot.name)
+        assertEquals(setOf(rejectedName.getString("id")), snapshot.errors)
+        val nativeFailure = ChatSync.snapshot(uid, emptyList(), emptyList(),
+            listOf(ChatSync.command(uid, "name", "Saved Name", "native-failure")), setOf("native-failure"))
+        assertNull(nativeFailure.name)
+        assertEquals(setOf("native-failure"), nativeFailure.errors)
+        val room = org.json.JSONObject().put("id", "installation:$uid").put("name", "")
+        assertNull(ChatSync.snapshot(uid, listOf(room), emptyList(), emptyList(), emptySet()).name)
+        val open = ChatSync.command(uid, "open")
+        assertTrue(open.isNull("legacy_id"))
+        assertTrue(open.isNull("room_id"))
+        assertEquals(uid, open.getString("owner_id"))
+    }
+
     @Test fun offlineChatCommandsSurviveReplicaReopenAndReceiptsReconcile() {
         val file = File.createTempFile("chat-offline-", ".db", context.cacheDir).apply { delete() }
         val schema = org.json.JSONObject(context.assets.open("sync-schema.json").bufferedReader().use { it.readText() })
