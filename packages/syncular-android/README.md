@@ -70,6 +70,16 @@ Run instrumentation only on an isolated disposable device:
 ANDROID_SERIAL=<isolated-serial> ./gradlew :syncular-android:connectedDebugAndroidTest
 ```
 
+For a host-only chat subscription regression, build the same pinned core with
+`cargo build --locked -p syncular-ffi --features native-transport` from its `rust/`
+directory, then run `ruby packages/syncular-android/test-chat-subscriptions.rb
+/path/to/rust/target/debug/libsyncular.dylib` from this repository (use `.so` on Linux).
+This calls the real C ABI with the app schema and a disposable SQLite database;
+it makes no transport calls. It reproduces the rejection of combined unrelated
+scope variables, then checks separate owner/room units and durable claim enqueue.
+Each subscription unit must cover a table declaring all its variables. Use
+`subscribeMany` for unrelated scope families, rather than combining them in one unit.
+
 Tests use synthetic databases in the test package and loopback-only transport.
 They cover Hebrew/emoji roundtrip, retained outbox after reopening, command errors,
 credential refusal/provider failure, shutdown with an outstanding header request,

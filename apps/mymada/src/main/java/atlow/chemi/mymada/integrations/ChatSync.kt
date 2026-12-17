@@ -12,7 +12,8 @@ import java.util.UUID
 /** Commands and receipts live in Syncular SQLite, not in notification preferences. */
 internal object ChatSync {
     val spec = ReplicaSpec("chat", "/chat", prepare = ::initialize) { uid ->
-        JSONObject().put("owner_id", uid).put("room_id", "installation:$uid")
+        JSONArray().put(JSONObject().put("owner_id", uid))
+            .put(JSONObject().put("room_id", "installation:$uid"))
     }
 
     fun start(app: Application) = AppSync.start(app, spec.name).addOnSuccessListener { DeviceRegistration.retry(app) }

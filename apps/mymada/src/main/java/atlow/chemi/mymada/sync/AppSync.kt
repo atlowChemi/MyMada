@@ -14,6 +14,7 @@ import atlow.chemi.mymada.integrations.DispatchConfiguration
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import dev.mymada.syncular.SyncReplica
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.Closeable
@@ -24,7 +25,11 @@ import java.util.concurrent.TimeUnit
 /** prepare runs on the serial worker and returns true when it queues follow-up work. */
 internal data class ReplicaSpec(val name: String, val endpoint: String,
     val prepare: (Application, String, SyncReplica) -> Boolean = { _, _, _ -> false },
-    val scopes: (String) -> JSONObject)
+    val units: (String) -> JSONArray) {
+    // Each unit must cover at least one table; unrelated variables are separate units.
+    fun subscribe(replica: SyncReplica, uid: String) =
+        replica.command("subscribeMany", JSONObject().put("units", units(uid)))
+}
 
 internal object AppSync {
     private val executor = Executors.newSingleThreadScheduledExecutor()
@@ -99,7 +104,7 @@ internal object AppSync {
                 JSONObject().put("Authorization", "Bearer $token")
             }, { main.post { observers.filter { it.first == name }.forEach { it.second() } } })
         try {
-            replica.command("subscribe", JSONObject().put("scopes", spec.scopes(user.uid)))
+            spec.subscribe(replica, user.uid)
         } catch (error: Throwable) {
             replica.close()
             throw error
