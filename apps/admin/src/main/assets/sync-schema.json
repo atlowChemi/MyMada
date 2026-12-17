@@ -241,7 +241,8 @@
             "room_id",
             "sent_at",
             "id"
-          ]
+          ],
+          "unique": false
         }
       ]
     },

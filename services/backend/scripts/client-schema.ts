@@ -17,7 +17,10 @@ for (const app of ['mymada', 'admin']) {
       primaryKey,
       columns,
       scopes: scopes.map((scope) => (typeof scope === 'string' ? { pattern: scope } : scope)),
-      ...(indexes ? { indexes } : {}),
+      // Native schema IR requires this field even when the server defaults it.
+      ...(indexes
+        ? { indexes: indexes.map((index) => ({ ...index, unique: index.unique ?? false })) }
+        : {}),
     })),
   };
   const output = JSON.stringify(client, null, 2) + '\n';
