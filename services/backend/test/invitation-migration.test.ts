@@ -10,14 +10,14 @@ await test('invite catalog upgrade preserves grants and default chat access with
   try {
     db.exec('PRAGMA foreign_keys=ON');
     for (const file of readdirSync(directory)
-      .filter((file) => file.endsWith('.sql') && file < '0012')
+      .filter((file) => file.endsWith('.sql') && file < '0011')
       .sort())
       db.exec(readFileSync(`${directory}/${file}`, 'utf8'));
     db.exec(`INSERT INTO users(firebase_uid) VALUES ('existing'),('limited');
       INSERT INTO user_permissions VALUES ('existing','admin_permissions:view'),('existing','admin_permissions:add'),
         ('existing','codes:view'),('existing','codes:approve'),('limited','dispatch:read');`);
     const before = db.prepare('SELECT * FROM user_permissions ORDER BY user_uid,permission').all();
-    db.exec(readFileSync(`${directory}/0012_admin_invite_permission.sql`, 'utf8'));
+    db.exec(readFileSync(`${directory}/0011_admin_invitations.sql`, 'utf8'));
     assert.deepEqual(
       db.prepare('SELECT * FROM user_permissions ORDER BY user_uid,permission').all(),
       before,
@@ -69,8 +69,10 @@ await test('invite catalog upgrade preserves grants and default chat access with
 await test('bootstrap seeds exactly the verified three, audits changes and never restores a later revocation', () => {
   const db = new DatabaseSync(':memory:');
   const directory = `${import.meta.dirname}/../migrations`;
-  const seed = readFileSync(`${directory}/0013_bootstrap_admin_invite.sql`, 'utf8');
-  const identities = [...seed.matchAll(/\('([A-Za-z0-9]{28})','00130000/g)].map((m) => m[1]!);
+  const migration = readFileSync(`${directory}/0011_admin_invitations.sql`, 'utf8');
+  // Replay only the bootstrap DML/temporary table, not the one-time schema creation.
+  const seed = migration.slice(migration.indexOf('-- Exact legacy bootstrap identities'));
+  const identities = [...seed.matchAll(/\('([A-Za-z0-9]{28})','00110000/g)].map((m) => m[1]!);
   assert.equal(identities.length, 3);
   // Independent read-only containment/Auth verification receipt, not an inferred role cohort.
   assert.deepEqual(
@@ -84,7 +86,7 @@ await test('bootstrap seeds exactly the verified three, audits changes and never
   try {
     db.exec('PRAGMA foreign_keys=ON');
     for (const file of readdirSync(directory)
-      .filter((file) => file.endsWith('.sql') && file < '0013')
+      .filter((file) => file.endsWith('.sql') && file < '0011')
       .sort())
       db.exec(readFileSync(`${directory}/${file}`, 'utf8'));
     const add = (uid: string) => {
@@ -95,7 +97,7 @@ await test('bootstrap seeds exactly the verified three, audits changes and never
     };
     for (const uid of [...identities, 'other-existing-admin']) add(uid);
     const before = db.prepare('SELECT * FROM user_permissions ORDER BY user_uid,permission').all();
-    db.exec(seed);
+    db.exec(migration);
     assert.deepEqual(
       db
         .prepare(
@@ -114,7 +116,7 @@ await test('bootstrap seeds exactly the verified three, audits changes and never
       before,
     );
     const audits = db
-      .prepare("SELECT * FROM permission_audit WHERE actor_uid='migration:0013-admin-invite'")
+      .prepare("SELECT * FROM permission_audit WHERE actor_uid='migration:0011-admin-invite'")
       .all();
     assert.equal(audits.length, 3);
     for (const audit of audits) {

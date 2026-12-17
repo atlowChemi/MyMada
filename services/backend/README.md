@@ -127,12 +127,12 @@ other endpoint authorization remain mandatory.
 
 Operator setup (separate from code merge):
 
-- Apply migrations `0011`–`0013` through the normal backend deployment. The catalog
+- Apply migration `0011_admin_invitations.sql` through the normal backend deployment. The catalog
   change preserves existing grants; the bootstrap migration adds invite authority
   only to the three verified legacy UIDs, retaining the view prerequisite and
   recording before/after permission audits with a migration actor. It does not
   create missing identities, restore removed viewing rights, or grant future admins
-  automatically. Verify three `migration:0013-admin-invite` audit receipts after
+  automatically. Verify three `migration:0011-admin-invite` audit receipts after
   the approved production deployment; missing prerequisites/accounts require operator
   review rather than a broad fallback. Replaying the seed cannot restore a later
   revoked grant or overwrite later permission revisions.
