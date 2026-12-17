@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
                         AdminRequestsBackend(application, requireNotNull(session.account()))
                     }, authorized = session.state == LoginState.Ready, users = usersOverride ?: {
                         AdminUsersApi(AdminApi(requireNotNull(session.account())))
-                    }, navigation = session.navigation)
+                    }, navigation = session.navigation, currentUid = session.uid)
                     if (session.state == LoginState.Rechecking) Dialog(onDismissRequest = {},
                         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
                         Surface(shape = MaterialTheme.shapes.medium, modifier = Modifier.testTag("session-rechecking")) {
@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
 internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     requests: (() -> ActivationRequestsBackend)? = null, authorized: Boolean = true,
     users: (() -> AdminUsersBackend)? = null,
-    navigation: AdminNavigation = remember { AdminNavigation() }) {
+    navigation: AdminNavigation = remember { AdminNavigation() }, currentUid: String? = null) {
     val route = navigation.route
     var requestStore by navigation::requests
     var userStore by navigation::users
@@ -193,7 +193,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             if (requestStore != null) {
                 ActivationRequestsScreen(requireNotNull(requestStore), Modifier.padding(padding), authorized = authorized)
             } else if (userStore != null) {
-                AdminUsersScreen(requireNotNull(userStore), Modifier.padding(padding), authorized = authorized)
+                AdminUsersScreen(requireNotNull(userStore), Modifier.padding(padding), authorized = authorized, currentUid = currentUid)
             } else
             Box(Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 contentAlignment = Alignment.Center) {

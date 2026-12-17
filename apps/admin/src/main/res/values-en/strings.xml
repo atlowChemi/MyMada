@@ -73,4 +73,7 @@
     <string name="users_add_prerequisite">Enable the required viewing permission first.</string>
     <string name="users_saving">Please wait for the current operation.</string>
     <string name="users_volunteer_grant">Volunteer access is managed separately.</string>
+    <string name="users_email">Email: %1$s</string>
+    <string name="users_no_email">No email provided</string>
+    <string name="users_you">You</string>
 </resources>

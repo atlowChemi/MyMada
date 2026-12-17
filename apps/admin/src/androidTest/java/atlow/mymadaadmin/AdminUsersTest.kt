@@ -4,6 +4,9 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.text.TextLayoutResult
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.tasks.TaskCompletionSource
@@ -22,6 +25,8 @@ class AdminUsersTest {
     private var saved = setOf("codes:view")
     private var writeError: Exception? = null
     private var actor = "actor"
+    private var email: String? = "admin@example.test"
+    private var displayName: (String) -> String = { "Admin $it" }
     private val names = mutableListOf<String>()
     private var fetch: ((String?) -> Task<AdminUserPage>)? = null
     private val backend = object : AdminUsersBackend {
@@ -30,11 +35,11 @@ class AdminUsersTest {
             fetch?.let { return it(after) }
             val start = after?.toInt() ?: 0
             return Tasks.forResult(AdminUserPage((start until minOf(start + 50, 105)).map {
-                AdminUser("$it", "Admin $it", saved, "revision")
+                AdminUser("$it", displayName("$it"), saved, "revision", email)
             }, if (start < 100) "${start + 50}" else null))
         }
         override fun detail(uid: String) = Tasks.forResult(AdminUserDetail(
-            AdminUser(uid, "Admin $uid", saved, "revision"), actor, grants))
+            AdminUser(uid, displayName(uid), saved, "revision", email), actor, grants))
         override fun rename(name: String): Task<Unit> {
             names += name
             return Tasks.forResult(Unit)
@@ -244,6 +249,53 @@ class AdminUsersTest {
         compose.waitUntil { names.isNotEmpty() }
         compose.onNodeWithTag("grant-codes:view").performScrollTo().assertIsNotEnabled()
         compose.runOnIdle { assertEquals(listOf("Chosen name"), names); assertTrue(writes.isEmpty()) }
+    }
+
+    @Test fun cardsAndDetailsShowContactAndReadableSecondaryIdWithMissingEmailFallback() {
+        compose.onNodeWithTag("AdminUsers").performClick()
+        val emailLabel = compose.activity.getString(R.string.users_email, "admin@example.test")
+        compose.onNodeWithTag("user-email-0", useUnmergedTree = true).assertTextEquals(emailLabel)
+        compose.onNodeWithTag("user-0").performClick()
+        val contact = compose.onNodeWithTag("user-email-0").assertTextEquals(emailLabel).assertIsDisplayed()
+        val id = compose.onNodeWithTag("user-id-0").assertTextEquals("0").assertIsDisplayed()
+        val contactLayouts = mutableListOf<TextLayoutResult>()
+        val idLayouts = mutableListOf<TextLayoutResult>()
+        contact.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(contactLayouts) }
+        id.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(idLayouts) }
+        val idStyle = idLayouts.single().layoutInput.style
+        val contactStyle = contactLayouts.single().layoutInput.style
+        assertTrue("ID must be smaller than contact body text", idStyle.fontSize.value < contactStyle.fontSize.value)
+        assertNotEquals("ID must have a secondary text color", contactStyle.color, idStyle.color)
+        val background = id.captureToImage().toPixelMap()[0, 0]
+        assertTrue("Secondary ID must meet normal-text contrast",
+            androidx.core.graphics.ColorUtils.calculateContrast(idStyle.color.toArgb(), background.toArgb()) >= 4.5)
+        for (missing in listOf(null, "")) {
+            compose.onNodeWithTag("back").performClick()
+            compose.runOnIdle { email = missing }
+            compose.onNodeWithTag("user-0").performClick()
+            compose.onNodeWithTag("user-email-0")
+                .assertTextEquals(compose.activity.getString(R.string.users_no_email)).assertIsDisplayed()
+        }
+    }
+
+    @Test fun signedInAccountMarkerUsesUidEvenWithMatchingNamesAndEmails() {
+        actor = "a"
+        displayName = { "Same name" }
+        fetch = {
+            Tasks.forResult(AdminUserPage(listOf("a", "other").map {
+                AdminUser(it, displayName(it), saved, "revision", email)
+            }, null))
+        }
+        compose.onNodeWithTag("AdminUsers").performClick()
+        val label = compose.activity.getString(R.string.users_you)
+        compose.onNodeWithTag("user-self-a", useUnmergedTree = true).assertTextEquals(label).assertIsDisplayed()
+        compose.onNodeWithTag("user-self-other", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("user-a").performClick()
+        compose.onNodeWithTag("user-self-a").assertTextEquals(label).assertIsDisplayed()
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("user-other").performClick()
+        compose.onNodeWithText("Same name").assertIsDisplayed()
+        compose.onNodeWithText(label).assertDoesNotExist()
     }
 
     @Test fun disabledReasonsFollowAddDeletePossessionAndPrerequisites() {

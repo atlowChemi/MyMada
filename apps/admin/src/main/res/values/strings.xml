@@ -73,4 +73,7 @@
     <string name="users_add_prerequisite">יש להפעיל תחילה את הרשאת הצפייה הנדרשת.</string>
     <string name="users_saving">יש להמתין לסיום הפעולה הנוכחית.</string>
     <string name="users_volunteer_grant">גישת מתנדבים מנוהלת בנפרד.</string>
+    <string name="users_email">דוא״ל: %1$s</string>
+    <string name="users_no_email">לא הוזנה כתובת דוא״ל</string>
+    <string name="users_you">החשבון שלך</string>
 </resources>

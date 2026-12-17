@@ -31,7 +31,8 @@ private val permissionLabels = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, authorized: Boolean = true) {
+internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, authorized: Boolean = true,
+    currentUid: String? = null) {
     val scroll = store.listState
     LaunchedEffect(store, authorized) {
         if (authorized) store.start()
@@ -52,10 +53,7 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                     items(store.rows, key = { it.uid }) { user ->
                         Card(Modifier.fillMaxWidth().testTag("user-${user.uid}").clickable(enabled = authorized) { store.open(user.uid) }) {
                             Column(Modifier.padding(16.dp)) {
-                                Text(user.name ?: stringResource(R.string.users_unnamed), style = MaterialTheme.typography.titleMedium)
-                                user.email?.let { Text(it) }
-                                Text(user.uid, style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                AdminUserIdentity(user, currentUid, MaterialTheme.typography.titleMedium)
                             }
                         }
                     }
@@ -79,8 +77,7 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                 }
             } else LazyColumn {
                 item {
-                    Text(detail.user.name ?: stringResource(R.string.users_unnamed), style = MaterialTheme.typography.titleLarge)
-                    Text(detail.user.uid)
+                    AdminUserIdentity(detail.user, currentUid, MaterialTheme.typography.titleLarge)
                     if (detail.actor == detail.user.uid) Text(stringResource(R.string.users_self))
                 }
                 if (detail.actor == detail.user.uid) item {
@@ -120,4 +117,19 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
             }
         }
     }
+}
+
+@Composable
+private fun AdminUserIdentity(user: AdminUser, currentUid: String?, nameStyle: androidx.compose.ui.text.TextStyle) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(user.name ?: stringResource(R.string.users_unnamed), style = nameStyle, modifier = Modifier.weight(1f))
+        if (user.uid == currentUid) Text(stringResource(R.string.users_you),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.testTag("user-self-${user.uid}"))
+    }
+    Text(user.email?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.users_email, it) }
+        ?: stringResource(R.string.users_no_email), modifier = Modifier.testTag("user-email-${user.uid}"))
+    Text(user.uid, style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("user-id-${user.uid}"))
 }
