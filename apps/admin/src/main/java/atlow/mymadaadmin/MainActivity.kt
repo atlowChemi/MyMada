@@ -127,7 +127,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             title = { Text(stringResource(route?.title ?: R.string.app_name)) },
             navigationIcon = {
                 if (route != null) IconButton(onClick = ::back, modifier = Modifier.testTag("back")) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back),
+                    Icon(painterResource(dev.mymada.ui.R.drawable.ic_back), contentDescription = stringResource(R.string.back),
                         tint = Color.White)
                 }
             },

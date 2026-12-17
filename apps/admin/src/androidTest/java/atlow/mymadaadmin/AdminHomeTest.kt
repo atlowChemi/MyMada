@@ -181,7 +181,7 @@ class AdminHomeTest {
                     val rtl = language == "he"
                     assertEquals(if (rtl) android.view.View.LAYOUT_DIRECTION_RTL else android.view.View.LAYOUT_DIRECTION_LTR,
                         compose.activity.resources.configuration.layoutDirection)
-                    assertTrue(compose.activity.getDrawable(R.drawable.ic_arrow_back)!!.isAutoMirrored)
+                    assertTrue(compose.activity.getDrawable(dev.mymada.ui.R.drawable.ic_back)!!.isAutoMirrored)
                     val width = compose.activity.window.decorView.width
                     assertEquals(rtl, back.center.x > width / 2f)
                     assertEquals(language, manager.applicationLocales[0].toLanguageTag())

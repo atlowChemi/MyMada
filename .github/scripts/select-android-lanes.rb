@@ -95,6 +95,10 @@ def test_lanes(lanes, klass)
 end
 
 def domain(path)
+  return 'back-icon' if %w[
+    packages/ui-android/src/main/res/drawable/ic_back.xml
+    apps/mymada/src/main/res/drawable/ic_back.xml
+  ].include?(path)
   return 'messaging' if path == 'packages/common-android/src/main/java/dev/mymada/common/DeviceRegistration.kt'
   return 'jvm-tests' if path.start_with?('packages/common-android/src/test/')
   return 'typography' if %w[
@@ -166,6 +170,11 @@ def select_lanes(lanes, paths, full_reason: nil)
         selected.concat(owners)
       end
       consumers.concat(tests)
+    elsif domain(path) == 'back-icon'
+      # Compose Moked/ToolsWindow plus its native menus; admin owns its own Back callback.
+      cases = %w[MokedPage UtillitiesAndTools SettingsPage].flat_map { |host| HOST_LANES.fetch(host) } + ['admin-home']
+      selected.concat(lanes.select { |lane| cases.include?(lane.fetch('case')) })
+      consumers.concat(%w[MokedPage UtillitiesAndTools SettingsPage admin])
     elsif (hosts = SOURCE_HOSTS[source])
       cases = hosts.flat_map { |host| HOST_LANES.fetch(host) }.uniq
       return [lanes, "Missing mapped consumer lane for #{path}: full coverage"] unless
@@ -265,6 +274,12 @@ def self_test(lanes)
     chosen = select_lanes(lanes, ["apps/admin/src/main/#{file}"]).first
     check.call(chosen == lanes.select { |lane| lane['case'] == 'admin-home' ||
       (lane['api'] == 37 && BASELINE.include?(lane['case'])) }, "Admin locale/navigation consumer missing: #{file}")
+  end
+  %w[packages/ui-android/src/main/res/drawable/ic_back.xml apps/mymada/src/main/res/drawable/ic_back.xml].each do |file|
+    chosen = select_lanes(lanes, [file]).first
+    cases = %w[MokedPage UtillitiesAndTools SettingsPage].flat_map { |host| HOST_LANES.fetch(host) } + ['admin-home']
+    check.call(chosen == lanes.select { |lane| cases.include?(lane['case']) ||
+      (lane['api'] == 37 && BASELINE.include?(lane['case'])) }, "Shared Back icon consumer missing: #{file}")
   end
   check.call(select_lanes(lanes, ['packages/syncular-android/src/main/java/dev/mymada/syncular/SyncReplica.kt']).first.any? {
     |lane| lane['case'] == 'admin-home' }, 'Native sync runtime must cover its admin consumer')
