@@ -127,10 +127,15 @@ other endpoint authorization remain mandatory.
 
 Operator setup (separate from code merge):
 
-- Apply migrations `0011_admin_invitations.sql` and `0012_admin_invite_permission.sql`
-  through the normal backend deployment. The catalog migration does not grant invite
-  authority to existing or future users; exact bootstrap identities must be handled
-  by the separately reviewed, explicitly targeted bootstrap migration.
+- Apply migrations `0011`–`0013` through the normal backend deployment. The catalog
+  change preserves existing grants; the bootstrap migration adds invite authority
+  only to the three verified legacy UIDs, retaining the view prerequisite and
+  recording before/after permission audits with a migration actor. It does not
+  create missing identities, restore removed viewing rights, or grant future admins
+  automatically. Verify three `migration:0013-admin-invite` audit receipts after
+  the approved production deployment; missing prerequisites/accounts require operator
+  review rather than a broad fallback. Replaying the seed cannot restore a later
+  revoked grant or overwrite later permission revisions.
 - Configure `ADMIN_INVITATION_LINK_URL=https://<backend-host>/admin-invite`, existing
   `ACTIVATION_KEY` and `RESEND_API_KEY`, and the verified mail sender.
 - Configure `ADMIN_APP_SHA256_CERT_FINGERPRINTS` with comma-separated approved
