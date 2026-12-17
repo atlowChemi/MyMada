@@ -15,7 +15,7 @@ permissionRoutes.get('/', async (c) => {
   const after = c.req.query('after');
   if (after !== undefined && (!after.length || after.length > 128)) fail(400, 'invalid_cursor');
   const { results } = await c.env.DB.prepare(
-    `SELECT firebase_uid AS uid, name, permissions_revision AS revision,
+    `SELECT firebase_uid AS uid, name, email, permissions_revision AS revision,
       (SELECT json_group_array(permission) FROM user_permissions WHERE user_uid=users.firebase_uid) AS permissions
      FROM users WHERE firebase_uid > ? AND ${hasGrant}
        AND EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=users.firebase_uid
@@ -23,7 +23,13 @@ permissionRoutes.get('/', async (c) => {
      ORDER BY firebase_uid LIMIT 51`,
   )
     .bind(after ?? '', actor, 'admin_permissions:view', ...adminPermissions)
-    .all<{ uid: string; name: string | null; revision: string; permissions: string }>();
+    .all<{
+      uid: string;
+      name: string | null;
+      email: string | null;
+      revision: string;
+      permissions: string;
+    }>();
   const rows = results
     .slice(0, 50)
     .map((row) => ({ ...row, permissions: JSON.parse(row.permissions) as Permission[] }));
@@ -33,12 +39,18 @@ permissionRoutes.get('/', async (c) => {
 permissionRoutes.get('/:uid', async (c) => {
   await requireGrant(c.env.DB, c.get('uid'), 'admin_permissions:view');
   const row = await c.env.DB.prepare(
-    `SELECT firebase_uid AS uid, name, permissions_revision AS revision,
+    `SELECT firebase_uid AS uid, name, email, permissions_revision AS revision,
       (SELECT json_group_array(permission) FROM user_permissions WHERE user_uid=users.firebase_uid) AS permissions
      FROM users WHERE firebase_uid=? AND ${hasGrant}`,
   )
     .bind(c.req.param('uid'), c.get('uid'), 'admin_permissions:view')
-    .first<{ uid: string; name: string | null; revision: string; permissions: string }>();
+    .first<{
+      uid: string;
+      name: string | null;
+      email: string | null;
+      revision: string;
+      permissions: string;
+    }>();
   if (!row) fail(404, 'user_not_found');
   const { results } = await c.env.DB.prepare(
     'SELECT permission FROM user_permissions WHERE user_uid=?',

@@ -512,6 +512,43 @@ export async function testAccessApi(
       email: null,
     });
     assert.equal((await call('profile-owner', '/admin/codes')).status, 403);
+    assert.equal((await call(null, '/profile', 'PATCH', { name: 'Name' })).status, 401);
+    for (const payload of [
+      { name: '' },
+      { name: 'x'.repeat(201) },
+      { name: 'a\u0000b' },
+      { name: 'Name', uid: 'profile-other' },
+      { name: 'Name', email: 'changed@example.test' },
+      { name: 'Name', permissions: all },
+    ]) {
+      assert.equal((await call('profile-owner', '/profile', 'PATCH', payload)).status, 400);
+    }
+    assert.equal(
+      (await call('profile-owner', '/profile', 'PATCH', { name: '  שם חדש  ' })).status,
+      200,
+    );
+    assert.deepEqual(await (await call('profile-owner', '/profile')).json(), {
+      uid: 'profile-owner',
+      name: 'שם חדש',
+      email: profile.email,
+    });
+    assert.deepEqual(await (await call('profile-other', '/profile')).json(), {
+      uid: 'profile-other',
+      name: null,
+      email: null,
+    });
+    await seed('profile-admin', all);
+    await call('profile-admin', '/profile', 'PATCH', { name: 'Chosen name' });
+    await call('profile-admin', '/admin/session');
+    assert.equal(
+      await db.prepare("SELECT name FROM users WHERE firebase_uid='profile-admin'").first('name'),
+      'Chosen name',
+    );
+    const detail = (await (
+      await call('profile-admin', '/admin/permissions/profile-owner')
+    ).json()) as { name: string; email: string };
+    assert.equal(detail.name, 'שם חדש');
+    assert.equal(detail.email, profile.email);
   });
 
   cases[cases.length] = t.test(
