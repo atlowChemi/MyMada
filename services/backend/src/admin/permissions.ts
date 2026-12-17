@@ -15,7 +15,7 @@ permissionRoutes.get('/', async (c) => {
   const after = c.req.query('after');
   if (after !== undefined && (!after.length || after.length > 128)) fail(400, 'invalid_cursor');
   const { results } = await c.env.DB.prepare(
-    `SELECT firebase_uid AS uid, name, permissions_revision AS revision,
+    `SELECT firebase_uid AS uid, name, email, permissions_revision AS revision,
       (SELECT json_group_array(permission) FROM user_permissions WHERE user_uid=users.firebase_uid) AS permissions
      FROM users WHERE firebase_uid > ? AND ${hasGrant}
        AND EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=users.firebase_uid
@@ -33,7 +33,7 @@ permissionRoutes.get('/', async (c) => {
 permissionRoutes.get('/:uid', async (c) => {
   await requireGrant(c.env.DB, c.get('uid'), 'admin_permissions:view');
   const row = await c.env.DB.prepare(
-    `SELECT firebase_uid AS uid, name, permissions_revision AS revision,
+    `SELECT firebase_uid AS uid, name, email, permissions_revision AS revision,
       (SELECT json_group_array(permission) FROM user_permissions WHERE user_uid=users.firebase_uid) AS permissions
      FROM users WHERE firebase_uid=? AND ${hasGrant}`,
   )

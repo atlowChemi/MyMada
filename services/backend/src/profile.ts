@@ -22,3 +22,13 @@ profile.put('/', async (c) => {
     .run();
   return c.json({ uid: c.get('uid'), name, email });
 });
+
+// Caller-owned display text only: contact email and authority are never patched here.
+profile.patch('/', async (c) => {
+  const body = object(await c.req.json(), ['name']);
+  const name = text(body.name, 200);
+  await c.env.DB.prepare('UPDATE users SET name=? WHERE firebase_uid=?')
+    .bind(name, c.get('uid'))
+    .run();
+  return c.json({ uid: c.get('uid'), name });
+});
