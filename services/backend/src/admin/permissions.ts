@@ -23,7 +23,13 @@ permissionRoutes.get('/', async (c) => {
      ORDER BY firebase_uid LIMIT 51`,
   )
     .bind(after ?? '', actor, 'admin_permissions:view', ...adminPermissions)
-    .all<{ uid: string; name: string | null; revision: string; permissions: string }>();
+    .all<{
+      uid: string;
+      name: string | null;
+      email: string | null;
+      revision: string;
+      permissions: string;
+    }>();
   const rows = results
     .slice(0, 50)
     .map((row) => ({ ...row, permissions: JSON.parse(row.permissions) as Permission[] }));
@@ -38,7 +44,13 @@ permissionRoutes.get('/:uid', async (c) => {
      FROM users WHERE firebase_uid=? AND ${hasGrant}`,
   )
     .bind(c.req.param('uid'), c.get('uid'), 'admin_permissions:view')
-    .first<{ uid: string; name: string | null; revision: string; permissions: string }>();
+    .first<{
+      uid: string;
+      name: string | null;
+      email: string | null;
+      revision: string;
+      permissions: string;
+    }>();
   if (!row) fail(404, 'user_not_found');
   const { results } = await c.env.DB.prepare(
     'SELECT permission FROM user_permissions WHERE user_uid=?',
