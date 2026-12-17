@@ -20,6 +20,7 @@ export async function testInvitations(
     'admin_permissions:view',
     'admin_permissions:add',
     'admin_permissions:delete',
+    'admin_permissions:invite',
   ];
   await db.batch([
     db.prepare('INSERT INTO users(firebase_uid) VALUES (?)').bind(manager),
@@ -200,7 +201,7 @@ export async function testInvitations(
         if (mode === 'grant')
           await db
             .prepare(
-              "DELETE FROM user_permissions WHERE user_uid=? AND permission='admin_permissions:add'",
+              "DELETE FROM user_permissions WHERE user_uid=? AND permission='admin_permissions:invite'",
             )
             .bind(manager)
             .run();
@@ -220,7 +221,7 @@ export async function testInvitations(
         if (mode === 'grant')
           await db
             .prepare(
-              "INSERT INTO user_permissions(user_uid,permission) VALUES (?,'admin_permissions:add')",
+              "INSERT INTO user_permissions(user_uid,permission) VALUES (?,'admin_permissions:invite')",
             )
             .bind(manager)
             .run();
@@ -310,4 +311,58 @@ export async function testInvitations(
       200,
     );
   });
+  await t.test(
+    'invite is separate from add, delegable only when held and protected by view prerequisite',
+    async () => {
+      await db
+        .prepare(
+          "DELETE FROM user_permissions WHERE user_uid=? AND permission='admin_permissions:invite'",
+        )
+        .bind(manager)
+        .run();
+      const body = {
+        id: crypto.randomUUID(),
+        email: 'next@example.test',
+        permissions: ['codes:view'],
+      };
+      assert.equal((await call(manager, '', body)).status, 403);
+      await db
+        .prepare(
+          "INSERT INTO user_permissions(user_uid,permission) VALUES (?,'admin_permissions:invite')",
+        )
+        .bind(manager)
+        .run();
+      await db
+        .prepare(
+          "DELETE FROM user_permissions WHERE user_uid=? AND permission='admin_permissions:add'",
+        )
+        .bind(manager)
+        .run();
+      const row = await create(undefined, ['admin_permissions:view', 'admin_permissions:invite']);
+      assert.equal(
+        (await call(row.recipient, `/${row.id}/accept`, { token: row.token })).status,
+        200,
+      );
+      const session = await mf.dispatchFetch('https://backend/api/admin/session', {
+        headers: { authorization: `Bearer ${await token(row.recipient)}` },
+      });
+      const result = (await session.json()) as { grants: string[] };
+      assert.ok(result.grants.includes('admin_permissions:invite'));
+      await assert.rejects(
+        db
+          .prepare(
+            "DELETE FROM user_permissions WHERE user_uid=? AND permission='admin_permissions:view'",
+          )
+          .bind(row.recipient)
+          .run(),
+        /missing_permission_prerequisite/,
+      );
+      await db
+        .prepare(
+          "INSERT INTO user_permissions(user_uid,permission) VALUES (?,'admin_permissions:add')",
+        )
+        .bind(manager)
+        .run();
+    },
+  );
 }

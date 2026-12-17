@@ -49,7 +49,7 @@ type Invitation = {
 };
 // These predicates are re-evaluated inside every writing transaction, not just before it.
 const authority = `EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=inviter_uid AND permission='admin_permissions:view')
- AND EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=inviter_uid AND permission='admin_permissions:add')
+ AND EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=inviter_uid AND permission='admin_permissions:invite')
  AND NOT EXISTS (SELECT 1 FROM json_each(admin_invitations.permissions) g WHERE NOT EXISTS
    (SELECT 1 FROM user_permissions WHERE user_uid=inviter_uid AND permission=g.value))`;
 const pending = `accepted_at IS NULL AND revoked_at IS NULL AND expires_at>unixepoch('subsec')*1000`;
@@ -120,7 +120,7 @@ invitations.get('/', async (c) => {
 });
 invitations.post('/', async (c) => {
   const actor = c.get('uid');
-  await requireGrant(c.env.DB, actor, 'admin_permissions:view', 'admin_permissions:add');
+  await requireGrant(c.env.DB, actor, 'admin_permissions:view', 'admin_permissions:invite');
   const body = object(await c.req.json(), ['id', 'email', 'permissions']);
   const id = requestId(body.id),
     email = invitationEmail(body.email);
@@ -130,7 +130,13 @@ invitations.post('/', async (c) => {
     grants.some((g) => !adminPermissions.includes(g as (typeof adminPermissions)[number]))
   )
     fail(400, 'invalid_permissions');
-  await requireGrant(c.env.DB, actor, 'admin_permissions:view', 'admin_permissions:add', ...grants);
+  await requireGrant(
+    c.env.DB,
+    actor,
+    'admin_permissions:view',
+    'admin_permissions:invite',
+    ...grants,
+  );
   const old = await c.env.DB.prepare('SELECT * FROM admin_invitations WHERE id=?')
     .bind(id)
     .first<Invitation>();
@@ -160,7 +166,7 @@ invitations.post('/', async (c) => {
       now,
       expires,
       id,
-      JSON.stringify(['admin_permissions:view', 'admin_permissions:add', ...grants]),
+      JSON.stringify(['admin_permissions:view', 'admin_permissions:invite', ...grants]),
       actor,
     ),
     c.env.DB.prepare(`INSERT INTO invitation_emails(request_id,encrypted_payload,created_at,queued_at)
@@ -184,7 +190,7 @@ invitations.post('/', async (c) => {
 });
 invitations.post('/:id/resend', async (c) => {
   const actor = c.get('uid');
-  await requireGrant(c.env.DB, actor, 'admin_permissions:view', 'admin_permissions:add');
+  await requireGrant(c.env.DB, actor, 'admin_permissions:view', 'admin_permissions:invite');
   const id = requestId(c.req.param('id'));
   const op = requestId(object(await c.req.json(), ['id']).id);
   const row = await c.env.DB.prepare('SELECT * FROM admin_invitations WHERE id=?')
@@ -195,7 +201,7 @@ invitations.post('/:id/resend', async (c) => {
     c.env.DB,
     actor,
     'admin_permissions:view',
-    'admin_permissions:add',
+    'admin_permissions:invite',
     ...JSON.parse(row.permissions),
   );
   const previous = await c.env.DB.prepare(
@@ -242,15 +248,23 @@ invitations.post('/:id/resend', async (c) => {
 });
 invitations.post('/:id/revoke', async (c) => {
   const actor = c.get('uid');
-  await requireGrant(c.env.DB, actor, 'admin_permissions:view', 'admin_permissions:delete');
+  await requireGrant(
+    c.env.DB,
+    actor,
+    'admin_permissions:view',
+    'admin_permissions:invite',
+    'admin_permissions:delete',
+  );
   const id = requestId(c.req.param('id'));
   object(await c.req.json(), []);
   await c.env.DB.batch([
     c.env.DB.prepare(`UPDATE admin_invitations SET revoked_at=unixepoch('subsec')*1000
       WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL
       AND EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=? AND permission='admin_permissions:view')
+      AND EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=? AND permission='admin_permissions:invite')
       AND EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=? AND permission='admin_permissions:delete')`).bind(
       id,
+      actor,
       actor,
       actor,
     ),

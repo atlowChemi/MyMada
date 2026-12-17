@@ -94,7 +94,7 @@ privileged endpoint still checks its own live grants.
 ### Admin invitations
 
 `/api/admin/invitations` lists 50-row UID-independent invitation pages for
-`admin_permissions:view`. Creation requires that grant plus `admin_permissions:add`
+`admin_permissions:view`. Creation requires that grant plus `admin_permissions:invite`
 and possession of every selected admin grant. The client supplies a UUID operation
 ID, email and permissions; repeating the same creation is idempotent. No recipient
 Firebase account lookup or creation happens at invitation time. Email normalization
@@ -105,7 +105,7 @@ invitation when the entered local-part spelling differs from Google's verified e
 Invitations last 72 hours. The original inviter can resend up to three times,
 at least 60 seconds apart, using a new UUID operation ID. Resend rotates the
 256-bit token, invalidates the old link and renews expiry; it waits out any active
-delivery lease. Revoke requires view/delete authority and prevents acceptance,
+delivery lease. Revoke requires view/invite/delete authority and prevents acceptance,
 but cannot recall mail already handed to the provider. Only a token hash is stored
 in invitation records. Frozen mail bytes are AES-GCM encrypted in `invitation_emails`,
 using the existing activation key and delivery worker. Provider retries reuse the
@@ -116,7 +116,10 @@ key. Token material stays in the URL fragment and POST body, never list response
 Google/Firebase identity **without requiring prior admin access**. Google sign-in
 can create that identity. Both verified token email and the live account email
 must match; the inviter must still be enabled, not token-revoked since invitation
-issuance, and hold view/add and all offered permissions. Grant checks, single-use
+issuance, and hold view/invite and all offered permissions. The invite grant is
+independent of add (editing existing accounts) and requires view as a prerequisite.
+The existing permission editor can delegate it only when the actor also holds it.
+Grant checks, single-use
 consumption, preserving existing grants and permission auditing commit atomically.
 Self-acceptance is forbidden. Expired/revoked/mismatched/replayed links give a generic
 unavailable response without disclosing recipient records. Admin session and all
