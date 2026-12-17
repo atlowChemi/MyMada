@@ -83,7 +83,8 @@ class AdminInvitationsTest {
         val id = sent.single().first
         compose.onNodeWithTag("invitations-list").performScrollToNode(hasTestTag("invite-revoke-$id"))
         compose.onNodeWithTag("invite-revoke-$id").performClick()
-        compose.onNodeWithText(compose.activity.getString(R.string.invites_revoked)).assertExists()
+        compose.onNode(hasText(compose.activity.getString(R.string.invites_revoked)) and
+            hasAnyAncestor(hasTestTag("invitation-$id"))).assertIsDisplayed()
         compose.onNodeWithTag("invite-resend-$id").assertDoesNotExist()
     }
 
@@ -133,13 +134,21 @@ class AdminInvitationsTest {
             compose.activity.startActivity(Intent(compose.activity, MainActivity::class.java)
                 .setAction(Intent.ACTION_VIEW).setData(uri).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
         }
+        val id = requireNotNull(AdminInvitationLink.parse(uri)).id
+        compose.waitUntil(5_000) {
+            auth.session.invitation?.id == id &&
+                compose.activity.lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED &&
+                compose.activity.hasWindowFocus()
+        }
+        compose.waitForIdle()
     }
     @Test fun newAccountLinkSurvivesLoginAndRecreationWithoutBypassingAdminGate() {
         val acceptance = TaskCompletionSource<Unit>()
         val redeemed = mutableListOf<String>()
+        compose.runOnIdle { auth.session.logout() }
+        compose.waitUntil { auth.session.state == LoginState.SignedOut }
         compose.runOnIdle {
             auth.uploads.clear()
-            auth.account = null
             auth.authorize = { Tasks.forException(AdminApiException(403)) }
             auth.authenticate = {
                 auth.account = AdminAccount("brand-new") { Tasks.forResult("new-bearer") }
