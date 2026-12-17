@@ -127,7 +127,10 @@ other endpoint authorization remain mandatory.
 
 Operator setup (separate from code merge):
 
-- Apply migration `0011_admin_invitations.sql` through the normal backend deployment.
+- Apply migrations `0011_admin_invitations.sql` and `0012_admin_invite_permission.sql`
+  through the normal backend deployment. The catalog migration does not grant invite
+  authority to existing or future users; exact bootstrap identities must be handled
+  by the separately reviewed, explicitly targeted bootstrap migration.
 - Configure `ADMIN_INVITATION_LINK_URL=https://<backend-host>/admin-invite`, existing
   `ACTIVATION_KEY` and `RESEND_API_KEY`, and the verified mail sender.
 - Configure `ADMIN_APP_SHA256_CERT_FINGERPRINTS` with comma-separated approved
