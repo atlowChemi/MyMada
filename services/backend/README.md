@@ -91,6 +91,52 @@ administrative grants with `Cache-Control: no-store`. No administrative grants
 (including a dispatch-only volunteer) returns 403; missing authentication returns 401. This is a login gate, not authorization for subsequent operations: each
 privileged endpoint still checks its own live grants.
 
+### Admin invitations
+
+`/api/admin/invitations` lists 50-row UID-independent invitation pages for
+`admin_permissions:view`. Creation requires that grant plus `admin_permissions:add`
+and possession of every selected admin grant. The client supplies a UUID operation
+ID, email and permissions; repeating the same creation is idempotent. No recipient
+Firebase account lookup or creation happens at invitation time. Email normalization
+trims surrounding whitespace and lowercases the domain only; local-part case, dots
+and plus tags remain distinct. This conservative comparison may require a corrected
+invitation when the entered local-part spelling differs from Google's verified email.
+
+Invitations last 72 hours. The original inviter can resend up to three times,
+at least 60 seconds apart, using a new UUID operation ID. Resend rotates the
+256-bit token, invalidates the old link and renews expiry; it waits out any active
+delivery lease. Revoke requires view/delete authority and prevents acceptance,
+but cannot recall mail already handed to the provider. Only a token hash is stored
+in invitation records. Frozen mail bytes are AES-GCM encrypted in `invitation_emails`,
+using the existing activation key and delivery worker. Provider retries reuse the
+same key/bytes within the existing 23-hour retry window; explicit resend uses a new
+key. Token material stays in the URL fragment and POST body, never list responses.
+
+`POST /api/admin/invitations/:id/accept` accepts `{token}` from an authenticated
+Google/Firebase identity **without requiring prior admin access**. Google sign-in
+can create that identity. Both verified token email and the live account email
+must match; the inviter must still be enabled, not token-revoked since invitation
+issuance, and hold view/add and all offered permissions. Grant checks, single-use
+consumption, preserving existing grants and permission auditing commit atomically.
+Self-acceptance is forbidden. Expired/revoked/mismatched/replayed links give a generic
+unavailable response without disclosing recipient records. Admin session and all
+other endpoint authorization remain mandatory.
+
+Operator setup (separate from code merge):
+
+- Apply migration `0011_admin_invitations.sql` through the normal backend deployment.
+- Configure `ADMIN_INVITATION_LINK_URL=https://<backend-host>/admin-invite`, existing
+  `ACTIVATION_KEY` and `RESEND_API_KEY`, and the verified mail sender.
+- Configure `ADMIN_APP_SHA256_CERT_FINGERPRINTS` with comma-separated approved
+  SHA-256 signing fingerprints for `atlow.mymadaadmin`. Do not substitute a debug
+  signer for the distributed app. The asset-links endpoint retains MyMada's signer.
+- Distribute the approved admin app independently and configure its Firebase
+  Google provider/OAuth signing credentials and backend host. Without the app, the
+  landing page only explains installation and reopening the original email link;
+  it neither redeems invitations nor implements deferred installation/deep links.
+  Verify installed-app routing and new-account sign-in on authorized accounts before
+  claiming end-to-end onboarding acceptance.
+
 ### Admin request history
 
 `GET /api/admin/codes?filter=pending` requires `codes:view` and returns at most 50

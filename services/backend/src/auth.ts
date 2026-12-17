@@ -56,6 +56,13 @@ export async function authenticate(request: Request, config: AuthConfig) {
       return null;
     return {
       actorId: identity.uid,
+      verifiedEmail:
+        identity.email_verified === true &&
+        typeof identity.email === 'string' &&
+        identity.firebase?.sign_in_provider === 'google.com'
+          ? identity.email
+          : null,
+      authTime: identity.auth_time,
       displayName:
         typeof identity.name === 'string' &&
         identity.name.trim().length <= 200 &&

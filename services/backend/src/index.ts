@@ -193,6 +193,22 @@ app.get('/.well-known/assetlinks.json', (context) =>
         ],
       },
     },
+    ...(context.env.ADMIN_APP_SHA256_CERT_FINGERPRINTS?.split(',').filter((value) =>
+      /^(?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$/.test(value.trim()),
+    ).length
+      ? [
+          {
+            relation: ['delegate_permission/common.handle_all_urls'],
+            target: {
+              namespace: 'android_app',
+              package_name: 'atlow.mymadaadmin',
+              sha256_cert_fingerprints: context.env.ADMIN_APP_SHA256_CERT_FINGERPRINTS.split(',')
+                .map((value) => value.trim())
+                .filter((value) => /^(?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$/.test(value)),
+            },
+          },
+        ]
+      : []),
   ]),
 );
 app.get('/api/me', async (context) => {
@@ -215,6 +231,14 @@ app.get('/activate', (c) => {
   c.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
   return c.text(
     'Open this link in MyMada on the installation that requested access, or enter the code from your email. Opening this page does not activate access.',
+  );
+});
+app.get('/admin-invite', (c) => {
+  c.header('Cache-Control', 'no-store');
+  c.header('Referrer-Policy', 'no-referrer');
+  c.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  return c.text(
+    'MyMada Admin invitation / הזמנה לניהול MyMada\nOpen the original email link in the admin app and sign in with the invited Google email. If the app is not installed, ask the inviting administrator for the approved installation, then reopen the original link. This page does not accept invitations or grant access.',
   );
 });
 app.all('*', (context) => sync(context.req.raw, context.env, context.executionCtx));

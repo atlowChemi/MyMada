@@ -1,5 +1,5 @@
 import { authenticatedRoutes, fail, object, text } from '../http.ts';
-import { hasGrant, requireGrant, permissions, type Permission } from '../access.ts';
+import { hasGrant, requireGrant, validatePermissions, type Permission } from '../access.ts';
 import { adminPermissions } from './session.ts';
 
 export const permissionRoutes = authenticatedRoutes();
@@ -76,20 +76,7 @@ permissionRoutes.put('/:uid', async (c) => {
     (typeof body.revision !== 'string' || body.revision.length > 36)
   )
     fail(400, 'invalid_revision');
-  if (
-    !Array.isArray(body.permissions) ||
-    body.permissions.length > permissions.length ||
-    body.permissions.some((p) => !permissions.includes(p)) ||
-    new Set(body.permissions).size !== body.permissions.length
-  )
-    fail(400, 'invalid_permissions');
-  const grants = body.permissions as Permission[];
-  if (
-    (grants.includes('codes:approve') && !grants.includes('codes:view')) ||
-    (grants.some((p) => p === 'admin_permissions:add' || p === 'admin_permissions:delete') &&
-      !grants.includes('admin_permissions:view'))
-  )
-    fail(400, 'missing_permission_prerequisite');
+  const grants = validatePermissions(body.permissions);
   const old = await c.env.DB.prepare(`SELECT permissions_revision,
     (SELECT json_group_array(permission) FROM user_permissions WHERE user_uid=users.firebase_uid) AS grants
     FROM users WHERE firebase_uid=?`)
