@@ -126,8 +126,9 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         TopAppBar(
             title = { Text(stringResource(route?.title ?: R.string.app_name)) },
             navigationIcon = {
-                if (route != null) TextButton(onClick = ::back, modifier = Modifier.testTag("back")) {
-                    Text(stringResource(R.string.back), color = Color.White)
+                if (route != null) IconButton(onClick = ::back, modifier = Modifier.testTag("back")) {
+                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back),
+                        tint = Color.White)
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primary,

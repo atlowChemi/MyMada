@@ -154,6 +154,47 @@ class AdminHomeTest {
         }
     }
 
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 33)
+    @Test fun systemAppLanguagesResolveResourcesAndMirroredBackAfterRecreation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val manager = context.getSystemService(android.app.LocaleManager::class.java)
+        val previous = manager.applicationLocales
+        val supported = requireNotNull(android.app.LocaleConfig(context).supportedLocales)
+        assertEquals(setOf("he", "en"), (0 until supported.size()).map { supported[it].toLanguageTag() }.toSet())
+        try {
+            for ((language, title) in listOf("en" to "Manage users", "he" to "נהל משתמשים")) {
+                compose.runOnUiThread {
+                    manager.applicationLocales = android.os.LocaleList.forLanguageTags(language)
+                }
+                compose.waitUntil(5_000) {
+                    compose.activity.resources.configuration.locales[0].toLanguageTag() == language
+                }
+                compose.onNodeWithTag("AdminUsers").performClick()
+                compose.onNodeWithText(title).assertIsDisplayed()
+                compose.activityRule.scenario.recreate()
+                compose.onNodeWithTag("placeholder").assertIsDisplayed()
+                compose.onNodeWithTag("back").assertHasClickAction()
+                    .assertContentDescriptionEquals(compose.activity.getString(R.string.back))
+                compose.onNodeWithText(compose.activity.getString(R.string.back)).assertDoesNotExist()
+                val back = compose.onNodeWithTag("back").fetchSemanticsNode().boundsInRoot
+                compose.runOnIdle {
+                    val rtl = language == "he"
+                    assertEquals(if (rtl) android.view.View.LAYOUT_DIRECTION_RTL else android.view.View.LAYOUT_DIRECTION_LTR,
+                        compose.activity.resources.configuration.layoutDirection)
+                    assertTrue(compose.activity.getDrawable(R.drawable.ic_arrow_back)!!.isAutoMirrored)
+                    val width = compose.activity.window.decorView.width
+                    assertEquals(rtl, back.center.x > width / 2f)
+                    assertEquals(language, manager.applicationLocales[0].toLanguageTag())
+                    assertEquals(title, compose.activity.getString(R.string.admin_users))
+                }
+                compose.onNodeWithTag("back").performClick()
+                compose.onNodeWithTag("home-grid").assertIsDisplayed()
+            }
+        } finally {
+            compose.runOnUiThread { manager.applicationLocales = previous }
+        }
+    }
+
     private fun screens() = events.filter { it.first == FirebaseAnalytics.Event.SCREEN_VIEW }
         .map { it.second.getString(FirebaseAnalytics.Param.SCREEN_NAME) }
     private fun clicks() = events.filter { it.first == FirebaseAnalytics.Event.SELECT_CONTENT }

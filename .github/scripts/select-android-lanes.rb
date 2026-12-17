@@ -261,6 +261,11 @@ def self_test(lanes)
     check.call(chosen == lanes.select { |lane| lane['case'] == 'admin-home' ||
       (lane['api'] == 37 && BASELINE.include?(lane['case'])) }, "Admin request consumer missing: #{file}")
   end
+  %w[AndroidManifest.xml res/xml/locales_config.xml res/drawable/ic_arrow_back.xml].each do |file|
+    chosen = select_lanes(lanes, ["apps/admin/src/main/#{file}"]).first
+    check.call(chosen == lanes.select { |lane| lane['case'] == 'admin-home' ||
+      (lane['api'] == 37 && BASELINE.include?(lane['case'])) }, "Admin locale/navigation consumer missing: #{file}")
+  end
   check.call(select_lanes(lanes, ['packages/syncular-android/src/main/java/dev/mymada/syncular/SyncReplica.kt']).first.any? {
     |lane| lane['case'] == 'admin-home' }, 'Native sync runtime must cover its admin consumer')
   %w[settings/SettingsContent.kt fragments/SettingsAdvanced.kt].each do |path|
