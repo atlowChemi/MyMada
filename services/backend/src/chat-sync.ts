@@ -3,6 +3,8 @@ import {
   D1ServerStorage,
   ReactionRunner,
   seedMutations,
+  registerRemoteCommand,
+  remoteCommand,
   ValidationRejection,
   pruneReactions,
   pruneCommitLog,
@@ -10,7 +12,9 @@ import {
   type ValidatorRegistry,
   type ReactionPlanner,
   type SyncServerConfig,
+  type CommandMutation,
 } from '@syncular/server';
+import type { RowValue } from '@syncular/core';
 import { HTTPException } from 'hono/http-exception';
 import { applyChatCommand, chatCommand, purgeChat, type ChatCommand } from './chat.ts';
 
@@ -51,6 +55,7 @@ export const chatTables: ServerSchema['tables'] = [
       { name: 'id', type: 'string', nullable: false },
       { name: 'room_id', type: 'string', nullable: false },
       { name: 'text', type: 'string', nullable: false },
+      // installation | admin; imported authors have no authenticated historical UID.
       { name: 'sender_kind', type: 'string', nullable: false },
       { name: 'sender_uid', type: 'string', nullable: true },
       { name: 'sent_at', type: 'integer', nullable: true },
@@ -109,6 +114,33 @@ export const chatReactions: ReactionPlanner = ({ partition, operations }) =>
         }))
     : [];
 
+// Invoked only in-process by the serialized publisher, never registered on HTTP.
+const publishChatRow = registerRemoteCommand(
+  remoteCommand<{
+    table: string;
+    rowId: string;
+    row: Record<string, RowValue> | null;
+  }>('chat.publish'),
+  {
+    authorize: ({ actorId, partition, clientId }) =>
+      actorId === 'chat-publisher' && clientId === 'chat-publisher' && partition === chatPartition,
+    run: async (context, { table, rowId, row }) => {
+      if (!row) return [{ table, op: 'delete', rowId }];
+      const stored = await context.getRow(table, rowId);
+      const mutations: CommandMutation[] = [];
+      if (table === 'chat_message_rows' && stored && stored.room_id !== row.room_id)
+        mutations.push({
+          table,
+          op: 'rescope',
+          values: { ...stored, room_id: row.room_id! },
+        });
+      // Rescope can change only scopes; apply any newer content in the same commit.
+      mutations.push({ table, op: 'upsert', values: row });
+      return mutations;
+    },
+  },
+);
+
 export async function drainChatSync(env: { DB: D1Database }, config: SyncServerConfig) {
   const { storage, schema } = config;
   if (
@@ -116,6 +148,8 @@ export async function drainChatSync(env: { DB: D1Database }, config: SyncServerC
     !(await storage.migrateSchema(compileSchema(schema))).complete
   )
     return;
+  // In-process commands do not perform the wire handshake that seeds used to do.
+  await storage.touchPartition(chatPartition, Date.now(), crypto.randomUUID());
   const internal: SyncServerConfig = {
     ...config,
     resolveScopes: () => ({ owner_id: ['*'], room_id: ['*'] }),
@@ -174,21 +208,16 @@ export async function drainChatSync(env: { DB: D1Database }, config: SyncServerC
     const row = await env.DB.prepare(`SELECT ${table.columns.map((col) => col.name).join(',')}
       FROM ${event.table_name} WHERE id=? AND ${event.table_name === 'chat_rooms' ? 'claimed_at IS NULL' : 'deleted_at IS NULL'}`)
       .bind(event.row_id)
-      .first();
-    await seedMutations(
-      internal,
-      {
-        partition: chatPartition,
-        actorId: 'chat-publisher',
-        clientId: 'chat-publisher',
-        commitId: `projection:${event.seq}`,
-      },
-      [
-        row
-          ? { table: table.name, op: 'upsert', values: row }
-          : { table: table.name, op: 'delete', rowId: event.row_id },
-      ],
+      .first<Record<string, RowValue>>();
+    // A stable event ID makes retry after publication/before outbox deletion a no-op.
+    const published = await publishChatRow.run(
+      { ...internal, partition: chatPartition, actorId: 'chat-publisher' },
+      'chat-publisher',
+      `projection:${event.seq}`,
+      { table: table.name, rowId: event.row_id, row },
     );
+    if (published.kind !== 'command' || published.status === 'rejected')
+      throw new Error('Chat projection rejected');
     await env.DB.prepare('DELETE FROM chat_sync_outbox WHERE seq=?').bind(event.seq).run();
   }
   await pruneReactions({ storage, partition: chatPartition, nowMs: Date.now() });

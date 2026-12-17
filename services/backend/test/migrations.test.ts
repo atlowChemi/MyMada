@@ -1,12 +1,27 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
+
+await test('checked-in migration numbers are unique', async () => {
+  const files = (await readdir(join(import.meta.dirname, '../migrations'))).filter((file) =>
+    file.endsWith('.sql'),
+  );
+  const numbers = files.map((file) => {
+    assert.match(file, /^\d{4}_.+\.sql$/);
+    return Number(file.slice(0, 4));
+  });
+  assert.equal(
+    new Set(numbers).size,
+    numbers.length,
+    `Duplicate migration numbers: ${files.join(', ')}`,
+  );
+});
 
 await test('cf applies pending migrations once and does not record failed migrations', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'mymada-migrations-'));
@@ -36,11 +51,11 @@ await test('cf applies pending migrations once and does not record failed migrat
 
     // A later migration failing must fail deployment, roll back its earlier SQL,
     // and remain pending rather than being marked as successfully applied.
-    const candidate = join(migrations, '0002_failure_probe.sql');
+    const candidate = join(migrations, '9999_failure_probe.sql');
     await writeFile(candidate, 'CREATE TABLE migration_probe (id INTEGER); INVALID SQL;');
     await assert.rejects(run());
     await writeFile(candidate, 'CREATE TABLE migration_probe (id INTEGER);');
-    assert.match((await run()).stdout, /0002_failure_probe\.sql/);
+    assert.match((await run()).stdout, /9999_failure_probe\.sql/);
     assert.deepEqual(JSON.parse((await run()).stdout), []);
   } finally {
     await rm(directory, { recursive: true, force: true });
