@@ -40,8 +40,15 @@ class AdminHomeTest {
             auth = AdminSessionFixture()
             MainActivity.sessionOverride = auth.session
             MainActivity.requestsOverride = { RequestsFixture() }
+            MainActivity.usersOverride = {
+                object : AdminUsersBackend {
+                    override fun page(after: String?) = com.google.android.gms.tasks.Tasks.forResult(AdminUserPage(emptyList(), null))
+                    override fun detail(uid: String) = com.google.android.gms.tasks.Tasks.forException<AdminUserDetail>(AdminApiException(404))
+                    override fun save(user: AdminUser, grants: Set<String>) = com.google.android.gms.tasks.Tasks.forException<Unit>(AdminApiException(403))
+                }
+            }
         }
-        override fun after() { MainActivity.traceOverride = null; MainActivity.sessionOverride = null; MainActivity.requestsOverride = null }
+        override fun after() { MainActivity.traceOverride = null; MainActivity.sessionOverride = null; MainActivity.requestsOverride = null; MainActivity.usersOverride = null }
     }
     @get:Rule val rules: RuleChain = RuleChain.outerRule(trace).around(compose)
 
@@ -79,7 +86,11 @@ class AdminHomeTest {
             compose.onNodeWithTag("home-grid").performScrollToIndex(index)
             assertSharedFont(compose.onNodeWithText(compose.activity.getString(destination.title), useUnmergedTree = true))
             compose.onNodeWithTag(destination.name).assertHasClickAction().performClick()
-            compose.onNodeWithTag(if (destination == AdminDestination.AdminCodes) "requests-screen" else "placeholder").assertIsDisplayed()
+            compose.onNodeWithTag(when (destination) {
+                AdminDestination.AdminCodes -> "requests-screen"
+                AdminDestination.AdminUsers -> "users-screen"
+                else -> "placeholder"
+            }).assertIsDisplayed()
             compose.runOnIdle {
                 assertEquals(destination.name, screens().last())
                 assertEquals(destination.name, clicks().last())
@@ -106,11 +117,11 @@ class AdminHomeTest {
         compose.runOnIdle { assertEquals("LogOut", clicks().last()) }
     }
 
-    @Test fun recreatedPlaceholderRetainsDestinationWithoutReplayingClick() {
+    @Test fun recreatedUsersRetainsDestinationWithoutReplayingClick() {
         compose.onNodeWithTag("AdminUsers").performClick()
-        compose.onNodeWithTag("placeholder").assertIsDisplayed()
+        compose.onNodeWithTag("users-screen").assertIsDisplayed()
         compose.activityRule.scenario.recreate()
-        compose.onNodeWithTag("placeholder").assertIsDisplayed()
+        compose.onNodeWithTag("users-screen").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(listOf("AdminUsers"), clicks())
             assertEquals(listOf("Home", "AdminUsers", "AdminUsers"), screens())
@@ -172,7 +183,7 @@ class AdminHomeTest {
                 compose.onNodeWithTag("AdminUsers").performClick()
                 compose.onNodeWithText(title).assertIsDisplayed()
                 compose.activityRule.scenario.recreate()
-                compose.onNodeWithTag("placeholder").assertIsDisplayed()
+                compose.onNodeWithTag("users-screen").assertIsDisplayed()
                 compose.onNodeWithTag("back").assertHasClickAction()
                     .assertContentDescriptionEquals(compose.activity.getString(R.string.back))
                 compose.onNodeWithText(compose.activity.getString(R.string.back)).assertDoesNotExist()

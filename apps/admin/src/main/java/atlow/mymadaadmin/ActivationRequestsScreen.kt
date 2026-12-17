@@ -5,7 +5,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,8 +36,8 @@ import java.util.Date
 internal fun ActivationRequestsScreen(store: ActivationRequests, modifier: Modifier = Modifier,
     authorized: Boolean = true) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val list = key(store.filter) { rememberLazyListState() }
-    LaunchedEffect(store) { store.refresh() }
+    val list = store.listState
+    LaunchedEffect(store, authorized) { if (authorized) store.start() }
     DisposableEffect(store, lifecycle, authorized) {
         var connection: java.io.Closeable? = null
         fun start() { if (authorized && connection == null) connection = store.observe() }

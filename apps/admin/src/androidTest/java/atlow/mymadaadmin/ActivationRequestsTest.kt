@@ -122,6 +122,31 @@ class ActivationRequestsTest {
         compose.onNodeWithTag("home-grid").assertIsDisplayed()
     }
 
+    @Test fun recreationRetainsFilterScrollAndSelectedDetailForSameSession() {
+        compose.onNodeWithTag("AdminCodes").performClick()
+        compose.onNodeWithTag("filter-rejected").performScrollTo().performClick()
+        compose.onNodeWithTag("requests-list").performScrollToIndex(20)
+        compose.onNodeWithTag("request-20").performClick()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Full request reason 20", substring = true).assertIsDisplayed()
+        for ((orientation, expected) in listOf(
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE to android.content.res.Configuration.ORIENTATION_LANDSCAPE,
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT to android.content.res.Configuration.ORIENTATION_PORTRAIT)) {
+            compose.runOnUiThread { compose.activity.requestedOrientation = orientation }
+            compose.waitUntil(5_000) { compose.activity.resources.configuration.orientation == expected }
+            compose.onNodeWithText("Full request reason 20", substring = true).assertExists()
+        }
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("filter-rejected").assertIsSelected()
+        compose.onNodeWithTag("request-20").assertIsDisplayed()
+        compose.runOnIdle {
+            auth.account = AdminAccount("another") { Tasks.forResult("another") }
+            auth.session.refresh()
+        }
+        compose.onNodeWithTag("home-grid").assertIsDisplayed()
+        compose.onNodeWithTag("request-20").assertDoesNotExist()
+    }
+
     @Test fun detailsLabelFieldsAndDatesAndShowReviewerNameOrLocalizedFallback() {
         backend.details = { backend.row(it, "approved").copy(reviewedAt = 1700000001000, reviewerName = "Reviewer Name") }
         compose.onNodeWithTag("AdminCodes").performClick()

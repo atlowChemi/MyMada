@@ -31,6 +31,7 @@ DOMAIN_LANES = {
   # Shared home cards/layout: Home/ads/About tests and the Settings locale-return
   # flow which clicks Home's Tools tile. Primary platform smoke is added below.
   'home-ui' => /\A(shared-home-ui|home-and-integrations|settings-and-history|admin-home)\z/,
+  'volunteer-backdrop' => /\A(home-and-integrations|integrations-hebrew|navigation-and-compatibility)\z/,
   'admin' => /\Aadmin-home\z/,
   'ui-tests' => /\Ashared-home-ui\z/,
   # Call delivery and audio share settings, permissions, overlays and entry points.
@@ -95,6 +96,11 @@ def test_lanes(lanes, klass)
 end
 
 def domain(path)
+  return 'home-backdrop' if %w[
+    packages/ui-android/src/main/java/dev/mymada/ui/HomeBackdrop.kt
+    apps/mymada/src/main/res/drawable/curve_toolbar_bg.xml
+  ].include?(path)
+  return 'volunteer-backdrop' if path == 'apps/mymada/src/main/java/atlow/chemi/mymada/integrations/VolunteerScreen.kt'
   return 'app-startup' if %w[
     apps/mymada/src/main/java/atlow/chemi/mymada/Applicatio.kt
     apps/mymada/src/main/java/atlow/chemi/mymada/helpers/MyFirebaseMessagingService.kt
@@ -177,6 +183,10 @@ def select_lanes(lanes, paths, full_reason: nil)
         selected.concat(owners)
       end
       consumers.concat(tests)
+    elsif domain(path) == 'home-backdrop'
+      cases = HOST_LANES.fetch('HomePage') + %w[shared-home-ui admin-home integrations-hebrew home-and-integrations navigation-and-compatibility]
+      selected.concat(lanes.select { |lane| cases.include?(lane.fetch('case')) })
+      consumers.concat(%w[HomePage lockPage admin shared-ui])
     elsif domain(path) == 'back-icon'
       # Compose Moked/ToolsWindow plus its native menus; admin owns its own Back callback.
       cases = %w[MokedPage UtillitiesAndTools SettingsPage].flat_map { |host| HOST_LANES.fetch(host) } + ['admin-home']
@@ -271,6 +281,20 @@ def self_test(lanes)
   check.call(select_lanes(lanes, [main + 'integrations/ChatScreen.kt', 'apps/mymada/src/main/res/drawable/unknown.xml']).first == lanes,
     'Known chat consumers must not hide unknown resource changes')
   shared_home = 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
+  backdrop = 'packages/ui-android/src/main/java/dev/mymada/ui/HomeBackdrop.kt'
+  %w[packages/ui-android/src/main/java/dev/mymada/ui/HomeBackdrop.kt apps/mymada/src/main/res/drawable/curve_toolbar_bg.xml].each do |path|
+    chosen = select_lanes(lanes, [path]).first
+    cases = HOST_LANES.fetch('HomePage') + %w[shared-home-ui admin-home integrations-hebrew home-and-integrations navigation-and-compatibility]
+    check.call(chosen == lanes.select { |lane| cases.include?(lane['case']) },
+      "Shared backdrop lost an actual home/volunteer/admin consumer: #{path}")
+  end
+  %w[home/HomeContent.kt integrations/VolunteerScreen.kt].each do |source|
+    chosen = select_lanes(lanes, [main + source]).first
+    check.call((chosen - select_lanes(lanes, [backdrop]).first).empty?,
+      "Backdrop does not cover changed consumer #{source}")
+  end
+  check.call(select_lanes(lanes, [backdrop, 'packages/ui-android/src/main/res/drawable/unknown.xml']).first == lanes,
+    'Backdrop mapping must retain unknown-resource fallback')
   messaging = 'packages/common-android/src/main/java/dev/mymada/common/DeviceRegistration.kt'
   check.call(select_lanes(lanes, [messaging]).first == lanes.reject { |lane| lane['module'] == 'ui-android' },
     'Shared messaging must cover both app consumers, including Application hosts')
@@ -278,10 +302,14 @@ def self_test(lanes)
     'Unknown common business-logic paths retain full fallback')
   check.call(select_lanes(lanes, ['packages/common-android/build.gradle']).first == lanes,
     'Common module configuration retains full fallback')
-  %w[ActivationRequests.kt ActivationRequestsScreen.kt AdminRequestsBackend.kt MainActivity.kt AdminSession.kt].each do |file|
+  %w[ActivationRequests.kt ActivationRequestsScreen.kt AdminRequestsBackend.kt AdminUsers.kt AdminUsersScreen.kt MainActivity.kt AdminSession.kt].each do |file|
     chosen = select_lanes(lanes, ["apps/admin/src/main/java/atlow/mymadaadmin/#{file}"]).first
     check.call(chosen == lanes.select { |lane| lane['case'] == 'admin-home' ||
       (lane['api'] == 37 && BASELINE.include?(lane['case'])) }, "Admin request consumer missing: #{file}")
+    %w[atlow.mymadaadmin.ActivationRequestsTest atlow.mymadaadmin.AdminUsersTest atlow.mymadaadmin.AdminSessionTest].each do |consumer|
+      check.call(chosen.any? { |lane| assigned?(lane, consumer) },
+        "Session-owned navigation consumer missing for #{file}: #{consumer}")
+    end
   end
   %w[AndroidManifest.xml res/xml/locales_config.xml res/drawable/ic_arrow_back.xml].each do |file|
     chosen = select_lanes(lanes, ["apps/admin/src/main/#{file}"]).first

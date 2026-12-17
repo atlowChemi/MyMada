@@ -1,0 +1,140 @@
+package atlow.mymadaadmin
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+
+private val permissionLabels = listOf(
+    "chat:view" to R.string.permission_chat_view,
+    "chat:view_all" to R.string.permission_chat_all,
+    "chat:reply" to R.string.permission_chat_reply,
+    "chat:delete" to R.string.permission_chat_delete,
+    "codes:view" to R.string.permission_codes_view,
+    "codes:approve" to R.string.permission_codes_approve,
+    "admin_permissions:view" to R.string.permission_admin_view,
+    "admin_permissions:add" to R.string.permission_admin_add,
+    "admin_permissions:delete" to R.string.permission_admin_delete,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, authorized: Boolean = true,
+    currentUid: String? = null) {
+    val scroll = store.listState
+    LaunchedEffect(store, authorized) {
+        if (authorized) store.start()
+    }
+    Column(modifier.fillMaxSize().testTag("users-screen").padding(16.dp)) {
+        store.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+        if (store.selected == null) {
+            val refreshLabel = stringResource(R.string.requests_refresh)
+            PullToRefreshBox(isRefreshing = store.refreshing,
+                onRefresh = { if (authorized) store.refresh() },
+                modifier = Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(state = scroll, modifier = Modifier.fillMaxSize().testTag("users-list").semantics {
+                    if (authorized) customActions = listOf(CustomAccessibilityAction(refreshLabel) {
+                        store.refresh()
+                        true
+                    })
+                }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(store.rows, key = { it.uid }) { user ->
+                        Card(Modifier.fillMaxWidth().testTag("user-${user.uid}").clickable(enabled = authorized) { store.open(user.uid) }) {
+                            Column(Modifier.padding(16.dp)) {
+                                AdminUserIdentity(user, currentUid, MaterialTheme.typography.titleMedium)
+                            }
+                        }
+                    }
+                    item {
+                        if (store.loading && !store.refreshing) CircularProgressIndicator(Modifier.testTag("users-loading"))
+                        else if (store.error != null) TextButton(onClick = store::loadMore, enabled = authorized) {
+                            Text(stringResource(R.string.users_retry))
+                        } else {
+                            if (!store.loading && store.rows.isEmpty()) Text(stringResource(R.string.users_empty))
+                            LaunchedEffect(store.rows.size, authorized) { if (authorized) store.loadMore() }
+                        }
+                    }
+                }
+            }
+        } else {
+            if (store.editing) LinearProgressIndicator(Modifier.fillMaxWidth())
+            val detail = store.detail
+            if (detail == null) {
+                TextButton(onClick = { store.selected?.let(store::open) }, enabled = authorized && !store.editing) {
+                    Text(stringResource(R.string.users_retry))
+                }
+            } else LazyColumn {
+                item {
+                    AdminUserIdentity(detail.user, currentUid, MaterialTheme.typography.titleLarge)
+                    if (detail.actor == detail.user.uid) Text(stringResource(R.string.users_self))
+                }
+                if (detail.actor == detail.user.uid) item {
+                    OutlinedTextField(value = store.nameDraft,
+                        onValueChange = { if (it.length <= 200) store.nameDraft = it },
+                        label = { Text(stringResource(R.string.users_name)) }, singleLine = true,
+                        enabled = authorized && !store.editing, modifier = Modifier.fillMaxWidth().testTag("users-name"))
+                    Button(onClick = store::rename, modifier = Modifier.testTag("users-rename"),
+                        enabled = authorized && !store.editing && store.nameDraft.trim().isNotEmpty() &&
+                            store.nameDraft.trim() != detail.user.name) { Text(stringResource(R.string.users_save_name)) }
+                }
+                items(permissionLabels) { (grant, label) ->
+                    val reason = if (!authorized) R.string.login_checking else store.disabledReason(grant)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("grant-$grant")
+                        .toggleable(value = grant in store.draft, enabled = authorized && store.canChange(grant),
+                            role = Role.Checkbox, onValueChange = { store.toggle(grant) }),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Checkbox(checked = grant in store.draft, onCheckedChange = null,
+                            enabled = authorized && store.canChange(grant), modifier = Modifier.testTag("grant-check-$grant"))
+                        Column(Modifier.weight(1f).padding(vertical = 8.dp).testTag("grant-text-$grant")) {
+                            Text(stringResource(label), color = if (reason == null) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontStyle = if (reason == null) androidx.compose.ui.text.font.FontStyle.Normal
+                                    else androidx.compose.ui.text.font.FontStyle.Italic)
+                            reason?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                    }
+                }
+                item {
+                    if (!store.valid) Text(stringResource(R.string.users_prerequisites), color = MaterialTheme.colorScheme.error)
+                    Button(onClick = store::save, modifier = Modifier.testTag("users-save"), enabled = authorized && !store.editing && store.valid &&
+                        store.draft != detail.user.permissions && detail.actor != detail.user.uid) {
+                        Text(stringResource(R.string.users_save))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminUserIdentity(user: AdminUser, currentUid: String?, nameStyle: androidx.compose.ui.text.TextStyle) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(user.name ?: stringResource(R.string.users_unnamed), style = nameStyle, modifier = Modifier.weight(1f))
+        if (user.uid == currentUid) Surface(shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.testTag("user-badge-${user.uid}")) {
+            Text(stringResource(R.string.users_you), style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).testTag("user-self-${user.uid}"))
+        }
+    }
+    Text(user.email?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.users_email, it) }
+        ?: stringResource(R.string.users_no_email), modifier = Modifier.testTag("user-email-${user.uid}"))
+    Text(user.uid, style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("user-id-${user.uid}"))
+}

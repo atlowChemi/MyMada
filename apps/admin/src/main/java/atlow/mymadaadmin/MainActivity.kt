@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,8 +37,23 @@ enum class AdminDestination(val title: Int, val image: Int) {
     LogOut(R.string.logout, R.drawable.logout),
 }
 
+/** Session-owned presentation only; never restored for another identity or after denial. */
+internal class AdminNavigation {
+    var route by mutableStateOf<AdminDestination?>(null)
+    var requests by mutableStateOf<ActivationRequests?>(null)
+    var users by mutableStateOf<AdminUsers?>(null)
+    fun navigate(destination: AdminDestination?) {
+        route = destination
+        requests = null
+        users = null
+    }
+    fun clear() = navigate(null)
+}
+
 class MainActivity : ComponentActivity() {
     private lateinit var session: AdminSession
+    private var retainedSession = false
+    private var leftForeground = false
     private val googleResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val token = runCatching { GoogleSignIn.getSignedInAccountFromIntent(result.data).result.idToken }.getOrNull()
         if (token != null) session.login(token)
@@ -50,6 +64,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         session = sessionOverride ?: AdminFirebase.session(application)
+        retainedSession = lastCustomNonConfigurationInstance === session
         val log: (String, Bundle) -> Unit = traceOverride ?: if (BuildConfig.DEBUG) {
             { event, parameters -> Log.d("AdminAnalytics", "$event $parameters") }
         } else {
@@ -60,7 +75,9 @@ class MainActivity : ComponentActivity() {
                 if (session.state == LoginState.Ready || session.state == LoginState.Rechecking) key(session.uid) {
                     AdminHome(log, session::logout, requestsOverride ?: {
                         AdminRequestsBackend(application, requireNotNull(session.account()))
-                    }, authorized = session.state == LoginState.Ready)
+                    }, authorized = session.state == LoginState.Ready, users = usersOverride ?: {
+                        AdminUsersApi(AdminApi(requireNotNull(session.account())))
+                    }, navigation = session.navigation, currentUid = session.uid)
                     if (session.state == LoginState.Rechecking) Dialog(onDismissRequest = {},
                         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
                         Surface(shape = MaterialTheme.shapes.medium, modifier = Modifier.testTag("session-rechecking")) {
@@ -85,23 +102,40 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        session.refresh()
+        if (!retainedSession || session.account() == null) session.refresh()
+        retainedSession = false
+        leftForeground = false
     }
+
+    override fun onStop() {
+        if (!isChangingConfigurations) leftForeground = true
+        super.onStop()
+    }
+
+    // A deferred rotation after backgrounding must not bypass the foreground recheck.
+    override fun onRetainCustomNonConfigurationInstance(): Any? = if (leftForeground) null else session
 
     companion object {
         // Same injected event-sink pattern as MyMada's SdkAnalytics.
         internal var traceOverride: ((String, Bundle) -> Unit)? = null
         internal var sessionOverride: AdminSession? = null
         internal var requestsOverride: (() -> ActivationRequestsBackend)? = null
+        internal var usersOverride: (() -> AdminUsersBackend)? = null
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
-    requests: (() -> ActivationRequestsBackend)? = null, authorized: Boolean = true) {
-    var route by rememberSaveable { mutableStateOf<AdminDestination?>(null) }
-    var requestStore by remember(route) { mutableStateOf<ActivationRequests?>(null) }
+    requests: (() -> ActivationRequestsBackend)? = null, authorized: Boolean = true,
+    users: (() -> AdminUsersBackend)? = null,
+    navigation: AdminNavigation = remember { AdminNavigation() }, currentUid: String? = null) {
+    val route = navigation.route
+    var requestStore by navigation::requests
+    var userStore by navigation::users
+    if (authorized && route == AdminDestination.AdminUsers && users != null && userStore == null) {
+        userStore = AdminUsers(users())
+    }
     if (authorized && route == AdminDestination.AdminCodes && requests != null && requestStore == null) {
         requestStore = ActivationRequests(requests())
     }
@@ -119,7 +153,9 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_navigation")
             putString(FirebaseAnalytics.Param.ITEM_ID, "Back")
         })
-        if (requestStore?.selected != null) requestStore?.closeDetail() else route = null
+        if (requestStore?.selected != null) requestStore?.closeDetail()
+        else if (userStore?.selected != null) userStore?.close()
+        else navigation.navigate(null)
     }
     BackHandler(enabled = route != null) { back() }
     val topBar: @Composable () -> Unit = {
@@ -136,7 +172,11 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         )
     }
     if (route == null) {
-        HomeLayout(topBar = topBar, gridModifier = Modifier.testTag("home-grid")) {
+        HomeLayout(topBar = topBar, gridModifier = Modifier.testTag("home-grid"), gridBackground = {
+            dev.mymada.ui.HomeBackdrop(primaryColor = MaterialTheme.colorScheme.primary,
+                startColor = Color(0xffd59e9e), horizontalOverflow = 100.dp, topOverflow = 90.dp,
+                modifier = Modifier.testTag("home-backdrop"))
+        }) {
             AdminDestination.entries.forEach { destination ->
                 item(key = destination.name, span = {
                     GridItemSpan(if (destination == AdminDestination.LogOut) maxLineSpan else 1)
@@ -147,7 +187,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
                             putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_home")
                             putString(FirebaseAnalytics.Param.ITEM_ID, destination.name)
                         })
-                        if (destination == AdminDestination.LogOut) logout() else route = destination
+                        if (destination == AdminDestination.LogOut) logout() else navigation.navigate(destination)
                     }
                 }
             }
@@ -156,6 +196,8 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         Scaffold(topBar = topBar) { padding ->
             if (requestStore != null) {
                 ActivationRequestsScreen(requireNotNull(requestStore), Modifier.padding(padding), authorized = authorized)
+            } else if (userStore != null) {
+                AdminUsersScreen(requireNotNull(userStore), Modifier.padding(padding), authorized = authorized, currentUid = currentUid)
             } else
             Box(Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 contentAlignment = Alignment.Center) {

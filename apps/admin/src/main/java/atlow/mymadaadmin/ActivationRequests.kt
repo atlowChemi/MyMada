@@ -28,6 +28,7 @@ internal interface ActivationRequestsBackend {
 
 /** In-memory pages only; generations discard callbacks from old filters/details/accounts. */
 internal class ActivationRequests(private val backend: ActivationRequestsBackend) {
+    var listState = androidx.compose.foundation.lazy.LazyListState(); private set
     var filter by mutableStateOf(RequestFilter.Pending); private set
     var rows by mutableStateOf(emptyList<ActivationRequest>()); private set
     var loading by mutableStateOf(false); private set
@@ -47,7 +48,8 @@ internal class ActivationRequests(private val backend: ActivationRequestsBackend
     private var nextExpiry: Long? = null
     val refreshing: Boolean get() = loading && !started
 
-    fun selectFilter(value: RequestFilter) { filter = value; refresh() }
+    fun start() { if (!started && !loading && error == null) loadMore() }
+    fun selectFilter(value: RequestFilter) { filter = value; listState = androidx.compose.foundation.lazy.LazyListState(); refresh() }
     fun refresh() {
         generation++
         rows = emptyList()

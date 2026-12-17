@@ -10,6 +10,23 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 
 class AdminApiTest {
+    @Test fun userDirectoryAndDetailDecodeEmailWithoutInventingMissingContactData() {
+        val account = AdminAccount("a") { Tasks.forResult("bearer") }
+        val row = org.json.JSONObject("""{"uid":"target","name":"Name","email":"contact@example.test","permissions":["codes:view"],"revision":"r"}""")
+        val backend = AdminUsersApi(AdminApi(account) { url ->
+            val json = if (url.path.endsWith("/target")) org.json.JSONObject(row.toString())
+                .put("actor_uid", "a").put("actor_permissions", org.json.JSONArray().put("admin_permissions:view"))
+            else org.json.JSONObject().put("users", org.json.JSONArray().put(row)).put("next", org.json.JSONObject.NULL)
+            Response(url, 200, json.toString())
+        })
+        assertEquals("contact@example.test", Tasks.await(backend.page(null), 5, TimeUnit.SECONDS).rows.single().email)
+        assertEquals("contact@example.test", Tasks.await(backend.detail("target"), 5, TimeUnit.SECONDS).user.email)
+        row.remove("email")
+        assertNull(Tasks.await(backend.detail("target"), 5, TimeUnit.SECONDS).user.email)
+        row.put("email", org.json.JSONObject.NULL)
+        assertNull(Tasks.await(backend.detail("target"), 5, TimeUnit.SECONDS).user.email)
+    }
+
     @Test fun requestPagesDecodeBeyondTheOldAuthResponseLimitAndPreserveCursorAndErrors() {
         val account = AdminAccount("a") { Tasks.forResult("bearer") }
         val rows = org.json.JSONArray()
