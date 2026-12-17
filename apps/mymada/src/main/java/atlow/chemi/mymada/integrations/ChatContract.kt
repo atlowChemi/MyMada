@@ -1,6 +1,19 @@
 package atlow.chemi.mymada.integrations
 
 object ChatContract {
+    data class Receipt(val kind: String, val result: String?)
+
+    fun initialization(initialId: String, fallbackId: String, legacy: String?,
+                       receipts: Map<String, Receipt>, failures: Set<String>): Pair<String, String>? {
+        if (initialId !in receipts && initialId !in failures)
+            return initialId to if (identity(legacy) == null) "open" else "claim"
+        val initial = receipts[initialId]
+        if (initial?.kind == "claim" && initial.result == "claim_unavailable" &&
+            fallbackId !in receipts && fallbackId !in failures)
+            return fallbackId to "open"
+        return null
+    }
+
     fun text(value: String, multiline: Boolean = false): String {
         val trimmed = value.trim()
         require(trimmed.length in 1..if (multiline) 4000 else 200)

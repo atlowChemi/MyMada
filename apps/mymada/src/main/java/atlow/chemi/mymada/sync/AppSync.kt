@@ -21,8 +21,10 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** Feature registration: transport/lifetime/auth/reconnect are shared, business rules are not. */
-internal data class ReplicaSpec(val name: String, val endpoint: String, val scopes: (String) -> JSONObject)
+/** prepare runs on the serial worker and returns true when it queues follow-up work. */
+internal data class ReplicaSpec(val name: String, val endpoint: String,
+    val prepare: (Application, String, SyncReplica) -> Boolean = { _, _, _ -> false },
+    val scopes: (String) -> JSONObject)
 
 internal object AppSync {
     private val executor = Executors.newSingleThreadScheduledExecutor()
@@ -36,6 +38,21 @@ internal object AppSync {
     private var settingsListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     @Synchronized fun register(spec: ReplicaSpec) { specs[spec.name] = spec }
+
+    /** Persist retry intent before first-time authentication, which may fail while offline. */
+    fun start(app: Application, name: String,
+              initialize: () -> Task<String> = { local(app, name) { uid, _ -> uid } }): Task<String> {
+        remember(app, name)
+        return initialize().addOnSuccessListener { refresh(app) }
+    }
+
+    private fun remember(app: Application, name: String) {
+        val prefs = app.getSharedPreferences("Sync", 0)
+        synchronized(this) {
+            prefs.edit().putStringSet("replicas", prefs.getStringSet("replicas", emptySet())!!.toSet() + name).apply()
+        }
+        schedule(app)
+    }
 
     fun install(app: Application) {
         if (DispatchConfiguration.eligible(app)) schedule(app)
@@ -89,14 +106,16 @@ internal object AppSync {
         }
         return (user.uid to replica).also {
             replicas[name] = it
-            val prefs = app.getSharedPreferences("Sync", 0)
-            prefs.edit().putStringSet("replicas", prefs.getStringSet("replicas", emptySet())!!.toSet() + name).apply()
-            schedule(app)
+            remember(app, name)
         }
     }
 
     fun <T> local(app: Application, name: String, work: (String, SyncReplica) -> T): Task<T> =
-        Tasks.call(executor) { val (uid, replica) = open(app, name); work(uid, replica) }
+        Tasks.call(executor) {
+            val (uid, replica) = open(app, name)
+            synchronized(this) { requireNotNull(specs[name]) }.prepare(app, uid, replica)
+            work(uid, replica)
+        }
 
     fun observe(name: String, listener: () -> Unit): Closeable {
         val entry = name to listener
@@ -114,7 +133,14 @@ internal object AppSync {
             val names = app.getSharedPreferences("Sync", 0).getStringSet("replicas", emptySet())!!.toSet()
             var success = true
             for (name in names) {
-                try { if (!open(app, name).second.sync(foreground)) success = false }
+                try {
+                    val (uid, replica) = open(app, name)
+                    val spec = synchronized(this) { requireNotNull(specs[name]) }
+                    spec.prepare(app, uid, replica)
+                    if (!replica.sync(foreground)) success = false
+                    // Process receipts even when no feature screen is observing this replica.
+                    if (spec.prepare(app, uid, replica) && !replica.sync(foreground)) success = false
+                }
                 catch (_: Exception) { success = false }
             }
             if (!DispatchConfiguration.refresh(app)) success = false

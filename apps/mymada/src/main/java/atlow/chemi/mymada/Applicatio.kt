@@ -28,6 +28,7 @@ class Applicatio : Application() {
         atlow.chemi.mymada.sync.AppSync.register(atlow.chemi.mymada.integrations.AccessSync.spec)
         atlow.chemi.mymada.sync.AppSync.register(atlow.chemi.mymada.integrations.ChatSync.spec)
         atlow.chemi.mymada.sync.AppSync.install(this)
+        atlow.chemi.mymada.integrations.ChatSync.start(this)
         atlow.chemi.mymada.documents.PublicAssets.refresh()
         registerActivityLifecycleCallbacks(LocaleRefresh)
         registerActivityLifecycleCallbacks(DetectionStatus)

@@ -11,8 +11,28 @@ import java.util.UUID
 
 /** Commands and receipts live in Syncular SQLite, not in notification preferences. */
 internal object ChatSync {
-    val spec = ReplicaSpec("chat", "/chat") { uid ->
+    val spec = ReplicaSpec("chat", "/chat", prepare = ::initialize) { uid ->
         JSONObject().put("owner_id", uid).put("room_id", "installation:$uid")
+    }
+
+    fun start(app: Application) = AppSync.start(app, spec.name).addOnSuccessListener { DeviceRegistration.retry(app) }
+
+    private fun initialize(app: Application, uid: String, replica: SyncReplica): Boolean {
+        val preferences = app.getSharedPreferences("ChatInitialization", 0)
+        fun id(key: String) = preferences.getString(key, null) ?: UUID.randomUUID().toString().also {
+            check(preferences.edit().putString(key, it).commit())
+        }
+        val legacy = ChatContract.identity(atlow.chemi.mymada.helpers.MyFirebaseMessagingService.chatIdentity(app))
+        val receipts = rows(replica, "chat_commands").associate {
+            it.getString("id") to ChatContract.Receipt(it.getString("kind"),
+                if (it.isNull("result")) null else it.getString("result"))
+        }
+        // Keep the original UID-keyed operation, including its terminal receipt.
+        // A distinct open operation can only create the authenticated caller's own room.
+        val (id, kind) = ChatContract.initialization(id(uid), id("$uid:open"), legacy, receipts, failures(replica))
+            ?: return false
+        enqueue(replica, listOf(command(uid, kind, if (kind == "claim") legacy else null, id)))
+        return true
     }
 
     internal fun rows(replica: SyncReplica, table: String): List<JSONObject> {
@@ -65,7 +85,10 @@ internal object ChatSync {
     internal fun snapshot(uid: String, rooms: List<JSONObject>, messages: List<JSONObject>,
                           commands: List<JSONObject>, failures: Set<String>): Snapshot {
         val room = rooms.firstOrNull { it.getString("id") == "installation:$uid" }
-        val errors = failures + commands.filter { !it.isNull("result") && it.optString("result") != "accepted" }
+        val errors = failures + commands.filter {
+            !it.isNull("result") && it.optString("result") != "accepted" &&
+                !(it.optString("kind") == "claim" && it.optString("result") == "claim_unavailable")
+        }
             .map { it.getString("id") }
         val accepted = messages.filter { it.getString("room_id") == "installation:$uid" }.map {
             ChatContract.Message(it.getString("id"), when (it.getString("sender_kind")) {
@@ -81,8 +104,7 @@ internal object ChatSync {
             it.getString("kind") == "name" && it.isNull("result") && it.getString("id") !in errors
         }?.getString("name")
         return Snapshot((accepted + pending).distinctBy { it.key },
-            pendingName ?: room?.takeUnless { it.isNull("name") }?.getString("name")
-                ?: if (commands.any { it.getString("kind") == "name" && it.getString("id") in errors }) "" else null,
+            pendingName ?: room?.takeUnless { it.isNull("name") }?.getString("name")?.takeIf { it.isNotBlank() },
             if (pending.isNotEmpty()) false else room?.takeUnless { it.isNull("seen_by_admin") }
                 ?.getInt("seen_by_admin")?.let { it != 0 }, errors)
     }
@@ -91,19 +113,7 @@ internal object ChatSync {
 internal class SyncChatBackend(private val app: Application) : ChatBackend {
     private val reported = mutableSetOf<String>()
     private val order = app.getSharedPreferences("ChatPendingOrder", 0)
-    override fun identity(): Task<String> = AppSync.local(app, ChatSync.spec.name) { uid, replica ->
-        val existing = ChatSync.rows(replica, "chat_commands").map { it.getString("id") }.toSet()
-        val failed = ChatSync.failures(replica)
-        val legacy = ChatContract.identity(atlow.chemi.mymada.helpers.MyFirebaseMessagingService.chatIdentity(app))
-        val kind = if (legacy == null) "open" else "claim"
-        // Stable across process death, including a rejected native commit. Never auto-retry a terminal claim.
-        val preferences = app.getSharedPreferences("ChatInitialization", 0)
-        val id = preferences.getString(uid, null) ?: UUID.randomUUID().toString().also {
-            check(preferences.edit().putString(uid, it).commit())
-        }
-        if (id !in existing && id !in failed) ChatSync.enqueue(replica, listOf(ChatSync.command(uid, kind, legacy, id)))
-        uid
-    }.addOnSuccessListener { DeviceRegistration.retry(app); AppSync.refresh(app) }
+    override fun identity(): Task<String> = ChatSync.start(app)
 
     override fun listen(identity: String, changed: (String, Any?) -> Unit, failed: () -> Unit): () -> Unit {
         var closed = false

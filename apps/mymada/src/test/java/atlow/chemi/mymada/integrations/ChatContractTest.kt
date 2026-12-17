@@ -4,6 +4,30 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatContractTest {
+    @Test fun startupInitializationQueuesOnceAndRetriesTheSameOperationAfterLocalFailure() {
+        val first = ChatContract.initialization("initial", "fallback", "saved-legacy", emptyMap(), emptySet())
+        assertEquals("initial" to "claim", first)
+        // A failed local enqueue leaves no receipt: retry the same persisted UUID.
+        assertEquals(first, ChatContract.initialization("initial", "fallback", "saved-legacy", emptyMap(), emptySet()))
+        for (result in listOf(null, "accepted", "forbidden", "rate_limited", "invalid")) {
+            assertNull(ChatContract.initialization("initial", "fallback", "saved-legacy",
+                mapOf("initial" to ChatContract.Receipt("claim", result)), emptySet()))
+        }
+        assertNull(ChatContract.initialization("initial", "fallback", "saved-legacy", emptyMap(), setOf("initial")))
+        assertEquals("initial" to "open", ChatContract.initialization("initial", "fallback", "", emptyMap(), emptySet()))
+    }
+
+    @Test fun unavailableClaimOnlyQueuesOneSeparateOwnRoomOpen() {
+        val receipts = mapOf("initial" to ChatContract.Receipt("claim", "claim_unavailable"))
+        assertEquals("fallback" to "open",
+            ChatContract.initialization("initial", "fallback", "saved-legacy", receipts, emptySet()))
+        for (result in listOf(null, "accepted", "forbidden", "rate_limited", "invalid")) {
+            assertNull(ChatContract.initialization("initial", "fallback", "saved-legacy",
+                receipts + ("fallback" to ChatContract.Receipt("open", result)), emptySet()))
+        }
+        assertNull(ChatContract.initialization("initial", "fallback", "saved-legacy", receipts, setOf("fallback")))
+    }
+
     @Test fun validatesServerTextBoundsBeforeClearingTheDraft() {
         assertEquals("שלום\nhello", ChatContract.text(" שלום\nhello ", multiline = true))
         assertEquals("Name", ChatContract.text(" Name "))
