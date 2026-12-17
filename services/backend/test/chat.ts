@@ -191,13 +191,28 @@ export async function testChat(
         'forbidden',
       );
       await grant('chat-admin', ['chat:view_all', 'chat:reply', 'chat:delete']);
+      for (const sender_uid of [null, 'admin', 'another-admin'])
+        assert.equal(
+          (
+            await api('chat-admin', '/commands', {
+              id: crypto.randomUUID(),
+              kind: 'reply',
+              room_id: room,
+              text: 'spoofed',
+              sender_uid,
+            })
+          ).status,
+          400,
+        );
       const reply = await command('chat-admin', { kind: 'reply', room_id: room, text: 'reply' });
       assert.equal((await command('chat-reader', deniedReply)).result, 'forbidden');
-      assert.equal(
-        (await DB.prepare('SELECT sender_uid FROM chat_messages WHERE id=?')
+      assert.deepEqual(
+        await DB.prepare(
+          'SELECT sender_kind,sender_uid,legacy_sender,legacy_key FROM chat_messages WHERE id=?',
+        )
           .bind(reply.id)
-          .first())!.sender_uid,
-        'chat-admin',
+          .first(),
+        { sender_kind: 'admin', sender_uid: 'chat-admin', legacy_sender: null, legacy_key: null },
       );
       await DB.prepare(
         "DELETE FROM user_permissions WHERE user_uid='chat-owner' AND permission='chat:view'",
@@ -366,7 +381,147 @@ export async function testChat(
   );
 
   await t.test(
-    'legacy imports preserve unknown authors; atomic first claim, same-UID limit and idempotent reimport',
+    'published history claims rescope atomically over HTTP and sync, without leaking or duplicating history',
+    async () => {
+      for (const transport of ['http', 'sync']) {
+        const identity = `published-${transport}`;
+        const owner = `claim-${transport}`;
+        const legacyRoom = `legacy:${await chatHash(identity)}`;
+        const room = ownRoom(owner);
+        const plan = prepareChatIngestion({
+          [identity]: {
+            Name: 'Published history',
+            a: { sender: identity, msg: 'private installation history', time: 123 },
+            b: { sender: 'admin', msg: 'private admin history' },
+          },
+        });
+        await DB.batch(plan.statements.map((s) => DB.prepare(s.sql).bind(...s.params)));
+        await drain();
+        const original = rows(await pull('chat-admin', { room_id: legacyRoom })).filter(
+          (row) => row[1] === legacyRoom,
+        );
+        assert.equal(original.length, 2, 'history is published before claim');
+        const ids = original.map((row) => String(row[0])).sort();
+        const cursor = await storage.getMaxCommitSeq(chatPartition);
+
+        const claim = { id: crypto.randomUUID(), kind: 'claim', legacy_id: identity };
+        if (transport === 'http') {
+          assert.equal((await command(owner, claim)).result, 'accepted');
+        } else {
+          const result = await wire(owner, [push('chat_commands', { ...claim, owner_id: owner })]);
+          assert.ok(
+            result.some((frame) => frame.type === 'PUSH_RESULT' && frame.status === 'applied'),
+          );
+        }
+        await drain();
+        assert.equal(
+          (await DB.prepare('SELECT result FROM chat_operations WHERE id=?')
+            .bind(claim.id)
+            .first())!.result,
+          'accepted',
+        );
+        const current = rows(await pull(owner, { room_id: room })).filter((row) =>
+          ids.includes(String(row[0])),
+        );
+        assert.deepEqual(
+          current.sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+          original
+            .map((row) => row.map((value, index) => (index === 1 ? room : value)))
+            .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+          'same message IDs, content, historical sender UIDs and times in the new scope',
+        );
+        assert.equal(rows(await pull('chat-admin', { room_id: legacyRoom })).length, 0);
+        const oldDelta = await pull('chat-admin', { room_id: legacyRoom }, cursor);
+        const oldChanges = oldDelta.flatMap((frame) =>
+          frame.type === 'COMMIT' ? frame.changes : [],
+        );
+        for (const id of ids)
+          assert.ok(oldChanges.some((change) => change.rowId === id && change.op === 'delete'));
+        assert.ok(
+          oldChanges.every((change) => change.op === 'delete'),
+          'old scope gets only tombstones',
+        );
+        const newDelta = await pull(owner, { room_id: room }, cursor);
+        const newChanges = newDelta.flatMap((frame) =>
+          frame.type === 'COMMIT' ? frame.changes : [],
+        );
+        for (const id of ids)
+          assert.ok(newChanges.some((change) => change.rowId === id && change.op === 'upsert'));
+        for (const id of ids) {
+          const removed = oldDelta.find(
+            (frame) =>
+              frame.type === 'COMMIT' && frame.changes.some((change) => change.rowId === id),
+          );
+          const added = newDelta.find(
+            (frame) =>
+              frame.type === 'COMMIT' && frame.changes.some((change) => change.rowId === id),
+          );
+          assert.ok(removed?.type === 'COMMIT' && added?.type === 'COMMIT');
+          assert.equal(removed.commitSeq, added.commitSeq, 'scope move is one atomic sync commit');
+        }
+        for (const [uid, scope] of [
+          [owner, legacyRoom],
+          ['claim-intruder', room],
+        ]) {
+          const denied = await pull(uid!, { room_id: scope! });
+          assert.ok(
+            denied.some((frame) => frame.type === 'SUB_START' && frame.status === 'revoked'),
+          );
+          assert.equal(rows(denied).length, 0);
+          assert.ok(denied.every((frame) => frame.type !== 'COMMIT' || frame.changes.length === 0));
+          assert.equal((await api(uid!, `/rooms/${scope}/messages`)).status, 403);
+        }
+        assert.equal(
+          rows(await pull('claim-intruder', { room_id: ownRoom('claim-intruder') })).length,
+          0,
+        );
+        assert.equal((await api('chat-admin', `/rooms/${legacyRoom}/messages`)).status, 403);
+        const visible = await api(owner, `/rooms/${room}/messages`);
+        assert.equal(((await visible.json()) as { messages: unknown[] }).messages.length, 2);
+        assert.equal(
+          (await command(owner, claim)).result,
+          'accepted',
+          'same operation is idempotent',
+        );
+        assert.equal(
+          (
+            await command('claim-intruder', {
+              kind: 'claim',
+              legacy_id: identity,
+            })
+          ).result,
+          'claim_unavailable',
+        );
+        // Delayed duplicate events must read current authority, never move back.
+        await DB.batch(
+          ids.map((id) =>
+            DB.prepare(
+              "INSERT INTO chat_sync_outbox(table_name,row_id) VALUES('chat_messages',?)",
+            ).bind(id),
+          ),
+        );
+        await drain();
+        assert.equal(rows(await pull('chat-admin', { room_id: legacyRoom })).length, 0);
+        assert.deepEqual(
+          rows(await pull(owner, { room_id: room }))
+            .filter((row) => ids.includes(String(row[0])))
+            .map((row) => String(row[0]))
+            .sort(),
+          ids,
+        );
+        assert.equal(
+          (await DB.prepare('SELECT count(*) n FROM chat_messages WHERE room_id=?')
+            .bind(room)
+            .first())!.n,
+          2,
+        );
+        assert.equal((await DB.prepare('SELECT count(*) n FROM chat_sync_outbox').first())!.n, 0);
+      }
+    },
+  );
+
+  await t.test(
+    'legacy imports classify historical admins; atomic first claim, same-UID limit and idempotent reimport',
     async () => {
       const input = {
         retained: {
@@ -374,25 +529,27 @@ export async function testChat(
           SeenByAdmin: false,
           LastSent: 123,
           a: { sender: 'retained', msg: 'old', time: 123 },
-          b: { sender: 'unknown-admin-name', msg: 'history', WhatsApp: true },
+          b: { sender: 'admin', msg: 'history', WhatsApp: true },
         },
         nameOnly: { Name: 'Name only' },
       };
       const plan = prepareChatIngestion(input);
-      assert.deepEqual(plan.summary, { rooms: 2, messages: 2, unknownAuthors: 1, missingTimes: 1 });
+      assert.deepEqual(plan.summary, { rooms: 2, messages: 2, missingTimes: 1 });
       const apply = () =>
         DB.batch(
           plan.statements.map((statement) => DB.prepare(statement.sql).bind(...statement.params)),
         );
       await apply();
       await apply();
-      const unknown = await DB.prepare(
-        "SELECT sender_uid,sent_at,sender_kind,text FROM chat_messages WHERE legacy_key='b'",
-      ).first();
-      assert.deepEqual(unknown, {
+      const historicalAdmin = await DB.prepare(
+        "SELECT sender_uid,sent_at,sender_kind,text FROM chat_messages WHERE legacy_key='b' AND room_id=?",
+      )
+        .bind(`legacy:${await chatHash('retained')}`)
+        .first();
+      assert.deepEqual(historicalAdmin, {
         sender_uid: null,
         sent_at: null,
-        sender_kind: 'legacy_unknown',
+        sender_kind: 'admin',
         text: 'history',
       });
       const results = await Promise.all(
@@ -419,6 +576,12 @@ export async function testChat(
       );
       const own = await api(winner, `/rooms/${ownRoom(winner)}/messages`);
       assert.equal(((await own.json()) as { messages: unknown[] }).messages.length, 2);
+      await drain();
+      assert.ok(
+        rows(await pull(winner, { room_id: ownRoom(winner) })).some(
+          (row) => row[2] === 'history' && row[3] === 'admin' && row[4] === null,
+        ),
+      );
       assert.equal(
         (await DB.prepare('SELECT count(*) n FROM chat_rooms WHERE owner_uid=?')
           .bind(winner)
@@ -446,6 +609,11 @@ export async function testChat(
       assert.throws(() =>
         prepareChatIngestion({ invalid: { a: { sender: 'x', msg: 'x', surprise: true } } }),
       );
+      for (const sender of ['unexpected', 'Admin', '', ' admin '])
+        assert.throws(
+          () => prepareChatIngestion({ retained: { a: { sender, msg: 'history' } } }),
+          /Unknown legacy sender/,
+        );
       const changed = prepareChatIngestion({
         ...input,
         retained: { ...input.retained, Name: 'Changed' },
