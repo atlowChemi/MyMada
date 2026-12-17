@@ -260,7 +260,7 @@ New replies always carry the authenticated administrator's actual UID.
 The chat wire columns remain unchanged with string `sender_kind` (`installation` or `admin`)
 and nullable `sender_uid`; clients must support historical admins without a UID.
 
-Forward migration 0008 reclassifies only the retired sender kind whose original
+Forward migration 0009 reclassifies only the retired sender kind whose original
 sender is `admin`, preserving all message fields, deletion state and import receipts.
 Any other retired-kind row aborts the migration transaction for source review.
 Corrected rows enter the sync outbox; existing replicas converge when it drains.
