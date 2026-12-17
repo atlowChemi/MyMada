@@ -42,6 +42,16 @@ export default defineConfig(({ mode }) => {
         ACTIVATION_LINK_URL: bindings.text(
           env.ACTIVATION_LINK_URL || `${env.BACKEND_URL || 'https://activation.invalid'}/activate`,
         ),
+        ...(env.ADMIN_INVITATION_LINK_URL
+          ? { ADMIN_INVITATION_LINK_URL: bindings.text(env.ADMIN_INVITATION_LINK_URL) }
+          : {}),
+        ...(env.ADMIN_APP_SHA256_CERT_FINGERPRINTS
+          ? {
+              ADMIN_APP_SHA256_CERT_FINGERPRINTS: bindings.text(
+                env.ADMIN_APP_SHA256_CERT_FINGERPRINTS,
+              ),
+            }
+          : {}),
       },
       exports: {
         Coordinator: exports.durableObject({ storage: 'sqlite' }),

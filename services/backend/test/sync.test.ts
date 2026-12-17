@@ -16,6 +16,7 @@ import {
 import { compileSchema, D1ServerStorage } from '@syncular/server';
 import { schema } from '../src/schema.ts';
 import { testAccessApi } from './access.ts';
+import { testInvitations } from './invitations.ts';
 import { testDispatch } from './dispatch.ts';
 import { testDelivery } from './delivery.ts';
 import { testAccessSync } from './access-sync.ts';
@@ -52,6 +53,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
               value: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))),
             },
             RESEND_API_KEY: { type: 'text', value: 'test-resend' },
+            ADMIN_INVITATION_LINK_URL: { type: 'text', value: 'https://backend/admin-invite' },
           },
           manifest: {
             mainModule: 'index.js',
@@ -120,6 +122,8 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
                       localId: uid,
                       validSince: String(revoked.get(uid) ?? 0),
                       disabled: disabled.has(uid),
+                      email: `${uid}@example.test`,
+                      emailVerified: true,
                     },
                   ],
                 },
@@ -169,8 +173,19 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     assert.equal((await storage.migrateSchema(compiled, { maxStatements: 1000 })).complete, true);
     assert.equal((await storage.migrateSchema(compiled)).complete, true);
     await storage.touchPartition('synthetic-v1', 0, 'test-epoch');
-    const token = (sub: string, authTime = Math.floor(Date.now() / 1000) - 60) =>
-      new SignJWT({ auth_time: authTime, name: `Verified ${sub}` })
+    const token = (
+      sub: string,
+      authTime = Math.floor(Date.now() / 1000) - 60,
+      overrides: Record<string, unknown> = {},
+    ) =>
+      new SignJWT({
+        auth_time: authTime,
+        name: `Verified ${sub}`,
+        email: `${sub}@example.test`,
+        email_verified: true,
+        firebase: { sign_in_provider: 'google.com' },
+        ...overrides,
+      })
         .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
         .setSubject(sub)
         .setAudience('test-project')
@@ -225,6 +240,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     assert.equal((await mf.dispatchFetch('https://backend/api/unknown')).status, 404);
     await testAccessSync(t, mf, token);
     await testAccessApi(t, mf, token);
+    await testInvitations(t, mf, token, { disabled, revoked, serviceAccount });
     await testAdminRequests(t, mf, token);
     await testDispatch(t, mf, token);
     await testChat(t, mf, token, serviceAccount);

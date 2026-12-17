@@ -10,10 +10,17 @@ export interface ApiBindings extends AuthConfig {
   ACTIVATION_KEY?: string;
   RESEND_API_KEY?: string;
   ACTIVATION_LINK_URL?: string;
+  ADMIN_INVITATION_LINK_URL?: string;
+  ADMIN_APP_SHA256_CERT_FINGERPRINTS?: string;
 }
 export type ApiEnv = {
   Bindings: ApiBindings;
-  Variables: { uid: string; displayName: string | null };
+  Variables: {
+    uid: string;
+    displayName: string | null;
+    verifiedEmail: string | null;
+    authTime: number;
+  };
 };
 
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -65,6 +72,8 @@ export function authenticatedRoutes() {
     if (!identity) return c.json({ error: 'auth_required' }, 401);
     c.set('uid', identity.actorId);
     c.set('displayName', identity.displayName);
+    c.set('verifiedEmail', identity.verifiedEmail);
+    c.set('authTime', identity.authTime);
     await c.env.DB.prepare('INSERT INTO users(firebase_uid) VALUES (?) ON CONFLICT DO NOTHING')
       .bind(identity.actorId)
       .run();

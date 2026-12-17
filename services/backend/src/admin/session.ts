@@ -8,6 +8,7 @@ export const adminPermissions = [
   'admin_permissions:view',
   'admin_permissions:add',
   'admin_permissions:delete',
+  'admin_permissions:invite',
   'chat:view_all',
   'chat:reply',
   'chat:delete',
