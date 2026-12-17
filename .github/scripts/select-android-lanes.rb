@@ -17,7 +17,7 @@ end
 
 BASELINE = %w[platform-alone].freeze
 DOMAIN_LANES = {
-  'sync' => /\A(integrations-platform|home-and-integrations|integrations-legacy-input|integrations-hebrew|navigation-and-compatibility|chat-theme-alone)\z/,
+  'sync' => /\A(integrations-platform|home-and-integrations|integrations-legacy-input|integrations-hebrew|navigation-and-compatibility|chat-theme-alone|admin-home)\z/,
   'oxygen' => /\A(tools-ui|oxygen-hebrew)\z/,
   # ScoreChoice/ScoreInfoCard serve Apgar and Glasgow; navigation also opens Apgar.
   'scores' => /\A(tools-ui|pulse-audio-compatibility|navigation-and-compatibility)\z/,
@@ -265,6 +265,13 @@ def self_test(lanes)
     'Unknown common business-logic paths retain full fallback')
   check.call(select_lanes(lanes, ['packages/common-android/build.gradle']).first == lanes,
     'Common module configuration retains full fallback')
+  %w[ActivationRequests.kt ActivationRequestsScreen.kt AdminRequestsBackend.kt].each do |file|
+    chosen = select_lanes(lanes, ["apps/admin/src/main/java/atlow/mymadaadmin/#{file}"]).first
+    check.call(chosen == lanes.select { |lane| lane['case'] == 'admin-home' ||
+      (lane['api'] == 37 && BASELINE.include?(lane['case'])) }, "Admin request consumer missing: #{file}")
+  end
+  check.call(select_lanes(lanes, ['packages/syncular-android/src/main/java/dev/mymada/syncular/SyncReplica.kt']).first.any? {
+    |lane| lane['case'] == 'admin-home' }, 'Native sync runtime must cover its admin consumer')
   %w[settings/SettingsContent.kt fragments/SettingsAdvanced.kt].each do |path|
     chosen, why = select_lanes(lanes, [main + path])
     check.call(chosen.map { |lane| lane['case'] }.uniq.sort == HOST_LANES.fetch('SettingsPage').sort &&

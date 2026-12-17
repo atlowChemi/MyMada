@@ -35,7 +35,7 @@ class ChatIntegrationTest {
     @Test fun offlineChatCommandsSurviveReplicaReopenAndReceiptsReconcile() {
         val file = File.createTempFile("chat-offline-", ".db", context.cacheDir).apply { delete() }
         val schema = org.json.JSONObject(context.assets.open("sync-schema.json").bufferedReader().use { it.readText() })
-        assertEquals(3, schema.getInt("version"))
+        assertEquals(4, schema.getInt("version"))
         fun open() = dev.mymada.syncular.SyncReplica(file, schema, "offline-chat",
             org.json.JSONObject().put("baseUrl", "http://127.0.0.1:9"), { null }, {})
         val uid = "fixture-installation"

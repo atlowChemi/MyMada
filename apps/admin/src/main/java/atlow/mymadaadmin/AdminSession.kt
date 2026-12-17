@@ -27,6 +27,7 @@ internal class AdminSession(
         private set
     private var generation = 0
     private var signingIn = false
+    fun account(): AdminAccount? = current()?.takeIf { state == LoginState.Ready && it.uid == uid }
 
     fun signInUnavailable() {
         if (pendingLogout() == null && current() == null) state = LoginState.Unavailable

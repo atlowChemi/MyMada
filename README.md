@@ -76,8 +76,8 @@ Android scheduling are described in [the backend guide](services/backend/README.
 ### Private chat
 
 Chat uses the same silent installation UID and persisted Syncular runtime at `/chat`,
-with schema **3**. The backend must serve v3 before distributing this client; its
-v2 compatibility window continues serving older access replicas. Regenerate
+with schema **4** (including the v3 chat tables). The backend must serve v4 before
+distributing this client; its v2/v3 compatibility window continues serving older replicas. Regenerate
 `apps/mymada/src/main/assets/sync-schema.json` with the backend's
 `scripts/client-schema.ts --write` command when the shared schema changes.
 Queued messages are local optimistic rows; only server receipts establish acceptance.
