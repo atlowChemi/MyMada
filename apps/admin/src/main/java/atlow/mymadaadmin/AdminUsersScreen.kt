@@ -6,12 +6,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 private val permissionLabels = listOf(
@@ -27,6 +31,7 @@ private val permissionLabels = listOf(
     "admin_permissions:delete" to R.string.permission_admin_delete,
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, authorized: Boolean = true) {
     val scroll = rememberLazyListState()
@@ -36,26 +41,35 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
     Column(modifier.fillMaxSize().testTag("users-screen").padding(16.dp)) {
         store.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         if (store.selected == null) {
-            TextButton(onClick = store::refresh, enabled = authorized && !store.loading) {
-                Text(stringResource(R.string.requests_refresh))
-            }
-            if (store.rows.isEmpty() && !store.loading && store.error == null) Text(stringResource(R.string.users_empty))
-            LazyColumn(state = scroll, modifier = Modifier.testTag("users-list"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(store.rows, key = { it.uid }) { user ->
-                    Card(Modifier.fillMaxWidth().testTag("user-${user.uid}").clickable(enabled = authorized) { store.open(user.uid) }) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(user.name ?: stringResource(R.string.users_unnamed), style = MaterialTheme.typography.titleMedium)
-                            Text(user.uid)
-                            Text(permissionLabels.filter { it.first in user.permissions }
-                                .joinToStringLocalized())
+            val refreshLabel = stringResource(R.string.requests_refresh)
+            PullToRefreshBox(isRefreshing = store.refreshing,
+                onRefresh = { if (authorized) store.refresh() },
+                modifier = Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(state = scroll, modifier = Modifier.fillMaxSize().testTag("users-list").semantics {
+                    if (authorized) customActions = listOf(CustomAccessibilityAction(refreshLabel) {
+                        store.refresh()
+                        true
+                    })
+                }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(store.rows, key = { it.uid }) { user ->
+                        Card(Modifier.fillMaxWidth().testTag("user-${user.uid}").clickable(enabled = authorized) { store.open(user.uid) }) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text(user.name ?: stringResource(R.string.users_unnamed), style = MaterialTheme.typography.titleMedium)
+                                Text(user.uid)
+                                Text(permissionLabels.filter { it.first in user.permissions }
+                                    .joinToStringLocalized())
+                            }
                         }
                     }
-                }
-                item {
-                    if (store.loading) CircularProgressIndicator()
-                    else if (store.error != null) TextButton(onClick = store::loadMore, enabled = authorized) {
-                        Text(stringResource(R.string.users_retry))
-                    } else LaunchedEffect(store.rows.size, authorized) { if (authorized) store.loadMore() }
+                    item {
+                        if (store.loading && !store.refreshing) CircularProgressIndicator(Modifier.testTag("users-loading"))
+                        else if (store.error != null) TextButton(onClick = store::loadMore, enabled = authorized) {
+                            Text(stringResource(R.string.users_retry))
+                        } else {
+                            if (!store.loading && store.rows.isEmpty()) Text(stringResource(R.string.users_empty))
+                            LaunchedEffect(store.rows.size, authorized) { if (authorized) store.loadMore() }
+                        }
+                    }
                 }
             }
         } else {

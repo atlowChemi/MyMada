@@ -2,6 +2,8 @@ package atlow.mymadaadmin
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.tasks.TaskCompletionSource
@@ -18,9 +20,11 @@ class AdminUsersTest {
     private var grants = setOf("admin_permissions:view", "admin_permissions:add", "admin_permissions:delete", "codes:view")
     private var saved = setOf("codes:view")
     private var writeError: Exception? = null
+    private var fetch: ((String?) -> Task<AdminUserPage>)? = null
     private val backend = object : AdminUsersBackend {
         override fun page(after: String?): Task<AdminUserPage> {
             calls += after
+            fetch?.let { return it(after) }
             val start = after?.toInt() ?: 0
             return Tasks.forResult(AdminUserPage((start until minOf(start + 50, 105)).map {
                 AdminUser("$it", "Admin $it", saved, "revision")
@@ -108,5 +112,66 @@ class AdminUsersTest {
             store.save()
             assertEquals(setOf("codes:view"), store.draft)
         }
+    }
+
+    @Test fun pullRefreshReplacesPagesAndSeparatesAppendLoading() {
+        compose.onNodeWithTag("AdminUsers").performClick()
+        compose.onNodeWithTag("user-0").assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.requests_refresh)).assertDoesNotExist()
+        val append = TaskCompletionSource<AdminUserPage>()
+        compose.runOnIdle { fetch = { append.task } }
+        compose.onNodeWithTag("users-list").performScrollToIndex(49)
+        compose.waitUntil { "50" in calls }
+        compose.onNodeWithTag("users-loading").assertIsDisplayed()
+        val paged = calls.size
+        pullDown()
+        compose.runOnIdle { assertEquals("A drag within the list only scrolls", paged, calls.size) }
+        compose.onNodeWithTag("users-list").performScrollToIndex(0)
+        val first = TaskCompletionSource<AdminUserPage>()
+        compose.runOnIdle { fetch = { first.task } }
+        pullDown()
+        compose.waitUntil { calls.size == paged + 1 }
+        compose.onNodeWithTag("users-loading").assertDoesNotExist()
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+            .assertCountEquals(1)
+        compose.runOnIdle {
+            assertNull(calls.last())
+            append.setResult(AdminUserPage(listOf(AdminUser("stale", null, emptySet(), "")), null))
+        }
+        compose.onNodeWithTag("user-stale").assertDoesNotExist()
+        compose.runOnIdle {
+            first.setResult(AdminUserPage(listOf(AdminUser("fresh", "Fresh", emptySet(), "")), null))
+        }
+        compose.onNodeWithTag("user-fresh").assertIsDisplayed()
+        compose.onNodeWithTag("user-0").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(paged + 1, calls.size) }
+    }
+
+    @Test fun emptyAndFailedListsSupportPullAndNamedAccessibleRefresh() {
+        fetch = { Tasks.forResult(AdminUserPage(emptyList(), null)) }
+        compose.onNodeWithTag("AdminUsers").performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.users_empty)).assertIsDisplayed()
+        compose.runOnIdle { fetch = { Tasks.forException(IllegalStateException("offline")) } }
+        pullDown()
+        compose.onNodeWithText(compose.activity.getString(R.string.requests_failed)).assertIsDisplayed()
+        compose.runOnIdle {
+            fetch = { Tasks.forResult(AdminUserPage(listOf(AdminUser("recovered", null, emptySet(), "")), null)) }
+        }
+        pullDown()
+        compose.onNodeWithTag("user-recovered").assertIsDisplayed()
+        val before = calls.size
+        val actions = compose.onNodeWithTag("users-list").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        compose.runOnIdle {
+            assertTrue(actions.single { it.label == compose.activity.getString(R.string.requests_refresh) }.action())
+        }
+        compose.runOnIdle { assertEquals(before + 1, calls.size) }
+    }
+
+    private fun pullDown() {
+        compose.onNodeWithTag("users-list").performTouchInput {
+            swipe(start = androidx.compose.ui.geometry.Offset(centerX, height * .1f),
+                end = androidx.compose.ui.geometry.Offset(centerX, height * .9f), durationMillis = 600)
+        }
+        compose.waitForIdle()
     }
 }

@@ -53,6 +53,7 @@ internal class AdminUsers(private val backend: AdminUsersBackend) {
     private var started = false
     private var generation = 0
     private var detailGeneration = 0
+    val refreshing: Boolean get() = loading && !started
 
     fun refresh() {
         generation++; loading = false; rows = emptyList(); next = null; started = false
