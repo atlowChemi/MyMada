@@ -53,6 +53,7 @@ internal class AdminNavigation {
 class MainActivity : ComponentActivity() {
     private lateinit var session: AdminSession
     private var retainedSession = false
+    private var leftForeground = false
     private val googleResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val token = runCatching { GoogleSignIn.getSignedInAccountFromIntent(result.data).result.idToken }.getOrNull()
         if (token != null) session.login(token)
@@ -103,9 +104,16 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         if (!retainedSession || session.account() == null) session.refresh()
         retainedSession = false
+        leftForeground = false
     }
 
-    override fun onRetainCustomNonConfigurationInstance(): Any = session
+    override fun onStop() {
+        if (!isChangingConfigurations) leftForeground = true
+        super.onStop()
+    }
+
+    // A deferred rotation after backgrounding must not bypass the foreground recheck.
+    override fun onRetainCustomNonConfigurationInstance(): Any? = if (leftForeground) null else session
 
     companion object {
         // Same injected event-sink pattern as MyMada's SdkAnalytics.

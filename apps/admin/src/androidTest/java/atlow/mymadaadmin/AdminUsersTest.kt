@@ -201,6 +201,10 @@ class AdminUsersTest {
         compose.runOnIdle { assertEquals(0, checks) }
         compose.onNodeWithTag("back").performClick()
         compose.onNodeWithTag("user-20").assertIsDisplayed()
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        compose.runOnIdle { assertTrue("Foreground entry still rechecks authority", checks > 0) }
+        compose.onNodeWithTag("user-20").assertIsDisplayed()
         compose.runOnIdle {
             auth.authorize = { Tasks.forException(AdminApiException(403)) }
             auth.session.refresh()
