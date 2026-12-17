@@ -1,0 +1,150 @@
+package atlow.mymadaadmin
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.TaskCompletionSource
+import com.google.android.gms.tasks.Tasks
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import java.io.Closeable
+
+internal class RequestsFixture : ActivationRequestsBackend {
+    val calls = mutableListOf<Pair<RequestFilter, String?>>()
+    val decisions = mutableListOf<Pair<String, String>>()
+    var changed: ((Long?, Boolean) -> Unit)? = null
+    var canApprove = true
+    var fetch: (RequestFilter, String?) -> Task<RequestPage> = { filter, after ->
+        val start = after?.toInt() ?: 0
+        Tasks.forResult(RequestPage((start until minOf(start + 50, 105)).map {
+            row("$it", filter.wire.takeUnless { it == "all" } ?: "pending")
+        }, if (start < 100) "${start + 50}" else null, 1))
+    }
+    fun row(id: String, state: String = "pending") = ActivationRequest(id, "Requester $id",
+        "$id@example.test", "Full request reason $id", state, 1700000000000, canApprove = canApprove)
+    override fun page(filter: RequestFilter, after: String?): Task<RequestPage> {
+        calls += filter to after
+        return fetch(filter, after)
+    }
+    override fun detail(id: String) = Tasks.forResult(row(id))
+    override fun review(id: String, decision: String, reason: String): Task<ActivationRequest> {
+        decisions += decision to reason
+        return Tasks.forResult(row(id, decision).copy(canApprove = false))
+    }
+    override fun observe(changed: (Long?, Boolean) -> Unit): Closeable {
+        this.changed = changed
+        return Closeable { this.changed = null }
+    }
+}
+
+class ActivationRequestsTest {
+    private lateinit var backend: RequestsFixture
+    private val compose = createAndroidComposeRule<MainActivity>()
+    private val fixture = object : ExternalResource() {
+        override fun before() {
+            backend = RequestsFixture()
+            MainActivity.sessionOverride = AdminSessionFixture().session
+            MainActivity.traceOverride = { _, _ -> }
+            MainActivity.requestsOverride = { backend }
+        }
+        override fun after() {
+            MainActivity.requestsOverride = null
+            MainActivity.sessionOverride = null
+            MainActivity.traceOverride = null
+        }
+    }
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(fixture).around(compose)
+
+    @Test fun pendingDefaultLoadsOnlyNearEndAndFiltersResetTheCursor() {
+        compose.onNodeWithTag("AdminCodes").performClick()
+        compose.onNodeWithTag("filter-pending").assertIsSelected()
+        compose.onNodeWithTag("request-0").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf(RequestFilter.Pending to null), backend.calls) }
+        compose.onNodeWithTag("requests-list").performScrollToIndex(47)
+        compose.waitUntil { backend.calls.any { it.second == "50" } }
+        compose.onNodeWithTag("requests-list").performScrollToIndex(99)
+        compose.waitUntil { backend.calls.any { it.second == "100" } }
+        compose.onNodeWithTag("requests-list").performScrollToIndex(104)
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(3, backend.calls.size) }
+        compose.onNodeWithTag("filter-rejected").performScrollTo().performClick()
+        compose.onNodeWithTag("filter-rejected").assertIsSelected()
+        compose.onNodeWithTag("request-0").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(RequestFilter.Rejected to null, backend.calls.last()) }
+    }
+
+    @Test fun detailsReviewConfirmationAndReadOnlyPermissions() {
+        compose.onNodeWithTag("AdminCodes").performClick()
+        compose.onNodeWithTag("request-0").performClick()
+        compose.onNodeWithText("Full request reason 0").assertIsDisplayed()
+        compose.onNodeWithTag("review-reason").performScrollTo().performTextInput("Checked")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.onNodeWithTag("approve").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(backend.decisions.isEmpty()) }
+        compose.onNodeWithTag("confirm-review").performClick()
+        compose.waitUntil { backend.decisions.size == 1 }
+        compose.onNodeWithTag("approve").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals("approved" to "Checked", backend.decisions.single())
+            backend.canApprove = false
+        }
+        compose.onNodeWithTag("requests-list-back").performClick()
+        compose.onNodeWithTag("request-0").performClick()
+        compose.onNodeWithTag("approve").assertDoesNotExist()
+        compose.onNodeWithTag("reject").assertDoesNotExist()
+    }
+
+    @Test fun pageErrorsRetryAndLiveChangesRefreshWithoutDownloadingHistory() {
+        backend.fetch = { _, _ -> Tasks.forException(IllegalStateException("offline")) }
+        compose.onNodeWithTag("AdminCodes").performClick()
+        compose.onNodeWithTag("requests-retry").assertIsDisplayed()
+        compose.runOnIdle {
+            backend.fetch = { _, _ -> Tasks.forResult(RequestPage(listOf(backend.row("only")), null, 4)) }
+        }
+        compose.onNodeWithTag("requests-retry").performClick()
+        compose.onNodeWithTag("request-only").assertIsDisplayed()
+        compose.runOnIdle {
+            backend.fetch = { _, _ -> Tasks.forResult(RequestPage(listOf(backend.row("new")), null, 5)) }
+            backend.changed!!(5, true)
+        }
+        compose.onNodeWithTag("request-new").assertIsDisplayed()
+        compose.onNodeWithTag("request-only").assertDoesNotExist()
+    }
+
+    @Test fun oldFilterCallbacksAreIgnoredAndStaleCursorsRestart() {
+        val pending = TaskCompletionSource<RequestPage>()
+        val fake = RequestsFixture()
+        val store = ActivationRequests(fake)
+        main {
+            fake.fetch = { _, _ -> pending.task }
+            store.refresh()
+            fake.fetch = { _, _ -> Tasks.forResult(RequestPage(listOf(fake.row("rejected", "rejected")), null, 3)) }
+            store.selectFilter(RequestFilter.Rejected)
+        }
+        main { pending.setResult(RequestPage(listOf(fake.row("stale")), "50", 1)) }
+        main {
+            assertEquals(listOf("rejected"), store.rows.map { it.id })
+            fake.fetch = { _, after ->
+                if (after != null) Tasks.forException(AdminApiException(409))
+                else Tasks.forResult(RequestPage(listOf(fake.row("fresh")), "next", 4))
+            }
+            store.selectFilter(RequestFilter.All)
+        }
+        main { store.loadMore() }
+        main {
+            assertEquals(listOf("fresh"), store.rows.map { it.id })
+            assertEquals(RequestFilter.All to null, fake.calls.last())
+            fake.canApprove = false
+            store.openDetail("fresh")
+        }
+        main { store.review("approved", ""); assertTrue(fake.decisions.isEmpty()) }
+    }
+    private fun main(block: () -> Unit) {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(block)
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+    }
+}

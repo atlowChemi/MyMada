@@ -103,16 +103,45 @@ class DayNightSettingsTest {
                 assertEquals(23, preferences.getInt("nightStart", -1))
                 compose.onNodeWithTag("nightStart").performScrollTo().performClick()
                 tapHour(7)
-                val metrics = context.resources.displayMetrics
+                // Compose idle does not establish the native dialog's input focus or
+                // screen position. Derive the outside tap from its actual window.
+                val bounds = android.graphics.Rect()
+                compose.waitUntil(5_000) {
+                    var ready = false
+                    scenario.onActivity { activity ->
+                        val decor = activity.supportFragmentManager.fragments
+                            .filterIsInstance<SettingsAmpm>().singleOrNull()
+                            ?.childFragmentManager?.findFragmentByTag("nightStart")
+                            .let { it as? HourPickerDialog }
+                            ?.dialog?.window?.decorView
+                        if (decor != null && decor.hasWindowFocus() && !decor.isLayoutRequested) {
+                            val location = IntArray(2)
+                            decor.getLocationOnScreen(location)
+                            bounds.set(location[0], location[1],
+                                location[0] + decor.width, location[1] + decor.height)
+                            ready = bounds.left > 0 && bounds.height() > 0
+                        }
+                    }
+                    ready
+                }
                 val downTime = android.os.SystemClock.uptimeMillis()
                 for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
                     val event = android.view.MotionEvent.obtain(downTime, android.os.SystemClock.uptimeMillis(),
-                        action, 16 * metrics.density, metrics.heightPixels / 2f, 0)
+                        action, bounds.left / 2f, bounds.exactCenterY(), 0)
                     event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
                     // API24 may lose the input target when this gesture dismisses the window.
                     // Assert the resulting dismissal and unchanged preference below.
                     try { instrumentation.uiAutomation.injectInputEvent(event, true) }
                     finally { event.recycle() }
+                }
+                compose.waitUntil(5_000) {
+                    var dismissed = false
+                    scenario.onActivity { activity ->
+                        dismissed = activity.hasWindowFocus() &&
+                            activity.supportFragmentManager.fragments.filterIsInstance<SettingsAmpm>()
+                                .single().childFragmentManager.findFragmentByTag("nightStart") == null
+                    }
+                    dismissed
                 }
                 compose.onNodeWithTag("hour-picker").assertDoesNotExist()
                 assertEquals("Outside dismissal must not save", 23, preferences.getInt("nightStart", -1))

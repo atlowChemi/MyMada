@@ -30,7 +30,7 @@ internal class AdminApi(
     fun register(id: String, token: String) = call("PUT", "/api/devices/$id", JSONObject().put("token", token))
     fun revoke(id: String) = call("DELETE", "/api/devices/$id")
 
-    private fun call(method: String, path: String, body: JSONObject? = null): Task<JSONObject> = Tasks.call(executor) {
+    internal fun call(method: String, path: String, body: JSONObject? = null): Task<JSONObject> = Tasks.call(executor) {
         for (refresh in listOf(false, true)) {
             // account is captured, including forced refresh; never use FirebaseAuth.currentUser here.
             val bearer = Tasks.await(account.bearer(refresh), 30, TimeUnit.SECONDS)
@@ -53,14 +53,14 @@ internal class AdminApi(
                 val bytes = connection.inputStream.use { input ->
                     val output = java.io.ByteArrayOutputStream()
                     val buffer = ByteArray(8192)
-                    while (output.size() <= 8192) {
+                    while (output.size() <= 512 * 1024) {
                         val count = input.read(buffer)
                         if (count == -1) break
                         output.write(buffer, 0, count)
                     }
                     output.toByteArray()
                 }
-                require(bytes.size <= 8192)
+                require(bytes.size <= 512 * 1024)
                 return@call if (bytes.isEmpty()) JSONObject() else JSONObject(String(bytes, Charsets.UTF_8))
             } finally { connection.disconnect() }
         }

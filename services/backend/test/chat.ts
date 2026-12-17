@@ -13,7 +13,8 @@ import {
   type RequestFrame,
   type RowValue,
 } from '@syncular/core';
-import { schema } from '../src/schema.ts';
+// Keep exercising the already-shipped chat wire version against the current server.
+import { chatSchema as schema } from '../src/schema.ts';
 import { chatPartition } from '../src/chat-sync.ts';
 import { applyChatCommand, chatHash, ownRoom, purgeChat } from '../src/chat.ts';
 import { prepareChatIngestion } from '../scripts/prepare-chat-ingestion.ts';

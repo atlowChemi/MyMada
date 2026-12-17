@@ -56,7 +56,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(typography = AppTypography, colorScheme = lightColorScheme(primary = Color(0xffbf1616))) {
                 if (session.state == LoginState.Ready) key(session.uid) {
-                    AdminHome(log, session::logout)
+                    AdminHome(log, session::logout, requestsOverride ?: {
+                        AdminRequestsBackend(application, requireNotNull(session.account()))
+                    })
                 } else LoginScreen(session) {
                     val google = GoogleSignIn.getClient(this,
                         GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
@@ -78,12 +80,14 @@ class MainActivity : ComponentActivity() {
         // Same injected event-sink pattern as MyMada's SdkAnalytics.
         internal var traceOverride: ((String, Bundle) -> Unit)? = null
         internal var sessionOverride: AdminSession? = null
+        internal var requestsOverride: (() -> ActivationRequestsBackend)? = null
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {}) {
+internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
+    requests: (() -> ActivationRequestsBackend)? = null) {
     var route by rememberSaveable { mutableStateOf<AdminDestination?>(null) }
     val page = route?.name ?: "Home"
     // Explicit screen_view contract: initial entry, navigation, Back and recreated view.
@@ -133,6 +137,10 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {}) {
         }
     } else {
         Scaffold(topBar = topBar) { padding ->
+            if (route == AdminDestination.AdminCodes && requests != null) {
+                val store = remember { ActivationRequests(requests()) }
+                ActivationRequestsScreen(store, Modifier.padding(padding))
+            } else
             Box(Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.not_implemented), modifier = Modifier.testTag("placeholder"))
