@@ -30,7 +30,6 @@ export function prepareChatIngestion(input: unknown, now = Date.now()) {
   const statements: { sql: string; params: SQLInputValue[] }[] = [];
   let rooms = 0,
     messages = 0,
-    unknownAuthors = 0,
     missingTimes = 0;
   const remember = (id: string, values: SQLInputValue[]) =>
     statements.push({
@@ -84,8 +83,11 @@ export function prepareChatIngestion(input: unknown, now = Date.now()) {
         'Unknown legacy WhatsApp flag',
       );
       const time = timestamp(message.time);
-      const kind = message.sender === identity ? 'installation' : 'legacy_unknown';
-      if (kind === 'legacy_unknown') unknownAuthors++;
+      assert.ok(
+        message.sender === identity || message.sender === 'admin',
+        'Unknown legacy sender; review before import',
+      );
+      const kind = message.sender === identity ? 'installation' : 'admin';
       if (time === null) missingTimes++;
       const id = `legacy:${hash(JSON.stringify([identity, key]))}`;
       const values: SQLInputValue[] = [id, roomId, message.msg, kind, time, message.sender, key];
@@ -94,11 +96,16 @@ export function prepareChatIngestion(input: unknown, now = Date.now()) {
           SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM chat_import_records WHERE id=?)`,
         params: [...values, id],
       });
-      remember(id, values);
+      // Preserve 0007 receipt encoding, including receipts for already-purged rows.
+      // This is a hash format only, never a persisted or replicated sender kind.
+      remember(
+        id,
+        values.map((value, index) => (index === 3 && kind === 'admin' ? 'legacy_unknown' : value)),
+      );
       messages++;
     }
   }
-  return { statements, summary: { rooms, messages, unknownAuthors, missingTimes } };
+  return { statements, summary: { rooms, messages, missingTimes } };
 }
 
 if (import.meta.main) {

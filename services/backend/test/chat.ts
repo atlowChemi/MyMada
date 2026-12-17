@@ -190,13 +190,28 @@ export async function testChat(
         'forbidden',
       );
       await grant('chat-admin', ['chat:view_all', 'chat:reply', 'chat:delete']);
+      for (const sender_uid of [null, 'admin', 'another-admin'])
+        assert.equal(
+          (
+            await api('chat-admin', '/commands', {
+              id: crypto.randomUUID(),
+              kind: 'reply',
+              room_id: room,
+              text: 'spoofed',
+              sender_uid,
+            })
+          ).status,
+          400,
+        );
       const reply = await command('chat-admin', { kind: 'reply', room_id: room, text: 'reply' });
       assert.equal((await command('chat-reader', deniedReply)).result, 'forbidden');
-      assert.equal(
-        (await DB.prepare('SELECT sender_uid FROM chat_messages WHERE id=?')
+      assert.deepEqual(
+        await DB.prepare(
+          'SELECT sender_kind,sender_uid,legacy_sender,legacy_key FROM chat_messages WHERE id=?',
+        )
           .bind(reply.id)
-          .first())!.sender_uid,
-        'chat-admin',
+          .first(),
+        { sender_kind: 'admin', sender_uid: 'chat-admin', legacy_sender: null, legacy_key: null },
       );
       await DB.prepare(
         "DELETE FROM user_permissions WHERE user_uid='chat-owner' AND permission='chat:view'",
@@ -365,7 +380,7 @@ export async function testChat(
   );
 
   await t.test(
-    'legacy imports preserve unknown authors; atomic first claim, same-UID limit and idempotent reimport',
+    'legacy imports classify historical admins; atomic first claim, same-UID limit and idempotent reimport',
     async () => {
       const input = {
         retained: {
@@ -373,25 +388,25 @@ export async function testChat(
           SeenByAdmin: false,
           LastSent: 123,
           a: { sender: 'retained', msg: 'old', time: 123 },
-          b: { sender: 'unknown-admin-name', msg: 'history', WhatsApp: true },
+          b: { sender: 'admin', msg: 'history', WhatsApp: true },
         },
         nameOnly: { Name: 'Name only' },
       };
       const plan = prepareChatIngestion(input);
-      assert.deepEqual(plan.summary, { rooms: 2, messages: 2, unknownAuthors: 1, missingTimes: 1 });
+      assert.deepEqual(plan.summary, { rooms: 2, messages: 2, missingTimes: 1 });
       const apply = () =>
         DB.batch(
           plan.statements.map((statement) => DB.prepare(statement.sql).bind(...statement.params)),
         );
       await apply();
       await apply();
-      const unknown = await DB.prepare(
+      const historicalAdmin = await DB.prepare(
         "SELECT sender_uid,sent_at,sender_kind,text FROM chat_messages WHERE legacy_key='b'",
       ).first();
-      assert.deepEqual(unknown, {
+      assert.deepEqual(historicalAdmin, {
         sender_uid: null,
         sent_at: null,
-        sender_kind: 'legacy_unknown',
+        sender_kind: 'admin',
         text: 'history',
       });
       const results = await Promise.all(
@@ -418,6 +433,12 @@ export async function testChat(
       );
       const own = await api(winner, `/rooms/${ownRoom(winner)}/messages`);
       assert.equal(((await own.json()) as { messages: unknown[] }).messages.length, 2);
+      await drain();
+      assert.ok(
+        rows(await pull(winner, { room_id: ownRoom(winner) })).some(
+          (row) => row[2] === 'history' && row[3] === 'admin' && row[4] === null,
+        ),
+      );
       assert.equal(
         (await DB.prepare('SELECT count(*) n FROM chat_rooms WHERE owner_uid=?')
           .bind(winner)
@@ -445,6 +466,11 @@ export async function testChat(
       assert.throws(() =>
         prepareChatIngestion({ invalid: { a: { sender: 'x', msg: 'x', surprise: true } } }),
       );
+      for (const sender of ['unexpected', 'Admin', '', ' admin '])
+        assert.throws(
+          () => prepareChatIngestion({ retained: { a: { sender, msg: 'history' } } }),
+          /Unknown legacy sender/,
+        );
       const changed = prepareChatIngestion({
         ...input,
         retained: { ...input.retained, Name: 'Changed' },

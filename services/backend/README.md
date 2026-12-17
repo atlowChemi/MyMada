@@ -224,8 +224,19 @@ matches Firebase `chats/{identifier}`. Rooms preserve `Name`, `LastSent`,
 and `WhatsApp`. The retired `WhatsApp` flag is discarded; message text is preserved
 as ordinary chat history. Name-only rooms are valid. Missing times remain null.
 Sender equal to the legacy identifier means historical installation author;
-other values remain `legacy_unknown`, with original sender text and NULL UID.
-No historical administrator identity is invented.
+otherwise only literal `admin` is accepted, as historical administrator with NULL UID.
+Unexpected senders fail preparation. Original sender text remains in `legacy_sender`.
+New replies always carry the authenticated administrator's actual UID.
+The wire schema stays at v3 with string `sender_kind` (`installation` or `admin`)
+and nullable `sender_uid`; clients must support historical admins without a UID.
+
+Forward migration 0008 reclassifies only the retired sender kind whose original
+sender is `admin`, preserving all message fields, deletion state and import receipts.
+Any other retired-kind row aborts the migration transaction for source review.
+Corrected rows enter the sync outbox; existing replicas converge when it drains.
+Receipt hashes retain their original encoding so identical reimports remain no-ops
+even after claims or purges. Regenerate old private import plans with the updated
+planner before applying: old plans use a sender kind the new constraint rejects.
 
 Authenticated `claim` is a one-time, first-claimant migration exception approved
 in #244: possession of a previously exposed identifier is **not** ownership proof.

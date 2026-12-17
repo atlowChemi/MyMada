@@ -51,6 +51,7 @@ export const chatTables: ServerSchema['tables'] = [
       { name: 'id', type: 'string', nullable: false },
       { name: 'room_id', type: 'string', nullable: false },
       { name: 'text', type: 'string', nullable: false },
+      // installation | admin; imported authors have no authenticated historical UID.
       { name: 'sender_kind', type: 'string', nullable: false },
       { name: 'sender_uid', type: 'string', nullable: true },
       { name: 'sent_at', type: 'integer', nullable: true },
