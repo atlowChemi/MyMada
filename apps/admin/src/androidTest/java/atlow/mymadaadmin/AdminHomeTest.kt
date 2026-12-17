@@ -183,7 +183,7 @@ class AdminHomeTest {
                 compose.onNodeWithTag("AdminUsers").performClick()
                 compose.onNodeWithText(title).assertIsDisplayed()
                 compose.activityRule.scenario.recreate()
-                compose.onNodeWithTag("placeholder").assertIsDisplayed()
+                compose.onNodeWithTag("users-screen").assertIsDisplayed()
                 compose.onNodeWithTag("back").assertHasClickAction()
                     .assertContentDescriptionEquals(compose.activity.getString(R.string.back))
                 compose.onNodeWithText(compose.activity.getString(R.string.back)).assertDoesNotExist()
