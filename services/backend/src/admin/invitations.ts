@@ -46,9 +46,11 @@ type Invitation = {
   accepted_uid: string | null;
   accepted_at: number | null;
   revoked_at: number | null;
+  user_id: string;
 };
 // These predicates are re-evaluated inside every writing transaction, not just before it.
-const authority = `EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=inviter_uid AND permission='admin_permissions:view')
+const authority = `EXISTS (SELECT 1 FROM users WHERE firebase_uid=inviter_uid AND state='active')
+ AND EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=inviter_uid AND permission='admin_permissions:view')
  AND EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=inviter_uid AND permission='admin_permissions:invite')
  AND NOT EXISTS (SELECT 1 FROM json_each(admin_invitations.permissions) g WHERE NOT EXISTS
    (SELECT 1 FROM user_permissions WHERE user_uid=inviter_uid AND permission=g.value))`;
@@ -87,7 +89,8 @@ If the admin app is not installed, ask your administrator for the approved insta
   return { verifier: await linkVerifier(token), payload: await encrypt(keys.aes, id, { message }) };
 }
 
-export const invitations = authenticatedRoutes();
+// Acceptance provisions/binds the recipient only inside its verified transaction.
+export const invitations = authenticatedRoutes({ provisionUser: false });
 invitations.use('*', async (c, next) => {
   c.header('Cache-Control', 'no-store');
   await next();
@@ -114,6 +117,28 @@ invitations.get('/', async (c) => {
       .slice(0, 50)
       .map((r) => ({ ...r, permissions: JSON.parse(r.permissions) })),
     next: rows.results.length > 50 ? rows.results[49]!.id : null,
+    actor_uid: actor,
+    actor_permissions: grants.results.map((g) => g.permission),
+  });
+});
+invitations.get('/:id', async (c) => {
+  const actor = c.get('uid');
+  await requireGrant(c.env.DB, actor, 'admin_permissions:view');
+  const row = await c.env.DB.prepare(`SELECT i.id,i.email,i.inviter_uid,i.permissions,i.expires_at,
+    e.sent_at,e.last_error,e.resend_count,
+    CASE WHEN i.revoked_at IS NOT NULL THEN 'revoked' WHEN i.accepted_at IS NOT NULL THEN 'accepted'
+      WHEN i.expires_at<=unixepoch('subsec')*1000 THEN 'expired' ELSE 'pending' END AS status
+    FROM admin_invitations i JOIN invitation_emails e ON e.request_id=i.id WHERE i.id=?
+    AND EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=? AND permission='admin_permissions:view')`)
+    .bind(requestId(c.req.param('id')), actor)
+    .first<Record<string, unknown> & { permissions: string }>();
+  if (!row) fail(404, 'invitation_not_found');
+  const grants = await c.env.DB.prepare('SELECT permission FROM user_permissions WHERE user_uid=?')
+    .bind(actor)
+    .all<{ permission: Permission }>();
+  return c.json({
+    ...row,
+    permissions: JSON.parse(row.permissions),
     actor_uid: actor,
     actor_permissions: grants.results.map((g) => g.permission),
   });
@@ -174,7 +199,7 @@ invitations.post('/', async (c) => {
     c.env.DB.prepare(`INSERT INTO invitation_operations(id,invitation_id,actor_uid,action,changed_at)
       SELECT ?,?,?,'create',? WHERE changes()=1`).bind(id, id, actor, now),
   ]);
-  if (result[0]!.meta.changes !== 1) {
+  if (result[0]!.meta.changes === 0) {
     const retry = await c.env.DB.prepare('SELECT * FROM admin_invitations WHERE id=?')
       .bind(id)
       .first<Invitation>();
@@ -236,7 +261,7 @@ invitations.post('/:id/resend', async (c) => {
     c.env.DB.prepare(`INSERT INTO invitation_operations(id,invitation_id,actor_uid,action,changed_at)
       SELECT ?,?,?,'resend',? WHERE changes()=1`).bind(op, id, actor, now),
   ]);
-  if (result[0]!.meta.changes !== 1) {
+  if (result[0]!.meta.changes === 0) {
     const retry = await c.env.DB.prepare(
       `SELECT id FROM invitation_operations WHERE invitation_id=? AND id=? AND action='resend' AND actor_uid=?`,
     )
@@ -322,14 +347,55 @@ invitations.post('/:id/accept', async (c) => {
   const revision = crypto.randomUUID();
   const grants: Permission[] = JSON.parse(row.permissions);
   const result = await c.env.DB.batch([
-    c.env.DB.prepare(`UPDATE admin_invitations SET accepted_uid=?,accepted_at=unixepoch('subsec')*1000,revision=?
-      WHERE id=? AND revision=? AND token_verifier=? AND email=? AND inviter_uid<>? AND ${pending} AND ${authority}`).bind(
-      uid,
+    c.env.DB.prepare(`UPDATE admin_invitations SET revision=?
+      WHERE id=? AND revision=? AND token_verifier=? AND email=? AND inviter_uid<>? AND ${pending} AND ${authority}
+      AND EXISTS (SELECT 1 FROM users WHERE users.id=admin_invitations.user_id
+        AND (state='pending' OR firebase_uid=?))`).bind(
       revision,
       id,
       row.revision,
       verifier,
       row.email,
+      uid,
+      uid,
+    ),
+    // Bind the pending identity only when this UID has no existing account. No
+    // editable contact email participates in ownership or reconciliation.
+    c.env.DB.prepare(`UPDATE users SET firebase_uid=?,state='active'
+      WHERE state='pending' AND id=(SELECT user_id FROM admin_invitations WHERE id=? AND revision=?)
+      AND NOT EXISTS (SELECT 1 FROM users WHERE firebase_uid=?)`).bind(uid, id, revision, uid),
+    c.env.DB.prepare(`INSERT INTO user_identity_audit
+      (revision,source_id,target_id,firebase_uid,invitation_id,actor_uid,changed_at)
+      SELECT ?,user_id,(SELECT id FROM users WHERE firebase_uid=? AND state='active'),?,?,?,unixepoch()*1000
+      FROM admin_invitations WHERE id=? AND revision=?`).bind(
+      revision,
+      uid,
+      uid,
+      id,
+      row.inviter_uid,
+      id,
+      revision,
+    ),
+    // Existing authenticated accounts keep their ID, profile, grants and all UID
+    // ownership. Relink every invitation before retiring the unclaimed duplicate.
+    c.env.DB.prepare(`UPDATE admin_invitations SET user_id=(SELECT target_id FROM user_identity_audit WHERE revision=?)
+      WHERE user_id=(SELECT source_id FROM user_identity_audit WHERE revision=?)
+      AND user_id<>(SELECT target_id FROM user_identity_audit WHERE revision=?)`).bind(
+      revision,
+      revision,
+      revision,
+    ),
+    c.env.DB.prepare(`DELETE FROM users WHERE state='pending'
+      AND id=(SELECT source_id FROM user_identity_audit WHERE revision=?)
+      AND id<>(SELECT target_id FROM user_identity_audit WHERE revision=?)`).bind(
+      revision,
+      revision,
+    ),
+    c.env.DB.prepare(`UPDATE admin_invitations SET accepted_uid=?,accepted_at=unixepoch('subsec')*1000
+      WHERE id=? AND revision=? AND user_id=(SELECT id FROM users WHERE firebase_uid=? AND state='active')`).bind(
+      uid,
+      id,
+      revision,
       uid,
     ),
     c.env.DB.prepare(`INSERT INTO permission_audit(revision,actor_uid,target_uid,previous_permissions,permissions,changed_at)
@@ -355,6 +421,6 @@ invitations.post('/:id/accept', async (c) => {
     c.env.DB.prepare(`UPDATE permission_audit SET permissions=(SELECT json_group_array(permission) FROM user_permissions WHERE user_uid=?)
       WHERE revision=?`).bind(uid, revision),
   ]);
-  if (result[0]!.meta.changes !== 1) fail(409, 'invitation_unavailable');
+  if (result[5]!.meta.changes === 0) fail(409, 'invitation_unavailable');
   return c.json({ accepted: true });
 });

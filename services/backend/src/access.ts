@@ -39,6 +39,7 @@ export function validatePermissions(value: unknown): Permission[] {
 }
 
 export const hasGrant = `EXISTS (SELECT 1 FROM user_permissions
+  JOIN users ON users.firebase_uid=user_permissions.user_uid AND users.state='active'
   WHERE user_uid = ? AND permission = ?)`;
 
 export async function requireGrant(
@@ -49,7 +50,8 @@ export async function requireGrant(
   const allowed = await db
     .prepare(`SELECT 1 WHERE NOT EXISTS (
     SELECT 1 FROM json_each(?) AS requested WHERE NOT EXISTS (
-      SELECT 1 FROM user_permissions WHERE user_uid=? AND permission=requested.value
+      SELECT 1 FROM user_permissions JOIN users ON users.firebase_uid=user_permissions.user_uid
+      WHERE user_uid=? AND users.state='active' AND permission=requested.value
     )
   )`)
     .bind(JSON.stringify(required), uid)

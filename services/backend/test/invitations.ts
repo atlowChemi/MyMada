@@ -148,6 +148,15 @@ export async function testInvitations(
       );
       assert.equal((await call(row.recipient, path, { ...body, permissions: grants })).status, 400);
       assert.equal((await call(row.recipient, path, { token: 'x'.repeat(43) })).status, 409);
+      // A previous authenticated visit can create the ordinary account before redemption.
+      assert.equal(
+        (
+          await mf.dispatchFetch('https://backend/api/profile', {
+            headers: { authorization: `Bearer ${await token(row.recipient)}` },
+          })
+        ).status,
+        200,
+      );
       await db
         .prepare("INSERT INTO user_permissions(user_uid,permission) VALUES (?,'dispatch:read')")
         .bind(row.recipient)
@@ -184,6 +193,181 @@ export async function testInvitations(
       assert.equal((await call(manager, `/${self.id}/accept`, { token: self.token })).status, 403);
     },
   );
+  await t.test(
+    'same-email invitations share an unusable pending identity and concurrent acceptance preserves its ID',
+    async () => {
+      const recipient = `pending-${crypto.randomUUID()}`;
+      const [first, second] = await Promise.all([
+        create(recipient),
+        create(recipient, ['codes:view', 'codes:approve']),
+      ]);
+      const pendingUser = await db
+        .prepare("SELECT * FROM users WHERE state='pending' AND invited_email=?")
+        .bind(first.body.email)
+        .first<{ id: string; firebase_uid: string | null }>();
+      assert.ok(pendingUser);
+      assert.equal(pendingUser.firebase_uid, null);
+      assert.equal(
+        await db
+          .prepare('SELECT count(*) n FROM user_permissions WHERE user_uid=?')
+          .bind(pendingUser.id)
+          .first('n'),
+        0,
+      );
+      await assert.rejects(
+        db
+          .prepare("INSERT INTO user_permissions VALUES (?,'chat:view')")
+          .bind(pendingUser.id)
+          .run(),
+        /active_user_required/,
+      );
+      const linkIds = await db
+        .prepare('SELECT DISTINCT user_id FROM admin_invitations WHERE id IN (?,?)')
+        .bind(first.id, second.id)
+        .all();
+      assert.deepEqual(
+        linkIds.results.map((r) => r.user_id),
+        [pendingUser.id],
+      );
+      const accepted = await Promise.all(
+        [first, second].map((row) => call(recipient, `/${row.id}/accept`, { token: row.token })),
+      );
+      assert.deepEqual(
+        accepted.map((r) => r.status),
+        [200, 200],
+      );
+      const active = await db
+        .prepare('SELECT id,state FROM users WHERE firebase_uid=?')
+        .bind(recipient)
+        .first();
+      assert.equal(active!.id, pendingUser.id);
+      assert.equal(active!.state, 'active');
+      const granted = await db
+        .prepare('SELECT permission FROM user_permissions WHERE user_uid=? ORDER BY permission')
+        .bind(recipient)
+        .all();
+      assert.deepEqual(
+        granted.results.map((r) => r.permission),
+        ['chat:view', 'codes:approve', 'codes:view'],
+      );
+      assert.equal(
+        await db
+          .prepare(
+            'SELECT count(*) n FROM user_identity_audit WHERE firebase_uid=? AND source_id=target_id',
+          )
+          .bind(recipient)
+          .first('n'),
+        2,
+      );
+      assert.equal(
+        (await call(recipient, `/${first.id}/accept`, { token: first.token })).status,
+        409,
+      );
+    },
+  );
+
+  await t.test(
+    'existing accounts keep identity and ownership while pending aliases reconcile only with a valid token',
+    async () => {
+      const recipient = `existing-${crypto.randomUUID()}`;
+      const email = `${recipient}@example.test`;
+      await db
+        .prepare('INSERT INTO users(firebase_uid,name,email) VALUES (?,?,?)')
+        .bind(recipient, 'Keep my name', 'editable@example.test')
+        .run();
+      const originalId = await db
+        .prepare('SELECT id FROM users WHERE firebase_uid=?')
+        .bind(recipient)
+        .first('id');
+      await db.batch([
+        db.prepare("INSERT INTO user_permissions VALUES (?,'dispatch:read')").bind(recipient),
+        db
+          .prepare('INSERT INTO user_devices VALUES (?,?,?,1)')
+          .bind(recipient, crypto.randomUUID(), `token-${recipient}`),
+        db
+          .prepare('INSERT INTO chat_rooms(id,owner_uid,created_at) VALUES (?,?,1)')
+          .bind(`installation:${recipient}`, recipient),
+      ]);
+      const first = await create(recipient);
+      const second = await create(recipient);
+      const sourceId = await db
+        .prepare("SELECT id FROM users WHERE state='pending' AND invited_email=?")
+        .bind(email)
+        .first('id');
+      assert.notEqual(sourceId, originalId);
+      const before = await db
+        .prepare('SELECT * FROM users WHERE firebase_uid=?')
+        .bind(recipient)
+        .first();
+      assert.equal(before!.state, 'active');
+      // Matching editable profile email cannot claim this identity or its invitations.
+      const attacker = `attacker-${crypto.randomUUID()}`;
+      await db
+        .prepare('INSERT INTO users(firebase_uid,email) VALUES (?,?)')
+        .bind(attacker, email)
+        .run();
+      assert.equal(
+        (await call(attacker, `/${first.id}/accept`, { token: first.token })).status,
+        409,
+      );
+      assert.equal(
+        (await call(recipient, `/${first.id}/accept`, { token: first.token })).status,
+        200,
+      );
+      const after = await db
+        .prepare('SELECT * FROM users WHERE firebase_uid=?')
+        .bind(recipient)
+        .first();
+      assert.equal(after!.id, originalId);
+      assert.equal(after!.name, before!.name);
+      assert.equal(after!.email, before!.email);
+      assert.equal(
+        await db.prepare('SELECT count(*) n FROM users WHERE id=?').bind(sourceId).first('n'),
+        0,
+      );
+      assert.equal(
+        await db
+          .prepare('SELECT user_id FROM admin_invitations WHERE id=?')
+          .bind(second.id)
+          .first('user_id'),
+        originalId,
+      );
+      assert.equal(
+        await db
+          .prepare('SELECT count(*) n FROM user_devices WHERE user_uid=?')
+          .bind(recipient)
+          .first('n'),
+        1,
+      );
+      assert.equal(
+        await db
+          .prepare('SELECT owner_uid FROM chat_rooms WHERE id=?')
+          .bind(`installation:${recipient}`)
+          .first('owner_uid'),
+        recipient,
+      );
+      assert.equal(
+        await db
+          .prepare(
+            "SELECT count(*) n FROM user_permissions WHERE user_uid=? AND permission='dispatch:read'",
+          )
+          .bind(recipient)
+          .first('n'),
+        1,
+      );
+      const audit = await db
+        .prepare('SELECT source_id,target_id FROM user_identity_audit WHERE invitation_id=?')
+        .bind(first.id)
+        .first();
+      assert.equal(audit!.source_id, sourceId);
+      assert.equal(audit!.target_id, originalId);
+      assert.equal(
+        (await call(recipient, `/${second.id}/accept`, { token: second.token })).status,
+        200,
+      );
+    },
+  );
+
   await t.test(
     'acceptance rejects expiry, revocation, disabled/revoked inviter and lost live grant authority',
     async () => {
@@ -302,6 +486,26 @@ export async function testInvitations(
           .bind(row.recipient)
           .first(),
         null,
+      );
+      assert.equal(
+        await db.prepare('SELECT id FROM users WHERE firebase_uid=?').bind(row.recipient).first(),
+        null,
+      );
+      assert.equal(
+        await db
+          .prepare(
+            'SELECT state FROM users WHERE id=(SELECT user_id FROM admin_invitations WHERE id=?)',
+          )
+          .bind(row.id)
+          .first('state'),
+        'pending',
+      );
+      assert.equal(
+        await db
+          .prepare('SELECT count(*) n FROM user_identity_audit WHERE invitation_id=?')
+          .bind(row.id)
+          .first('n'),
+        0,
       );
     } finally {
       await db.prepare('DROP TRIGGER invitation_test_failure').run();

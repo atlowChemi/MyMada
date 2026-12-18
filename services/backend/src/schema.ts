@@ -56,7 +56,8 @@ export const resolveScopes =
         .bind(actorId)
         .run();
       const { results } = await db
-        .prepare('SELECT permission FROM user_permissions WHERE user_uid=?')
+        .prepare(`SELECT permission FROM user_permissions
+          JOIN users ON users.firebase_uid=user_uid AND users.state='active' WHERE user_uid=?`)
         .bind(actorId)
         .all<{ permission: string }>();
       const grants = new Set(results.map((row) => row.permission));
@@ -72,7 +73,8 @@ export const resolveScopes =
     if (partition === adminRequestPartition) {
       if (!config.DB) throw new SyncError('sync.auth_required');
       const granted = await config.DB.prepare(
-        "SELECT 1 FROM user_permissions WHERE user_uid=? AND permission='codes:view'",
+        `SELECT 1 FROM user_permissions JOIN users ON users.firebase_uid=user_uid AND users.state='active'
+         WHERE user_uid=? AND permission='codes:view'`,
       )
         .bind(actorId)
         .first();

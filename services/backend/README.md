@@ -93,6 +93,29 @@ privileged endpoint still checks its own live grants.
 
 ### Admin invitations
 
+`GET /api/admin/users` is the unified, view-gated Users feed. It accepts `filter`
+(`all` by default, `users`, `pending`, `accepted`, `expired`, `revoked`) and an opaque
+`after` cursor. Pages contain at most 50 entries ordered by stable internal user ID
+and invitation ID. All contains one entry per active admin or pending user (latest
+invitation); invitation-state filters expose linked history. Accepted is historical,
+not evidence of current admin authority; `users` contains current admin grants.
+Pagination is live, not a cross-request snapshot: pull to refresh changes or new rows
+behind the cursor. Refresh expired cursors on HTTP 409 and at `nextExpiry` relative to
+`asOf`. There are no global invalidation counters. `GET /api/admin/invitations/:id`
+returns current detail and actor grants without secrets.
+
+Migration `0012_pending_users.sql` adds stable internal `users.id`, nullable UNIQUE
+`firebase_uid`, and pending/active state. Existing public UID, permission, device,
+chat, audit and Syncular ownership contracts remain Firebase UIDs. Pending users
+have no UID or active grants; default chat access requires active state. Invitations
+retain tokens, delivery and offered grants and reference the internal user ID.
+Concurrent invites share one pending row per conservatively normalized email.
+Acceptance either activates that row or reconciles it into the existing UID's account,
+relinks its invitations and records `user_identity_audit` in the grant/consume
+transaction. Existing profiles, permissions and ownership are preserved. Contact
+`users.email` never proves identity or causes a merge; the token plus verified Google
+email and live Firebase account checks are still required.
+
 `/api/admin/invitations` lists 50-row UID-independent invitation pages for
 `admin_permissions:view`. Creation requires that grant plus `admin_permissions:invite`
 and possession of every selected admin grant. The client supplies a UUID operation

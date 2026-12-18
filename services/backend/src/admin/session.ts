@@ -15,7 +15,8 @@ export const adminPermissions = [
 ] satisfies Permission[];
 session.get('/', async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT permission FROM user_permissions WHERE user_uid=? AND permission IN (${adminPermissions.map(() => '?').join(',')}) ORDER BY permission`,
+    `SELECT permission FROM user_permissions JOIN users ON users.firebase_uid=user_uid AND users.state='active'
+       WHERE user_uid=? AND permission IN (${adminPermissions.map(() => '?').join(',')}) ORDER BY permission`,
   )
     .bind(c.get('uid'), ...adminPermissions)
     .all<{ permission: string }>();

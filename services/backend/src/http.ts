@@ -61,7 +61,7 @@ export function text(
   return value.trim();
 }
 
-export function authenticatedRoutes() {
+export function authenticatedRoutes({ provisionUser = true }: { provisionUser?: boolean } = {}) {
   const app = new Hono<ApiEnv>();
   app.use(
     '*',
@@ -74,9 +74,17 @@ export function authenticatedRoutes() {
     c.set('displayName', identity.displayName);
     c.set('verifiedEmail', identity.verifiedEmail);
     c.set('authTime', identity.authTime);
-    await c.env.DB.prepare('INSERT INTO users(firebase_uid) VALUES (?) ON CONFLICT DO NOTHING')
-      .bind(identity.actorId)
-      .run();
+    if (provisionUser) {
+      await c.env.DB.prepare('INSERT INTO users(firebase_uid) VALUES (?) ON CONFLICT DO NOTHING')
+        .bind(identity.actorId)
+        .run();
+      const active = await c.env.DB.prepare(
+        "SELECT 1 FROM users WHERE firebase_uid=? AND state='active'",
+      )
+        .bind(identity.actorId)
+        .first();
+      if (!active) return c.json({ error: 'active_user_required' }, 403);
+    }
     await next();
   });
   app.onError((error, c) => {
