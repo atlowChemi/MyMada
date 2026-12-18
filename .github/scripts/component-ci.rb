@@ -157,6 +157,13 @@ def component_ci_self_test
       'Shared planner changes must verify every component')
   end
   asset_workflow = YAML.load_file('.github/workflows/assets.yml')
+  backend_env = YAML.load_file('.github/workflows/backend.yml').dig('jobs', 'deploy', 'env')
+  check.call(backend_env.fetch('ADMIN_INVITATION_LINK_URL') ==
+    "${{ vars.ADMIN_INVITATION_LINK_URL || format('{0}/admin-invite', vars.BACKEND_URL) }}",
+    'Production invitations must default to the existing backend landing route')
+  check.call(backend_env.fetch('ADMIN_APP_SHA256_CERT_FINGERPRINTS') ==
+    '${{ vars.ADMIN_APP_SHA256_CERT_FINGERPRINTS }}',
+    'Configured admin App Link certificates must reach the Worker deployment')
   asset_triggers = asset_workflow.fetch('on', asset_workflow[true])
   %w[pull_request push].each do |event|
     paths = asset_triggers.fetch(event).fetch('paths')

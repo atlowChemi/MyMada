@@ -79,6 +79,8 @@ jobs:
       BACKEND_D1_ID: ${{ vars.BACKEND_D1_ID }}
       BACKEND_URL: ${{ vars.BACKEND_URL }}
       ACTIVATION_LINK_URL: ${{ vars.ACTIVATION_LINK_URL }}
+      ADMIN_INVITATION_LINK_URL: ${{ vars.ADMIN_INVITATION_LINK_URL || format('{0}/admin-invite', vars.BACKEND_URL) }}
+      ADMIN_APP_SHA256_CERT_FINGERPRINTS: ${{ vars.ADMIN_APP_SHA256_CERT_FINGERPRINTS }}
       ACTIVATION_KEY: ${{ secrets.ACTIVATION_KEY }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
     steps:
@@ -100,11 +102,16 @@ jobs:
           node --input-type=module <<'JS'
           for (const name of ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN',
             'FIREBASE_PROJECT_ID', 'BACKEND_D1_ID', 'BACKEND_URL', 'FIREBASE_SERVICE_ACCOUNT',
-            'ACTIVATION_KEY', 'RESEND_API_KEY']) {
+            'ACTIVATION_KEY', 'RESEND_API_KEY', 'ADMIN_INVITATION_LINK_URL']) {
             if (!process.env[name]) throw new Error(`Missing production setting: ${name}`);
           }
           if (Buffer.from(process.env.ACTIVATION_KEY, 'base64').length !== 32) {
             throw new Error('ACTIVATION_KEY must encode 32 bytes');
+          }
+          const invitation = new URL(process.env.ADMIN_INVITATION_LINK_URL);
+          if (invitation.protocol !== 'https:' || invitation.username || invitation.password ||
+              invitation.search || invitation.hash || invitation.pathname !== '/admin-invite') {
+            throw new Error('ADMIN_INVITATION_LINK_URL must be an HTTPS /admin-invite URL without credentials, query or fragment');
           }
           const credential = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
           if (credential.project_id !== process.env.FIREBASE_PROJECT_ID) {
