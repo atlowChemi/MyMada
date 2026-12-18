@@ -118,8 +118,8 @@ internal class AdminSession(
                 else LoginState.Unavailable
             if (state == LoginState.Ready) {
                 registration.retry(device(account))
-                if (retaining) navigation.users?.let { store -> store.selected?.let(store::open) }
-                if (retaining) navigation.invitations?.refresh()
+                if (retaining) navigation.users?.let { store -> store.refresh(); store.selected?.let(store::open) }
+                if (retaining) navigation.invitations?.let { store -> store.selected?.let(store::open) }
             }
         }
     }

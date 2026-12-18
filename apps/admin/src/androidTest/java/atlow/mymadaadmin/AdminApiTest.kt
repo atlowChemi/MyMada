@@ -16,10 +16,13 @@ class AdminApiTest {
         val backend = AdminUsersApi(AdminApi(account) { url ->
             val json = if (url.path.endsWith("/target")) org.json.JSONObject(row.toString())
                 .put("actor_uid", "a").put("actor_permissions", org.json.JSONArray().put("admin_permissions:view"))
-            else org.json.JSONObject().put("users", org.json.JSONArray().put(row)).put("next", org.json.JSONObject.NULL)
+            else org.json.JSONObject().put("entries", org.json.JSONArray().put(
+                org.json.JSONObject().put("kind", "user").put("key", "stable-user-id:").put("user", row))).put("next", org.json.JSONObject.NULL)
+                .put("actor_uid", "a").put("actor_permissions", org.json.JSONArray().put("admin_permissions:view"))
+                .put("asOf", 0)
             Response(url, 200, json.toString())
         })
-        assertEquals("contact@example.test", Tasks.await(backend.page(null), 5, TimeUnit.SECONDS).rows.single().email)
+        assertEquals("contact@example.test", Tasks.await(backend.page(UserFilter.All, null), 5, TimeUnit.SECONDS).rows.single().user!!.email)
         assertEquals("contact@example.test", Tasks.await(backend.detail("target"), 5, TimeUnit.SECONDS).user.email)
         row.remove("email")
         assertNull(Tasks.await(backend.detail("target"), 5, TimeUnit.SECONDS).user.email)
@@ -104,14 +107,14 @@ class AdminApiTest {
     @Test fun invitationDtoAndWritesPreserveOperationIdsAndNewAdminGrantsUnlockOnlyOwnSession() {
         val account = AdminAccount("a") { Tasks.forResult("bearer") }
         val requests = mutableListOf<Response>()
-        val json = """{"invitations":[{"id":"i","email":"new@example.test","inviter_uid":"a",
+        val json = """{"id":"i","email":"new@example.test","inviter_uid":"a",
             "permissions":["codes:view"],"status":"pending","expires_at":123,"sent_at":null,
-            "last_error":null,"resend_count":0}],"next":null,"actor_uid":"a",
+            "last_error":null,"resend_count":0,"actor_uid":"a",
             "actor_permissions":["admin_permissions:view","admin_permissions:invite"]}"""
         val backend = AdminInvitationsApi(AdminApi(account) { Response(it, 200, json).also(requests::add) })
-        val page = Tasks.await(backend.page(null), 5, TimeUnit.SECONDS)
-        assertEquals("new@example.test", page.rows.single().email)
-        assertFalse(page.rows.single().sent)
+        val page = Tasks.await(backend.detail("i"), 5, TimeUnit.SECONDS)
+        assertEquals("new@example.test", page.invitation.email)
+        assertFalse(page.invitation.sent)
         assertTrue("admin_permissions:invite" in page.grants)
         Tasks.await(backend.create("operation", "new@example.test", setOf("codes:view")), 5, TimeUnit.SECONDS)
         Tasks.await(backend.resend("i", "resend-operation"), 5, TimeUnit.SECONDS)

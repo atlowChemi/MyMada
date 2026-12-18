@@ -1,4 +1,10 @@
 <resources>
+    <string name="users_existing">משתמשים קיימים</string>
+    <string name="users_pending_invitations">הזמנות ממתינות</string>
+    <string name="users_accepted_invitations">הזמנות שהתקבלו</string>
+    <string name="users_expired_invitations">הזמנות שפג תוקפן</string>
+    <string name="users_revoked_invitations">הזמנות שבוטלו</string>
+    <string name="users_acceptance_history">הזמנה זו התקבלה. ייתכן שהרשאות החשבון השתנו מאז.</string>
     <string name="requests_all">הכול</string>
     <string name="requests_pending">ממתינות</string>
     <string name="requests_approved">מאושרות</string>

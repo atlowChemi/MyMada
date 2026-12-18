@@ -1,4 +1,10 @@
 <resources>
+    <string name="users_existing">Existing users</string>
+    <string name="users_pending_invitations">Pending invitations</string>
+    <string name="users_accepted_invitations">Accepted invitations</string>
+    <string name="users_expired_invitations">Expired invitations</string>
+    <string name="users_revoked_invitations">Revoked invitations</string>
+    <string name="users_acceptance_history">This invitation was accepted. Current account permissions may have changed.</string>
     <string name="requests_all">All</string>
     <string name="requests_pending">Pending</string>
     <string name="requests_approved">Approved</string>

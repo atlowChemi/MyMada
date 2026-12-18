@@ -166,7 +166,17 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     var requestStore by navigation::requests
     var userStore by navigation::users
     if (authorized && route == AdminDestination.AdminUsers && users != null && userStore == null) {
-        userStore = AdminUsers(users())
+        lateinit var owner: AdminUsers
+        owner = AdminUsers(users()) { actor, grants ->
+            if (navigation.users === owner) navigation.invitations?.authority(actor, grants)
+        }
+        userStore = owner
+    }
+    if (authorized && route == AdminDestination.AdminUsers && invitations != null && navigation.invitations == null) {
+        val owner = userStore
+        navigation.invitations = AdminInvitations(invitations()) {
+            if (navigation.users === owner) owner?.refresh()
+        }
     }
     if (authorized && route == AdminDestination.AdminCodes && requests != null && requestStore == null) {
         requestStore = ActivationRequests(requests())
@@ -185,8 +195,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_navigation")
             putString(FirebaseAnalytics.Param.ITEM_ID, "Back")
         })
-        if (navigation.invitations?.composing == true) navigation.invitations?.composing = false
-        else if (navigation.invitations != null) navigation.invitations = null
+        if (navigation.invitations?.let { it.composing || it.selected != null } == true) navigation.invitations?.close()
         else if (requestStore?.selected != null) requestStore?.closeDetail()
         else if (userStore?.selected != null) userStore?.close()
         else navigation.navigate(null)
@@ -228,16 +237,14 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         }
     } else {
         Scaffold(topBar = topBar) { padding ->
-            if (navigation.invitations != null) {
+            if (navigation.invitations?.let { it.composing || it.selected != null } == true) {
                 AdminInvitationsScreen(requireNotNull(navigation.invitations),
                     Modifier.padding(padding).consumeWindowInsets(padding), authorized)
             } else if (requestStore != null) {
                 ActivationRequestsScreen(requireNotNull(requestStore), Modifier.padding(padding), authorized = authorized)
             } else if (userStore != null) {
                 AdminUsersScreen(requireNotNull(userStore), Modifier.padding(padding), authorized = authorized,
-                    currentUid = currentUid, onInvitations = invitations?.let { factory ->
-                        { if (authorized) navigation.invitations = AdminInvitations(factory()) }
-                    })
+                    currentUid = currentUid, invitations = navigation.invitations)
             } else
             Box(Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 contentAlignment = Alignment.Center) {

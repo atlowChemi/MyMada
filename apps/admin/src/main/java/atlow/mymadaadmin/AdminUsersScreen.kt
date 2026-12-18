@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -38,16 +39,33 @@ internal val permissionLabels = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, authorized: Boolean = true,
-    currentUid: String? = null, onInvitations: (() -> Unit)? = null) {
+    currentUid: String? = null, invitations: AdminInvitations? = null) {
     val scroll = store.listState
     LaunchedEffect(store, authorized) {
         if (authorized) store.start()
     }
+    LaunchedEffect(store.expiryDelay, authorized) {
+        if (authorized) store.expiryDelay?.let {
+            kotlinx.coroutines.delay((it - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
+            store.refresh()
+        }
+    }
     Column(modifier.fillMaxSize().testTag("users-screen").padding(16.dp)) {
         store.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         if (store.selected == null) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(store.filterScroll),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                UserFilter.entries.forEach { filter ->
+                    FilterChip(selected = store.filter == filter, onClick = { store.selectFilter(filter) },
+                        enabled = authorized, label = { Text(stringResource(filter.label)) },
+                        modifier = Modifier.testTag("users-filter-${filter.wire}"))
+                }
+            }
+            invitations?.notice?.let { Text(stringResource(it), Modifier.testTag("invitation-notice")) }
+            if (!store.loading && invitations != null && !invitations.canInvite)
+                Text(stringResource(R.string.invites_need_permission))
             var actionHeight by remember { mutableIntStateOf(0) }
-            val bottomSpace = if (onInvitations == null) 0.dp
+            val bottomSpace = if (invitations == null) 0.dp
                 else with(LocalDensity.current) { actionHeight.toDp() } + 16.dp
             val refreshLabel = stringResource(R.string.requests_refresh)
             PullToRefreshBox(isRefreshing = store.refreshing,
@@ -60,10 +78,17 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                     })
                 }, contentPadding = PaddingValues(bottom = bottomSpace),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(store.rows, key = { it.uid }) { user ->
-                        Card(Modifier.fillMaxWidth().testTag("user-${user.uid}").clickable(enabled = authorized) { store.open(user.uid) }) {
+                    items(store.entries, key = { it.key }) { entry ->
+                        Card(Modifier.fillMaxWidth().testTag(entry.tag).clickable(enabled = authorized) {
+                            entry.user?.let { store.open(it.uid) }
+                            entry.invitation?.let { invitations?.open(it.id) }
+                        }) {
                             Column(Modifier.padding(16.dp)) {
-                                AdminUserIdentity(user, currentUid, MaterialTheme.typography.titleMedium)
+                                entry.user?.let {
+                                    AdminUserIdentity(it, currentUid, MaterialTheme.typography.titleMedium)
+                                    Text(stringResource(R.string.users_existing), style = MaterialTheme.typography.bodySmall)
+                                }
+                                entry.invitation?.let { InvitationSummary(it) }
                             }
                         }
                     }
@@ -72,20 +97,21 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                         else if (store.error != null) TextButton(onClick = store::loadMore, enabled = authorized) {
                             Text(stringResource(R.string.users_retry))
                         } else {
-                            if (!store.loading && store.rows.isEmpty()) Text(stringResource(R.string.users_empty))
-                            LaunchedEffect(store.rows.size, authorized) { if (authorized) store.loadMore() }
+                            if (!store.loading && store.entries.isEmpty()) Text(stringResource(R.string.users_empty))
+                            LaunchedEffect(store.entries.size, authorized) { if (authorized) store.loadMore() }
                         }
                     }
                 }
-                onInvitations?.let { openInvitations ->
+                invitations?.let {
+                    val canInvite = authorized && it.canInvite && !it.saving
                     ExtendedFloatingActionButton(
-                        onClick = { if (authorized) openInvitations() },
+                        onClick = { if (canInvite) it.compose() },
                         icon = { Icon(painterResource(R.drawable.ic_invitation_add), contentDescription = null) },
-                        text = { Text(stringResource(R.string.invites_title)) },
-                        containerColor = if (authorized) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = if (authorized) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = { Text(stringResource(R.string.invites_new)) },
+                        containerColor = if (canInvite) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = if (canInvite) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.align(Alignment.BottomEnd).onSizeChanged { actionHeight = it.height }
-                            .testTag("open-invitations").semantics { if (!authorized) disabled() })
+                            .testTag("invitation-new").semantics { if (!canInvite) disabled() })
                 }
             }
         } else {

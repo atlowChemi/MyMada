@@ -22,9 +22,10 @@ class AdminInvitationsTest {
     private var users = emptyList<AdminUser>()
     private val sent = mutableListOf<Triple<String, String, Set<String>>>()
     private val resends = mutableListOf<String>()
+    private val pages = mutableListOf<Pair<UserFilter, String?>>()
     private var writeError: Exception? = null
     private val backend = object : AdminInvitationsBackend {
-        override fun page(after: String?) = Tasks.forResult(AdminInvitationPage(rows, null, "a", grants))
+        override fun detail(id: String) = Tasks.forResult(AdminInvitationDetail(rows.single { it.id == id }, "a", grants))
         override fun create(id: String, email: String, grants: Set<String>): Task<Unit> {
             sent += Triple(id, email, grants)
             writeError?.let { return Tasks.forException(it) }
@@ -48,7 +49,15 @@ class AdminInvitationsTest {
             MainActivity.invitationsOverride = { backend }
             MainActivity.usersOverride = {
                 object : AdminUsersBackend {
-                    override fun page(after: String?) = Tasks.forResult(AdminUserPage(users, null))
+                    override fun page(filter: UserFilter, after: String?): Task<AdminUserPage> {
+                        pages += filter to after
+                        val entries = (users.map { AdminDirectoryEntry(user = it) } + rows.map { AdminDirectoryEntry(invitation = it) })
+                            .filter { filter == UserFilter.All || (filter == UserFilter.Users && it.user != null) ||
+                                it.invitation?.status == filter.wire }
+                        val start = after?.toInt() ?: 0
+                        return Tasks.forResult(AdminUserPage(entries.drop(start).take(50),
+                            if (start + 50 < entries.size) "${start + 50}" else null, "a", grants))
+                    }
                     override fun detail(uid: String) = Tasks.forResult(AdminUserDetail(users.single { it.uid == uid }, "a", grants))
                     override fun save(user: AdminUser, grants: Set<String>): Task<Unit> = error("No permission write")
                 }
@@ -63,11 +72,10 @@ class AdminInvitationsTest {
 
     private fun openList() {
         compose.onNodeWithTag("AdminUsers").performClick()
-        compose.onNodeWithTag("open-invitations").performClick()
     }
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 33)
-    @Test fun usersInvitationActionFloatsAtLogicalEndClearsLastRowAndOpensHistory() {
+    @Test fun usersInvitationActionFloatsAtLogicalEndClearsLastRowAndOpensForm() {
         users = (0..11).map { AdminUser("$it", "Admin $it", setOf("codes:view"), "revision", "user$it@example.test") }
         compose.onNodeWithTag("AdminUsers").performClick()
         val manager = compose.activity.getSystemService(android.app.LocaleManager::class.java)
@@ -76,8 +84,9 @@ class AdminInvitationsTest {
             for (language in listOf("en", "he")) {
                 compose.runOnUiThread { manager.applicationLocales = android.os.LocaleList.forLanguageTags(language) }
                 compose.waitUntil(5_000) { compose.activity.resources.configuration.locales[0].language == language }
-                compose.onAllNodesWithTag("open-invitations").assertCountEquals(1)
-                val action = compose.onNodeWithTag("open-invitations").assertIsDisplayed().assertIsEnabled()
+                compose.onNodeWithTag("open-invitations").assertDoesNotExist()
+                compose.onAllNodesWithTag("invitation-new").assertCountEquals(1)
+                val action = compose.onNodeWithTag("invitation-new").assertIsDisplayed().assertIsEnabled()
                 val button = action.fetchSemanticsNode().boundsInRoot
                 val list = compose.onNodeWithTag("users-list").fetchSemanticsNode().boundsInRoot
                 assertEquals(list.bottom, button.bottom, 1f)
@@ -87,17 +96,16 @@ class AdminInvitationsTest {
                 val last = compose.onNodeWithTag("user-11").assertIsDisplayed()
                 assertTrue("Last user must scroll above the action", last.fetchSemanticsNode().boundsInRoot.bottom < button.top)
                 last.performClick()
-                compose.onNodeWithTag("open-invitations").assertDoesNotExist()
+                compose.onNodeWithTag("invitation-new").assertDoesNotExist()
                 compose.onNodeWithTag("back").performClick()
                 action.performClick()
-                compose.onNodeWithTag("invitations-screen").assertIsDisplayed()
-                compose.onNodeWithTag("invitation-email").assertDoesNotExist()
+                compose.onNodeWithTag("invitation-email").assertIsDisplayed()
                 compose.onNodeWithTag("back").performClick()
             }
             val recheck = TaskCompletionSource<Unit>()
             compose.runOnIdle { auth.authorize = { recheck.task }; auth.session.refresh() }
-            compose.onNodeWithTag("open-invitations").assertIsNotEnabled().performClick()
-            compose.onNodeWithTag("invitations-screen").assertDoesNotExist()
+            compose.onNodeWithTag("invitation-new").assertIsNotEnabled().performClick()
+            compose.onNodeWithTag("invitation-email").assertDoesNotExist()
         } finally {
             compose.runOnUiThread { manager.applicationLocales = previous }
         }
@@ -116,14 +124,51 @@ class AdminInvitationsTest {
         compose.onNodeWithTag("invitation-send").performScrollTo().performClick()
         compose.waitUntil { sent.isNotEmpty() }
         compose.onNodeWithText("new@example.test").assertIsDisplayed()
-        compose.onNodeWithText(compose.activity.getString(R.string.invites_pending)).assertIsDisplayed()
+        compose.onNodeWithTag("users-list").assertIsDisplayed()
         compose.runOnIdle { assertEquals(setOf("codes:view", "codes:approve"), sent.single().third) }
         val id = sent.single().first
-        compose.onNodeWithTag("invitations-list").performScrollToNode(hasTestTag("invite-revoke-$id"))
-        compose.onNodeWithTag("invite-revoke-$id").performClick()
-        compose.onNode(hasText(compose.activity.getString(R.string.invites_revoked)) and
-            hasAnyAncestor(hasTestTag("invitation-$id"))).assertIsDisplayed()
+        compose.onNodeWithTag("invitation-$id").performClick()
+        compose.onNodeWithTag("invite-revoke-$id").performScrollTo().performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.users_revoked_invitations)).assertIsDisplayed()
         compose.onNodeWithTag("invite-resend-$id").assertDoesNotExist()
+    }
+
+    @Test fun unifiedFiltersPageBothKindsAndBackRetainsFilterAndScroll() {
+        users = listOf(AdminUser("existing", "Existing", setOf("codes:view"), "r"))
+        rows = (0..69).map { AdminInvitation("pending-$it", "person$it@example.test", "a",
+            setOf("codes:view"), "pending", 9999999999999, false, false, 0) } +
+            AdminInvitation("accepted", "joined@example.test", "a", setOf("codes:view"),
+                "accepted", 9999999999999, true, false, 0)
+        openList()
+        compose.onNodeWithTag("users-filter-all").assertIsSelected()
+        compose.onNodeWithTag("user-existing").assertIsDisplayed()
+        compose.onNodeWithTag("invitation-pending-0").assertIsDisplayed()
+        compose.onNodeWithTag("users-filter-pending").performScrollTo().performClick()
+        compose.onNodeWithTag("user-existing").assertDoesNotExist()
+        compose.onNodeWithTag("users-list").performScrollToIndex(49)
+        compose.waitUntil { UserFilter.Pending to "50" in pages }
+        compose.onNodeWithTag("users-list").performScrollToIndex(60)
+        compose.onNodeWithTag("invitation-pending-60").performClick()
+        compose.onNodeWithTag("invitation-detail").assertIsDisplayed()
+        compose.onNodeWithTag("invite-resend-pending-60").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("users-filter-pending").assertIsSelected()
+        compose.onNodeWithTag("invitation-pending-60").assertIsDisplayed()
+        compose.onNodeWithTag("invitation-new").performClick()
+        compose.onNodeWithTag("invitation-email").performTextInput("draft@example.test")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("invitation-email").assertTextContains("draft@example.test")
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("invitation-pending-60").assertIsDisplayed()
+        compose.onNodeWithTag("users-filter-accepted").performScrollTo().performClick()
+        compose.onNodeWithTag("invitation-accepted").performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.users_acceptance_history)).assertIsDisplayed()
+        compose.onNodeWithTag("invite-resend-accepted").assertDoesNotExist()
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("users-filter-users").performScrollTo().performClick()
+        compose.onNodeWithTag("user-existing").assertIsDisplayed()
+        compose.onNodeWithTag("invitation-accepted").assertDoesNotExist()
     }
 
     @Test fun addPermissionAloneCannotInviteAndInviteGrantCanBeDelegatedWithViewPrerequisite() {
@@ -134,7 +179,9 @@ class AdminInvitationsTest {
         compose.onNodeWithTag("invitation-email").assertDoesNotExist()
         compose.onNodeWithText(compose.activity.getString(R.string.invites_need_permission)).assertIsDisplayed()
         compose.runOnIdle { grants = grants - "admin_permissions:add" + "admin_permissions:invite" }
-        compose.onNodeWithTag("invitation-refresh").performClick()
+        val refresh = compose.onNodeWithTag("users-list").fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].single()
+        compose.runOnIdle { assertTrue(refresh.action()) }
         compose.onNodeWithTag("invitation-new").assertIsEnabled().performClick()
         compose.onNodeWithTag("invite-grant-admin_permissions:invite").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithTag("invite-grant-admin_permissions:view").performScrollTo().performClick()
@@ -154,11 +201,11 @@ class AdminInvitationsTest {
                 compose.waitUntil(5_000) { compose.activity.resources.configuration.locales[0].language == language }
                 val action = compose.onNodeWithTag("invitation-new").assertIsDisplayed().assertIsEnabled()
                 val button = action.fetchSemanticsNode().boundsInRoot
-                val list = compose.onNodeWithTag("invitations-list").fetchSemanticsNode().boundsInRoot
+                val list = compose.onNodeWithTag("users-list").fetchSemanticsNode().boundsInRoot
                 assertEquals(list.bottom, button.bottom, 1f)
                 if (language == "he") assertEquals(list.left, button.left, 1f)
                 else assertEquals(list.right, button.right, 1f)
-                compose.onNodeWithTag("invitations-list").performScrollToIndex(rows.size)
+                compose.onNodeWithTag("users-list").performScrollToIndex(rows.size)
                 val last = compose.onNodeWithTag("invitation-row-11").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
                 assertTrue("Last row must scroll above the compose action", last.bottom < button.top)
                 action.performClick()
@@ -174,8 +221,7 @@ class AdminInvitationsTest {
 
     @Test fun retriesReuseOperationIdsAndForegroundDenialClearsInvitations() {
         lateinit var store: AdminInvitations
-        compose.runOnIdle { store = AdminInvitations(backend); store.start() }
-        compose.waitUntil { !store.loading }
+        compose.runOnIdle { store = AdminInvitations(backend); store.authority("a", grants) }
         compose.runOnIdle {
             store.email = "new@example.test"; store.toggle("codes:view")
             writeError = AdminApiException(503); store.send()
@@ -193,9 +239,9 @@ class AdminInvitationsTest {
         compose.runOnIdle { assertEquals(resends[0], resends[1]); writeError = null }
         openList()
         compose.activityRule.scenario.recreate()
-        compose.onNodeWithTag("invitations-screen").assertIsDisplayed()
+        compose.onNodeWithTag("users-screen").assertIsDisplayed()
         compose.runOnIdle { auth.authorize = { Tasks.forException(AdminApiException(403)) }; auth.session.refresh() }
-        compose.onNodeWithTag("invitations-screen").assertDoesNotExist()
+        compose.onNodeWithTag("users-screen").assertDoesNotExist()
         compose.runOnIdle { assertNull(auth.session.navigation.invitations) }
     }
 

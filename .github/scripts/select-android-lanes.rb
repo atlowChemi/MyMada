@@ -307,7 +307,7 @@ def self_test(lanes)
     chosen = select_lanes(lanes, ["apps/admin/src/main/java/atlow/mymadaadmin/#{file}"]).first
     check.call(chosen == lanes.select { |lane| lane['case'] == 'admin-home' ||
       (lane['api'] == 37 && BASELINE.include?(lane['case'])) }, "Admin request consumer missing: #{file}")
-    %w[atlow.mymadaadmin.ActivationRequestsTest atlow.mymadaadmin.AdminUsersTest atlow.mymadaadmin.AdminSessionTest atlow.mymadaadmin.AdminInvitationsTest].each do |consumer|
+    %w[atlow.mymadaadmin.ActivationRequestsTest atlow.mymadaadmin.AdminUsersTest atlow.mymadaadmin.AdminSessionTest atlow.mymadaadmin.AdminInvitationsTest atlow.mymadaadmin.AdminApiTest].each do |consumer|
       check.call(chosen.any? { |lane| assigned?(lane, consumer) },
         "Session-owned navigation consumer missing for #{file}: #{consumer}")
     end
@@ -326,7 +326,7 @@ def self_test(lanes)
   %w[AdminUsersScreen.kt AdminInvitationsScreen.kt].each do |file|
     chosen = select_lanes(lanes, ["apps/admin/src/main/java/atlow/mymadaadmin/#{file}"]).first
     check.call(chosen.any? { |lane| assigned?(lane, 'atlow.mymadaadmin.AdminInvitationsTest') },
-      "Users/invitations floating action regression missing: #{file}")
+      "Unified Users list/form/detail regression missing: #{file}")
   end
   %w[packages/ui-android/src/main/res/drawable/ic_back.xml apps/mymada/src/main/res/drawable/ic_back.xml].each do |file|
     chosen = select_lanes(lanes, [file]).first

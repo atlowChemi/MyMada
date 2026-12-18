@@ -31,33 +31,26 @@ internal class AdminInvitationLink(val id: String, val token: String) {
 internal data class AdminInvitation(val id: String, val email: String, val inviter: String,
     val grants: Set<String>, val status: String, val expires: Long, val sent: Boolean,
     val deliveryError: Boolean, val resends: Int)
-internal data class AdminInvitationPage(val rows: List<AdminInvitation>, val next: String?,
-    val actor: String, val grants: Set<String>)
+internal data class AdminInvitationDetail(val invitation: AdminInvitation, val actor: String, val grants: Set<String>)
+internal fun JSONObject.invitation() = AdminInvitation(getString("id"), getString("email"), getString("inviter_uid"),
+    getJSONArray("permissions").let { values -> (0 until values.length()).map { values.getString(it) }.toSet() },
+    getString("status"), getLong("expires_at"), !isNull("sent_at"), !isNull("last_error"), getInt("resend_count"))
 internal interface AdminInvitationsBackend {
-    fun page(after: String?): Task<AdminInvitationPage>
+    fun detail(id: String): Task<AdminInvitationDetail>
     fun create(id: String, email: String, grants: Set<String>): Task<Unit>
     fun resend(id: String, operation: String): Task<Unit>
     fun revoke(id: String): Task<Unit>
 }
 internal class AdminInvitationsApi(private val api: AdminApi) : AdminInvitationsBackend {
     private fun JSONArray.strings() = (0 until length()).map { getString(it) }.toSet()
-    override fun page(after: String?) = api.call("GET", "/api/admin/invitations" +
-        (after?.let { "?after=${Uri.encode(it)}" } ?: "")).continueWith { result ->
-        if (!result.isSuccessful) throw requireNotNull(result.exception)
-        val json = result.result
-        val rows = json.getJSONArray("invitations")
-        AdminInvitationPage((0 until rows.length()).map { i ->
-            rows.getJSONObject(i).let { row ->
-                AdminInvitation(row.getString("id"), row.getString("email"), row.getString("inviter_uid"),
-                    row.getJSONArray("permissions").strings(), row.getString("status"), row.getLong("expires_at"),
-                    !row.isNull("sent_at"), !row.isNull("last_error"), row.getInt("resend_count"))
-            }
-        }, if (json.isNull("next")) null else json.getString("next"), json.getString("actor_uid"),
-            json.getJSONArray("actor_permissions").strings())
-    }
     private fun post(path: String, body: JSONObject) = api.call("POST", "/api/admin/invitations$path", body).continueWith {
         if (!it.isSuccessful) throw requireNotNull(it.exception)
         Unit
+    }
+    override fun detail(id: String) = api.call("GET", "/api/admin/invitations/${Uri.encode(id)}").continueWith {
+        if (!it.isSuccessful) throw requireNotNull(it.exception)
+        val json = it.result
+        AdminInvitationDetail(json.invitation(), json.getString("actor_uid"), json.getJSONArray("actor_permissions").strings())
     }
     override fun create(id: String, email: String, grants: Set<String>) =
         post("", JSONObject().put("id", id).put("email", email).put("permissions", JSONArray(grants.sorted())))
@@ -66,24 +59,37 @@ internal class AdminInvitationsApi(private val api: AdminApi) : AdminInvitations
     override fun revoke(id: String) = post("/${Uri.encode(id)}/revoke", JSONObject())
 }
 
-internal class AdminInvitations(private val backend: AdminInvitationsBackend) {
-    var rows by mutableStateOf(emptyList<AdminInvitation>()); private set
+internal class AdminInvitations(private val backend: AdminInvitationsBackend, private val changed: () -> Unit = {}) {
     var actor by mutableStateOf(""); private set
     var grants by mutableStateOf(emptySet<String>()); private set
     var email by mutableStateOf("")
     var draft by mutableStateOf(emptySet<String>()); private set
     var composing by mutableStateOf(false)
-    var loading by mutableStateOf(false); private set
+    var selected by mutableStateOf<String?>(null); private set
+    var detail by mutableStateOf<AdminInvitation?>(null); private set
+    var detailLoading by mutableStateOf(false); private set
+    private var detailGeneration = 0
     var saving by mutableStateOf(false); private set
     var error by mutableStateOf<Int?>(null); private set
     var notice by mutableStateOf<Int?>(null); private set
-    private var next: String? = null
-    private var started = false
-    private var generation = 0
     private var creation: Triple<String, Set<String>, String>? = null
     private val resends = mutableMapOf<String, String>()
     val canInvite get() = "admin_permissions:view" in grants && "admin_permissions:invite" in grants
     val canDelete get() = canInvite && "admin_permissions:delete" in grants
+    fun authority(actor: String, grants: Set<String>) { this.actor = actor; this.grants = grants }
+    fun compose() { if (canInvite && !saving) { close(); composing = true } }
+    fun close() { detailGeneration++; selected = null; detail = null; composing = false; detailLoading = false; error = null }
+    fun open(id: String) {
+        val request = ++detailGeneration
+        selected = id; detail = null; detailLoading = true; error = null
+        backend.detail(id).addOnCompleteListener {
+            if (request != detailGeneration) return@addOnCompleteListener
+            detailLoading = false
+            if (it.isSuccessful) {
+                detail = it.result.invitation; actor = it.result.actor; grants = it.result.grants
+            } else fail(it.exception)
+        }
+    }
     val valid get() = email.trim().matches(Regex("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) && email.trim().length <= 254 &&
         draft.isNotEmpty() && draft.all { it in grants } &&
         ("codes:approve" !in draft || "codes:view" in draft) &&
@@ -100,26 +106,6 @@ internal class AdminInvitations(private val backend: AdminInvitationsBackend) {
         }
     }
     fun toggle(grant: String) { if (canToggle(grant)) draft = if (grant in draft) draft - grant else draft + grant }
-    fun start() { if (!started && !loading && error == null) loadMore() }
-    fun refresh() {
-        generation++; loading = false; started = false; next = null
-        rows = emptyList(); grants = emptySet()
-        loadMore()
-    }
-    fun loadMore() {
-        if (loading || (started && next == null)) return
-        val request = generation
-        loading = true; error = null
-        backend.page(next).addOnCompleteListener {
-            if (request != generation) return@addOnCompleteListener
-            loading = false
-            if (it.isSuccessful) {
-                rows = (rows + it.result.rows).distinctBy { row -> row.id }
-                actor = it.result.actor; grants = it.result.grants
-                next = it.result.next; started = true
-            } else fail(it.exception)
-        }
-    }
     fun send() {
         if (saving || !canInvite || !valid) return
         val address = email.trim()
@@ -141,10 +127,21 @@ internal class AdminInvitations(private val backend: AdminInvitationsBackend) {
         write(backend.revoke(row.id)) { notice = R.string.invites_revoked }
     }
     private fun write(task: Task<Unit>, success: () -> Unit) {
+        val request = detailGeneration
         saving = true; error = null; notice = null
         task.addOnCompleteListener {
             saving = false
-            if (it.isSuccessful) { success(); refresh() } else fail(it.exception)
+            if (request != detailGeneration) {
+                changed()
+                return@addOnCompleteListener
+            }
+            if (it.isSuccessful) {
+                success(); changed()
+                selected?.let(::open)
+            } else {
+                fail(it.exception)
+                if ((it.exception as? AdminApiException)?.status in listOf(401, 403, 409)) detail = null
+            }
         }
     }
     private fun fail(exception: Exception?) {
@@ -156,7 +153,7 @@ internal class AdminInvitations(private val backend: AdminInvitationsBackend) {
             else -> R.string.invites_failed
         }
         if ((exception as? AdminApiException)?.status in listOf(401, 403)) {
-            rows = emptyList(); grants = emptySet()
+            detail = null; grants = emptySet()
         }
     }
 }
