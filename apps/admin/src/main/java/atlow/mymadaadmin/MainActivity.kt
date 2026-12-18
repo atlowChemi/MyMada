@@ -42,10 +42,12 @@ internal class AdminNavigation {
     var route by mutableStateOf<AdminDestination?>(null)
     var requests by mutableStateOf<ActivationRequests?>(null)
     var users by mutableStateOf<AdminUsers?>(null)
+    var invitations by mutableStateOf<AdminInvitations?>(null)
     fun navigate(destination: AdminDestination?) {
         route = destination
         requests = null
         users = null
+        invitations = null
     }
     fun clear() = navigate(null)
 }
@@ -54,6 +56,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var session: AdminSession
     private var retainedSession = false
     private var leftForeground = false
+    private var invalidInvitation by mutableStateOf(false)
     private val googleResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val token = runCatching { GoogleSignIn.getSignedInAccountFromIntent(result.data).result.idToken }.getOrNull()
         if (token != null) session.login(token)
@@ -64,6 +67,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         session = sessionOverride ?: AdminFirebase.session(application)
+        receiveInvitation(intent)
         retainedSession = lastCustomNonConfigurationInstance === session
         val log: (String, Bundle) -> Unit = traceOverride ?: if (BuildConfig.DEBUG) {
             { event, parameters -> Log.d("AdminAnalytics", "$event $parameters") }
@@ -72,12 +76,25 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             MaterialTheme(typography = AppTypography, colorScheme = lightColorScheme(primary = Color(0xffbf1616))) {
-                if (session.state == LoginState.Ready || session.state == LoginState.Rechecking) key(session.uid) {
-                    AdminHome(log, session::logout, requestsOverride ?: {
+                val login = {
+                    val google = GoogleSignIn.getClient(this,
+                        GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                            .requestIdToken(getString(R.string.default_web_client_id)).requestEmail().build())
+                    google.signOut().addOnSuccessListener { googleResult.launch(google.signInIntent) }
+                        .addOnFailureListener { session.signInUnavailable() }
+                    Unit
+                }
+                if (session.invitation != null) {
+                    InvitationAcceptanceScreen(session, login)
+                } else if (session.state == LoginState.Ready || session.state == LoginState.Rechecking) key(session.uid) {
+                    AdminHome(log, { session.logout() }, requestsOverride ?: {
                         AdminRequestsBackend(application, requireNotNull(session.account()))
                     }, authorized = session.state == LoginState.Ready, users = usersOverride ?: {
                         AdminUsersApi(AdminApi(requireNotNull(session.account())))
-                    }, navigation = session.navigation, currentUid = session.uid)
+                    }, navigation = session.navigation, currentUid = session.uid,
+                        invitations = invitationsOverride ?: {
+                            AdminInvitationsApi(AdminApi(requireNotNull(session.account())))
+                        })
                     if (session.state == LoginState.Rechecking) Dialog(onDismissRequest = {},
                         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
                         Surface(shape = MaterialTheme.shapes.medium, modifier = Modifier.testTag("session-rechecking")) {
@@ -88,16 +105,29 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                } else LoginScreen(session) {
-                    val google = GoogleSignIn.getClient(this,
-                        GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                            .requestIdToken(getString(R.string.default_web_client_id)).requestEmail().build())
-                    // Always offer account selection; Firebase identity changes only after cleanup.
-                    google.signOut().addOnSuccessListener { googleResult.launch(google.signInIntent) }
-                        .addOnFailureListener { session.signInUnavailable() }
-                }
+                } else LoginScreen(session, login)
+                if (invalidInvitation) AlertDialog(onDismissRequest = { invalidInvitation = false },
+                    text = { Text(stringResource(R.string.invites_invalid_link)) },
+                    confirmButton = { TextButton(onClick = { invalidInvitation = false }) {
+                        Text(stringResource(R.string.invites_cancel))
+                    } })
             }
         }
+    }
+
+    private fun receiveInvitation(intent: android.content.Intent) {
+        if (intent.action != android.content.Intent.ACTION_VIEW) return
+        val link = AdminInvitationLink.parse(intent.data)
+        if (link != null) { session.openInvitation(link); invalidInvitation = false }
+        else invalidInvitation = true
+        // Keep the secret only in session memory across login/recreation, not analytics or saved state.
+        intent.data = null
+        intent.action = android.content.Intent.ACTION_MAIN
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        receiveInvitation(intent)
     }
 
     override fun onStart() {
@@ -121,6 +151,7 @@ class MainActivity : ComponentActivity() {
         internal var sessionOverride: AdminSession? = null
         internal var requestsOverride: (() -> ActivationRequestsBackend)? = null
         internal var usersOverride: (() -> AdminUsersBackend)? = null
+        internal var invitationsOverride: (() -> AdminInvitationsBackend)? = null
     }
 }
 
@@ -129,7 +160,8 @@ class MainActivity : ComponentActivity() {
 internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     requests: (() -> ActivationRequestsBackend)? = null, authorized: Boolean = true,
     users: (() -> AdminUsersBackend)? = null,
-    navigation: AdminNavigation = remember { AdminNavigation() }, currentUid: String? = null) {
+    navigation: AdminNavigation = remember { AdminNavigation() }, currentUid: String? = null,
+    invitations: (() -> AdminInvitationsBackend)? = null) {
     val route = navigation.route
     var requestStore by navigation::requests
     var userStore by navigation::users
@@ -153,7 +185,9 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_navigation")
             putString(FirebaseAnalytics.Param.ITEM_ID, "Back")
         })
-        if (requestStore?.selected != null) requestStore?.closeDetail()
+        if (navigation.invitations?.composing == true) navigation.invitations?.composing = false
+        else if (navigation.invitations != null) navigation.invitations = null
+        else if (requestStore?.selected != null) requestStore?.closeDetail()
         else if (userStore?.selected != null) userStore?.close()
         else navigation.navigate(null)
     }
@@ -194,10 +228,15 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         }
     } else {
         Scaffold(topBar = topBar) { padding ->
-            if (requestStore != null) {
+            if (navigation.invitations != null) {
+                AdminInvitationsScreen(requireNotNull(navigation.invitations), Modifier.padding(padding), authorized)
+            } else if (requestStore != null) {
                 ActivationRequestsScreen(requireNotNull(requestStore), Modifier.padding(padding), authorized = authorized)
             } else if (userStore != null) {
-                AdminUsersScreen(requireNotNull(userStore), Modifier.padding(padding), authorized = authorized, currentUid = currentUid)
+                AdminUsersScreen(requireNotNull(userStore), Modifier.padding(padding), authorized = authorized,
+                    currentUid = currentUid, onInvitations = invitations?.let { factory ->
+                        { if (authorized) navigation.invitations = AdminInvitations(factory()) }
+                    })
             } else
             Box(Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 contentAlignment = Alignment.Center) {

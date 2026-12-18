@@ -303,14 +303,20 @@ def self_test(lanes)
     'Unknown common business-logic paths retain full fallback')
   check.call(select_lanes(lanes, ['packages/common-android/build.gradle']).first == lanes,
     'Common module configuration retains full fallback')
-  %w[ActivationRequests.kt ActivationRequestsScreen.kt AdminRequestsBackend.kt AdminUsers.kt AdminUsersScreen.kt MainActivity.kt AdminSession.kt].each do |file|
+  %w[ActivationRequests.kt ActivationRequestsScreen.kt AdminRequestsBackend.kt AdminUsers.kt AdminUsersScreen.kt AdminInvitations.kt AdminInvitationsScreen.kt AdminApi.kt LoginScreen.kt MainActivity.kt AdminSession.kt].each do |file|
     chosen = select_lanes(lanes, ["apps/admin/src/main/java/atlow/mymadaadmin/#{file}"]).first
     check.call(chosen == lanes.select { |lane| lane['case'] == 'admin-home' ||
       (lane['api'] == 37 && BASELINE.include?(lane['case'])) }, "Admin request consumer missing: #{file}")
-    %w[atlow.mymadaadmin.ActivationRequestsTest atlow.mymadaadmin.AdminUsersTest atlow.mymadaadmin.AdminSessionTest].each do |consumer|
+    %w[atlow.mymadaadmin.ActivationRequestsTest atlow.mymadaadmin.AdminUsersTest atlow.mymadaadmin.AdminSessionTest atlow.mymadaadmin.AdminInvitationsTest].each do |consumer|
       check.call(chosen.any? { |lane| assigned?(lane, consumer) },
         "Session-owned navigation consumer missing for #{file}: #{consumer}")
     end
+  end
+  %w[apps/admin/src/main/AndroidManifest.xml apps/admin/build.gradle
+     apps/admin/src/main/res/values/strings.xml apps/admin/src/main/res/values-en/strings.xml].each do |path|
+    chosen = select_lanes(lanes, [path]).first
+    check.call(chosen.any? { |lane| assigned?(lane, 'atlow.mymadaadmin.AdminInvitationsTest') },
+      "Invitation link/locale consumer missing: #{path}")
   end
   %w[AndroidManifest.xml res/xml/locales_config.xml res/drawable/ic_arrow_back.xml].each do |file|
     chosen = select_lanes(lanes, ["apps/admin/src/main/#{file}"]).first

@@ -17,7 +17,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-private val permissionLabels = listOf(
+internal val permissionLabels = listOf(
     "chat:view" to R.string.permission_chat_view,
     "chat:view_all" to R.string.permission_chat_all,
     "chat:reply" to R.string.permission_chat_reply,
@@ -27,12 +27,13 @@ private val permissionLabels = listOf(
     "admin_permissions:view" to R.string.permission_admin_view,
     "admin_permissions:add" to R.string.permission_admin_add,
     "admin_permissions:delete" to R.string.permission_admin_delete,
+    "admin_permissions:invite" to R.string.permission_admin_invite,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, authorized: Boolean = true,
-    currentUid: String? = null) {
+    currentUid: String? = null, onInvitations: (() -> Unit)? = null) {
     val scroll = store.listState
     LaunchedEffect(store, authorized) {
         if (authorized) store.start()
@@ -40,6 +41,11 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
     Column(modifier.fillMaxSize().testTag("users-screen").padding(16.dp)) {
         store.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         if (store.selected == null) {
+            onInvitations?.let {
+                TextButton(onClick = it, enabled = authorized, modifier = Modifier.testTag("open-invitations")) {
+                    Text(stringResource(R.string.invites_title))
+                }
+            }
             val refreshLabel = stringResource(R.string.requests_refresh)
             PullToRefreshBox(isRefreshing = store.refreshing,
                 onRefresh = { if (authorized) store.refresh() },

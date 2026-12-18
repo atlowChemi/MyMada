@@ -15,6 +15,7 @@ internal class AdminSessionFixture {
     var authorize: (AdminAccount) -> Task<Unit> = { Tasks.forResult(Unit) }
     var authenticate: (String) -> Task<AdminAccount> = { Tasks.forResult(requireNotNull(account)) }
     var revoke: () -> Task<*> = { Tasks.forResult(null) }
+    var redeemInvitation: (AdminAccount, AdminInvitationLink) -> Task<Unit> = { _, _ -> Tasks.forResult(Unit) }
     val uploads = mutableListOf<String>()
     val registration = DeviceRegistration({ Tasks.forResult("fcm") }, { "fcm" },
         { _, _ -> })
@@ -23,6 +24,7 @@ internal class AdminSessionFixture {
         { authorize(it) },
         { owner -> DeviceSession(owner.uid, "device", { uploads += owner.uid; Tasks.forResult(null) }, { revoke() }) },
         registration, { pending }, { pending = it },
+        redeemInvitation = { account, link -> redeemInvitation(account, link) },
     )
     val session = create()
 }

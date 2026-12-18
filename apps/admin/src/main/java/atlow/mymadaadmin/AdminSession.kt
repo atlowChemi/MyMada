@@ -20,7 +20,44 @@ internal class AdminSession(
     private val registration: DeviceRegistration,
     private val pendingLogout: () -> String?,
     private val saveLogout: (String?) -> Unit,
+    private val redeemInvitation: (AdminAccount, AdminInvitationLink) -> Task<Unit> = { account, link ->
+        AdminApi(account).call("POST", "/api/admin/invitations/${link.id}/accept",
+            org.json.JSONObject().put("token", link.token)).continueWith {
+            if (!it.isSuccessful) throw requireNotNull(it.exception)
+            Unit
+        }
+    },
 ) {
+    var invitation by mutableStateOf<AdminInvitationLink?>(null); private set
+    var invitationError by mutableStateOf<Int?>(null); private set
+    var acceptingInvitation by mutableStateOf(false); private set
+    private var invitationAttempt = 0
+    fun openInvitation(link: AdminInvitationLink) {
+        invitationAttempt++; acceptingInvitation = false
+        invitation = link; invitationError = null
+    }
+    fun dismissInvitation() {
+        invitationAttempt++; acceptingInvitation = false
+        invitation = null; invitationError = null
+    }
+    fun acceptInvitation() {
+        val link = invitation ?: return
+        val account = current() ?: return
+        if (acceptingInvitation || signingIn || pendingLogout() != null ||
+            state in listOf(LoginState.Checking, LoginState.Rechecking, LoginState.SigningOut, LoginState.CleanupFailed)) return
+        val attempt = ++invitationAttempt
+        acceptingInvitation = true; invitationError = null
+        redeemInvitation(account, link).addOnCompleteListener {
+            if (attempt != invitationAttempt || current()?.uid != account.uid || pendingLogout() != null) return@addOnCompleteListener
+            acceptingInvitation = false
+            if (it.isSuccessful) { dismissInvitation(); refresh() }
+            else invitationError = when ((it.exception as? AdminApiException)?.status) {
+                400, 409 -> R.string.invites_unavailable
+                401, 403 -> R.string.invites_identity_error
+                else -> R.string.invites_accept_failed
+            }
+        }
+    }
     val navigation = AdminNavigation()
     private var loginState by mutableStateOf(LoginState.SignedOut)
     var state: LoginState
@@ -58,9 +95,10 @@ internal class AdminSession(
 
     fun refresh() {
         if (signingIn || state == LoginState.SigningOut) return
-        if (pendingLogout() != null) { logout(); return }
+        if (pendingLogout() != null) { logout(preserveInvitation = invitation != null); return }
         val account = current()
         if (account == null) {
+            invitationAttempt++; acceptingInvitation = false
             generation++
             uid = null
             state = LoginState.SignedOut
@@ -68,6 +106,7 @@ internal class AdminSession(
     }
 
     private fun check(account: AdminAccount) {
+        if (uid != account.uid) { invitationAttempt++; acceptingInvitation = false }
         val request = ++generation
         val retaining = uid == account.uid && state in listOf(LoginState.Ready, LoginState.Rechecking)
         uid = account.uid
@@ -80,18 +119,21 @@ internal class AdminSession(
             if (state == LoginState.Ready) {
                 registration.retry(device(account))
                 if (retaining) navigation.users?.let { store -> store.selected?.let(store::open) }
+                if (retaining) navigation.invitations?.refresh()
             }
         }
     }
 
     fun tokenChanged() {
-        if (pendingLogout() != null) { if (state != LoginState.SigningOut) logout(); return }
+        if (pendingLogout() != null) { if (state != LoginState.SigningOut) logout(preserveInvitation = invitation != null); return }
         val account = current() ?: return
         if (state == LoginState.Ready && account.uid == uid) registration.retry(device(account))
     }
 
-    fun logout() {
+    fun logout(preserveInvitation: Boolean = false) {
         if (state == LoginState.SigningOut) return
+        invitationAttempt++; acceptingInvitation = false
+        if (!preserveInvitation) dismissInvitation()
         generation++
         uid = null
         state = LoginState.SigningOut

@@ -1,0 +1,217 @@
+package atlow.mymadaadmin
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.TaskCompletionSource
+import com.google.android.gms.tasks.Tasks
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import java.util.UUID
+
+class AdminInvitationsTest {
+    private val compose = createAndroidComposeRule<MainActivity>()
+    private lateinit var auth: AdminSessionFixture
+    private var grants = setOf("admin_permissions:view", "admin_permissions:invite", "admin_permissions:delete", "codes:view", "codes:approve")
+    private var rows = emptyList<AdminInvitation>()
+    private val sent = mutableListOf<Triple<String, String, Set<String>>>()
+    private val resends = mutableListOf<String>()
+    private var writeError: Exception? = null
+    private val backend = object : AdminInvitationsBackend {
+        override fun page(after: String?) = Tasks.forResult(AdminInvitationPage(rows, null, "a", grants))
+        override fun create(id: String, email: String, grants: Set<String>): Task<Unit> {
+            sent += Triple(id, email, grants)
+            writeError?.let { return Tasks.forException(it) }
+            rows = rows + AdminInvitation(id, email, "a", grants, "pending", System.currentTimeMillis() + 259200000, false, false, 0)
+            return Tasks.forResult(Unit)
+        }
+        override fun resend(id: String, operation: String): Task<Unit> {
+            resends += operation
+            return writeError?.let { Tasks.forException(it) } ?: Tasks.forResult(Unit)
+        }
+        override fun revoke(id: String): Task<Unit> {
+            rows = rows.map { if (it.id == id) it.copy(status = "revoked") else it }
+            return Tasks.forResult(Unit)
+        }
+    }
+    private val fixture = object : ExternalResource() {
+        override fun before() {
+            auth = AdminSessionFixture()
+            MainActivity.sessionOverride = auth.session
+            MainActivity.traceOverride = { _, _ -> }
+            MainActivity.invitationsOverride = { backend }
+            MainActivity.usersOverride = {
+                object : AdminUsersBackend {
+                    override fun page(after: String?) = Tasks.forResult(AdminUserPage(emptyList(), null))
+                    override fun detail(uid: String): Task<AdminUserDetail> = error("No detail request")
+                    override fun save(user: AdminUser, grants: Set<String>): Task<Unit> = error("No permission write")
+                }
+            }
+        }
+        override fun after() {
+            MainActivity.sessionOverride = null; MainActivity.traceOverride = null
+            MainActivity.invitationsOverride = null; MainActivity.usersOverride = null
+        }
+    }
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(fixture).around(compose)
+
+    private fun openList() {
+        compose.onNodeWithTag("AdminUsers").performClick()
+        compose.onNodeWithTag("open-invitations").performClick()
+    }
+
+    @Test fun invitationFormDelegatesOnlyHeldGrantsAndListsQueuedRevokedStatus() {
+        openList()
+        compose.onNodeWithTag("invitation-new").performClick()
+        compose.onNodeWithTag("invitation-email").performTextInput("new@example.test")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.onNodeWithTag("invite-grant-chat:delete").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("invite-grant-codes:approve").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("invite-grant-codes:view").performScrollTo().performClick()
+        compose.onNodeWithTag("invite-grant-codes:approve").performScrollTo().performClick()
+        compose.onNodeWithTag("invite-grant-codes:view").assertIsNotEnabled()
+        compose.onNodeWithTag("invitation-send").performScrollTo().performClick()
+        compose.waitUntil { sent.isNotEmpty() }
+        compose.onNodeWithText("new@example.test").assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.invites_pending)).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(setOf("codes:view", "codes:approve"), sent.single().third) }
+        val id = sent.single().first
+        compose.onNodeWithTag("invitations-list").performScrollToNode(hasTestTag("invite-revoke-$id"))
+        compose.onNodeWithTag("invite-revoke-$id").performClick()
+        compose.onNode(hasText(compose.activity.getString(R.string.invites_revoked)) and
+            hasAnyAncestor(hasTestTag("invitation-$id"))).assertIsDisplayed()
+        compose.onNodeWithTag("invite-resend-$id").assertDoesNotExist()
+    }
+
+    @Test fun addPermissionAloneCannotInviteAndInviteGrantCanBeDelegatedWithViewPrerequisite() {
+        grants = grants - "admin_permissions:invite" + "admin_permissions:add"
+        openList()
+        compose.onNodeWithTag("invitation-new").assertIsNotEnabled()
+        compose.runOnIdle { grants = grants - "admin_permissions:add" + "admin_permissions:invite" }
+        compose.onNodeWithTag("invitation-refresh").performClick()
+        compose.onNodeWithTag("invitation-new").assertIsEnabled().performClick()
+        compose.onNodeWithTag("invite-grant-admin_permissions:invite").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("invite-grant-admin_permissions:view").performScrollTo().performClick()
+        compose.onNodeWithTag("invite-grant-admin_permissions:invite").performScrollTo().performClick()
+        compose.onNodeWithTag("invite-grant-admin_permissions:view").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test fun retriesReuseOperationIdsAndForegroundDenialClearsInvitations() {
+        lateinit var store: AdminInvitations
+        compose.runOnIdle { store = AdminInvitations(backend); store.start() }
+        compose.waitUntil { !store.loading }
+        compose.runOnIdle {
+            store.email = "new@example.test"; store.toggle("codes:view")
+            writeError = AdminApiException(503); store.send()
+        }
+        compose.waitUntil { !store.saving }
+        compose.runOnIdle { store.send() }
+        compose.waitUntil { sent.size == 2 }
+        compose.runOnIdle { assertEquals(sent[0].first, sent[1].first) }
+        val row = AdminInvitation(UUID.randomUUID().toString(), "new@example.test", "a",
+            setOf("codes:view"), "pending", 9999999999999, false, true, 0)
+        compose.runOnIdle { store.resend(row) }
+        compose.waitUntil { !store.saving }
+        compose.runOnIdle { store.resend(row) }
+        compose.waitUntil { resends.size == 2 }
+        compose.runOnIdle { assertEquals(resends[0], resends[1]); writeError = null }
+        openList()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("invitations-screen").assertIsDisplayed()
+        compose.runOnIdle { auth.authorize = { Tasks.forException(AdminApiException(403)) }; auth.session.refresh() }
+        compose.onNodeWithTag("invitations-screen").assertDoesNotExist()
+        compose.runOnIdle { assertNull(auth.session.navigation.invitations) }
+    }
+
+    private fun link() = Uri.parse("${BuildConfig.BACKEND_URL}/admin-invite#id=${UUID.randomUUID()}&token=${"a".repeat(43)}")
+    private fun deliver(uri: Uri) {
+        compose.runOnUiThread {
+            compose.activity.startActivity(Intent(compose.activity, MainActivity::class.java)
+                .setAction(Intent.ACTION_VIEW).setData(uri).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+        val id = requireNotNull(AdminInvitationLink.parse(uri)).id
+        compose.waitUntil(5_000) {
+            auth.session.invitation?.id == id &&
+                compose.activity.lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED &&
+                compose.activity.hasWindowFocus()
+        }
+        compose.waitForIdle()
+    }
+    @Test fun newAccountLinkSurvivesLoginAndRecreationWithoutBypassingAdminGate() {
+        val acceptance = TaskCompletionSource<Unit>()
+        val redeemed = mutableListOf<String>()
+        compose.runOnIdle { auth.session.logout() }
+        compose.waitUntil { auth.session.state == LoginState.SignedOut }
+        compose.runOnIdle {
+            auth.uploads.clear()
+            auth.authorize = { Tasks.forException(AdminApiException(403)) }
+            auth.authenticate = {
+                auth.account = AdminAccount("brand-new") { Tasks.forResult("new-bearer") }
+                Tasks.forResult(auth.account!!)
+            }
+            auth.redeemInvitation = { account, _ -> redeemed += account.uid; acceptance.task }
+            auth.session.refresh()
+        }
+        val uri = link()
+        deliver(uri)
+        compose.onNodeWithTag("invitation-login").assertIsDisplayed()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("invitation-login").assertIsDisplayed()
+        compose.runOnIdle { auth.session.login("injected-google-token") }
+        compose.onNodeWithTag("invitation-accept").assertIsDisplayed()
+        compose.onNodeWithTag("home-grid").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(LoginState.Denied, auth.session.state); assertTrue(redeemed.isEmpty()) }
+        compose.onNodeWithTag("invitation-accept").performClick()
+        compose.onNodeWithTag("home-grid").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(listOf("brand-new"), redeemed)
+            auth.authorize = { Tasks.forResult(Unit) }
+            acceptance.setResult(Unit)
+        }
+        compose.onNodeWithTag("home-grid").assertIsDisplayed()
+        compose.runOnIdle { assertNull(auth.session.invitation); assertEquals(listOf("brand-new"), auth.uploads) }
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("invitation-acceptance").assertDoesNotExist()
+    }
+
+    @Test fun wrongAccountCanSwitchWithoutLosingLinkAndLateAcceptanceCannotUnlockLogout() {
+        val pending = TaskCompletionSource<Unit>()
+        compose.runOnIdle { auth.redeemInvitation = { _, _ -> Tasks.forException(AdminApiException(403)) } }
+        deliver(link())
+        compose.onNodeWithTag("invitation-accept").performClick()
+        compose.onNodeWithTag("invitation-accept-error").assertIsDisplayed()
+        compose.onNodeWithTag("invitation-switch").performClick()
+        compose.onNodeWithTag("invitation-login").assertIsDisplayed()
+        compose.runOnIdle {
+            assertNotNull(auth.session.invitation)
+            auth.authenticate = {
+                auth.account = AdminAccount("invited") { Tasks.forResult("invited") }
+                Tasks.forResult(auth.account!!)
+            }
+            auth.redeemInvitation = { _, _ -> pending.task }
+            auth.session.login("injected-google-token")
+        }
+        compose.onNodeWithTag("invitation-accept").performClick()
+        compose.runOnIdle { auth.session.logout(); pending.setResult(Unit) }
+        compose.onNodeWithTag("home-grid").assertDoesNotExist()
+        compose.runOnIdle { assertNull(auth.session.invitation); assertEquals(LoginState.SignedOut, auth.session.state) }
+    }
+
+    @Test fun linkParserRejectsSpoofedOriginsQuerySecretsAndDuplicateFields() {
+        val valid = link()
+        assertNotNull(AdminInvitationLink.parse(valid))
+        for (uri in listOf(valid.buildUpon().scheme("http").build(),
+            valid.buildUpon().authority("attacker.invalid").build(),
+            valid.buildUpon().path("/activate").build(),
+            valid.buildUpon().query("token=leak").build(),
+            Uri.parse("$valid&token=${"b".repeat(43)}"),
+            valid.buildUpon().fragment("id=not-a-uuid&token=${"a".repeat(43)}").build())) {
+            assertNull(AdminInvitationLink.parse(uri))
+        }
+    }
+}
