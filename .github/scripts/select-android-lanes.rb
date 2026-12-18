@@ -325,8 +325,10 @@ def self_test(lanes)
   end
   %w[AdminUsersScreen.kt AdminInvitationsScreen.kt].each do |file|
     chosen = select_lanes(lanes, ["apps/admin/src/main/java/atlow/mymadaadmin/#{file}"]).first
+    check.call(chosen.any? { |lane| assigned?(lane, 'atlow.mymadaadmin.AdminUsersTest') },
+      "Shared user-category badge account-card consumer missing: #{file}")
     check.call(chosen.any? { |lane| assigned?(lane, 'atlow.mymadaadmin.AdminInvitationsTest') },
-      "Unified Users list/form/detail regression missing: #{file}")
+      "Shared user-category badge invitation-card/detail and form regression missing: #{file}")
   end
   %w[packages/ui-android/src/main/res/drawable/ic_back.xml apps/mymada/src/main/res/drawable/ic_back.xml].each do |file|
     chosen = select_lanes(lanes, [file]).first

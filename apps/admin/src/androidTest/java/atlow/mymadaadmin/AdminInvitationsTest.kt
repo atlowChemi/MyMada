@@ -4,6 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.setContent
 import dev.mymada.ui.AppTypography
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.google.android.gms.tasks.Task
@@ -74,6 +77,55 @@ class AdminInvitationsTest {
 
     private fun openList() {
         compose.onNodeWithTag("AdminUsers").performClick()
+    }
+
+    @Test fun userCategoryBadgesKeepExactLabelsContrastAndOwnAccountAtLargeFont() {
+        users = listOf(AdminUser("a", "Account name", setOf("codes:view"), "r", "contact@example.test"))
+        rows = listOf("pending", "accepted", "expired", "revoked").map {
+            AdminInvitation(it, "$it@example.test", "a", setOf("codes:view"), it, 9999999999999, false, false, 0)
+        }
+        for (filter in UserFilter.entries.filter { it != UserFilter.All }) {
+            val (background, foreground) = userCategoryColors(filter)
+            assertTrue("${filter.wire} text contrast", androidx.core.graphics.ColorUtils.calculateContrast(
+                foreground.toArgb(), background.toArgb()) >= 4.5)
+        }
+        for (language in listOf("en", "he")) {
+            val store = AdminUsers(requireNotNull(MainActivity.usersOverride).invoke())
+            lateinit var context: android.content.Context
+            compose.runOnUiThread {
+                context = compose.activity.createConfigurationContext(
+                    android.content.res.Configuration(compose.activity.resources.configuration).apply {
+                        setLocale(java.util.Locale(language)); fontScale = 2f
+                    })
+                compose.activity.setContent {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.ui.platform.LocalContext provides context,
+                        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                            context.resources.displayMetrics.density, 2f),
+                        androidx.compose.ui.platform.LocalLayoutDirection provides
+                            if (language == "he") androidx.compose.ui.unit.LayoutDirection.Rtl
+                            else androidx.compose.ui.unit.LayoutDirection.Ltr) {
+                        androidx.compose.material3.MaterialTheme(typography = AppTypography) {
+                            AdminUsersScreen(store, androidx.compose.ui.Modifier.width(280.dp), currentUid = "a")
+                        }
+                    }
+                }
+            }
+            compose.onNodeWithTag("user-badge-a").assertIsDisplayed()
+            compose.onNodeWithTag("user-category-users").assertIsDisplayed()
+            compose.onNodeWithTag("user-email-a").assertTextContains("contact@example.test", substring = true)
+            compose.onNodeWithTag("user-id-a").assertTextEquals("a")
+            for ((index, filter) in UserFilter.entries.filter { it != UserFilter.All }.withIndex()) {
+                compose.onNodeWithTag("users-list").performScrollToIndex(index)
+                val tag = if (filter == UserFilter.Users) "user-a" else "invitation-${filter.wire}"
+                val card = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+                val badge = compose.onNodeWithTag("user-category-${filter.wire}").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                compose.onNode(hasText(context.getString(filter.label)) and
+                    hasAnyAncestor(hasTestTag("user-category-${filter.wire}")), useUnmergedTree = true).assertExists()
+                assertTrue("Badge wraps within card", badge.left >= card.left && badge.right <= card.right)
+                assertTrue("Badge stays within card", badge.top >= card.top && badge.bottom <= card.bottom)
+            }
+        }
     }
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 33)

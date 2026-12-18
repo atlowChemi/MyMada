@@ -22,12 +22,7 @@ import java.util.Date
 @Composable
 internal fun InvitationSummary(row: AdminInvitation) {
     Text(row.email, style = MaterialTheme.typography.titleMedium)
-    Text(stringResource(when (row.status) {
-        "accepted" -> R.string.users_accepted_invitations
-        "revoked" -> R.string.users_revoked_invitations
-        "expired" -> R.string.users_expired_invitations
-        else -> R.string.users_pending_invitations
-    }))
+    UserCategoryBadge(UserFilter.entries.firstOrNull { it.wire == row.status } ?: UserFilter.Pending)
     Text(stringResource(R.string.invites_expires,
         DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(row.expires))))
 }

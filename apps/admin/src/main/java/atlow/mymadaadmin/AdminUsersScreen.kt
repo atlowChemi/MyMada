@@ -22,6 +22,8 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 internal val permissionLabels = listOf(
     "chat:view" to R.string.permission_chat_view,
@@ -86,7 +88,7 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                             Column(Modifier.padding(16.dp)) {
                                 entry.user?.let {
                                     AdminUserIdentity(it, currentUid, MaterialTheme.typography.titleMedium)
-                                    Text(stringResource(R.string.users_existing), style = MaterialTheme.typography.bodySmall)
+                                    UserCategoryBadge(UserFilter.Users)
                                 }
                                 entry.invitation?.let { InvitationSummary(it) }
                             }
@@ -163,6 +165,24 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                 }
             }
         }
+    }
+}
+
+internal fun userCategoryColors(filter: UserFilter): Pair<Color, Color> = when (filter) {
+    UserFilter.Users -> Color(0xFFDBEAFE) to Color(0xFF1E3A8A)
+    UserFilter.Pending -> Color(0xFFFEF3C7) to Color(0xFF78350F)
+    UserFilter.Accepted -> Color(0xFFDCFCE7) to Color(0xFF14532D)
+    UserFilter.Revoked -> Color(0xFFFEE2E2) to Color(0xFF7F1D1D)
+    else -> Color(0xFFF3F4F6) to Color(0xFF374151)
+}
+
+@Composable
+internal fun UserCategoryBadge(filter: UserFilter) {
+    val (background, foreground) = userCategoryColors(filter)
+    Surface(color = background, contentColor = foreground, shape = RoundedCornerShape(50),
+        modifier = Modifier.padding(vertical = 4.dp).testTag("user-category-${filter.wire}")) {
+        Text(stringResource(filter.label), Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelMedium)
     }
 }
 
