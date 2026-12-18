@@ -5,6 +5,8 @@ export const session = authenticatedRoutes();
 export const adminPermissions = [
   'codes:view',
   'codes:approve',
+  'dictionary:view',
+  'dictionary:approve',
   'admin_permissions:view',
   'admin_permissions:add',
   'admin_permissions:delete',

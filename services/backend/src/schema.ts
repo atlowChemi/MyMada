@@ -4,6 +4,7 @@ import { accessPartition, accessTables } from './access-sync.ts';
 import { chatPartition, chatTables } from './chat-sync.ts';
 import { ownRoom } from './chat.ts';
 import { adminRequestPartition, adminRequestTable } from './admin/request-sync.ts';
+import { dictionaryPartition, dictionaryTables } from './dictionary-sync.ts';
 
 export const legacySchema: ServerSchema = {
   version: 2,
@@ -27,11 +28,15 @@ export const chatSchema: ServerSchema = {
   version: 3,
   tables: [...legacySchema.tables, ...chatTables],
 };
-export const schema: ServerSchema = {
+export const adminSchema: ServerSchema = {
   version: 4,
   tables: [...chatSchema.tables, adminRequestTable],
 };
-export const supportedSchemas = [schema, chatSchema, legacySchema] as const;
+export const schema: ServerSchema = {
+  version: 5,
+  tables: [...adminSchema.tables, ...dictionaryTables],
+};
+export const supportedSchemas = [schema, adminSchema, chatSchema, legacySchema] as const;
 
 export const resolveScopes =
   (config: AuthConfig & { DB?: D1Database }): ResolveScopes =>
@@ -41,12 +46,30 @@ export const resolveScopes =
       clientId === 'access-history' ||
       clientId === 'chat-publisher' ||
       clientId === 'admin-request-revision' ||
-      !['synthetic-v1', accessPartition, chatPartition, adminRequestPartition].includes(
-        partition,
-      ) ||
+      clientId === 'dictionary-publisher' ||
+      ![
+        'synthetic-v1',
+        accessPartition,
+        chatPartition,
+        adminRequestPartition,
+        dictionaryPartition,
+      ].includes(partition) ||
       !(await accountStillValid(firebaseAuth(config), actorId, context))
     ) {
       throw new SyncError('sync.auth_required');
+    }
+    if (partition === dictionaryPartition) {
+      if (!config.DB) throw new SyncError('sync.auth_required');
+      await config.DB.prepare('INSERT INTO users(firebase_uid) VALUES (?) ON CONFLICT DO NOTHING')
+        .bind(actorId)
+        .run();
+      const active = await config.DB.prepare(
+        "SELECT 1 FROM users WHERE firebase_uid=? AND state='active'",
+      )
+        .bind(actorId)
+        .first();
+      if (!active) throw new SyncError('sync.auth_required');
+      return { owner_id: [actorId], public_scope: ['published'] };
     }
     if (partition === chatPartition) {
       const db = config.DB;
