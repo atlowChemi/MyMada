@@ -7,7 +7,7 @@
     "format": "oxfmt .",
     "test": "pnpm build && node --test --test-reporter=@reporters/gh test/*.test.ts",
     "build": "cf build --mode development",
-    "deploy:production": "cf deploy --mode production",
+    "deploy:production": "node scripts/segment-retention.ts --mode production && cf deploy --mode production",
     "test:staging": "node --env-file-if-exists=.env.staging scripts/staging.ts",
     "dev": "cf dev --mode development"
   },
