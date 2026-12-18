@@ -157,6 +157,7 @@ permissionRoutes.put('/:uid', async (c) => {
     ),
   );
   const results = await c.env.DB.batch(statements);
-  if (results[0]!.meta.changes !== 1) fail(409, 'permissions_changed_retry');
+  // D1 includes generation-trigger writes in meta.changes; the guarded PK update is zero or one row.
+  if (results[0]!.meta.changes === 0) fail(409, 'permissions_changed_retry');
   return c.json({ uid: target, permissions: [...grants].sort(), revision });
 });

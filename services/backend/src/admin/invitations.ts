@@ -118,6 +118,28 @@ invitations.get('/', async (c) => {
     actor_permissions: grants.results.map((g) => g.permission),
   });
 });
+invitations.get('/:id', async (c) => {
+  const actor = c.get('uid');
+  await requireGrant(c.env.DB, actor, 'admin_permissions:view');
+  const row = await c.env.DB.prepare(`SELECT i.id,i.email,i.inviter_uid,i.permissions,i.expires_at,
+    e.sent_at,e.last_error,e.resend_count,
+    CASE WHEN i.revoked_at IS NOT NULL THEN 'revoked' WHEN i.accepted_at IS NOT NULL THEN 'accepted'
+      WHEN i.expires_at<=unixepoch('subsec')*1000 THEN 'expired' ELSE 'pending' END AS status
+    FROM admin_invitations i JOIN invitation_emails e ON e.request_id=i.id WHERE i.id=?
+    AND EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=? AND permission='admin_permissions:view')`)
+    .bind(requestId(c.req.param('id')), actor)
+    .first<Record<string, unknown> & { permissions: string }>();
+  if (!row) fail(404, 'invitation_not_found');
+  const grants = await c.env.DB.prepare('SELECT permission FROM user_permissions WHERE user_uid=?')
+    .bind(actor)
+    .all<{ permission: Permission }>();
+  return c.json({
+    ...row,
+    permissions: JSON.parse(row.permissions),
+    actor_uid: actor,
+    actor_permissions: grants.results.map((g) => g.permission),
+  });
+});
 invitations.post('/', async (c) => {
   const actor = c.get('uid');
   await requireGrant(c.env.DB, actor, 'admin_permissions:view', 'admin_permissions:invite');
@@ -174,7 +196,7 @@ invitations.post('/', async (c) => {
     c.env.DB.prepare(`INSERT INTO invitation_operations(id,invitation_id,actor_uid,action,changed_at)
       SELECT ?,?,?,'create',? WHERE changes()=1`).bind(id, id, actor, now),
   ]);
-  if (result[0]!.meta.changes !== 1) {
+  if (result[0]!.meta.changes === 0) {
     const retry = await c.env.DB.prepare('SELECT * FROM admin_invitations WHERE id=?')
       .bind(id)
       .first<Invitation>();
@@ -236,7 +258,7 @@ invitations.post('/:id/resend', async (c) => {
     c.env.DB.prepare(`INSERT INTO invitation_operations(id,invitation_id,actor_uid,action,changed_at)
       SELECT ?,?,?,'resend',? WHERE changes()=1`).bind(op, id, actor, now),
   ]);
-  if (result[0]!.meta.changes !== 1) {
+  if (result[0]!.meta.changes === 0) {
     const retry = await c.env.DB.prepare(
       `SELECT id FROM invitation_operations WHERE invitation_id=? AND id=? AND action='resend' AND actor_uid=?`,
     )
@@ -355,6 +377,6 @@ invitations.post('/:id/accept', async (c) => {
     c.env.DB.prepare(`UPDATE permission_audit SET permissions=(SELECT json_group_array(permission) FROM user_permissions WHERE user_uid=?)
       WHERE revision=?`).bind(uid, revision),
   ]);
-  if (result[0]!.meta.changes !== 1) fail(409, 'invitation_unavailable');
+  if (result[0]!.meta.changes === 0) fail(409, 'invitation_unavailable');
   return c.json({ accepted: true });
 });

@@ -93,6 +93,17 @@ privileged endpoint still checks its own live grants.
 
 ### Admin invitations
 
+`GET /api/admin/directory` is the unified, view-gated Users feed. It accepts `filter`
+(`all` by default, `users`, `pending`, `accepted`, `expired`, `revoked`) and an opaque
+`after` cursor. Pages contain at most 50 typed user/invitation entries, ordered by
+lowercased display name/email (UID fallback), then a kind-prefixed ID. Invitation
+acceptance is historical, not evidence of current admin authority; `users` contains
+only accounts currently holding an admin grant. No account is fabricated for an email.
+Migration `0012_admin_directory_generation.sql` invalidates cursors after relevant
+account/grant/invitation changes; refresh on HTTP 409 and at `nextExpiry` relative to
+`asOf`. `GET /api/admin/invitations/:id` returns current detail and actor grants without
+secrets. Existing mutation endpoints remain authoritative.
+
 `/api/admin/invitations` lists 50-row UID-independent invitation pages for
 `admin_permissions:view`. Creation requires that grant plus `admin_permissions:invite`
 and possession of every selected admin grant. The client supplies a UUID operation
