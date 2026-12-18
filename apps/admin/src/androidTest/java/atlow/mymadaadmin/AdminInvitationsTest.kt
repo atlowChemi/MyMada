@@ -19,6 +19,7 @@ class AdminInvitationsTest {
     private lateinit var auth: AdminSessionFixture
     private var grants = setOf("admin_permissions:view", "admin_permissions:invite", "admin_permissions:delete", "codes:view", "codes:approve")
     private var rows = emptyList<AdminInvitation>()
+    private var users = emptyList<AdminUser>()
     private val sent = mutableListOf<Triple<String, String, Set<String>>>()
     private val resends = mutableListOf<String>()
     private var writeError: Exception? = null
@@ -47,8 +48,8 @@ class AdminInvitationsTest {
             MainActivity.invitationsOverride = { backend }
             MainActivity.usersOverride = {
                 object : AdminUsersBackend {
-                    override fun page(after: String?) = Tasks.forResult(AdminUserPage(emptyList(), null))
-                    override fun detail(uid: String): Task<AdminUserDetail> = error("No detail request")
+                    override fun page(after: String?) = Tasks.forResult(AdminUserPage(users, null))
+                    override fun detail(uid: String) = Tasks.forResult(AdminUserDetail(users.single { it.uid == uid }, "a", grants))
                     override fun save(user: AdminUser, grants: Set<String>): Task<Unit> = error("No permission write")
                 }
             }
@@ -63,6 +64,43 @@ class AdminInvitationsTest {
     private fun openList() {
         compose.onNodeWithTag("AdminUsers").performClick()
         compose.onNodeWithTag("open-invitations").performClick()
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 33)
+    @Test fun usersInvitationActionFloatsAtLogicalEndClearsLastRowAndOpensHistory() {
+        users = (0..11).map { AdminUser("$it", "Admin $it", setOf("codes:view"), "revision", "user$it@example.test") }
+        compose.onNodeWithTag("AdminUsers").performClick()
+        val manager = compose.activity.getSystemService(android.app.LocaleManager::class.java)
+        val previous = manager.applicationLocales
+        try {
+            for (language in listOf("en", "he")) {
+                compose.runOnUiThread { manager.applicationLocales = android.os.LocaleList.forLanguageTags(language) }
+                compose.waitUntil(5_000) { compose.activity.resources.configuration.locales[0].language == language }
+                compose.onAllNodesWithTag("open-invitations").assertCountEquals(1)
+                val action = compose.onNodeWithTag("open-invitations").assertIsDisplayed().assertIsEnabled()
+                val button = action.fetchSemanticsNode().boundsInRoot
+                val list = compose.onNodeWithTag("users-list").fetchSemanticsNode().boundsInRoot
+                assertEquals(list.bottom, button.bottom, 1f)
+                if (language == "he") assertEquals(list.left, button.left, 1f)
+                else assertEquals(list.right, button.right, 1f)
+                compose.onNodeWithTag("users-list").performScrollToIndex(users.size)
+                val last = compose.onNodeWithTag("user-11").assertIsDisplayed()
+                assertTrue("Last user must scroll above the action", last.fetchSemanticsNode().boundsInRoot.bottom < button.top)
+                last.performClick()
+                compose.onNodeWithTag("open-invitations").assertDoesNotExist()
+                compose.onNodeWithTag("back").performClick()
+                action.performClick()
+                compose.onNodeWithTag("invitations-screen").assertIsDisplayed()
+                compose.onNodeWithTag("invitation-email").assertDoesNotExist()
+                compose.onNodeWithTag("back").performClick()
+            }
+            val recheck = TaskCompletionSource<Unit>()
+            compose.runOnIdle { auth.authorize = { recheck.task }; auth.session.refresh() }
+            compose.onNodeWithTag("open-invitations").assertIsNotEnabled().performClick()
+            compose.onNodeWithTag("invitations-screen").assertDoesNotExist()
+        } finally {
+            compose.runOnUiThread { manager.applicationLocales = previous }
+        }
     }
 
     @Test fun invitationFormDelegatesOnlyHeldGrantsAndListsQueuedRevokedStatus() {

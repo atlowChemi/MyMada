@@ -323,6 +323,11 @@ def self_test(lanes)
     check.call(chosen == lanes.select { |lane| lane['case'] == 'admin-home' ||
       (lane['api'] == 37 && BASELINE.include?(lane['case'])) }, "Admin locale/navigation consumer missing: #{file}")
   end
+  %w[AdminUsersScreen.kt AdminInvitationsScreen.kt].each do |file|
+    chosen = select_lanes(lanes, ["apps/admin/src/main/java/atlow/mymadaadmin/#{file}"]).first
+    check.call(chosen.any? { |lane| assigned?(lane, 'atlow.mymadaadmin.AdminInvitationsTest') },
+      "Users/invitations floating action regression missing: #{file}")
+  end
   %w[packages/ui-android/src/main/res/drawable/ic_back.xml apps/mymada/src/main/res/drawable/ic_back.xml].each do |file|
     chosen = select_lanes(lanes, [file]).first
     cases = %w[MokedPage UtillitiesAndTools SettingsPage].flat_map { |host| HOST_LANES.fetch(host) } + ['admin-home']

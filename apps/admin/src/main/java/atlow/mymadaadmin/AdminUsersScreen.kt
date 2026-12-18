@@ -8,12 +8,17 @@ import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
@@ -41,11 +46,9 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
     Column(modifier.fillMaxSize().testTag("users-screen").padding(16.dp)) {
         store.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         if (store.selected == null) {
-            onInvitations?.let {
-                TextButton(onClick = it, enabled = authorized, modifier = Modifier.testTag("open-invitations")) {
-                    Text(stringResource(R.string.invites_title))
-                }
-            }
+            var actionHeight by remember { mutableIntStateOf(0) }
+            val bottomSpace = if (onInvitations == null) 0.dp
+                else with(LocalDensity.current) { actionHeight.toDp() } + 16.dp
             val refreshLabel = stringResource(R.string.requests_refresh)
             PullToRefreshBox(isRefreshing = store.refreshing,
                 onRefresh = { if (authorized) store.refresh() },
@@ -55,7 +58,8 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                         store.refresh()
                         true
                     })
-                }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                }, contentPadding = PaddingValues(bottom = bottomSpace),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(store.rows, key = { it.uid }) { user ->
                         Card(Modifier.fillMaxWidth().testTag("user-${user.uid}").clickable(enabled = authorized) { store.open(user.uid) }) {
                             Column(Modifier.padding(16.dp)) {
@@ -72,6 +76,16 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                             LaunchedEffect(store.rows.size, authorized) { if (authorized) store.loadMore() }
                         }
                     }
+                }
+                onInvitations?.let { openInvitations ->
+                    ExtendedFloatingActionButton(
+                        onClick = { if (authorized) openInvitations() },
+                        icon = { Icon(painterResource(R.drawable.ic_invitation_add), contentDescription = null) },
+                        text = { Text(stringResource(R.string.invites_title)) },
+                        containerColor = if (authorized) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = if (authorized) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.BottomEnd).onSizeChanged { actionHeight = it.height }
+                            .testTag("open-invitations").semantics { if (!authorized) disabled() })
                 }
             }
         } else {
