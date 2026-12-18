@@ -22,6 +22,7 @@ import { testDispatch } from './dispatch.ts';
 import { testDelivery } from './delivery.ts';
 import { testAccessSync } from './access-sync.ts';
 import { testChat } from './chat.ts';
+import { testDictionary } from './dictionary.ts';
 import { testAdminRequests } from './admin-requests.ts';
 import { testAdminChats } from './admin-chats.ts';
 import { execFile } from 'node:child_process';
@@ -241,6 +242,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     await testAdminChats(t, mf, token);
     await testDispatch(t, mf, token);
     await testChat(t, mf, token, serviceAccount);
+    await testDictionary(t, mf, token);
     if (process.env.NATIVE_SYNC_SERIAL)
       await t.test('native Android binding reconnects through the built Worker', async () => {
         const adb = process.env.ADB ?? 'adb';
@@ -370,7 +372,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
         type: 'PULL_HEADER',
         limitCommits: 100,
         limitSnapshotRows: 100,
-        maxSnapshotPages: 4,
+        maxSnapshotPages: 8,
         accept: 1,
         cursor: -1,
         registrationDigest: registrationDigest([{ owner_id: owner }]),
