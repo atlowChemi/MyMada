@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         session = sessionOverride ?: AdminFirebase.session(application)
         receiveInvitation(intent)
         retainedSession = lastCustomNonConfigurationInstance === session

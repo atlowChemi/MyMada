@@ -330,6 +330,20 @@ class AdminInvitationsTest {
                     }
                     val keyboard = androidx.core.view.ViewCompat.getRootWindowInsets(compose.activity.window.decorView)!!
                         .getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom
+                    val evidence = "invite-window-$language-$orientation-font2-ime"
+                    val automation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+                    java.io.File(compose.activity.filesDir, "$evidence.txt").writeText(
+                        "decor=${compose.activity.window.decorView.width}x${compose.activity.window.decorView.height} ime=$keyboard\n" +
+                            "softInputMode=${compose.activity.window.attributes.softInputMode}\n" +
+                            compose.onRoot().printToString())
+                    automation.takeScreenshot().let { image ->
+                        java.io.File(compose.activity.filesDir, "$evidence.png").outputStream().use {
+                            image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                        }
+                        image.recycle()
+                    }
+                    assertEquals(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
+                        compose.activity.window.attributes.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
                     val button = send.assertIsDisplayed().fetchSemanticsNode().boundsInWindow
                     assertTrue("Send must be above IME", button.bottom <= compose.activity.window.decorView.height - keyboard + 1f)
                     compose.onNodeWithTag("invite-grant-admin_permissions:invite").performScrollTo().assertIsDisplayed()
