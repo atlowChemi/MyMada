@@ -283,11 +283,34 @@ and prunes completed reactions and the Syncular log using its retention/horizon
 API, without retaining a minimum number of old commits. Reconnecting replicas
 behind that horizon must bootstrap. Permanent ID/hash receipts prevent old
 commands or a repeat import from recreating purged messages.
-**Before rollout, configure the private SEGMENTS bucket's lifecycle expiration
+**The production deploy command reconciles the private SEGMENTS bucket's lifecycle expiration
 for two days**, above Syncular's 24-hour segment TTL. Expiry denies old segment
 downloads but does not itself physically remove R2 cache objects; lifecycle GC
 is required for complete physical retention. Operator backups have their own
 retention policy. No lifecycle settings are changed by local tests.
+
+`pnpm --filter @mymada/backend deploy:production` reconciles retention before
+deploying the Worker, including manual deployments through that command. The pinned
+`cf` R2 binding has no lifecycle configuration option, so
+`node scripts/segment-retention.ts --mode staging` (from this directory; also accepts
+`production`) uses the Cloudflare REST API with `CLOUDFLARE_API_TOKEN`. The account
+and SEGMENTS bucket come from the same per-mode config as the Worker; the token
+needs lifecycle read/write (`Workers R2 Storage Write`) on that bucket.
+
+Only the three `syncular-cache-{seg,rec,find}-expire-2-days` rules are managed:
+`seg/`, `rec/`, and `find/` expire after 172800 seconds; `stats/` is not targeted.
+Other rules/fields, including multipart cleanup, are preserved. Matching policies
+cause no update. Invalid policies, overlapping expiration rules, owned-ID prefix
+conflicts, API errors, concurrent changes detected on reread, or readback mismatch
+stop deployment. There is no automatic write retry; rerunning starts with a read.
+CI runs under its existing production lock. The lifecycle API has no conditional
+PUT: serialize operator edits with deployments to avoid the remaining read/write
+race. Unrelated pushes that skip deployment do not reconcile drift; manual workflow
+dispatch forces the backend checks/deployment.
+
+Physical deletion is asynchronous (typically within 24 hours after expiration,
+sometimes longer), including previously uploaded cache objects; this is not a
+strict 48-hour erasure guarantee.
 
 Replies atomically enqueue one notification per registered device. The cron
 and post-command wake use leases and up to ten retry attempts, reading the latest
