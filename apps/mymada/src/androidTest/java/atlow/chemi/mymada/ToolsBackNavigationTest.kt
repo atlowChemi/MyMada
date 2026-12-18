@@ -37,6 +37,30 @@ class ToolsBackNavigationTest {
         }
     }
 
+    @Test fun landscapeDrawerNavigationWaitsForReturnedWindowAfterStoppedScenario() {
+        instrumentation.runOnMainSync { LocalHelper.setLocale(context, "en") }
+        prefs.edit().putBoolean("Mapp", false).putStringSet("Tools", setOf("pulse", "apgar")).commit()
+        ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
+            scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            compose.selectShellDestination(R.id.apgarCalc)
+            repeat(2) {
+                scenario.moveToState(Lifecycle.State.CREATED)
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                // One navigation action, not a click-until-open retry. This must
+                // reach the final landscape instance, not the interim resumed one.
+                compose.selectShellDestination(R.id.pulseCalc)
+                scenario.onActivity {
+                    assertTrue(it.hasWindowFocus())
+                    assertEquals(android.content.res.Configuration.ORIENTATION_LANDSCAPE, it.resources.configuration.orientation)
+                    assertTrue(it.window.decorView.width > it.window.decorView.height)
+                    it.supportFragmentManager.executePendingTransactions()
+                    assertTrue(it.supportFragmentManager.findFragmentById(R.id.frame) is PulseCalc)
+                }
+                compose.selectShellDestination(R.id.apgarCalc)
+            }
+        }
+    }
+
     @Test fun routesRecreateAndSystemBackInBothLocales() {
         for (language in listOf("en", "he")) {
             instrumentation.runOnMainSync { LocalHelper.setLocale(context, language) }
