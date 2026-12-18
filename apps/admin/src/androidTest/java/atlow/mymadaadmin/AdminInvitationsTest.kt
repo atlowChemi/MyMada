@@ -92,6 +92,9 @@ class AdminInvitationsTest {
         grants = grants - "admin_permissions:invite" + "admin_permissions:add"
         openList()
         compose.onNodeWithTag("invitation-new").assertIsNotEnabled()
+        compose.onNodeWithTag("invitation-new").performClick()
+        compose.onNodeWithTag("invitation-email").assertDoesNotExist()
+        compose.onNodeWithText(compose.activity.getString(R.string.invites_need_permission)).assertIsDisplayed()
         compose.runOnIdle { grants = grants - "admin_permissions:add" + "admin_permissions:invite" }
         compose.onNodeWithTag("invitation-refresh").performClick()
         compose.onNodeWithTag("invitation-new").assertIsEnabled().performClick()
@@ -99,6 +102,36 @@ class AdminInvitationsTest {
         compose.onNodeWithTag("invite-grant-admin_permissions:view").performScrollTo().performClick()
         compose.onNodeWithTag("invite-grant-admin_permissions:invite").performScrollTo().performClick()
         compose.onNodeWithTag("invite-grant-admin_permissions:view").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test fun composeActionStaysAtLogicalBottomEndAndLastInvitationRemainsReachable() {
+        rows = (0..11).map { AdminInvitation("row-$it", "person$it@example.test", "a",
+            setOf("codes:view"), "revoked", 9999999999999, false, false, 0) }
+        openList()
+        val manager = compose.activity.getSystemService(android.app.LocaleManager::class.java)
+        val original = manager.applicationLocales
+        try {
+            for (language in listOf("en", "he")) {
+                compose.runOnUiThread { manager.applicationLocales = android.os.LocaleList.forLanguageTags(language) }
+                compose.waitUntil(5_000) { compose.activity.resources.configuration.locales[0].language == language }
+                val action = compose.onNodeWithTag("invitation-new").assertIsDisplayed().assertIsEnabled()
+                val button = action.fetchSemanticsNode().boundsInRoot
+                val list = compose.onNodeWithTag("invitations-list").fetchSemanticsNode().boundsInRoot
+                assertEquals(list.bottom, button.bottom, 1f)
+                if (language == "he") assertEquals(list.left, button.left, 1f)
+                else assertEquals(list.right, button.right, 1f)
+                compose.onNodeWithTag("invitations-list").performScrollToIndex(rows.size)
+                val last = compose.onNodeWithTag("invitation-row-11").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                assertTrue("Last row must scroll above the compose action", last.bottom < button.top)
+                action.performClick()
+                compose.onNodeWithTag("invitation-email").assertIsDisplayed()
+                compose.onNodeWithTag("invitation-new").assertDoesNotExist()
+                compose.waitUntil(5_000) { compose.activity.hasWindowFocus() }
+                androidx.test.espresso.Espresso.pressBack()
+            }
+        } finally {
+            compose.runOnUiThread { manager.applicationLocales = original }
+        }
     }
 
     @Test fun retriesReuseOperationIdsAndForegroundDenialClearsInvitations() {

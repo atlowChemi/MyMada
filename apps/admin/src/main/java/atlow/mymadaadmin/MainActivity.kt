@@ -229,7 +229,8 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     } else {
         Scaffold(topBar = topBar) { padding ->
             if (navigation.invitations != null) {
-                AdminInvitationsScreen(requireNotNull(navigation.invitations), Modifier.padding(padding), authorized)
+                AdminInvitationsScreen(requireNotNull(navigation.invitations),
+                    Modifier.padding(padding).consumeWindowInsets(padding), authorized)
             } else if (requestStore != null) {
                 ActivationRequestsScreen(requireNotNull(requestStore), Modifier.padding(padding), authorized = authorized)
             } else if (userStore != null) {

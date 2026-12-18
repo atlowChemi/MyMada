@@ -318,7 +318,7 @@ def self_test(lanes)
     check.call(chosen.any? { |lane| assigned?(lane, 'atlow.mymadaadmin.AdminInvitationsTest') },
       "Invitation link/locale consumer missing: #{path}")
   end
-  %w[AndroidManifest.xml res/xml/locales_config.xml res/drawable/ic_arrow_back.xml].each do |file|
+  %w[AndroidManifest.xml res/xml/locales_config.xml res/drawable/ic_arrow_back.xml res/drawable/ic_invitation_add.xml].each do |file|
     chosen = select_lanes(lanes, ["apps/admin/src/main/#{file}"]).first
     check.call(chosen == lanes.select { |lane| lane['case'] == 'admin-home' ||
       (lane['api'] == 37 && BASELINE.include?(lane['case'])) }, "Admin locale/navigation consumer missing: #{file}")

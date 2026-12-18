@@ -11,9 +11,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.text.DateFormat
 import java.util.Date
@@ -21,7 +26,7 @@ import java.util.Date
 @Composable
 internal fun AdminInvitationsScreen(store: AdminInvitations, modifier: Modifier = Modifier, authorized: Boolean = true) {
     LaunchedEffect(store, authorized) { if (authorized) store.start() }
-    Column(modifier.fillMaxSize().padding(16.dp).testTag("invitations-screen")) {
+    Column(modifier.fillMaxSize().imePadding().padding(16.dp).testTag("invitations-screen")) {
         Text(stringResource(R.string.invites_title), style = MaterialTheme.typography.titleLarge)
         store.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         store.notice?.let { Text(stringResource(it), modifier = Modifier.testTag("invitation-notice")) }
@@ -60,14 +65,15 @@ internal fun AdminInvitationsScreen(store: AdminInvitations, modifier: Modifier 
                     modifier = Modifier.testTag("invitation-send")) { Text(stringResource(R.string.invites_send)) }
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { store.composing = true }, enabled = authorized && store.canInvite && !store.saving,
-                    modifier = Modifier.testTag("invitation-new")) { Text(stringResource(R.string.invites_new)) }
-                TextButton(onClick = store::refresh, enabled = authorized && !store.loading && !store.saving,
-                    modifier = Modifier.testTag("invitation-refresh")) { Text(stringResource(R.string.requests_refresh)) }
-            }
+            TextButton(onClick = store::refresh, enabled = authorized && !store.loading && !store.saving,
+                modifier = Modifier.testTag("invitation-refresh")) { Text(stringResource(R.string.requests_refresh)) }
             if (!store.loading && !store.canInvite) Text(stringResource(R.string.invites_need_permission))
-            LazyColumn(Modifier.weight(1f).testTag("invitations-list"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+            var actionHeight by remember { mutableIntStateOf(0) }
+            val bottomSpace = with(LocalDensity.current) { actionHeight.toDp() } + 16.dp
+            LazyColumn(Modifier.fillMaxSize().testTag("invitations-list"),
+                contentPadding = PaddingValues(bottom = bottomSpace),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(store.rows, key = { it.id }) { row ->
                     Card(Modifier.fillMaxWidth().testTag("invitation-${row.id}")) {
                         Column(Modifier.padding(16.dp)) {
@@ -104,6 +110,16 @@ internal fun AdminInvitationsScreen(store: AdminInvitations, modifier: Modifier 
                         if (authorized) store.loadMore()
                     }
                 }
+            }
+            val canCreate = authorized && store.canInvite && !store.saving
+            ExtendedFloatingActionButton(
+                onClick = { if (canCreate) store.composing = true },
+                icon = { Icon(painterResource(R.drawable.ic_invitation_add), contentDescription = null) },
+                text = { Text(stringResource(R.string.invites_new)) },
+                containerColor = if (canCreate) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = if (canCreate) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.BottomEnd).onSizeChanged { actionHeight = it.height }
+                    .testTag("invitation-new").semantics { if (!canCreate) disabled() })
             }
         }
     }
