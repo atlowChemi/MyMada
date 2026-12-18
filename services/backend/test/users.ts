@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import type { Miniflare } from 'miniflare';
 
-export async function testDirectory(
+export async function testUsers(
   t: TestContext,
   mf: Miniflare,
   token: (uid: string) => Promise<string>,
 ) {
   await t.test(
-    'unified directory bounds both kinds, filters states and rejects stale/private cursors',
+    'users feed bounds pending identities and active accounts, filters history and rejects private cursors',
     async () => {
       const db = await mf.getD1Database('DB');
       const actor = 'directory-manager';
@@ -50,7 +50,7 @@ export async function testDirectory(
         ]);
       }
       const call = async (query = '', uid: string | null = actor) =>
-        mf.dispatchFetch(`https://backend/api/admin/directory${query}`, {
+        mf.dispatchFetch(`https://backend/api/admin/users${query}`, {
           headers: uid ? { authorization: `Bearer ${await token(uid)}` } : {},
         });
       assert.equal((await call('', null)).status, 401);
@@ -60,6 +60,8 @@ export async function testDirectory(
         assert.equal((await call(`?after=${encodeURIComponent(after)}`)).status, 400);
       }
       type Entry = {
+        user_id: string;
+        user_state: string;
         kind: string;
         user?: { uid: string };
         invitation?: { id: string; status: string };
@@ -70,12 +72,16 @@ export async function testDirectory(
       const first = (await firstResponse.json()) as Page;
       assert.equal(first.entries.length, 50);
       const seen = new Set<string>();
+      const seenUsers = new Set<string>();
       let page = first;
       let pages = 0;
       do {
         assert.ok(++pages < 20);
         assert.ok(page.entries.length <= 50);
         for (const entry of page.entries) {
+          assert.ok(!seenUsers.has(entry.user_id), 'All has one entry per internal user');
+          seenUsers.add(entry.user_id);
+          assert.equal(entry.user_state, entry.kind === 'user' ? 'active' : 'pending');
           const key = `${entry.kind}:${entry.user?.uid ?? entry.invitation?.id}`;
           assert.ok(!seen.has(key));
           seen.add(key);
@@ -107,13 +113,13 @@ export async function testDirectory(
         400,
       );
       await db.prepare("UPDATE users SET name='renamed' WHERE firebase_uid='directory-0'").run();
-      assert.equal((await call(`?after=${encodeURIComponent(first.next!)}`)).status, 409);
+      assert.equal((await call(`?after=${encodeURIComponent(first.next!)}`)).status, 200);
       const fresh = (await (await call()).json()) as Page;
       await db
         .prepare('UPDATE admin_invitations SET revoked_at=? WHERE id=?')
         .bind(now, ids[0])
         .run();
-      assert.equal((await call(`?after=${encodeURIComponent(fresh.next!)}`)).status, 409);
+      assert.equal((await call(`?after=${encodeURIComponent(fresh.next!)}`)).status, 200);
       const detail = await mf.dispatchFetch(`https://backend/api/admin/invitations/${ids[0]}`, {
         headers: { authorization: `Bearer ${await token(actor)}` },
       });

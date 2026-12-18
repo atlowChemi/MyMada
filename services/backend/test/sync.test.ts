@@ -17,7 +17,7 @@ import { compileSchema, D1ServerStorage } from '@syncular/server';
 import { schema } from '../src/schema.ts';
 import { testAccessApi } from './access.ts';
 import { testInvitations } from './invitations.ts';
-import { testDirectory } from './directory.ts';
+import { testUsers } from './users.ts';
 import { testDispatch } from './dispatch.ts';
 import { testDelivery } from './delivery.ts';
 import { testAccessSync } from './access-sync.ts';
@@ -242,7 +242,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     await testAccessSync(t, mf, token);
     await testAccessApi(t, mf, token);
     await testInvitations(t, mf, token, { disabled, revoked, serviceAccount });
-    await testDirectory(t, mf, token);
+    await testUsers(t, mf, token);
     await testAdminRequests(t, mf, token);
     await testDispatch(t, mf, token);
     await testChat(t, mf, token, serviceAccount);
