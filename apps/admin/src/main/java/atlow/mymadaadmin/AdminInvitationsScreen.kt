@@ -30,14 +30,34 @@ internal fun InvitationSummary(row: AdminInvitation) {
 /** Form/detail within Users; the directory owns filters, paging and list navigation. */
 @Composable
 internal fun AdminInvitationsScreen(store: AdminInvitations, modifier: Modifier = Modifier, authorized: Boolean = true) {
-    Column(modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(16.dp)
+    // Moving between bottom and side action layouts must retain email focus/IME.
+    val content = remember(store) {
+        movableContentOf<Modifier, Boolean> { layout, enabled -> InvitationContent(store, enabled, layout) }
+    }
+    BoxWithConstraints(modifier.fillMaxSize().safeDrawingPadding().imePadding()
         .testTag(if (store.composing) "invitation-form" else "invitation-detail")) {
+        val compact = store.composing && maxHeight < 240.dp && maxWidth > maxHeight
+        val actionWidth = maxWidth / 2
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = if (compact) 0.dp else 16.dp)) {
         store.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error,
             modifier = Modifier.testTag("invitation-error")) }
         store.notice?.let { Text(stringResource(it), modifier = Modifier.testTag("invitation-notice")) }
         if (store.saving || store.detailLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-            .testTag("invitation-content")) {
+        if (compact) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.Bottom) {
+            content(Modifier.weight(1f).fillMaxHeight(), authorized)
+            InvitationSend(store, authorized, Modifier.widthIn(max = actionWidth))
+        } else Column(Modifier.weight(1f).fillMaxWidth()) {
+            content(Modifier.weight(1f).fillMaxWidth(), authorized)
+            if (store.composing) InvitationSend(store, authorized, Modifier.align(Alignment.End).padding(top = 16.dp))
+        }
+        }
+    }
+}
+
+@Composable
+private fun InvitationContent(store: AdminInvitations, authorized: Boolean, modifier: Modifier) {
+    Column(modifier.verticalScroll(rememberScrollState()).testTag("invitation-content")) {
         if (store.composing) {
             Text(stringResource(R.string.invites_new), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.invites_instructions))
@@ -94,8 +114,11 @@ internal fun AdminInvitationsScreen(store: AdminInvitations, modifier: Modifier 
                 }
             }
         }
-        }
-        if (store.composing) {
+    }
+}
+
+@Composable
+private fun InvitationSend(store: AdminInvitations, authorized: Boolean, modifier: Modifier) {
             val canSend = authorized && store.canInvite && store.valid && !store.saving
             ExtendedFloatingActionButton(
                 onClick = { if (canSend) store.send() },
@@ -103,10 +126,8 @@ internal fun AdminInvitationsScreen(store: AdminInvitations, modifier: Modifier 
                 text = { Text(stringResource(R.string.invites_send)) },
                 containerColor = if (canSend) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                 contentColor = if (canSend) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.End).padding(top = 16.dp).testTag("invitation-send")
+                modifier = modifier.testTag("invitation-send")
                     .semantics { if (!canSend) disabled() })
-        }
-    }
 }
 
 @Composable

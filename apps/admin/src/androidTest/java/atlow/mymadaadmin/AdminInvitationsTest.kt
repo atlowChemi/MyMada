@@ -111,6 +111,8 @@ class AdminInvitationsTest {
                     }
                 }
             }
+            compose.waitUntil(5_000) { store.entries.isNotEmpty() }
+            compose.onNodeWithTag("users-list").performScrollToIndex(0)
             compose.onNodeWithTag("user-badge-a").assertIsDisplayed()
             compose.onNodeWithTag("user-category-users").assertIsDisplayed()
             compose.onNodeWithTag("user-email-a").assertTextContains("contact@example.test", substring = true)
@@ -346,17 +348,24 @@ class AdminInvitationsTest {
                         compose.activity.window.attributes.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
                     val button = send.assertIsDisplayed().fetchSemanticsNode().boundsInWindow
                     assertTrue("Send must be above IME", button.bottom <= compose.activity.window.decorView.height - keyboard + 1f)
+                    val viewport = compose.onNodeWithTag("invitation-content").fetchSemanticsNode().boundsInWindow
+                    assertTrue("Keyboard must leave a usable form viewport", viewport.height >= 48 * compose.activity.resources.displayMetrics.density)
+                    assertFalse("Send must not overlap form input", viewport.overlaps(button))
+                    compose.onNodeWithTag("invitation-email").assertIsFocused().performTextInput("x")
+                    compose.onNodeWithTag("invitation-email").assertTextContains("new@example.testx")
+                    androidx.test.espresso.Espresso.closeSoftKeyboard()
+                    // Inspect the whole final grant after editing, independently
+                    // of keyboard size; the IME/input geometry is asserted above.
                     compose.onNodeWithTag("invite-grant-admin_permissions:invite").performScrollTo().assertIsDisplayed()
                     val lastNode = compose.onNodeWithTag("invite-grant-admin_permissions:invite").fetchSemanticsNode()
                     val last = lastNode.boundsInWindow
-                    assertTrue("Last grant must clear Send", last.bottom <= button.top)
+                    assertFalse("Last grant must clear Send", last.overlaps(send.fetchSemanticsNode().boundsInWindow))
                     assertEquals("Last grant must be fully visible", lastNode.size.height.toFloat(), last.height, 1f)
                     androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().let { image ->
-                        java.io.File(compose.activity.filesDir, "invite-send-$language-$orientation-font2-ime.png")
+                        java.io.File(compose.activity.filesDir, "invite-grants-$language-$orientation-font2.png")
                             .outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                         image.recycle()
                     }
-                    androidx.test.espresso.Espresso.closeSoftKeyboard()
                     compose.onNodeWithTag("invite-grant-codes:view").performScrollTo().performClick()
                     send.assertIsDisplayed().assertIsEnabled().performClick()
                     send.assertIsNotEnabled()
