@@ -2,6 +2,8 @@ package atlow.mymadaadmin
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.setContent
+import dev.mymada.ui.AppTypography
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.google.android.gms.tasks.Task
@@ -121,7 +123,7 @@ class AdminInvitationsTest {
         compose.onNodeWithTag("invite-grant-codes:view").performScrollTo().performClick()
         compose.onNodeWithTag("invite-grant-codes:approve").performScrollTo().performClick()
         compose.onNodeWithTag("invite-grant-codes:view").assertIsNotEnabled()
-        compose.onNodeWithTag("invitation-send").performScrollTo().performClick()
+        compose.onNodeWithTag("invitation-send").assertIsDisplayed().performClick()
         compose.waitUntil { sent.isNotEmpty() }
         compose.onNodeWithText("new@example.test").assertIsDisplayed()
         compose.onNodeWithTag("users-list").assertIsDisplayed()
@@ -189,6 +191,7 @@ class AdminInvitationsTest {
         compose.onNodeWithTag("invite-grant-admin_permissions:view").performScrollTo().assertIsNotEnabled()
     }
 
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 33)
     @Test fun composeActionStaysAtLogicalBottomEndAndLastInvitationRemainsReachable() {
         rows = (0..11).map { AdminInvitation("row-$it", "person$it@example.test", "a",
             setOf("codes:view"), "revoked", 9999999999999, false, false, 0) }
@@ -216,6 +219,96 @@ class AdminInvitationsTest {
             }
         } finally {
             compose.runOnUiThread { manager.applicationLocales = original }
+        }
+    }
+
+    @Test fun sendStaysVisibleAboveKeyboardAndLastGrantAtLargeFontInBothDirectionsAndOrientations() {
+        val activity = compose.activity
+        val originalOrientation = activity.requestedOrientation
+        try {
+            for (orientation in listOf(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) {
+                compose.runOnUiThread { compose.activity.requestedOrientation = orientation }
+                compose.waitUntil(5_000) {
+                    compose.activity.resources.configuration.orientation ==
+                        if (orientation == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
+                            android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                        else android.content.res.Configuration.ORIENTATION_PORTRAIT
+                }
+                for (language in listOf("en", "he")) {
+                    lateinit var store: AdminInvitations
+                    val showUsers = androidx.compose.runtime.mutableStateOf(false)
+                    val userStore = AdminUsers(object : AdminUsersBackend {
+                        override fun page(filter: UserFilter, after: String?) = Tasks.forResult(AdminUserPage(
+                            (0..11).map { AdminDirectoryEntry(user = AdminUser("$it", "Admin $it", setOf("codes:view"), "r")) },
+                            null, "a", grants))
+                        override fun detail(uid: String): Task<AdminUserDetail> = error("No detail read")
+                        override fun save(user: AdminUser, grants: Set<String>): Task<Unit> = error("No write")
+                    })
+                    val pending = TaskCompletionSource<Unit>()
+                    compose.runOnUiThread {
+                        store = AdminInvitations(object : AdminInvitationsBackend by backend {
+                            override fun create(id: String, email: String, grants: Set<String>) = pending.task
+                        })
+                        store.authority("a", grants); store.compose()
+                        val context = compose.activity.createConfigurationContext(
+                            android.content.res.Configuration(compose.activity.resources.configuration).apply {
+                                setLocale(java.util.Locale(language)); fontScale = 2f
+                            })
+                        compose.activity.setContent {
+                            androidx.compose.runtime.CompositionLocalProvider(
+                                androidx.compose.ui.platform.LocalContext provides context,
+                                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                                    context.resources.displayMetrics.density, 2f),
+                                androidx.compose.ui.platform.LocalLayoutDirection provides
+                                    if (language == "he") androidx.compose.ui.unit.LayoutDirection.Rtl
+                                    else androidx.compose.ui.unit.LayoutDirection.Ltr) {
+                                androidx.compose.material3.MaterialTheme(typography = AppTypography) {
+                                    if (showUsers.value) AdminUsersScreen(userStore, invitations = store)
+                                    else AdminInvitationsScreen(store)
+                                }
+                            }
+                        }
+                    }
+                    val send = compose.onNodeWithTag("invitation-send").assertIsDisplayed().assertIsNotEnabled()
+                    compose.onNodeWithTag("invitation-email").performClick().performTextInput("new@example.test")
+                    compose.waitUntil(5_000) {
+                        androidx.core.view.ViewCompat.getRootWindowInsets(compose.activity.window.decorView)
+                            ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+                    }
+                    val keyboard = androidx.core.view.ViewCompat.getRootWindowInsets(compose.activity.window.decorView)!!
+                        .getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom
+                    val button = send.assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+                    assertTrue("Send must be above IME", button.bottom <= compose.activity.window.decorView.height - keyboard + 1f)
+                    compose.onNodeWithTag("invite-grant-admin_permissions:invite").performScrollTo().assertIsDisplayed()
+                    val lastNode = compose.onNodeWithTag("invite-grant-admin_permissions:invite").fetchSemanticsNode()
+                    val last = lastNode.boundsInWindow
+                    assertTrue("Last grant must clear Send", last.bottom <= button.top)
+                    assertEquals("Last grant must be fully visible", lastNode.size.height.toFloat(), last.height, 1f)
+                    androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().let { image ->
+                        java.io.File(compose.activity.filesDir, "invite-send-$language-$orientation-font2-ime.png")
+                            .outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                        image.recycle()
+                    }
+                    androidx.test.espresso.Espresso.closeSoftKeyboard()
+                    compose.onNodeWithTag("invite-grant-codes:view").performScrollTo().performClick()
+                    send.assertIsDisplayed().assertIsEnabled().performClick()
+                    send.assertIsNotEnabled()
+                    compose.runOnIdle { pending.setException(AdminApiException(503)) }
+                    compose.onNodeWithTag("invitation-error").assertIsDisplayed()
+                    send.assertIsDisplayed().assertIsEnabled()
+                    compose.runOnIdle { showUsers.value = true }
+                    compose.onNodeWithTag("users-list").performScrollToIndex(12)
+                    val invite = compose.onNodeWithTag("invitation-new").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                    val lastUser = compose.onNodeWithTag("user-11").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                    assertTrue("Last user must clear Invite at font 2", lastUser.bottom < invite.top)
+                    val list = compose.onNodeWithTag("users-list").fetchSemanticsNode().boundsInRoot
+                    if (language == "he") assertEquals(list.left, invite.left, 1f)
+                    else assertEquals(list.right, invite.right, 1f)
+                }
+            }
+        } finally {
+            compose.runOnUiThread { compose.activity.requestedOrientation = originalOrientation }
         }
     }
 

@@ -12,6 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import java.text.DateFormat
 import java.util.Date
@@ -32,11 +35,14 @@ internal fun InvitationSummary(row: AdminInvitation) {
 /** Form/detail within Users; the directory owns filters, paging and list navigation. */
 @Composable
 internal fun AdminInvitationsScreen(store: AdminInvitations, modifier: Modifier = Modifier, authorized: Boolean = true) {
-    Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp)
+    Column(modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(16.dp)
         .testTag(if (store.composing) "invitation-form" else "invitation-detail")) {
-        store.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+        store.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.testTag("invitation-error")) }
         store.notice?.let { Text(stringResource(it), modifier = Modifier.testTag("invitation-notice")) }
         if (store.saving || store.detailLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+            .testTag("invitation-content")) {
         if (store.composing) {
             Text(stringResource(R.string.invites_new), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.invites_instructions))
@@ -67,8 +73,6 @@ internal fun AdminInvitationsScreen(store: AdminInvitations, modifier: Modifier 
                     }
                 }
             }
-            Button(onClick = store::send, enabled = authorized && store.canInvite && store.valid && !store.saving,
-                modifier = Modifier.testTag("invitation-send")) { Text(stringResource(R.string.invites_send)) }
         } else {
             val row = store.detail
             if (row == null && !store.detailLoading) TextButton(
@@ -94,6 +98,18 @@ internal fun AdminInvitationsScreen(store: AdminInvitations, modifier: Modifier 
                         modifier = Modifier.testTag("invite-revoke-${row.id}")) { Text(stringResource(R.string.invites_revoke)) }
                 }
             }
+        }
+        }
+        if (store.composing) {
+            val canSend = authorized && store.canInvite && store.valid && !store.saving
+            ExtendedFloatingActionButton(
+                onClick = { if (canSend) store.send() },
+                icon = { Icon(painterResource(R.drawable.ic_invitation_add), contentDescription = null) },
+                text = { Text(stringResource(R.string.invites_send)) },
+                containerColor = if (canSend) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = if (canSend) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.End).padding(top = 16.dp).testTag("invitation-send")
+                    .semantics { if (!canSend) disabled() })
         }
     }
 }

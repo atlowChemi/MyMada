@@ -50,7 +50,7 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
             store.refresh()
         }
     }
-    Column(modifier.fillMaxSize().testTag("users-screen").padding(16.dp)) {
+    Column(modifier.fillMaxSize().safeDrawingPadding().imePadding().testTag("users-screen").padding(16.dp)) {
         store.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         if (store.selected == null) {
             Row(Modifier.fillMaxWidth().horizontalScroll(store.filterScroll),

@@ -75,7 +75,9 @@ class MainActivity : ComponentActivity() {
             FirebaseAnalytics.getInstance(this)::logEvent
         }
         setContent {
-            MaterialTheme(typography = AppTypography, colorScheme = lightColorScheme(primary = Color(0xffbf1616))) {
+            MaterialTheme(typography = AppTypography, colorScheme = lightColorScheme(
+                primary = Color(0xffbf1616), primaryContainer = Color(0xffbf1616),
+                onPrimaryContainer = Color.White)) {
                 val login = {
                     val google = GoogleSignIn.getClient(this,
                         GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
@@ -243,7 +245,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             } else if (requestStore != null) {
                 ActivationRequestsScreen(requireNotNull(requestStore), Modifier.padding(padding), authorized = authorized)
             } else if (userStore != null) {
-                AdminUsersScreen(requireNotNull(userStore), Modifier.padding(padding), authorized = authorized,
+                AdminUsersScreen(requireNotNull(userStore), Modifier.padding(padding).consumeWindowInsets(padding), authorized = authorized,
                     currentUid = currentUid, invitations = navigation.invitations)
             } else
             Box(Modifier.fillMaxSize().padding(padding).padding(24.dp),
