@@ -574,6 +574,12 @@ def self_test(lanes)
     end
     check.call((chosen - sync_lanes).empty?, 'Shared Syncular runtime must cover every chat adapter consumer')
   end
+  %w[values values-en values-iw].each do |locale|
+    chosen, = select_lanes(lanes, ["apps/mymada/src/main/res/#{locale}/chat.xml"])
+    HOST_LANES.fetch('contactChatActivity').each do |name|
+      check.call(chosen.any? { |lane| lane['case'] == name }, "Chat delivery labels lost consumer #{name}")
+    end
+  end
   check.call(%w[integrations-platform home-and-integrations].all? { |name| sync_lanes.any? { |lane| lane['case'] == name } },
     'Native bridge must exercise its MyMada consumers')
   check.call(select_lanes(lanes, bridge + [main + 'oxygen/OxygenScreen.kt']).first ==

@@ -195,6 +195,7 @@ class ChatIntegrationTest {
         var sends = 0
         var renames = 0
         var identity: String? = null
+        var lastSendId: String? = null
         lateinit var changed: (String, Any?) -> Unit
         lateinit var failed: () -> Unit
         override fun identity() = token.task
@@ -203,7 +204,9 @@ class ChatIntegrationTest {
             changed("Loading", !snapshotReady)
             return { removals++ }
         }
-        override fun send(identity: String, name: String, text: String) = write.task.also { assertEquals(this.identity, identity); sends++ }
+        override fun send(identity: String, id: String, name: String, text: String) = write.task.also {
+            assertEquals(this.identity, identity); lastSendId = id; sends++
+        }
         override fun name(identity: String, name: String) = rename.task.also { assertEquals(this.identity, identity); renames++ }
     }
     @Test fun initialHistoryHasLoadingFeedbackUntilTheSnapshotArrives() {
@@ -401,17 +404,39 @@ class ChatIntegrationTest {
             assertEquals("Replacement", model.name)
             model.send("fixture"); model.send("duplicate")
             assertEquals(1, backend.sends)
+            assertEquals("fixture", model.state.value!!.messages.last().text)
+            assertEquals(backend.lastSendId, model.state.value!!.sending)
+            assertTrue(model.state.value!!.messages.last().pending)
+            assertNull(model.state.value!!.messages.last().time)
             backend.write.setException(IllegalStateException("fixture rejection"))
         }
         main {
             assertEquals(0L, model.state.value!!.sent)
             assertTrue(model.state.value!!.error)
+            assertTrue(model.state.value!!.messages.last().failed)
+            assertEquals("fixture", model.state.value!!.messages.last().text)
             backend.write = TaskCompletionSource()
             model.send("retry"); backend.write.setResult(null)
         }
         main {
             assertEquals(1L, model.state.value!!.sent)
-            backend.changed("-a", null); assertTrue(model.state.value!!.messages.isEmpty())
+            val id = backend.lastSendId!!
+            assertNull(model.state.value!!.sending)
+            assertTrue(model.state.value!!.messages.single { it.key == id }.pending)
+            assertFalse(model.state.value!!.messages.single { it.key == id }.confirmed)
+            backend.changed(id, null)
+            backend.changed("Accepted", id)
+            assertEquals("retry", model.state.value!!.messages.single { it.key == id }.text)
+            assertTrue(model.state.value!!.messages.single { it.key == id }.confirmed)
+            assertNull(model.state.value!!.messages.single { it.key == id }.time)
+            backend.changed(id, mapOf("sender" to "historical-token", "msg" to "retry", "time" to 456L))
+            assertEquals(1, model.state.value!!.messages.count { it.key == id })
+            assertFalse(model.state.value!!.messages.single { it.key == id }.pending)
+            assertEquals(456L, model.state.value!!.messages.single { it.key == id }.time)
+            backend.changed(id, null)
+            assertTrue(model.state.value!!.messages.none { it.key == id })
+            backend.changed("-a", null)
+            assertEquals(listOf("fixture"), model.state.value!!.messages.map { it.text })
             backend.failed(); assertFalse(model.state.value!!.ready)
             model.connect()
         }
@@ -454,6 +479,8 @@ class ChatIntegrationTest {
                 }
                 compose.onNodeWithTag("chat-draft").performTextReplacement("Pending fixture")
                 compose.onNodeWithTag("chat-send").performClick()
+                compose.onNodeWithTag("chat-message-${backend.lastSendId}").assertExists()
+                compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.chat_sending)).assertExists()
                 scenario.recreate()
                 compose.onNodeWithTag("chat-draft").assertTextContains("Pending fixture")
                 scenario.onActivity {
@@ -461,6 +488,7 @@ class ChatIntegrationTest {
                     assertEquals(1, backend.sends); assertEquals(1, backend.listens)
                 }
                 main { backend.write.setResult(null); backend.changed("SeenByAdmin", true) }
+                compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.chat_waiting_confirmation)).assertExists()
                 compose.onNodeWithTag("chat-draft").assert(SemanticsMatcher.expectValue(
                     androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
                 compose.onNodeWithTag("chat-seen").assertTextEquals(LocalHelper.onAttach(context).getString(R.string.msgSeen))

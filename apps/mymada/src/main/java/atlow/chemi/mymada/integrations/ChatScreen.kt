@@ -49,11 +49,20 @@ fun ChatScreen(state: ChatModel.State, name: String, changeName: () -> Unit, sen
                 }
             }
             items(state.messages, key = { it.key }) { message ->
-                Surface(Modifier.fillMaxWidth(), color = colorResource(if (message.sender == "admin") R.color.chatAdmin else R.color.White)) {
+                Surface(Modifier.fillMaxWidth().testTag("chat-message-${message.key}"), color = colorResource(if (message.sender == "admin") R.color.chatAdmin else R.color.White)) {
                     Column(Modifier.padding(10.dp)) {
                         Text(if (message.sender == "admin") stringResource(R.string.admin) else name.ifBlank { fallbackName }, fontFamily = font)
                         Text(message.text, fontFamily = font)
-                        Text(message.time?.let { dates.format(Date(it)) }.orEmpty(), fontFamily = font, fontSize = 12.sp)
+                        val delivery = when {
+                            message.failed -> stringResource(R.string.chat_send_failed)
+                            message.confirmed -> stringResource(R.string.chat_sent)
+                            message.key == state.sending && message.pending -> stringResource(R.string.chat_sending)
+                            message.pending -> stringResource(R.string.chat_waiting_confirmation)
+                            message.sender != "admin" -> stringResource(R.string.chat_sent)
+                            else -> ""
+                        }
+                        Text(listOf(delivery, message.time?.let { dates.format(Date(it)) }.orEmpty())
+                            .filter { it.isNotEmpty() }.joinToString(" · "), fontFamily = font, fontSize = 12.sp)
                     }
                 }
             }

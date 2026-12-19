@@ -81,7 +81,7 @@ internal object ChatSync {
     }
 
     internal data class Snapshot(val messages: List<ChatContract.Message>, val name: String?,
-                                 val seen: Boolean?, val errors: Set<String>)
+                                 val seen: Boolean?, val errors: Set<String>, val accepted: Set<String>)
 
     internal fun snapshot(uid: String, rooms: List<JSONObject>, messages: List<JSONObject>,
                           commands: List<JSONObject>, failures: Set<String>): Snapshot {
@@ -107,7 +107,9 @@ internal object ChatSync {
         return Snapshot((accepted + pending).distinctBy { it.key },
             pendingName ?: room?.takeUnless { it.isNull("name") }?.getString("name")?.takeIf { it.isNotBlank() },
             if (pending.isNotEmpty()) false else room?.takeUnless { it.isNull("seen_by_admin") }
-                ?.getInt("seen_by_admin")?.let { it != 0 }, errors)
+                ?.getInt("seen_by_admin")?.let { it != 0 }, errors,
+            commands.filter { it.optString("kind") == "send" && it.optString("result") == "accepted" }
+                .map { it.getString("id") }.toSet())
     }
 }
 
@@ -147,6 +149,8 @@ internal class SyncChatBackend(private val app: Application) : ChatBackend {
             previous = keys
             snapshot.name?.let { changed("Name", it) }
             changed("SeenByAdmin", snapshot.seen)
+            snapshot.accepted.forEach { changed("Accepted", it) }
+            snapshot.errors.forEach { changed("Rejected", it) }
             if (snapshot.messages.isNotEmpty()) changed("Loading", false)
             if ((snapshot.errors - reported).isNotEmpty()) {
                 reported.addAll(snapshot.errors)
@@ -169,13 +173,14 @@ internal class SyncChatBackend(private val app: Application) : ChatBackend {
         return { closed = true; observer.close() }
     }
 
-    override fun send(identity: String, name: String, text: String): Task<Void> =
-        write(identity) { uid, replica ->
+    override fun send(identity: String, id: String, name: String, text: String): Task<Void> {
+        val started = android.os.SystemClock.elapsedRealtime()
+        return write(identity) { uid, replica ->
             val roomName = ChatSync.rows(replica, "chat_room_rows").firstOrNull { it.getString("id") == "installation:$uid" }
                 ?.optString("name")
             val pendingName = pendingName(replica)
             require(pendingName == null || pendingName == name) { "A different name is still queued" }
-            val send = ChatSync.command(uid, "send", text)
+            val send = ChatSync.command(uid, "send", text, id)
             // Ordering metadata is local only; never display it as an authoritative send time.
             val sequence = order.getLong("sequence", 0) + 1
             check(order.edit().putLong("sequence", sequence).putLong(send.getString("id"), sequence).commit())
@@ -183,7 +188,11 @@ internal class SyncChatBackend(private val app: Application) : ChatBackend {
                 if (roomName != name && pendingName == null) add(ChatSync.command(uid, "name", name))
                 add(send)
             })
+        }.addOnCompleteListener {
+            if (atlow.chemi.mymada.BuildConfig.DEBUG) android.util.Log.d("ChatTiming",
+                "enqueue_ms=${android.os.SystemClock.elapsedRealtime() - started} success=${it.isSuccessful}")
         }
+    }
 
     override fun name(identity: String, name: String): Task<Void> =
         write(identity) { uid, replica ->

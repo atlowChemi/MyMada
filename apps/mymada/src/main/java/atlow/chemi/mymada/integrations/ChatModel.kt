@@ -8,7 +8,7 @@ import com.google.android.gms.tasks.Task
 interface ChatBackend {
     fun identity(): Task<String>
     fun listen(identity: String, changed: (String, Any?) -> Unit, failed: () -> Unit): () -> Unit
-    fun send(identity: String, name: String, text: String): Task<Void>
+    fun send(identity: String, id: String, name: String, text: String): Task<Void>
     fun name(identity: String, name: String): Task<Void>
 }
 
@@ -16,7 +16,7 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
     internal var backend: ChatBackend = SyncChatBackend(application)
     data class State(val ready: Boolean = false, val busy: Boolean = false, val error: Boolean = false,
         val messages: List<ChatContract.Message> = emptyList(), val seen: Boolean? = null, val sent: Long = 0,
-        val loading: Boolean = !ready)
+        val loading: Boolean = !ready, val sending: String? = null)
     val state = MutableLiveData(State())
     private val preferences = application.getSharedPreferences("Settings", 0)
     val name: String get() = preferences.getString("UserName", "").orEmpty()
@@ -25,6 +25,12 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
     private var closed = false
     private var unsubscribe: (() -> Unit)? = null
     private val messages = sortedMapOf<String, ChatContract.Message>()
+    private val outgoing = mutableSetOf<String>()
+    private fun publishMessages() {
+        state.value = state.value!!.copy(messages = messages.values.sortedWith(
+            compareBy<ChatContract.Message> { it.pending || it.failed }
+                .thenBy { if (it.pending || it.failed) it.localOrder else it.time ?: -1 }.thenBy { it.key }))
+    }
     fun connect() {
         if (connecting || unsubscribe != null) return
         connecting = true
@@ -34,13 +40,29 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
             if (closed) return@addOnCompleteListener
             val key = if (task.isSuccessful) ChatContract.identity(task.result) else null
             if (key == null) { state.value = state.value!!.copy(error = true, loading = false); return@addOnCompleteListener }
+            if (identity != null && identity != key) { messages.clear(); outgoing.clear() }
             identity = key
-            messages.clear()
-            state.value = state.value!!.copy(ready = true, messages = emptyList(), seen = null)
+            messages.keys.retainAll(outgoing + messages.values.filter { it.failed }.map { it.key })
+            state.value = state.value!!.copy(ready = true, seen = null)
+            publishMessages()
             unsubscribe = backend.listen(key, { child, value ->
                 if (!closed) {
                     if (child == "SeenByAdmin") state.value = state.value!!.copy(seen = value as? Boolean)
                     else if (child == "Loading") state.value = state.value!!.copy(loading = value == true)
+                    else if (child == "Accepted") {
+                        val id = value as? String
+                        if (id != null && id in outgoing) messages[id]?.let {
+                            messages[id] = it.copy(confirmed = true)
+                            publishMessages()
+                        }
+                    }
+                    else if (child == "Rejected") {
+                        val id = value as? String
+                        if (id != null && outgoing.remove(id)) messages[id]?.let {
+                            messages[id] = it.copy(pending = false, failed = true)
+                            publishMessages()
+                        }
+                    }
                     else if (child == "CommandError") state.value = state.value!!.copy(error = true)
                     else if (child == "Name") {
                         if (value is String) preferences.edit().putString("UserName", value).apply()
@@ -48,10 +70,15 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
                     }
                     else if (child != "LastSent") {
                         val message = ChatContract.message(child, value)
-                        if (message == null) messages.remove(child) else messages[child] = message
-                        state.value = state.value!!.copy(loading = false, messages = messages.values.sortedWith(
-                            compareBy<ChatContract.Message> { it.pending }
-                                .thenBy { if (it.pending) it.localOrder else it.time ?: -1 }.thenBy { it.key }))
+                        // Receipts and message projections can arrive in separate pulls.
+                        if (message == null) {
+                            if (child !in outgoing) messages.remove(child)
+                        } else {
+                            messages[child] = message
+                            if (!message.pending) outgoing.remove(child)
+                        }
+                        state.value = state.value!!.copy(loading = false)
+                        publishMessages()
                     }
                 }
             }, {
@@ -64,10 +91,22 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
     fun send(text: String) {
         val key = identity ?: return
         if (state.value!!.busy || !state.value!!.ready || name.isBlank() || text.isBlank()) return
-        state.value = state.value!!.copy(busy = true, error = false)
-        backend.send(key, name, text).addOnCompleteListener { task ->
-            if (!closed) state.value = state.value!!.copy(busy = false, error = !task.isSuccessful,
-                sent = state.value!!.sent + if (task.isSuccessful) 1 else 0)
+        val id = java.util.UUID.randomUUID().toString()
+        messages[id] = ChatContract.Message(id, key, text.trim(), null, pending = true,
+            localOrder = (messages.values.maxOfOrNull { it.localOrder } ?: 0) + 1)
+        outgoing += id
+        state.value = state.value!!.copy(busy = true, error = false, sending = id, seen = false)
+        publishMessages()
+        backend.send(key, id, name, text).addOnCompleteListener { task ->
+            if (!closed && identity == key) {
+                if (!task.isSuccessful) {
+                    outgoing.remove(id)
+                    messages[id]?.takeIf { it.pending }?.let { messages[id] = it.copy(pending = false, failed = true) }
+                }
+                state.value = state.value!!.copy(busy = false, error = !task.isSuccessful, sending = null,
+                    sent = state.value!!.sent + if (task.isSuccessful) 1 else 0)
+                publishMessages()
+            }
         }
     }
     fun changeName(name: String) {

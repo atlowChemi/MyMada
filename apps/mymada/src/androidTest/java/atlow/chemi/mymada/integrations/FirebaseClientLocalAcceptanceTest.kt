@@ -118,7 +118,7 @@ class FirebaseClientLocalAcceptanceTest {
                 changed = update
                 return { removals++ }
             }
-            override fun send(identity: String, name: String, text: String) = write.task.also {
+            override fun send(identity: String, id: String, name: String, text: String) = write.task.also {
                 assertEquals("historical:identity", identity)
                 assertEquals("Fixture Name", name)
                 assertEquals("Retry draft שלום", text)

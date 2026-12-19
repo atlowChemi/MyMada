@@ -150,6 +150,7 @@ internal object AppSync {
         if (!online(app)) return Tasks.forResult(false)
         refreshes[name]?.let { if (!it.isComplete) return it }
         return Tasks.call(worker(name)) {
+            val started = android.os.SystemClock.elapsedRealtime()
             try {
                 val (uid, replica) = open(app, name)
                 val spec = synchronized(this) { requireNotNull(specs[name]) }
@@ -158,6 +159,10 @@ internal object AppSync {
                 // Process receipts even when no feature screen is observing this replica.
                 if (spec.prepare(app, uid, replica)) replica.sync(foreground) && success else success
             } catch (_: Exception) { false }
+            finally {
+                if (BuildConfig.DEBUG) android.util.Log.d("ChatTiming",
+                    "replica=$name sync_ms=${android.os.SystemClock.elapsedRealtime() - started}")
+            }
         }.also { refreshes[name] = it }
     }
 
