@@ -1,0 +1,104 @@
+CREATE TABLE chat_import_records (
+  id TEXT PRIMARY KEY NOT NULL,
+  source_hash TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE chat_notifications (
+  message_id TEXT NOT NULL,
+  installation_id TEXT NOT NULL,
+  owner_uid TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at INTEGER NOT NULL DEFAULT 0,
+  lease_id TEXT,
+  lease_until INTEGER NOT NULL DEFAULT 0,
+  completed_at INTEGER,
+  outcome TEXT,
+  PRIMARY KEY(message_id,installation_id)
+) STRICT;
+
+CREATE TABLE chat_operations (
+  id TEXT PRIMARY KEY NOT NULL,
+  actor_uid TEXT NOT NULL,
+  input_hash TEXT NOT NULL,
+  result TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE chat_sync_outbox (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  table_name TEXT NOT NULL,
+  row_id TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE chat_claims (
+  owner_uid TEXT PRIMARY KEY NOT NULL REFERENCES users(firebase_uid),
+  legacy_hash TEXT NOT NULL UNIQUE,
+  claimed_at INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE chat_rooms (
+  id TEXT PRIMARY KEY NOT NULL,
+  owner_uid TEXT UNIQUE REFERENCES users(firebase_uid),
+  name TEXT,
+  created_at INTEGER NOT NULL,
+  last_sent_at INTEGER,
+  seen_by_admin INTEGER CHECK(seen_by_admin IN (0,1)),
+  legacy_hash TEXT UNIQUE,
+  claimed_at INTEGER,
+  CHECK(owner_uid IS NOT NULL OR legacy_hash IS NOT NULL)
+) STRICT;
+
+CREATE TABLE "chat_messages" (
+  id TEXT PRIMARY KEY NOT NULL,
+  room_id TEXT NOT NULL REFERENCES chat_rooms(id),
+  text TEXT NOT NULL,
+  sender_kind TEXT NOT NULL CHECK(sender_kind IN ('installation','admin')),
+  sender_uid TEXT,
+  sent_at INTEGER,
+  legacy_sender TEXT,
+  legacy_key TEXT,
+  deleted_at INTEGER,
+  deleted_by TEXT,
+  CHECK((deleted_at IS NULL)=(deleted_by IS NULL)),
+  CHECK(legacy_key IS NOT NULL OR (sender_uid IS NOT NULL AND sent_at IS NOT NULL))
+) STRICT;
+
+CREATE INDEX chat_messages_deleted ON chat_messages(deleted_at) WHERE deleted_at IS NOT NULL;
+
+create index chat_messages_room_time ON chat_messages(room_id,sent_at,id);
+
+create index chat_notifications_due ON chat_notifications(next_attempt_at)
+WHERE completed_at IS NULL AND attempts<10;
+
+create index chat_operations_rate ON chat_operations(actor_uid,created_at);
+
+CREATE TRIGGER chat_import_immutable BEFORE UPDATE ON chat_import_records
+WHEN OLD.source_hash<>NEW.source_hash
+BEGIN SELECT RAISE(ABORT,'legacy_source_changed'); END;
+
+CREATE TRIGGER chat_message_delete AFTER DELETE ON chat_messages BEGIN
+  INSERT INTO chat_sync_outbox(table_name,row_id) VALUES('chat_messages',OLD.id);
+END;
+
+CREATE TRIGGER chat_message_insert AFTER INSERT ON chat_messages BEGIN
+  INSERT INTO chat_sync_outbox(table_name,row_id) VALUES('chat_messages',NEW.id);
+END;
+
+CREATE TRIGGER chat_message_update AFTER UPDATE ON chat_messages BEGIN
+  INSERT INTO chat_sync_outbox(table_name,row_id) VALUES('chat_messages',NEW.id);
+END;
+
+create trigger chat_reply_notification AFTER INSERT ON chat_messages
+WHEN NEW.sender_kind='admin' AND NEW.legacy_key IS NULL BEGIN
+  INSERT INTO chat_notifications(message_id,installation_id,owner_uid)
+  SELECT NEW.id,d.installation_id,d.user_uid FROM user_devices d
+  JOIN chat_rooms r ON r.owner_uid=d.user_uid WHERE r.id=NEW.room_id;
+END;
+
+CREATE TRIGGER chat_room_insert AFTER INSERT ON chat_rooms BEGIN
+  INSERT INTO chat_sync_outbox(table_name,row_id) VALUES('chat_rooms',NEW.id);
+END;
+
+CREATE TRIGGER chat_room_update AFTER UPDATE ON chat_rooms BEGIN
+  INSERT INTO chat_sync_outbox(table_name,row_id) VALUES('chat_rooms',NEW.id);
+END;

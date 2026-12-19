@@ -14,7 +14,9 @@ pnpm --filter @mymada/backend dev
 ```
 
 `check` runs Oxfmt and `oxlint --type-aware --type-check`, with pinned
-**tsrs 7.1.0-rc.3** as Oxlint's type-aware backend. `pnpm --filter @mymada/backend format`
+**tsrs 7.1.0** as Oxlint's type-aware backend. The lint command sets
+`TSRS_LINT_RUN_EXTERNAL_CODE=1` so configured content mappers can run under Oxlint.
+`pnpm --filter @mymada/backend format`
 applies formatting. All maintained backend TypeScript (source, tests, scripts and
 configuration) is included. `test` builds with **cf 1.0.0**
 and runs Node tests against the resulting Worker in Miniflare/workerd, using
@@ -28,6 +30,56 @@ parameter defaults such as `multiline = false`. Use named options instead:
 `{ multiline = false }: { multiline?: boolean } = {}`. Required boolean data
 parameters remain allowed; this syntax rule does not infer mode flags or resolve
 aliases/expressions used as default values.
+
+## Application migrations
+
+Reylo composes the desired application schema from `reylo/schema/*.sql` via
+`migrate.schema` in `.reylo.yaml`. Files are grouped by feature (activation, chat,
+invitations and users/permissions), with their indexes and triggers alongside
+their tables. It generates timestamped SQL files in `reylo/migrations/`.
+Commit the affected schema files, migration and
+`reylo/reylo.lock` together:
+
+```sh
+cd services/backend
+pnpm migrations:dev
+# Edit the affected files in reylo/schema/.
+pnpm migrations:new describe_change
+# Review the generated SQL; add any required data backfill.
+pnpm migrations:dev
+pnpm check
+pnpm test
+```
+
+The SQLite database `reylo/development.sqlite` is disposable, for schema authoring
+and analysis only. It is not the local D1 application database. `check` also runs
+Reylo's migration dry-run, including schema/lock consistency.
+
+`migrations/0001_…` through `0012_…` retain their deployed names and contents,
+including historical backfills and seed rows. Do not add numbered migrations there.
+`reylo/migrations/init.sql` is their schema-only baseline, never a D1 migration.
+Do not rename historical files or record a new baseline in production.
+
+Apply both histories **in this order**, using the same D1 history table. For a
+disposable local database (a UUID, not a binding name):
+
+```sh
+pnpm exec cf d1 migrations apply "$LOCAL_D1_ID" --local --dir migrations
+pnpm exec cf d1 migrations apply "$LOCAL_D1_ID" --local --dir reylo/migrations --pattern 'reylo/migrations/[0-9]*.sql'
+```
+
+Production CI uses this same order with `--mode production`. `cf`, not Reylo,
+applies D1 SQL and records filenames in `d1_migrations`. Review and test generated
+SQL on local D1: the Reylo SQLite shadow alone does not establish D1 compatibility,
+and our `cloudflare.config.ts` is not Wrangler's automatic D1-validation config.
+Keep the lock's order identical to timestamp filename order; tests enforce this.
+After rebasing, regenerate conflicting, unpublished migrations after main's latest
+migration rather than reordering or renaming already-deployed history.
+
+Syncular continues to own `sync_*` and the materialized replica tables declared in
+`src/schema.ts`; `.reylo.yaml` excludes those objects. Application source tables
+and their outbox triggers remain in Reylo. Update the exclusion list when adding a
+Syncular-owned table. Ordinary query conversion follows separately.
 
 ## Identity and data contract
 

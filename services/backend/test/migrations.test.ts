@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cp, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import { DatabaseSync } from 'node:sqlite';
+import { migrationFiles, migrationStatements } from '../scripts/migrations.ts';
+import { schema as syncSchema } from '../src/schema.ts';
 
 const exec = promisify(execFile);
+const root = join(import.meta.dirname, '..');
 
 await test('checked-in migration numbers are unique', async () => {
   const files = (await readdir(join(import.meta.dirname, '../migrations'))).filter((file) =>
@@ -21,12 +25,36 @@ await test('checked-in migration numbers are unique', async () => {
     numbers.length,
     `Duplicate migration numbers: ${files.join(', ')}`,
   );
+  const generated = (await readdir(join(root, 'reylo/migrations'))).filter(
+    (name) => name !== 'init.sql',
+  );
+  for (const name of generated) assert.match(name, /^\d{14}_[a-z0-9_]+\.sql$/);
+  assert.equal(new Set(generated.map((name) => name.slice(0, 14))).size, generated.length);
+  assert.deepEqual(
+    migrationFiles().map((file) => file.split('/').at(-1)),
+    [...files.sort(), ...generated.sort()],
+  );
+  const lock = await readFile(join(root, 'reylo/reylo.lock'), 'utf8');
+  assert.deepEqual(
+    [...lock.matchAll(/^  - name: (.+)$/gm)].map((match) => match[1]),
+    ['init.sql', ...generated.sort()],
+    'Reylo lock order must match cf filename order',
+  );
 });
 
-await test('cf applies pending migrations once and does not record failed migrations', async () => {
+await test('Reylo baseline and generated migrations preserve D1 history and rows', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'mymada-migrations-'));
   const migrations = join(directory, 'migrations');
-  const run = () =>
+  const generated = join(directory, 'reylo/migrations');
+  const id = '00000000-0000-4000-8000-000000000297';
+  const reylo = (...args: string[]) =>
+    exec(join(root, 'node_modules/.bin/reylo'), args, {
+      cwd: directory,
+      timeout: 30_000,
+      // Only the disposable fixture uses dev; CI's real check remains read-only.
+      env: { ...process.env, CI: 'false' },
+    });
+  const run = (dir = migrations) =>
     exec(
       'pnpm',
       [
@@ -35,19 +63,134 @@ await test('cf applies pending migrations once and does not record failed migrat
         'd1',
         'migrations',
         'apply',
-        '00000000-0000-4000-8000-000000000297',
+        id,
         '--local',
         '--persist-to',
         join(directory, 'state'),
         '--dir',
-        migrations,
+        dir,
+        ...(dir === generated ? ['--pattern', `${generated}/[0-9]*.sql`] : []),
       ],
       { cwd: join(import.meta.dirname, '..'), timeout: 30_000 },
     );
+  const query = async (sql: string) => {
+    const batches: { results: { columns: string[]; rows: unknown[][] } }[] = JSON.parse(
+      (
+        await exec(
+          'pnpm',
+          [
+            'exec',
+            'cf',
+            'd1',
+            'raw',
+            id,
+            '--local',
+            '--persist-to',
+            join(directory, 'state'),
+            '--body',
+            JSON.stringify({ batch: [{ sql }] }),
+          ],
+          { cwd: root, timeout: 30_000 },
+        )
+      ).stdout,
+    );
+    return batches.flatMap(({ results }) =>
+      results.rows.map((row) =>
+        Object.fromEntries(results.columns.map((name, i) => [name, row[i]])),
+      ),
+    );
+  };
   try {
-    await cp(join(import.meta.dirname, '../migrations'), migrations, { recursive: true });
+    await cp(join(root, 'migrations'), migrations, { recursive: true });
+    await cp(join(root, 'reylo/migrations'), generated, { recursive: true });
+    await cp(join(root, '.reylo.yaml'), join(directory, '.reylo.yaml'));
+    await writeFile(join(directory, 'package.json'), '{"private":true}');
+
+    // Verify the frozen schema baseline against every original migration,
+    // including their triggers, without inferring equivalence from an empty diff.
+    const baseline = await readFile(join(generated, 'init.sql'), 'utf8');
+    await mkdir(join(directory, 'reylo/schema'));
+    const baselineSchema = join(directory, 'reylo/schema/baseline.sql');
+    await writeFile(baselineSchema, baseline);
+    for (const file of await readdir(generated)) {
+      if (file !== 'init.sql') await rm(join(generated, file));
+    }
+    const db = new DatabaseSync(join(directory, 'reylo/development.sqlite'));
+    try {
+      db.exec('PRAGMA foreign_keys=ON');
+      for (const file of (await readdir(migrations)).sort()) {
+        db.exec(await readFile(join(migrations, file), 'utf8'));
+      }
+      // Exclusions must leave Syncular's state intact.
+      db.exec("CREATE TABLE sync_probe(id TEXT); INSERT INTO sync_probe VALUES('keep')");
+      for (const table of syncSchema.tables) {
+        db.exec(`CREATE TABLE "${table.name}" (id TEXT)`);
+      }
+    } finally {
+      db.close();
+    }
+    await reylo('migrate', 'history', 'push');
+    await reylo('migrate', 'status');
     assert.match((await run()).stdout, /0001_access_requests\.sql/);
     assert.deepEqual(JSON.parse((await run()).stdout), []);
+    assert.deepEqual(JSON.parse((await run(generated)).stdout), []);
+    await cp(join(root, 'reylo/migrations'), generated, { recursive: true });
+    await rm(baselineSchema);
+    await cp(join(root, 'reylo/schema'), join(directory, 'reylo/schema'), { recursive: true });
+    await cp(join(root, 'reylo/reylo.lock'), join(directory, 'reylo/reylo.lock'));
+    await reylo('migrate', 'deploy');
+    const usersSchema = join(directory, 'reylo/schema/users.sql');
+    const schema = await readFile(usersSchema, 'utf8');
+    assert.ok(schema.includes('CREATE TABLE "users" ('));
+    await writeFile(
+      usersSchema,
+      schema.replace(
+        'CREATE TABLE "users" (',
+        'CREATE TABLE "users" (\n  reylo_probe TEXT,\n  reylo_second TEXT,',
+      ),
+    );
+    await reylo('migrate', 'new', 'nullable_probe');
+    // A schema change must fail check until its migration is locked.
+    await assert.rejects(reylo('migrate', 'deploy', '--dry-run'));
+    await reylo('migrate', 'dev');
+    await reylo('migrate', 'deploy', '--dry-run');
+    const statements = [...migrationStatements(migrationFiles(directory))];
+    assert.ok(statements.some((sql) => /add column reylo_probe/i.test(sql)));
+    assert.ok(statements.some((sql) => /add column reylo_second/i.test(sql)));
+
+    await query("INSERT INTO users(firebase_uid,name) VALUES('migration-owner','Preserved')");
+    assert.match((await run(generated)).stdout, /nullable_probe\.sql/);
+    assert.deepEqual(JSON.parse((await run(generated)).stdout), []);
+    const results = JSON.stringify(
+      await query("SELECT name,reylo_probe FROM users WHERE firebase_uid='migration-owner'"),
+    );
+    assert.match(results, /Preserved/);
+    assert.match(results, /"reylo_probe":null/);
+    const history = JSON.stringify(await query('SELECT name FROM d1_migrations ORDER BY id'));
+    assert.doesNotMatch(history, /init\.sql/);
+    assert.match(history, /0012_pending_users\.sql/);
+    assert.match(history, /nullable_probe\.sql/);
+    // Historical seed data and trigger effects must survive the new migration.
+    assert.match(
+      JSON.stringify(await query('SELECT revision FROM admin_request_generation WHERE id=1')),
+      /"revision":/,
+    );
+    assert.match(
+      JSON.stringify(
+        await query("SELECT permission FROM user_permissions WHERE user_uid='migration-owner'"),
+      ),
+      /chat:view/,
+    );
+
+    // A fresh D1 install follows the same sequence as the already-upgraded one.
+    await rm(join(directory, 'state'), { recursive: true, force: true });
+    await run();
+    await run(generated);
+    await query("INSERT INTO users(firebase_uid,reylo_probe) VALUES('fresh-owner','works')");
+    assert.match(
+      JSON.stringify(await query("SELECT reylo_probe FROM users WHERE firebase_uid='fresh-owner'")),
+      /works/,
+    );
 
     // A later migration failing must fail deployment, roll back its earlier SQL,
     // and remain pending rather than being marked as successfully applied.
@@ -57,6 +200,14 @@ await test('cf applies pending migrations once and does not record failed migrat
     await writeFile(candidate, 'CREATE TABLE migration_probe (id INTEGER);');
     assert.match((await run()).stdout, /9999_failure_probe\.sql/);
     assert.deepEqual(JSON.parse((await run()).stdout), []);
+    const checked = new DatabaseSync(join(directory, 'reylo/development.sqlite'), {
+      readOnly: true,
+    });
+    try {
+      assert.equal(checked.prepare('SELECT id FROM sync_probe').get()!.id, 'keep');
+    } finally {
+      checked.close();
+    }
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

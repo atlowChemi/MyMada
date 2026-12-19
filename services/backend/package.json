@@ -3,7 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "oxfmt --check . && oxlint --type-aware --type-check && node scripts/client-schema.ts",
+    "check": "oxfmt --check . && TSRS_LINT_RUN_EXTERNAL_CODE=1 oxlint --type-aware --type-check && node scripts/client-schema.ts && pnpm migrations:check",
+    "migrations:check": "reylo migrate deploy --dry-run",
+    "migrations:new": "reylo migrate new",
+    "migrations:dev": "reylo migrate dev",
     "format": "oxfmt .",
     "test": "pnpm build && node --test --test-reporter=@reporters/gh test/*.test.ts",
     "build": "cf build --mode development",
@@ -30,7 +33,8 @@
     "miniflare": "5.20261207.1",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
-    "tsrs": "7.1.0-rc.3",
+    "reylo": "0.12.0",
+    "tsrs": "7.1.0",
     "vite": "8.4.2",
     "ws": "8.23.1"
   }

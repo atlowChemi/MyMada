@@ -1,0 +1,87 @@
+CREATE TABLE permission_audit (
+  revision TEXT PRIMARY KEY NOT NULL,
+  actor_uid TEXT NOT NULL,
+  target_uid TEXT NOT NULL,
+  previous_permissions TEXT NOT NULL,
+  permissions TEXT NOT NULL,
+  changed_at INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE "users" (
+  id TEXT PRIMARY KEY NOT NULL DEFAULT (lower(hex(randomblob(16)))) CHECK(length(id)=32),
+  firebase_uid TEXT UNIQUE CHECK(firebase_uid IS NULL OR length(firebase_uid) BETWEEN 1 AND 128),
+  state TEXT NOT NULL DEFAULT 'active' CHECK(state IN ('pending','active')),
+  invited_email TEXT,
+  name TEXT CHECK(name IS NULL OR length(trim(name)) BETWEEN 1 AND 200),
+  email TEXT CHECK(email IS NULL OR length(trim(email)) BETWEEN 3 AND 254),
+  permissions_revision TEXT NOT NULL DEFAULT '',
+  CHECK((state='pending' AND firebase_uid IS NULL AND invited_email IS NOT NULL)
+    OR (state='active' AND firebase_uid IS NOT NULL))
+) STRICT;
+
+CREATE TABLE user_devices (
+  user_uid TEXT NOT NULL REFERENCES users(firebase_uid),
+  installation_id TEXT NOT NULL CHECK (length(installation_id)=36),
+  fcm_token TEXT NOT NULL UNIQUE CHECK (length(fcm_token) BETWEEN 1 AND 4096),
+  updated_at INTEGER NOT NULL CHECK (updated_at >= 0),
+  PRIMARY KEY (user_uid, installation_id),
+  UNIQUE (installation_id)
+) STRICT;
+
+CREATE TABLE user_identity_audit (
+  revision TEXT PRIMARY KEY NOT NULL,
+  source_id TEXT NOT NULL,
+  target_id TEXT NOT NULL REFERENCES users(id),
+  firebase_uid TEXT NOT NULL,
+  invitation_id TEXT NOT NULL REFERENCES admin_invitations(id),
+  actor_uid TEXT NOT NULL,
+  changed_at INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE "user_permissions" (
+  user_uid TEXT NOT NULL REFERENCES users(firebase_uid),
+  permission TEXT NOT NULL CHECK (permission IN (
+    'codes:view','codes:approve','admin_permissions:view','admin_permissions:add',
+    'admin_permissions:delete','admin_permissions:invite','dispatch:read',
+    'chat:view','chat:view_all','chat:reply','chat:delete'
+  )),
+  PRIMARY KEY(user_uid,permission)
+) STRICT;
+
+create unique index pending_user_email ON users(invited_email) WHERE state='pending';
+
+CREATE TRIGGER activated_user_chat_access AFTER UPDATE OF state ON users
+WHEN OLD.state='pending' AND NEW.state='active'
+BEGIN INSERT INTO user_permissions VALUES(NEW.firebase_uid,'chat:view'); END;
+
+CREATE TRIGGER active_user_permission BEFORE INSERT ON user_permissions
+WHEN NOT EXISTS (SELECT 1 FROM users WHERE firebase_uid=NEW.user_uid AND state='active')
+BEGIN SELECT RAISE(ABORT,'active_user_required'); END;
+
+CREATE TRIGGER installation_chat_access AFTER INSERT ON users
+WHEN NEW.state='active'
+BEGIN INSERT INTO user_permissions VALUES(NEW.firebase_uid,'chat:view'); END;
+
+CREATE TRIGGER user_identity_immutable BEFORE UPDATE OF id,firebase_uid,state ON users
+WHEN NEW.id<>OLD.id OR (OLD.state='active' AND
+  (NEW.state<>'active' OR NEW.firebase_uid IS NOT OLD.firebase_uid))
+BEGIN SELECT RAISE(ABORT,'user_identity_immutable'); END;
+
+CREATE TRIGGER user_permissions_keep_prerequisite BEFORE DELETE ON user_permissions
+WHEN (OLD.permission='codes:view' AND EXISTS (
+  SELECT 1 FROM user_permissions WHERE user_uid=OLD.user_uid AND permission='codes:approve'
+)) OR (OLD.permission='admin_permissions:view' AND EXISTS (
+  SELECT 1 FROM user_permissions WHERE user_uid=OLD.user_uid AND permission IN ('admin_permissions:add','admin_permissions:delete','admin_permissions:invite')
+))
+BEGIN SELECT RAISE(ABORT,'missing_permission_prerequisite'); END;
+
+CREATE TRIGGER user_permissions_no_update BEFORE UPDATE ON user_permissions
+BEGIN SELECT RAISE(ABORT,'replace_permission_with_delete_insert'); END;
+
+CREATE TRIGGER user_permissions_prerequisite BEFORE INSERT ON user_permissions
+WHEN (NEW.permission='codes:approve' AND NOT EXISTS (
+  SELECT 1 FROM user_permissions WHERE user_uid=NEW.user_uid AND permission='codes:view'
+)) OR (NEW.permission IN ('admin_permissions:add','admin_permissions:delete','admin_permissions:invite') AND NOT EXISTS (
+  SELECT 1 FROM user_permissions WHERE user_uid=NEW.user_uid AND permission='admin_permissions:view'
+))
+BEGIN SELECT RAISE(ABORT,'missing_permission_prerequisite'); END;

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 import { permissions, type Permission } from '../src/access.ts';
+import { migrationFiles } from './migrations.ts';
 
 type RecordMap = Record<string, Record<string, unknown>>;
 type Statement = { sql: string; params: SQLInputValue[] };
@@ -245,10 +246,8 @@ if (import.meta.main) {
     const db = new DatabaseSync(':memory:');
     try {
       db.exec('PRAGMA foreign_keys=ON');
-      for (const name of (await readdir(resolve(import.meta.dirname, '../migrations')))
-        .filter((name) => name.endsWith('.sql'))
-        .sort()) {
-        db.exec(await readFile(resolve(import.meta.dirname, '../migrations', name), 'utf8'));
+      for (const file of migrationFiles()) {
+        db.exec(await readFile(file, 'utf8'));
       }
       const statements = [...plan.adminStatements, ...plan.codeStatements];
       applyLocal(db, statements);
