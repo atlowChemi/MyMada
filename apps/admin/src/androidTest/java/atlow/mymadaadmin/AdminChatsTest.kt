@@ -184,8 +184,8 @@ class AdminChatsTest {
                 }
             }
             compose.onNodeWithTag("chat-visible").assertIsDisplayed()
-            compose.onNodeWithText(if (language == "en") "Waiting response" else "ממתינות לתגובה",
-                useUnmergedTree = true).assertIsDisplayed()
+            compose.onNode(hasText(if (language == "en") "Waiting response" else "ממתינות לתגובה") and
+                hasAnyAncestor(hasTestTag("chat-visible")), useUnmergedTree = true).assertIsDisplayed()
             val bitmap = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
             val directory = java.io.File(compose.activity.getExternalFilesDir(null), "admin-chats").apply { mkdirs() }
             java.io.File(directory, "$language-font2.png").outputStream().use {
