@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsNotDisplayed
 import atlow.chemi.mymada.selectShellDestination
+import atlow.chemi.mymada.waitForShellDrawer
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.*
 import androidx.test.espresso.action.ViewActions.clearText
@@ -40,7 +41,7 @@ class PulseScreenTest {
             context.getSharedPreferences("Settings", 0).edit().putBoolean("Mapp", false)
                 .putStringSet("Tools", setOf("pulse")).commit()
             ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
-                compose.waitForIdle()
+                switchTool(scenario, R.id.pulseCalc)
                 scenario.onActivity {
                     assertTrue(it.supportFragmentManager.findFragmentById(R.id.frame) is PulseCalc)
                 }
@@ -83,7 +84,9 @@ class PulseScreenTest {
                 compose.onNodeWithTag("pulse-timer").performClick()
                 onView(withId(R.id.txtTimerSecond)).check(matches(withText("15")))
                 compose.onNodeWithTag("shell-navigation").performClick()
+                compose.waitForShellDrawer(open = true)
                 pressBack()
+                compose.waitForShellDrawer(open = false)
                 compose.onNodeWithTag("shell-destination-${R.id.pulseCalc}").assertIsNotDisplayed()
                 onView(withId(R.id.fullPulseA)).check(matches(withText("396")))
                 pressBackUnconditionally()
@@ -103,6 +106,7 @@ class PulseScreenTest {
         val alarmVolume = audio.getStreamVolume(android.media.AudioManager.STREAM_ALARM)
         try {
             ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
+                switchTool(scenario, R.id.pulseCalc)
                 compose.onNodeWithTag("pulse-timer").performClick()
                 val deadline = timerDeadline()
                 val runningSnapshot = android.os.Bundle()
@@ -142,7 +146,7 @@ class PulseScreenTest {
 
     private fun switchTool(scenario: ActivityScenario<UtillitiesAndTools>, id: Int) {
         compose.selectShellDestination(id)
-        compose.waitForIdle()
+        compose.waitForShellDrawer(open = false)
         scenario.onActivity {
             it.supportFragmentManager.executePendingTransactions()
             assertEquals(id == R.id.pulseCalc, it.supportFragmentManager.findFragmentById(R.id.frame) is PulseCalc)
