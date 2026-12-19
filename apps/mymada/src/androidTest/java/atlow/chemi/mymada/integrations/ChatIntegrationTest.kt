@@ -186,6 +186,7 @@ class ChatIntegrationTest {
         }
     }
     private class Backend : ChatBackend {
+        var snapshotReady = true
         var token = TaskCompletionSource<String>()
         var write = TaskCompletionSource<Void>()
         var rename = TaskCompletionSource<Void>()
@@ -199,10 +200,33 @@ class ChatIntegrationTest {
         override fun identity() = token.task
         override fun listen(identity: String, changed: (String, Any?) -> Unit, failed: () -> Unit): () -> Unit {
             this.identity = identity; this.changed = changed; this.failed = failed; listens++
+            changed("Loading", !snapshotReady)
             return { removals++ }
         }
         override fun send(identity: String, name: String, text: String) = write.task.also { assertEquals(this.identity, identity); sends++ }
         override fun name(identity: String, name: String) = rename.task.also { assertEquals(this.identity, identity); renames++ }
+    }
+    @Test fun initialHistoryHasLoadingFeedbackUntilTheSnapshotArrives() {
+        val backend = Backend().apply { snapshotReady = false }
+        context.getSharedPreferences("Settings", 0).edit().putString("UserName", "Fixture Name").commit()
+        val callback = ActivityLifecycleCallback { activity, stage ->
+            if (activity is contactChatActivity && stage == Stage.PRE_ON_CREATE)
+                ViewModelProvider(activity)[ChatModel::class.java].backend = backend
+        }
+        main { ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(callback) }
+        try {
+            ActivityScenario.launch(contactChatActivity::class.java).use {
+                compose.onNodeWithTag("chat-loading").assertExists()
+                main { backend.token.setResult("loading-fixture") }
+                compose.onNodeWithTag("chat-dialog-confirm").performClick()
+                compose.onNodeWithTag("chat-loading").assertIsDisplayed()
+                main { backend.changed("-cached", mapOf("sender" to "admin", "msg" to "Cached history", "time" to 123L)) }
+                compose.onNodeWithText("Cached history").assertIsDisplayed()
+                compose.onNodeWithTag("chat-loading").assertDoesNotExist()
+                main { backend.changed("Loading", false) }
+                compose.onNodeWithText("Cached history").assertIsDisplayed()
+            }
+        } finally { main { ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(callback) } }
     }
     @Test fun chatDetectionTracksExternalStopAndMenuRecreation() {
         val backend = Backend()

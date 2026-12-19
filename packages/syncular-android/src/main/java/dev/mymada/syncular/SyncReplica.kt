@@ -16,6 +16,7 @@ class SyncReplica(
     transport: JSONObject,
     headers: (JSONObject) -> JSONObject?,
     private val changed: () -> Unit,
+    private val syncRequested: (delayMillis: Long) -> Unit = {},
 ) : Closeable {
     private val closed = AtomicBoolean(false)
     private val client = SyncularClient(transport, headers)
@@ -29,9 +30,16 @@ class SyncReplica(
             events = Thread({
                 while (!closed.get()) {
                     try {
-                        when (client.pollEvent(500)?.optString("type")) {
+                        val event = client.pollEvent(500)
+                        when (event?.optString("type")) {
                             "realtime-wake" -> client.command("drainRealtime")
                             "change", "scopes-changed" -> changed()
+                            "sync-intent" -> event.optJSONObject("intent")?.let { intent ->
+                                when (intent.optString("kind")) {
+                                    "interactive" -> syncRequested(0)
+                                    "background" -> syncRequested(intent.getLong("delayMs").coerceAtLeast(0))
+                                }
+                            }
                         }
                     } catch (_: Exception) {
                         // A rejected/revoked socket must not kill the pump; later reconnects

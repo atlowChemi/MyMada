@@ -13,6 +13,18 @@ import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 
 class SyncularClientTest {
+    @Test fun nativeSyncIntentsWakeTheHostWithoutWaitingForPeriodicRefresh() {
+        val intents = java.util.concurrent.LinkedBlockingQueue<Long>()
+        SyncReplica(database(), schema, "wake-test", JSONObject(), { null }, {},
+            syncRequested = { intents.offer(it) }).use { replica ->
+            replica.command("subscribe", JSONObject("""{"scopes":{"list_id":"shared"}}"""))
+            assertEquals(0L, intents.poll(5, TimeUnit.SECONDS))
+            replica.command("mutate", JSONObject("""{"mutations":[{"op":"upsert","table":"note",
+                "values":{"id":"one","list_id":"shared","title":"queued offline"}}]}"""))
+            assertEquals(0L, intents.poll(5, TimeUnit.SECONDS))
+        }
+    }
+
     private val schema = JSONObject("""{"version":1,"tables":[{"name":"note","primaryKey":"id","columns":[{"name":"id","type":"string","nullable":false},{"name":"list_id","type":"string","nullable":false},{"name":"title","type":"string","nullable":false}],"scopes":[{"pattern":"list:{list_id}"}]}]}""")
     private fun create(client: SyncularClient, path: String) {
         client.command("create", JSONObject().put("schema", schema).put("clientId", "binding-test").put("dbPath", path))

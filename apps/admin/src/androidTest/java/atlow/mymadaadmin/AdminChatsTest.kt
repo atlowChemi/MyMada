@@ -108,7 +108,9 @@ class AdminChatsTest {
         compose.runOnIdle { backend.changed!!(2, true) }
         compose.runOnIdle { assertEquals(calls, backend.calls.size) }
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        val beforeResume = backend.calls.size
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        compose.waitUntil { backend.calls.size > beforeResume }
         compose.onNodeWithTag("chat-60").assertIsDisplayed()
         compose.runOnIdle {
             auth.account = AdminAccount("another") { Tasks.forResult("another") }

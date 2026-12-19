@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import com.google.android.gms.tasks.Tasks
 import dev.mymada.syncular.SyncReplica
+import dev.mymada.syncular.SyncWakeScheduler
 import org.json.JSONObject
 import java.io.Closeable
 import java.io.File
@@ -27,6 +28,11 @@ internal fun observeAdminRevision(app: Application, account: AdminAccount, resou
         notify(if (rows != null && rows.length() > 0)
             rows.getJSONObject(0).getJSONObject("values").getLong("revision") else null, true)
     }
+    val wake = SyncWakeScheduler(executor) {
+        if (!closed.get()) try {
+            if (replica?.sync(true) == true) readRevision() else notify(null, false)
+        } catch (_: Exception) { notify(null, false) }
+    }
     executor.scheduleWithFixedDelay({
         if (!closed.get()) try {
             if (replica == null) {
@@ -40,7 +46,7 @@ internal fun observeAdminRevision(app: Application, account: AdminAccount, resou
                         Tasks.await(account.bearer(!question.isNull("rejected")), 30, TimeUnit.SECONDS)) },
                     { if (!closed.get()) runCatching { executor.execute {
                         if (!closed.get()) runCatching { readRevision() }.onFailure { notify(null, false) }
-                    } } })
+                    } } }, syncRequested = wake::request)
                 replica!!.command("subscribe", JSONObject().put("scopes", JSONObject().put("admin_scope", resource)))
             }
             if (replica!!.sync(true)) readRevision() else notify(null, false)
@@ -48,6 +54,7 @@ internal fun observeAdminRevision(app: Application, account: AdminAccount, resou
     }, 0, 30, TimeUnit.SECONDS)
     return Closeable {
         closed.set(true)
+        wake.close()
         executor.execute { replica?.close() }
         executor.shutdown()
     }
