@@ -118,9 +118,14 @@ values when present. `POST /api/dictionary/commands` accepts:
 
 `dictionary:view` permits `/review` and `/revisions/:term` (50-row `after`/`next`
 pages). Decisions require both `dictionary:view` and `dictionary:approve`, checked
-inside the mutation transaction. Grants are explicit; migration 0013 grants no
-existing or future administrators automatically. Selected bootstrap grants require
-a separately approved operator policy.
+inside the mutation transaction. Migration 0013 backfills these two grants once for
+existing active administrators holding all five legacy bootstrap scopes:
+`codes:view`, `codes:approve`, `admin_permissions:view`, `admin_permissions:add`,
+`admin_permissions:delete` (the same criterion used by the chat migration).
+It preserves other grants, records before/after permission audits with actor
+`migration:0013-dictionary`, and updates only affected permission revisions.
+Recorded backfills cannot restore later revocations. Future users and administrator
+provisioning require explicit dictionary permission selection.
 
 Command receipts are `{id,result,suggestion_id,revision_id}`. HTTP 200 means a
 receipt, not necessarily acceptance: inspect `result` (`accepted`, `forbidden`,
