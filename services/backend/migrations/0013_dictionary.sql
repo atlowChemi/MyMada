@@ -63,7 +63,48 @@ BEGIN SELECT RAISE(ABORT,'missing_permission_prerequisite'); END;
 CREATE TRIGGER user_permissions_no_update BEFORE UPDATE ON user_permissions
 BEGIN SELECT RAISE(ABORT,'replace_permission_with_delete_insert'); END;
 
--- Grants are explicit; this migration does not infer dictionary moderators from other roles.
+-- Snapshot the verified five-scope legacy-admin policy used by migration 0007.
+-- This runs once; future users and admin provisioning retain explicit grants.
+CREATE TABLE dictionary_admin_bootstrap (
+  uid TEXT PRIMARY KEY NOT NULL,
+  revision TEXT NOT NULL UNIQUE
+) STRICT;
+
+INSERT INTO dictionary_admin_bootstrap
+SELECT user_uid,lower(hex(randomblob(16))) FROM user_permissions
+JOIN users ON firebase_uid=user_uid AND state='active'
+WHERE permission IN (
+  'codes:view','codes:approve','admin_permissions:view','admin_permissions:add','admin_permissions:delete'
+) AND NOT EXISTS (
+  SELECT 1 FROM permission_audit WHERE actor_uid='migration:0013-dictionary' AND target_uid=user_uid
+) AND NOT EXISTS (
+  SELECT 1 FROM user_permissions AS granted WHERE granted.user_uid=users.firebase_uid
+    AND granted.permission IN ('dictionary:view','dictionary:approve')
+  GROUP BY granted.user_uid HAVING count(*)=2
+)
+GROUP BY user_uid HAVING count(*)=5;
+
+INSERT INTO permission_audit(revision,actor_uid,target_uid,previous_permissions,permissions,changed_at)
+SELECT revision,'migration:0013-dictionary',uid,
+  (SELECT json_group_array(permission) FROM user_permissions WHERE user_uid=uid),
+  '[]',unixepoch()*1000 FROM dictionary_admin_bootstrap;
+
+INSERT INTO user_permissions(user_uid,permission)
+SELECT uid,'dictionary:view' FROM dictionary_admin_bootstrap WHERE true ON CONFLICT DO NOTHING;
+
+INSERT INTO user_permissions(user_uid,permission)
+SELECT uid,'dictionary:approve' FROM dictionary_admin_bootstrap WHERE true ON CONFLICT DO NOTHING;
+
+UPDATE users SET permissions_revision=(
+  SELECT revision FROM dictionary_admin_bootstrap WHERE uid=firebase_uid
+) WHERE firebase_uid IN (SELECT uid FROM dictionary_admin_bootstrap);
+
+UPDATE permission_audit SET permissions=(
+  SELECT json_group_array(permission) FROM user_permissions WHERE user_uid=target_uid
+) WHERE revision IN (SELECT revision FROM dictionary_admin_bootstrap);
+
+DROP TABLE dictionary_admin_bootstrap;
+
 CREATE TABLE dictionary_terms (
   id TEXT PRIMARY KEY NOT NULL CHECK(length(id) BETWEEN 1 AND 200),
   name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 200),
