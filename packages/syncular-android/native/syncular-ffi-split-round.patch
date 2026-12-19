@@ -1,0 +1,628 @@
+--- a/rust/crates/ffi/src/lib.rs
++++ b/rust/crates/ffi/src/lib.rs
+@@ -71,19 +71,304 @@
+ //! the client, so pump threads may block in `poll_event` and `poll_headers`
+ //! while another thread issues commands.
+ //! Commands are not concurrent: the host serializes them.
++//!
++//! ## Host-driven network steps
++//!
++//! `sync` and `connectRealtime` hold the client for their network wait. A
++//! host whose local reads and writes must not wait for the network drives
++//! the same work in three commands instead. `prepareSyncRound` captures a
++//! round and returns `{"round": token}`, or `{"outcome": ..}` when no round
++//! starts. `exchangeSyncRound` runs its network exchange and retains the
++//! result. `applySyncRound` applies it and returns `{"outcome": ..}`, or
++//! `{"round": token}` when an upload continues with another exchange.
++//! `prepareRealtimeConnect`, `exchangeRealtimeConnect` and
++//! `applyRealtimeConnect` do the same for the realtime handshake, answering
++//! `{"connect": token}` and `{"connected": bool}`. `cancelSyncRound` and
++//! `cancelRealtimeConnect` release a token that will not be applied.
++//!
++//! The two exchange commands take no core lock for their network wait and
++//! are the only commands that may run beside another command. A failed
++//! exchange is not an error: apply reports it. Buffered realtime traffic is
++//! applied only once no token is retained, so a round's reply precedes the
++//! deltas received during it. `disconnectRealtime`, `shutdown`, `create`,
++//! `recreateWithSchema` and `resetClientId` release every token.
+ 
+ use std::collections::VecDeque;
+ use std::ffi::{c_char, CStr, CString};
+ use std::os::raw::c_longlong;
+ use std::panic::{catch_unwind, AssertUnwindSafe};
+-use std::sync::{Arc, Condvar, Mutex, PoisonError};
++use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+ 
+ use serde_json::{json, Value};
+-use syncular_client::{ClientDiagnosticsSnapshot, SyncClient};
+-use syncular_command::{diagnostics_event, dispatch, presence_event, reply, CreateEffects};
++use syncular_client::{
++    AppliedSyncRound, ClientDiagnosticsSnapshot, CompletedSyncRound, PreparedSyncRound,
++    RealtimePolicy, RealtimeState, SegmentRequest, SyncClient, SyncOutcome, Transport,
++    TransportError, TransportGate,
++};
++use syncular_command::{
++    diagnostics_event, dispatch, presence_event, reply, CommandError, CreateEffects,
++};
+ 
+ use syncular_client::native_transport::{HeaderContext, HeaderQuestions, HostTransport, Inbound};
+ 
++/// One host-driven network step: prepared on the owner, exchanged without
++/// the core lock, applied on the owner. A handle retains at most one.
++struct Tickets<P, C> {
++    state: Mutex<TicketState<P, C>>,
++    idle: Condvar,
++}
++
++struct TicketState<P, C> {
++    issued: u64,
++    retained: Option<(String, Phase<P, C>)>,
++    /// Exchanges on the network, a released token's included.
++    exchanging: usize,
++    /// Ends the socket round on the network when close begins.
++    abort: Option<HostTransport>,
++    closed: bool,
++}
++
++enum Phase<P, C> {
++    Prepared(P),
++    Exchanging,
++    Exchanged(C),
++}
++
++/// Ends an exchange's registration through unwinding as well as return.
++struct Exchanging<'a, P, C>(&'a Tickets<P, C>);
++
++/// A prepared step taken for its exchange.
++type Begun<'a, P, C> = Option<(P, Exchanging<'a, P, C>)>;
++
++impl<P, C> Drop for Exchanging<'_, P, C> {
++    fn drop(&mut self) {
++        let mut state = self.0.lock();
++        state.exchanging -= 1;
++        state.abort = None;
++        self.0.idle.notify_all();
++    }
++}
++
++fn in_progress(message: &'static str) -> CommandError {
++    CommandError::new("client.round_in_progress", message)
++}
++
++impl<P, C> Tickets<P, C> {
++    fn new() -> Self {
++        Tickets {
++            state: Mutex::new(TicketState {
++                issued: 0,
++                retained: None,
++                exchanging: 0,
++                abort: None,
++                closed: false,
++            }),
++            idle: Condvar::new(),
++        }
++    }
++
++    fn lock(&self) -> MutexGuard<'_, TicketState<P, C>> {
++        self.state.lock().unwrap_or_else(PoisonError::into_inner)
++    }
++
++    fn retained(&self) -> bool {
++        self.lock().retained.is_some()
++    }
++
++    /// Retain `prepared` under a new token, or under `token` when an applied
++    /// exchange continues. Returns the token and the phase it replaced.
++    fn retain(&self, token: Option<&str>, prepared: P) -> (String, Option<Phase<P, C>>) {
++        let mut state = self.lock();
++        let token = match token {
++            Some(token) => token.to_owned(),
++            None => {
++                state.issued += 1;
++                state.issued.to_string()
++            }
++        };
++        let replaced = state
++            .retained
++            .replace((token.clone(), Phase::Prepared(prepared)))
++            .map(|(_, phase)| phase);
++        (token, replaced)
++    }
++
++    /// Release `token`, or whichever token is retained.
++    fn release(&self, token: Option<&str>) -> Option<Phase<P, C>> {
++        let mut state = self.lock();
++        match &state.retained {
++            Some((retained, _)) if token.is_none_or(|token| token == retained) => {
++                state.retained.take().map(|(_, phase)| phase)
++            }
++            _ => None,
++        }
++    }
++
++    /// Take `token`'s prepared step for its exchange. `None`: the token is
++    /// not retained and there is nothing to exchange.
++    fn begin(
++        &self,
++        token: &str,
++        abort: impl FnOnce(&P) -> Option<HostTransport>,
++    ) -> Result<Begun<'_, P, C>, CommandError> {
++        let mut state = self.lock();
++        if state.closed {
++            return Err(CommandError::new("client.closed", "the client is closing"));
++        }
++        let exchanging = state.exchanging;
++        match &mut state.retained {
++            Some((retained, phase)) if retained == token => {
++                if !matches!(phase, Phase::Prepared(_)) {
++                    return Err(in_progress("the token's exchange already ran"));
++                }
++                if exchanging > 0 {
++                    return Err(in_progress(
++                        "a released token's exchange is still on the network",
++                    ));
++                }
++                let Phase::Prepared(prepared) = std::mem::replace(phase, Phase::Exchanging) else {
++                    unreachable!("the phase was prepared");
++                };
++                state.abort = abort(&prepared);
++                state.exchanging += 1;
++                Ok(Some((prepared, Exchanging(self))))
++            }
++            _ => Ok(None),
++        }
++    }
++
++    /// End an exchange and retain its result. Returns the result when the
++    /// token was released meanwhile.
++    fn finish(&self, exchanging: Exchanging<'_, P, C>, token: &str, completed: C) -> Option<C> {
++        // Under one lock: close frees the handle once no exchange is counted.
++        let mut state = self.lock();
++        std::mem::forget(exchanging);
++        state.exchanging -= 1;
++        state.abort = None;
++        self.idle.notify_all();
++        match &mut state.retained {
++            Some((retained, phase)) if retained == token && matches!(phase, Phase::Exchanging) => {
++                *phase = Phase::Exchanged(completed);
++                None
++            }
++            _ => Some(completed),
++        }
++    }
++
++    /// Take `token`'s exchange result to apply it. `None`: the token is not
++    /// retained.
++    fn exchanged(&self, token: &str) -> Result<Option<C>, CommandError> {
++        let mut state = self.lock();
++        match state.retained.take() {
++            Some((retained, Phase::Exchanged(completed))) if retained == token => {
++                Ok(Some(completed))
++            }
++            Some((retained, phase)) if retained == token => {
++                state.retained = Some((retained, phase));
++                Err(in_progress("the token's exchange has not finished"))
++            }
++            other => {
++                state.retained = other;
++                Ok(None)
++            }
++        }
++    }
++
++    /// Refuse later exchanges and end the socket round on the network.
++    fn begin_close(&self) {
++        let abort = {
++            let mut state = self.lock();
++            state.closed = true;
++            state.abort.take()
++        };
++        if let Some(mut transport) = abort {
++            let _ = transport.realtime_close();
++        }
++    }
++
++    /// Wait for the exchange on the network to return.
++    fn wait_idle(&self) {
++        drop(
++            self.idle
++                .wait_while(self.lock(), |state| state.exchanging > 0)
++                .unwrap_or_else(PoisonError::into_inner),
++        );
++    }
++}
++
++type RoundTickets =
++    Tickets<(Box<PreparedSyncRound>, HostTransport), (Box<CompletedSyncRound>, HostTransport)>;
++/// The client id and the transport view that connects, then that view with
++/// its socket or the handshake's failure.
++type ConnectTickets = Tickets<(String, HostTransport), (Result<(), TransportError>, HostTransport)>;
++
++// An exchange runs on a thread other than the one that prepared it.
++const _: () = {
++    const fn shared<T: Send + Sync>() {}
++    shared::<RoundTickets>();
++    shared::<ConnectTickets>();
++};
++
++/// Gives the client an exchanged handshake's result without network I/O.
++struct Handshake(Option<Result<(), TransportError>>);
++
++fn no_network<T>() -> Result<T, TransportError> {
++    Err(TransportError::new(
++        "transport.unavailable",
++        "a handshake result performs no network I/O",
++    ))
++}
++
++impl Transport for Handshake {
++    fn sync(&mut self, _: &[u8]) -> Result<Vec<u8>, TransportError> {
++        no_network()
++    }
++    fn realtime_sync(&mut self, _: &[u8]) -> Result<Vec<u8>, TransportError> {
++        no_network()
++    }
++    fn download_segment(
++        &mut self,
++        _: &SegmentRequest,
++        _: &mut dyn FnMut(u64),
++    ) -> Result<Vec<u8>, TransportError> {
++        no_network()
++    }
++    fn realtime_connect(&mut self, _: &str) -> Result<(), TransportError> {
++        self.0.take().unwrap_or_else(no_network)
++    }
++    fn realtime_send(&mut self, _: &str) -> Result<(), TransportError> {
++        no_network()
++    }
++    fn realtime_close(&mut self) -> Result<(), TransportError> {
++        Ok(())
++    }
++}
++
++fn token<'a>(params: &'a Value, name: &str) -> Result<&'a str, CommandError> {
++    params.get(name).and_then(Value::as_str).ok_or_else(|| {
++        CommandError::new(
++            "sync.invalid_request",
++            format!("{name} must be the token its prepare command returned"),
++        )
++    })
++}
++
++fn optional_token<'a>(params: &'a Value, name: &str) -> Result<Option<&'a str>, CommandError> {
++    match params.get(name) {
++        None | Some(Value::Null) => Ok(None),
++        Some(_) => token(params, name).map(Some),
++    }
++}
++
++fn round_cancelled() -> SyncOutcome {
++    SyncOutcome::Failed {
++        error_code: "client.round_cancelled".into(),
++        message: "sync round belongs to a released client context".into(),
++        details: None,
++        recommended_action: None,
++    }
++}
++
+ /// One client-observable event (§8 realtime signals + §6 conflicts + §1.6
+ /// schema floor + §7.3 lease). JSON-able; delivered by `poll_event`.
+ #[derive(Debug, Clone)]
+@@ -99,6 +384,8 @@
+     queue: Arc<EventQueue>,
+     questions: Arc<HeaderQuestions>,
+     asked: Arc<AskedHeaders>,
++    rounds: Arc<RoundTickets>,
++    connects: Arc<ConnectTickets>,
+     core: Mutex<Core>,
+ }
+ 
+@@ -140,6 +427,8 @@
+     queue: Arc<EventQueue>,
+     progress_subscription: Option<syncular_client::ProgressSubscription>,
+     last_diagnostics_snapshot: Option<ClientDiagnosticsSnapshot>,
++    rounds: Arc<RoundTickets>,
++    connects: Arc<ConnectTickets>,
+ }
+ 
+ /// The blocking event queue: `poll_event` waits up to `timeout_ms` for the
+@@ -302,6 +591,8 @@
+             queue: core.queue.clone(),
+             questions,
+             asked,
++            rounds: core.rounds.clone(),
++            connects: core.connects.clone(),
+             core: Mutex::new(core),
+         })
+     }
+@@ -320,14 +611,50 @@
+             .closed = true;
+         self.asked.changed.notify_all();
+         self.questions.close();
++        self.rounds.begin_close();
++        self.connects.begin_close();
+     }
+ 
+     fn command(&self, command: &Value) -> Value {
+-        self.core
+-            .lock()
+-            .unwrap_or_else(PoisonError::into_inner)
+-            .command(command)
++        let params = command.get("params").unwrap_or(&Value::Null);
++        // The exchanges wait for the network without the core lock.
++        match command.get("method").and_then(Value::as_str) {
++            Some("exchangeSyncRound") => reply(self.exchange_round(params)),
++            Some("exchangeRealtimeConnect") => reply(self.exchange_connect(params)),
++            _ => self
++                .core
++                .lock()
++                .unwrap_or_else(PoisonError::into_inner)
++                .command(command),
++        }
+     }
++
++    fn exchange_round(&self, params: &Value) -> Result<Value, CommandError> {
++        let token = token(params, "round")?;
++        // Owned: close may free the handle as soon as the exchange is counted out.
++        let rounds = self.rounds.clone();
++        let begun = rounds.begin(token, |(_, transport)| Some(transport.fork_round()))?;
++        if let Some(((prepared, mut transport), exchanging)) = begun {
++            let completed = prepared.exchange(&mut transport);
++            rounds.finish(exchanging, token, (Box::new(completed), transport));
++        }
++        Ok(json!({ "round": token }))
++    }
++
++    fn exchange_connect(&self, params: &Value) -> Result<Value, CommandError> {
++        let token = token(params, "connect")?;
++        let connects = self.connects.clone();
++        if let Some(((client_id, mut transport), exchanging)) = connects.begin(token, |_| None)? {
++            let connected = transport.realtime_connect(&client_id);
++            // A token released meanwhile has no use for the socket.
++            if let Some((_, mut released)) =
++                connects.finish(exchanging, token, (connected, transport))
++            {
++                let _ = released.realtime_close();
++            }
++        }
++        Ok(json!({ "connect": token }))
++    }
+ }
+ 
+ impl Core {
+@@ -345,21 +672,201 @@
+             queue,
+             progress_subscription: None,
+             last_diagnostics_snapshot: None,
++            rounds: Arc::new(Tickets::new()),
++            connects: Arc::new(Tickets::new()),
+         })
++    }
++
++    /// The client that may start a network step, or the router's own reply
++    /// to `method` for a missing or quarantined client.
++    fn ready_client(&mut self, method: &str) -> Result<&mut SyncClient, CommandError> {
++        if self
++            .client
++            .as_ref()
++            .is_none_or(SyncClient::security_preflight)
++        {
++            dispatch(
++                &mut self.transport,
++                &mut self.client,
++                &mut self.effects,
++                method,
++                &Value::Null,
++            )?;
++        }
++        self.client
++            .as_mut()
++            .ok_or_else(|| CommandError::new("client.failed", "no client instance created"))
++    }
++
++    fn prepare_round(&mut self) -> Result<Value, CommandError> {
++        let url_capable = self.transport.supports_url_fetch();
++        let client = self.ready_client("sync")?;
++        match client.prepare_sync_round(url_capable) {
++            Ok(prepared) => {
++                let realtime = client.realtime_state() == RealtimeState::Connected;
++                // The core started this round, so a token still retained
++                // names a round the core already ended.
++                let (token, _ended) = self
++                    .rounds
++                    .retain(None, (Box::new(prepared), self.transport.fork_round()));
++                Ok(json!({ "round": token, "realtime": realtime }))
++            }
++            Err(outcome) => Ok(json!({ "outcome": outcome.to_json() })),
++        }
++    }
++
++    fn apply_round(&mut self, params: &Value) -> Result<Value, CommandError> {
++        let token = token(params, "round")?;
++        let exchanged = self.rounds.exchanged(token)?;
++        let (Some((completed, transport)), Some(client)) = (exchanged, self.client.as_mut()) else {
++            return Ok(json!({ "outcome": round_cancelled().to_json() }));
++        };
++        match client.apply_sync_round(*completed) {
++            AppliedSyncRound::Continue(prepared) => {
++                self.rounds
++                    .retain(Some(token), (Box::new(prepared), transport));
++                Ok(json!({ "round": token }))
++            }
++            AppliedSyncRound::Complete {
++                outcome, controls, ..
++            } => {
++                if client.transport_gate() == TransportGate::Closed {
++                    client.disconnect_realtime(&mut self.transport);
++                } else {
++                    // Ahead of the deferred deltas this command drains,
++                    // whose acknowledgements follow.
++                    for text in controls {
++                        let _ = self.transport.realtime_send(&text);
++                    }
++                }
++                Ok(json!({ "outcome": outcome.to_json() }))
++            }
++        }
++    }
++
++    fn cancel_round(&mut self, token: Option<&str>) -> bool {
++        let cancelled = self.rounds.release(token).is_some();
++        if let (true, Some(client)) = (cancelled, self.client.as_mut()) {
++            client.cancel_sync_round();
++        }
++        cancelled
++    }
++
++    fn prepare_connect(&mut self) -> Result<Value, CommandError> {
++        let client = self.ready_client("connectRealtime")?;
++        if client.realtime_state() == RealtimeState::Connected {
++            return Ok(json!({ "connected": true }));
++        }
++        let client_id = client.client_id().to_owned();
++        // The client refuses these before any network I/O.
++        if client.transport_gate() == TransportGate::Closed
++            || client.realtime_policy() == RealtimePolicy::Off
++        {
++            return dispatch(
++                &mut self.transport,
++                &mut self.client,
++                &mut self.effects,
++                "connectRealtime",
++                &Value::Null,
++            );
++        }
++        if self.connects.retained() {
++            return Err(in_progress("a realtime connect is already prepared"));
++        }
++        let prepared = (client_id, self.transport.fork_round());
++        Ok(json!({ "connect": self.connects.retain(None, prepared).0 }))
++    }
++
++    fn apply_connect(&mut self, params: &Value) -> Result<Value, CommandError> {
++        let token = token(params, "connect")?;
++        let exchanged = self.connects.exchanged(token)?;
++        let (Some((handshake, mut transport)), Some(client)) = (exchanged, self.client.as_mut())
++        else {
++            return Ok(json!({
++                "connected": false,
++                "errorCode": "client.connect_cancelled",
++                "message": "realtime connect belongs to a released client context",
++            }));
++        };
++        let applied = if client.realtime_state() == RealtimeState::Connected {
++            // Connected meanwhile through `connectRealtime`: keep that socket.
++            Ok(false)
++        } else {
++            let connected = handshake.is_ok();
++            client
++                .connect_realtime(&mut Handshake(Some(handshake)))
++                .map(|()| connected)
++        };
++        match applied {
++            Ok(adopt) => {
++                if adopt {
++                    // The connected view becomes the owned transport.
++                    std::mem::swap(&mut self.transport, &mut transport);
++                }
++                let _ = transport.realtime_close();
++                Ok(json!({ "connected": true }))
++            }
++            Err(error) => {
++                let _ = transport.realtime_close();
++                let mut refused = json!({
++                    "connected": false,
++                    "errorCode": error.code,
++                    "message": error.message,
++                });
++                if let Some(details) = error.details {
++                    refused["details"] = details;
++                }
++                Ok(refused)
++            }
++        }
+     }
+ 
++    fn cancel_connect(&mut self, token: Option<&str>) -> bool {
++        match self.connects.release(token) {
++            Some(Phase::Exchanged((_, mut transport))) => {
++                let _ = transport.realtime_close();
++                true
++            }
++            released => released.is_some(),
++        }
++    }
++
+     /// Run one JSON command through the shared router, then drain inbound
+     /// realtime traffic and forward exact core outputs.
+     fn command(&mut self, command: &Value) -> Value {
+         let method = command.get("method").and_then(Value::as_str).unwrap_or("");
+         let params = command.get("params").unwrap_or(&Value::Null);
+-        let result = dispatch(
+-            &mut self.transport,
+-            &mut self.client,
+-            &mut self.effects,
++        let result = match method {
++            "prepareSyncRound" => self.prepare_round(),
++            "applySyncRound" => self.apply_round(params),
++            "cancelSyncRound" => optional_token(params, "round")
++                .map(|token| json!({ "cancelled": self.cancel_round(token) })),
++            "prepareRealtimeConnect" => self.prepare_connect(),
++            "applyRealtimeConnect" => self.apply_connect(params),
++            "cancelRealtimeConnect" => optional_token(params, "connect")
++                .map(|token| json!({ "cancelled": self.cancel_connect(token) })),
++            _ => dispatch(
++                &mut self.transport,
++                &mut self.client,
++                &mut self.effects,
++                method,
++                params,
++            ),
++        };
++        // These end the round or replace the client or its identity: a
++        // retained token names work that no longer applies.
++        if matches!(
+             method,
+-            params,
+-        );
++            "create"
++                | "shutdown"
++                | "recreateWithSchema"
++                | "disconnectRealtime"
++                | "resetClientId"
++                | "reset_client_id"
++        ) {
++            self.cancel_round(None);
++            self.cancel_connect(None);
++        }
+         if method == "create" && result.is_ok() {
+             let queue = self.queue.clone();
+             self.progress_subscription = self.client.as_ref().map(|client| {
+@@ -400,6 +907,11 @@
+     /// Feed buffered inbound WS frames to the client (which may send acks back
+     /// through the same transport). A no-op without a native socket.
+     fn drain_realtime(&mut self) {
++        // A round's reply applies before the traffic received during it, and
++        // a connecting socket's traffic waits for its client.
++        if self.rounds.retained() || self.connects.retained() {
++            return;
++        }
+         let Some(client) = self.client.as_mut() else {
+             return;
+         };
+@@ -804,7 +1316,14 @@
+                     .unwrap_or_else(PoisonError::into_inner),
+             );
+             // Wait for a running command to finish with the core before reclaiming it.
+-            drop(shared.core.lock().unwrap_or_else(PoisonError::into_inner));
++            {
++                let mut core = shared.core.lock().unwrap_or_else(PoisonError::into_inner);
++                core.cancel_round(None);
++                core.cancel_connect(None);
++            }
++            // An exchange still on the network holds the handle too.
++            shared.rounds.wait_idle();
++            shared.connects.wait_idle();
+             // Safety: registered calls have finished using the handle.
+             let mut owned = unsafe { Box::from_raw(handle) };
+             owned
