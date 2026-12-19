@@ -66,6 +66,9 @@ export const chatTables: ServerSchema['tables'] = [
 ];
 
 export const chatValidators: ValidatorRegistry = {
+  admin_chat_revision: () => {
+    throw new ValidationRejection('chat.read_only');
+  },
   chat_room_rows: () => {
     throw new ValidationRejection('chat.read_only');
   },

@@ -21,6 +21,7 @@ import { chat } from './chat.ts';
 import { deliverChatNotifications } from './chat-delivery.ts';
 import { chatPartition, chatValidators, chatReactions, drainChatSync } from './chat-sync.ts';
 import { adminRequestPartition, publishAdminRequestRevision } from './admin/request-sync.ts';
+import { adminChatPartition, publishAdminChatRevision } from './admin/chat-sync.ts';
 import {
   accessValidators,
   accessReactions,
@@ -72,6 +73,7 @@ export class Coordinator {
       await notifier.refreshScopes(accessPartition);
       await notifier.refreshScopes(chatPartition);
       await notifier.refreshScopes(adminRequestPartition);
+      await notifier.refreshScopes(adminChatPartition);
     };
   }
   async fetch(request: Request) {
@@ -90,6 +92,15 @@ export class Coordinator {
         publishAdminRequestRevision(
           this.env.DB,
           contextFor({ partition: adminRequestPartition, actorId: 'access-publisher' }),
+        ),
+      );
+      return new Response(null, { status: 204 });
+    }
+    if (new URL(request.url).pathname === '/_internal/admin-chat-drain') {
+      await this.host.serialized((contextFor) =>
+        publishAdminChatRevision(
+          this.env.DB,
+          contextFor({ partition: adminChatPartition, actorId: 'chat-publisher' }),
         ),
       );
       return new Response(null, { status: 204 });
@@ -151,9 +162,14 @@ const wakeChatSync = async (env: Env) => {
     'https://coordinator/_internal/chat-drain',
   );
   if (!result.ok) throw new Error('Chat sync maintenance failed');
+  const adminResult = await env.COORDINATOR.get(
+    env.COORDINATOR.idFromName(adminChatPartition),
+  ).fetch('https://coordinator/_internal/admin-chat-drain');
+  if (!adminResult.ok) throw new Error('Admin chat sync maintenance failed');
   await deliverChatNotifications(env);
 };
 const adminRequestSync = syncHandler(adminRequestPartition);
+const adminChatSync = syncHandler(adminChatPartition);
 const wakeAccessSync = async (env: Env) => {
   const result = await env.COORDINATOR.get(env.COORDINATOR.idFromName(accessPartition)).fetch(
     'https://coordinator/_internal/access-drain',
@@ -175,6 +191,11 @@ app.all('/admin-requests/*', (c) => {
   const url = new URL(c.req.url);
   url.pathname = url.pathname.slice('/admin-requests'.length);
   return adminRequestSync(new Request(url, c.req.raw), c.env, c.executionCtx);
+});
+app.all('/admin-chats/*', (c) => {
+  const url = new URL(c.req.url);
+  url.pathname = url.pathname.slice('/admin-chats'.length);
+  return adminChatSync(new Request(url, c.req.raw), c.env, c.executionCtx);
 });
 app.all('/access/*', (c) => {
   const url = new URL(c.req.url);

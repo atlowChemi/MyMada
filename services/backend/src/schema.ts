@@ -4,6 +4,7 @@ import { accessPartition, accessTables } from './access-sync.ts';
 import { chatPartition, chatTables } from './chat-sync.ts';
 import { ownRoom } from './chat.ts';
 import { adminRequestPartition, adminRequestTable } from './admin/request-sync.ts';
+import { adminChatPartition, adminChatTable } from './admin/chat-sync.ts';
 
 export const legacySchema: ServerSchema = {
   version: 2,
@@ -27,11 +28,15 @@ export const chatSchema: ServerSchema = {
   version: 3,
   tables: [...legacySchema.tables, ...chatTables],
 };
-export const schema: ServerSchema = {
+export const requestSchema: ServerSchema = {
   version: 4,
   tables: [...chatSchema.tables, adminRequestTable],
 };
-export const supportedSchemas = [schema, chatSchema, legacySchema] as const;
+export const schema: ServerSchema = {
+  version: 5,
+  tables: [...requestSchema.tables, adminChatTable],
+};
+export const supportedSchemas = [schema, requestSchema, chatSchema, legacySchema] as const;
 
 export const resolveScopes =
   (config: AuthConfig & { DB?: D1Database }): ResolveScopes =>
@@ -41,9 +46,14 @@ export const resolveScopes =
       clientId === 'access-history' ||
       clientId === 'chat-publisher' ||
       clientId === 'admin-request-revision' ||
-      !['synthetic-v1', accessPartition, chatPartition, adminRequestPartition].includes(
-        partition,
-      ) ||
+      clientId === 'admin-chat-revision' ||
+      ![
+        'synthetic-v1',
+        accessPartition,
+        chatPartition,
+        adminRequestPartition,
+        adminChatPartition,
+      ].includes(partition) ||
       !(await accountStillValid(firebaseAuth(config), actorId, context))
     ) {
       throw new SyncError('sync.auth_required');
@@ -70,15 +80,18 @@ export const resolveScopes =
             : [],
       };
     }
-    if (partition === adminRequestPartition) {
+    if (partition === adminRequestPartition || partition === adminChatPartition) {
       if (!config.DB) throw new SyncError('sync.auth_required');
       const granted = await config.DB.prepare(
         `SELECT 1 FROM user_permissions JOIN users ON users.firebase_uid=user_uid AND users.state='active'
-         WHERE user_uid=? AND permission='codes:view'`,
+         WHERE user_uid=? AND permission=?`,
       )
-        .bind(actorId)
+        .bind(actorId, partition === adminChatPartition ? 'chat:view_all' : 'codes:view')
         .first();
-      return { admin_scope: granted ? ['requests'] : [], owner_id: [] };
+      return {
+        admin_scope: granted ? [partition === adminChatPartition ? 'chats' : 'requests'] : [],
+        owner_id: [],
+      };
     }
     return { owner_id: [actorId] } as Record<string, string[]>;
   };
