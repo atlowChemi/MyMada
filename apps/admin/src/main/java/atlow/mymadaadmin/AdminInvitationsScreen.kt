@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -30,26 +31,32 @@ internal fun InvitationSummary(row: AdminInvitation) {
 /** Form/detail within Users; the directory owns filters, paging and list navigation. */
 @Composable
 internal fun AdminInvitationsScreen(store: AdminInvitations, modifier: Modifier = Modifier, authorized: Boolean = true) {
-    // Moving between bottom and side action layouts must retain email focus/IME.
-    val content = remember(store) {
-        movableContentOf<Modifier, Boolean> { layout, enabled -> InvitationContent(store, enabled, layout) }
-    }
     BoxWithConstraints(modifier.fillMaxSize().safeDrawingPadding().imePadding()
         .testTag(if (store.composing) "invitation-form" else "invitation-detail")) {
         val compact = store.composing && maxHeight < 240.dp && maxWidth > maxHeight
-        val actionWidth = maxWidth / 2
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = if (compact) 0.dp else 16.dp)) {
         store.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error,
             modifier = Modifier.testTag("invitation-error")) }
         store.notice?.let { Text(stringResource(it), modifier = Modifier.testTag("invitation-notice")) }
         if (store.saving || store.detailLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (compact) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.Bottom) {
-            content(Modifier.weight(1f).fillMaxHeight(), authorized)
-            InvitationSend(store, authorized, Modifier.widthIn(max = actionWidth))
-        } else Column(Modifier.weight(1f).fillMaxWidth()) {
-            content(Modifier.weight(1f).fillMaxWidth(), authorized)
-            if (store.composing) InvitationSend(store, authorized, Modifier.align(Alignment.End).padding(top = 16.dp))
+        // Keep the focused TextField in the same layout node when IME insets
+        // change; reparenting it between Row/Column disposes its input session.
+        Layout(modifier = Modifier.weight(1f).fillMaxWidth(), content = {
+            InvitationContent(store, authorized, Modifier)
+            if (store.composing) InvitationSend(store, authorized, Modifier)
+        }) { children, constraints ->
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
+            val gap = 16.dp.roundToPx()
+            val action = children.getOrNull(1)?.measure(constraints.copy(minWidth = 0, minHeight = 0,
+                maxWidth = if (compact) width / 2 else width))
+            val contentWidth = if (compact && action != null) (width - action.width - gap).coerceAtLeast(0) else width
+            val contentHeight = if (!compact && action != null) (height - action.height - gap).coerceAtLeast(0) else height
+            val form = children[0].measure(androidx.compose.ui.unit.Constraints.fixed(contentWidth, contentHeight))
+            layout(width, height) {
+                form.placeRelative(0, 0)
+                action?.placeRelative(width - action.width, height - action.height)
+            }
         }
         }
     }

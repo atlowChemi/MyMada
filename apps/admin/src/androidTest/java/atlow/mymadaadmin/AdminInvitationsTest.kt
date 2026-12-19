@@ -113,6 +113,14 @@ class AdminInvitationsTest {
             }
             compose.waitUntil(5_000) { store.entries.isNotEmpty() }
             compose.onNodeWithTag("users-list").performScrollToIndex(0)
+            java.io.File(compose.activity.filesDir, "user-badges-$language-font2.txt")
+                .writeText(compose.onRoot(useUnmergedTree = true).printToString())
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().let { image ->
+                java.io.File(compose.activity.filesDir, "user-badges-$language-font2.png").outputStream().use {
+                    image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+                image.recycle()
+            }
             compose.onNodeWithTag("user-badge-a").assertIsDisplayed()
             compose.onNodeWithTag("user-category-users").assertIsDisplayed()
             compose.onNodeWithTag("user-email-a").assertTextContains("contact@example.test", substring = true)
