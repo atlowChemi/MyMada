@@ -6,6 +6,8 @@ import { ownRoom } from './chat.ts';
 import { adminRequestPartition, adminRequestTable } from './admin/request-sync.ts';
 import { adminChatPartition, adminChatTable } from './admin/chat-sync.ts';
 import { dictionaryPartition, dictionaryTables } from './dictionary-sync.ts';
+import ensureDictionaryUser from './queries/dictionary/ensure-user.sql';
+import activeDictionaryUser from './queries/dictionary/active-user.sql';
 
 export const legacySchema: ServerSchema = {
   version: 2,
@@ -67,14 +69,8 @@ export const resolveScopes =
     }
     if (partition === dictionaryPartition) {
       if (!config.DB) throw new SyncError('sync.auth_required');
-      await config.DB.prepare('INSERT INTO users(firebase_uid) VALUES (?) ON CONFLICT DO NOTHING')
-        .bind(actorId)
-        .run();
-      const active = await config.DB.prepare(
-        "SELECT 1 FROM users WHERE firebase_uid=? AND state='active'",
-      )
-        .bind(actorId)
-        .first();
+      await ensureDictionaryUser.run(config.DB, { uid: actorId });
+      const active = await activeDictionaryUser.run(config.DB, { uid: actorId });
       if (!active) throw new SyncError('sync.auth_required');
       return { owner_id: [actorId], public_scope: ['published'] };
     }

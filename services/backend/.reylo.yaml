@@ -1,6 +1,8 @@
 # Disposable application-only SQLite database; cf remains the D1 migration runner.
 direct_url: sqlite:./reylo/development.sqlite
 env: []
+js:
+  drivers: [d1]
 migrate:
   schema: $(cat reylo/schema/*.sql)
   exclude:
@@ -14,3 +16,6 @@ migrate:
       - chat_message_rows
       - admin_request_revision
       - admin_chat_revision
+      - dictionary_commands
+      - dictionary_pending_rows
+      - dictionary_term_rows

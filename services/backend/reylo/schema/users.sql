@@ -43,7 +43,7 @@ CREATE TABLE "user_permissions" (
   permission TEXT NOT NULL CHECK (permission IN (
     'codes:view','codes:approve','admin_permissions:view','admin_permissions:add',
     'admin_permissions:delete','admin_permissions:invite','dispatch:read',
-    'chat:view','chat:view_all','chat:reply','chat:delete'
+    'chat:view','chat:view_all','chat:reply','chat:delete','dictionary:view','dictionary:approve'
   )),
   PRIMARY KEY(user_uid,permission)
 ) STRICT;
@@ -68,8 +68,9 @@ WHEN NEW.id<>OLD.id OR (OLD.state='active' AND
 BEGIN SELECT RAISE(ABORT,'user_identity_immutable'); END;
 
 CREATE TRIGGER user_permissions_keep_prerequisite BEFORE DELETE ON user_permissions
-WHEN (OLD.permission='codes:view' AND EXISTS (
-  SELECT 1 FROM user_permissions WHERE user_uid=OLD.user_uid AND permission='codes:approve'
+WHEN (OLD.permission IN ('codes:view','dictionary:view') AND EXISTS (
+  SELECT 1 FROM user_permissions WHERE user_uid=OLD.user_uid
+    AND permission=replace(OLD.permission,':view',':approve')
 )) OR (OLD.permission='admin_permissions:view' AND EXISTS (
   SELECT 1 FROM user_permissions WHERE user_uid=OLD.user_uid AND permission IN ('admin_permissions:add','admin_permissions:delete','admin_permissions:invite')
 ))
@@ -79,8 +80,9 @@ CREATE TRIGGER user_permissions_no_update BEFORE UPDATE ON user_permissions
 BEGIN SELECT RAISE(ABORT,'replace_permission_with_delete_insert'); END;
 
 CREATE TRIGGER user_permissions_prerequisite BEFORE INSERT ON user_permissions
-WHEN (NEW.permission='codes:approve' AND NOT EXISTS (
-  SELECT 1 FROM user_permissions WHERE user_uid=NEW.user_uid AND permission='codes:view'
+WHEN (NEW.permission IN ('codes:approve','dictionary:approve') AND NOT EXISTS (
+  SELECT 1 FROM user_permissions WHERE user_uid=NEW.user_uid
+    AND permission=replace(NEW.permission,':approve',':view')
 )) OR (NEW.permission IN ('admin_permissions:add','admin_permissions:delete','admin_permissions:invite') AND NOT EXISTS (
   SELECT 1 FROM user_permissions WHERE user_uid=NEW.user_uid AND permission='admin_permissions:view'
 ))

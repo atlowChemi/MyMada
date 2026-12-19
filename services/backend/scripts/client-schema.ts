@@ -26,5 +26,7 @@ for (const app of ['mymada', 'admin']) {
   const output = JSON.stringify(client, null, 2) + '\n';
   if (process.argv.includes('--write')) await writeFile(path, output);
   else if (existing !== output)
-    throw new Error('Native sync schema is stale; run node scripts/client-schema.ts --write');
+    throw new Error(
+      'Native sync schema is stale; run node --import reylo/register scripts/client-schema.ts --write',
+    );
 }

@@ -1,22 +1,114 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { migrationFiles, migrationStatements } from '../scripts/migrations.ts';
+import { Miniflare } from 'miniflare';
+
+const files = migrationFiles();
+const migrationFile = files.find((file) => file.endsWith('/20261219205438_dictionary.sql'))!;
+const preceding = files.slice(0, files.indexOf(migrationFile));
+const migration = readFileSync(migrationFile, 'utf8');
+
+await test('populated D1 dictionary upgrade preserves grants and backfills the approved admin once', async () => {
+  const mf = new Miniflare({
+    workers: [
+      {
+        config: {
+          name: 'dictionary-migration',
+          compatibilityDate: '2026-12-08',
+          env: { DB: { type: 'd1', name: 'dictionary-migration' } },
+          manifest: {
+            mainModule: 'index.js',
+            modules: {
+              'index.js': {
+                type: 'esm',
+                contents: 'export default {fetch(){return new Response("ok")}}',
+              },
+            },
+          },
+        },
+      },
+    ],
+  });
+  try {
+    const db = await mf.getD1Database('DB');
+    const priorStatements = [...migrationStatements(preceding)];
+    for (const sql of priorStatements) await db.prepare(sql).run();
+    await db.batch([
+      db.prepare(
+        "INSERT INTO users(firebase_uid,permissions_revision) VALUES('admin','before'),('ordinary','before')",
+      ),
+      db.prepare("INSERT INTO users(state,invited_email) VALUES('pending','pending@example.test')"),
+      ...[
+        'codes:view',
+        'codes:approve',
+        'admin_permissions:view',
+        'admin_permissions:add',
+        'admin_permissions:delete',
+      ].map((permission) =>
+        db.prepare('INSERT INTO user_permissions VALUES(?,?)').bind('admin', permission),
+      ),
+    ]);
+    const changes = [...migrationStatements([...preceding, migrationFile])].slice(
+      priorStatements.length,
+    );
+    await db.batch(changes.map((sql) => db.prepare(sql)));
+    const { results: grants } = await db
+      .prepare(
+        "SELECT user_uid,permission FROM user_permissions WHERE permission LIKE 'dictionary:%' ORDER BY permission",
+      )
+      .all();
+    assert.deepEqual(grants, [
+      { user_uid: 'admin', permission: 'dictionary:approve' },
+      { user_uid: 'admin', permission: 'dictionary:view' },
+    ]);
+    const audit = await db
+      .prepare(
+        "SELECT revision,previous_permissions,permissions FROM permission_audit WHERE actor_uid='migration:0013-dictionary' AND target_uid='admin'",
+      )
+      .first<{ revision: string; previous_permissions: string; permissions: string }>();
+    assert.ok(audit);
+    assert.equal(JSON.parse(audit.previous_permissions).length, 6);
+    assert.equal(JSON.parse(audit.permissions).length, 8);
+    assert.equal(
+      (await db
+        .prepare("SELECT permissions_revision FROM users WHERE firebase_uid='admin'")
+        .first())!.permissions_revision,
+      audit.revision,
+    );
+    assert.equal(
+      (await db
+        .prepare("SELECT permissions_revision FROM users WHERE firebase_uid='ordinary'")
+        .first())!.permissions_revision,
+      'before',
+    );
+    await db
+      .prepare(
+        "UPDATE users SET state='active',firebase_uid='accepted' WHERE invited_email='pending@example.test'",
+      )
+      .run();
+    assert.deepEqual(
+      (await db.prepare("SELECT permission FROM user_permissions WHERE user_uid='accepted'").all())
+        .results,
+      [{ permission: 'chat:view' }],
+    );
+    assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results, []);
+  } finally {
+    await mf.dispose();
+  }
+});
 
 await test('dictionary migration preserves identity/grant triggers and requires explicit moderation grants', () => {
   const db = new DatabaseSync(':memory:');
-  const directory = `${import.meta.dirname}/../migrations`;
   try {
     db.exec('PRAGMA foreign_keys=ON');
-    for (const file of readdirSync(directory)
-      .filter((file) => file.endsWith('.sql') && file < '0013')
-      .sort())
-      db.exec(readFileSync(`${directory}/${file}`, 'utf8'));
+    for (const file of preceding) db.exec(readFileSync(file, 'utf8'));
     db.exec(`INSERT INTO users(firebase_uid) VALUES('admin');
       INSERT INTO user_permissions VALUES('admin','codes:view'),('admin','codes:approve');
       INSERT INTO users(state,invited_email) VALUES('pending','pending@example.test');`);
     const grants = db.prepare('SELECT * FROM user_permissions ORDER BY user_uid,permission').all();
-    db.exec(readFileSync(`${directory}/0013_dictionary.sql`, 'utf8'));
+    db.exec(migration);
     assert.deepEqual(
       db.prepare('SELECT * FROM user_permissions ORDER BY user_uid,permission').all(),
       grants,
@@ -98,8 +190,6 @@ await test('dictionary migration preserves identity/grant triggers and requires 
 
 await test('dictionary backfills existing five-scope admins once, audits only additions and never grants future provisioning', () => {
   const db = new DatabaseSync(':memory:');
-  const directory = `${import.meta.dirname}/../migrations`;
-  const migration = readFileSync(`${directory}/0013_dictionary.sql`, 'utf8');
   const bootstrap = migration.slice(
     migration.indexOf('CREATE TABLE dictionary_admin_bootstrap'),
     migration.indexOf('DROP TABLE dictionary_admin_bootstrap;') +
@@ -129,10 +219,7 @@ await test('dictionary backfills existing five-scope admins once, audits only ad
       .permissions_revision;
   try {
     db.exec('PRAGMA foreign_keys=ON');
-    for (const file of readdirSync(directory)
-      .filter((file) => file.endsWith('.sql') && file < '0013')
-      .sort())
-      db.exec(readFileSync(`${directory}/${file}`, 'utf8'));
+    for (const file of preceding) db.exec(readFileSync(file, 'utf8'));
     add('existing-admin-a', legacy);
     add('existing-admin-b', [...legacy, 'chat:view_all', 'chat:reply', 'dispatch:read']);
     add('installation', []);

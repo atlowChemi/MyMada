@@ -1,7 +1,22 @@
 import { Hono } from 'hono';
+import { batch } from 'reylo';
 import { authenticatedRoutes, fail, object, text, uuid, type ApiEnv } from './http.ts';
-import { hasGrant, requireGrant } from './access.ts';
+import { requireGrant } from './access.ts';
 import { chatHash } from './chat.ts';
+import ensureUser from './queries/dictionary/ensure-user.sql';
+import getReceipt from './queries/dictionary/receipt.sql';
+import saveOperation from './queries/dictionary/save-operation.sql';
+import saveSuggestion from './queries/dictionary/save-suggestion.sql';
+import moderateOperation from './queries/dictionary/moderate-operation.sql';
+import publishRevision from './queries/dictionary/publish-revision.sql';
+import publishTerm from './queries/dictionary/publish-term.sql';
+import supersedeSuggestions from './queries/dictionary/supersede-suggestions.sql';
+import resolveSuggestion from './queries/dictionary/resolve-suggestion.sql';
+import completeOperation from './queries/dictionary/complete-operation.sql';
+import listTerms from './queries/dictionary/list-terms.sql';
+import listPending from './queries/dictionary/list-pending.sql';
+import listReview from './queries/dictionary/list-review.sql';
+import listRevisions from './queries/dictionary/list-revisions.sql';
 
 export type DictionaryCommand = {
   id: string;
@@ -66,30 +81,15 @@ export function dictionaryCommand(input: unknown): DictionaryCommand {
   };
 }
 
-type Receipt = {
-  actor_uid: string;
-  input_hash: string;
-  result: string;
-  suggestion_id: string | null;
-  revision_id: string | null;
-};
+type Receipt = NonNullable<Awaited<ReturnType<typeof getReceipt.run>>>;
 
 /** The reviewed versions, grants, receipt and every mutation share one D1 transaction. */
 export async function applyDictionaryCommand(db: D1Database, uid: string, input: unknown) {
   const command = dictionaryCommand(input);
   const { id, kind } = command;
   const hash = await chatHash(JSON.stringify(command));
-  await db
-    .prepare('INSERT INTO users(firebase_uid) VALUES (?) ON CONFLICT DO NOTHING')
-    .bind(uid)
-    .run();
-  const receipt = () =>
-    db
-      .prepare(
-        'SELECT actor_uid,input_hash,result,suggestion_id,revision_id FROM dictionary_operations WHERE id=?',
-      )
-      .bind(id)
-      .first<Receipt>();
+  await ensureUser.run(db, { uid });
+  const receipt = () => getReceipt.run(db, { id });
   const response = (row: Receipt) => {
     if (row.actor_uid !== uid || row.input_hash !== hash) fail(409, 'operation_conflict');
     return {
@@ -102,126 +102,65 @@ export async function applyDictionaryCommand(db: D1Database, uid: string, input:
   const previous = await receipt();
   if (previous) return response(previous);
   const now = Date.now();
-  const live = `EXISTS (SELECT 1 FROM dictionary_operations WHERE id=? AND actor_uid=? AND input_hash=? AND result='pending')`;
-  const bindings = [id, uid, hash];
-  const statements: D1PreparedStatement[] = [];
+  const identity = { id, uid, hash };
+  const statements: Parameters<typeof batch>[1][number][] = [];
   if (kind === 'save') {
     statements.push(
-      db
-        .prepare(`INSERT INTO dictionary_operations
-      (id,actor_uid,input_hash,result,suggestion_id,created_at)
-      SELECT ?,?,?,CASE
-        WHEN NOT EXISTS (SELECT 1 FROM users WHERE firebase_uid=? AND state='active') THEN 'forbidden'
-        WHEN (SELECT count(*) FROM dictionary_operations WHERE actor_uid=? AND created_at>?)>=30 THEN 'rate_limited'
-        WHEN ? IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dictionary_terms WHERE id=?) THEN 'term_not_found'
-        WHEN ? IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dictionary_suggestions
-          WHERE id=? AND owner_id=? AND term_id IS ? AND status='pending') THEN 'suggestion_conflict'
-        ELSE 'pending' END,
-        coalesce(?,(SELECT id FROM dictionary_suggestions WHERE owner_id=? AND term_id=? AND status='pending'),?),?
-      ON CONFLICT DO NOTHING`)
-        .bind(
-          id,
-          uid,
-          hash,
-          uid,
-          uid,
-          now - 60_000,
-          command.term_id,
-          command.term_id,
-          command.suggestion_id,
-          command.suggestion_id,
-          uid,
-          command.term_id,
-          command.suggestion_id,
-          uid,
-          command.term_id,
-          id,
-          now,
-        ),
+      saveOperation.bindParams({
+        ...identity,
+        now,
+        cutoff: now - 60_000,
+        term_id: command.term_id,
+        suggestion_id: command.suggestion_id,
+      }),
     );
     statements.push(
-      db
-        .prepare(`INSERT INTO dictionary_suggestions
-      (id,owner_id,term_id,name,definition,version,updated_at)
-      SELECT suggestion_id,?,?,?,?,?,? FROM dictionary_operations WHERE id=? AND ${live}
-      ON CONFLICT(id) DO UPDATE SET name=excluded.name,definition=excluded.definition,
-        version=excluded.version,updated_at=excluded.updated_at
-      WHERE dictionary_suggestions.status='pending' AND dictionary_suggestions.owner_id=excluded.owner_id`)
-        .bind(uid, command.term_id, command.name, command.definition, id, now, id, ...bindings),
+      saveSuggestion.bindParams({
+        ...identity,
+        now,
+        term_id: command.term_id,
+        name: command.name!,
+        definition: command.definition!,
+      }),
     );
   } else {
     statements.push(
-      db
-        .prepare(`INSERT INTO dictionary_operations
-      (id,actor_uid,input_hash,result,suggestion_id,created_at)
-      VALUES (?,?,?,CASE
-        WHEN NOT ${hasGrant} OR NOT ${hasGrant} THEN 'forbidden'
-        WHEN (SELECT count(*) FROM dictionary_operations WHERE actor_uid=? AND created_at>?)>=30 THEN 'rate_limited'
-        WHEN NOT EXISTS (SELECT 1 FROM dictionary_suggestions WHERE id=? AND status='pending' AND version=?) THEN 'suggestion_conflict'
-        WHEN ?='approve' AND NOT EXISTS (SELECT 1 FROM dictionary_suggestions s
-          LEFT JOIN dictionary_terms t ON t.id=s.term_id WHERE s.id=? AND t.current_revision_id IS ?) THEN 'revision_conflict'
-        ELSE 'pending' END,?,?) ON CONFLICT DO NOTHING`)
-        .bind(
-          id,
-          uid,
-          hash,
-          uid,
-          'dictionary:view',
-          uid,
-          'dictionary:approve',
-          uid,
-          now - 60_000,
-          command.suggestion_id,
-          command.suggestion_version,
-          kind,
-          command.suggestion_id,
-          command.current_revision_id,
-          command.suggestion_id,
-          now,
-        ),
+      moderateOperation.bindParams({
+        ...identity,
+        now,
+        cutoff: now - 60_000,
+        kind,
+        suggestion_id: command.suggestion_id!,
+        suggestion_version: command.suggestion_version!,
+        current_revision_id: command.current_revision_id,
+      }),
     );
     if (kind === 'approve') {
       statements.push(
-        db
-          .prepare(`INSERT INTO dictionary_revisions(id,term_id,name,definition,approved_by,published_at,suggestion_id)
-          SELECT ?,coalesce(term_id,?),name,definition,?,?,id FROM dictionary_suggestions
-          WHERE id=? AND ${live}`)
-          .bind(id, id, uid, now, command.suggestion_id, ...bindings),
-        db
-          .prepare(`INSERT INTO dictionary_terms(id,name,definition,current_revision_id)
-          SELECT term_id,name,definition,id FROM dictionary_revisions WHERE id=? AND ${live}
-          ON CONFLICT(id) DO UPDATE SET name=excluded.name,definition=excluded.definition,current_revision_id=excluded.current_revision_id`)
-          .bind(id, ...bindings),
-        db
-          .prepare(`UPDATE dictionary_suggestions SET status='rejected',decided_by=?,decided_at=?,
-          resolution_revision_id=?,reason='superseded'
-          WHERE status='pending' AND id<>? AND term_id=(SELECT term_id FROM dictionary_revisions WHERE id=?) AND ${live}`)
-          .bind(uid, now, id, command.suggestion_id, id, ...bindings),
+        publishRevision.bindParams({ ...identity, now, suggestion_id: command.suggestion_id! }),
+        publishTerm.bindParams(identity),
+        supersedeSuggestions.bindParams({
+          ...identity,
+          now,
+          suggestion_id: command.suggestion_id!,
+        }),
       );
     }
     statements.push(
-      db
-        .prepare(`UPDATE dictionary_suggestions SET status=?,decided_by=?,decided_at=?,
-      resolution_revision_id=?,reason=? WHERE id=? AND ${live}`)
-        .bind(
-          kind === 'approve' ? 'approved' : 'rejected',
-          uid,
-          now,
-          kind === 'approve' ? id : null,
-          kind === 'approve' ? 'approved' : 'rejected',
-          command.suggestion_id,
-          ...bindings,
-        ),
+      resolveSuggestion.bindParams({
+        ...identity,
+        now,
+        suggestion_id: command.suggestion_id!,
+        status: kind === 'approve' ? 'approved' : 'rejected',
+        revision_id: kind === 'approve' ? id : null,
+        reason: kind === 'approve' ? 'approved' : 'rejected',
+      }),
     );
   }
   statements.push(
-    db
-      .prepare(
-        `UPDATE dictionary_operations SET result='accepted',revision_id=? WHERE id=? AND ${live}`,
-      )
-      .bind(kind === 'approve' ? id : null, id, ...bindings),
+    completeOperation.bindParams({ ...identity, revision_id: kind === 'approve' ? id : null }),
   );
-  await db.batch(statements);
+  await batch(db, statements);
   return response((await receipt())!);
 }
 
@@ -229,11 +168,7 @@ export const dictionary = new Hono<ApiEnv>();
 dictionary.get('/terms', async (c) => {
   const after = c.req.query('after') ?? '';
   if (after.length > 200) fail(400, 'invalid_cursor');
-  const { results } = await c.env.DB.prepare(
-    'SELECT id,name,definition,current_revision_id FROM dictionary_terms WHERE id>? ORDER BY id LIMIT 101',
-  )
-    .bind(after)
-    .all<{ id: string }>();
+  const results = await listTerms.run(c.env.DB, { after });
   return c.json({
     terms: results.slice(0, 100),
     next: results.length > 100 ? results[99]!.id : null,
@@ -253,11 +188,11 @@ privateRoutes.get('/pending', async (c) => {
   if (after.length > 36) fail(400, 'invalid_cursor');
   const term = c.req.query('term_id');
   if (term !== undefined) text(term, 200);
-  const { results } = await c.env.DB.prepare(`SELECT id,term_id,name,definition,version,updated_at
-    FROM dictionary_suggestions WHERE owner_id=? AND status='pending' AND id>?
-      AND (? IS NULL OR term_id=?) ORDER BY id LIMIT 101`)
-    .bind(c.get('uid'), after, term ?? null, term ?? null)
-    .all<{ id: string }>();
+  const results = await listPending.run(c.env.DB, {
+    uid: c.get('uid'),
+    after,
+    term_id: term ?? null,
+  });
   return c.json({
     suggestions: results.slice(0, 100),
     next: results.length > 100 ? results[99]!.id : null,
@@ -268,12 +203,7 @@ privateRoutes.get('/review', async (c) => {
   await requireGrant(c.env.DB, uid, 'dictionary:view');
   const after = c.req.query('after') ?? '';
   if (after.length > 36) fail(400, 'invalid_cursor');
-  const { results } = await c.env.DB.prepare(`SELECT s.*,t.current_revision_id,
-    t.name AS published_name,t.definition AS published_definition
-    FROM dictionary_suggestions s LEFT JOIN dictionary_terms t ON t.id=s.term_id
-    WHERE s.status='pending' AND s.id>? AND ${hasGrant} ORDER BY s.id LIMIT 51`)
-    .bind(after, uid, 'dictionary:view')
-    .all<{ id: string }>();
+  const results = await listReview.run(c.env.DB, { uid, after });
   return c.json({
     suggestions: results.slice(0, 50),
     next: results.length > 50 ? results[49]!.id : null,
@@ -283,10 +213,11 @@ privateRoutes.get('/revisions/:term', async (c) => {
   await requireGrant(c.env.DB, c.get('uid'), 'dictionary:view');
   const after = c.req.query('after') ?? '';
   if (after.length > 200) fail(400, 'invalid_cursor');
-  const { results } = await c.env.DB.prepare(`SELECT * FROM dictionary_revisions
-    WHERE term_id=? AND id>? AND ${hasGrant} ORDER BY id LIMIT 51`)
-    .bind(text(c.req.param('term'), 200), after, c.get('uid'), 'dictionary:view')
-    .all<{ id: string }>();
+  const results = await listRevisions.run(c.env.DB, {
+    term_id: text(c.req.param('term'), 200),
+    after,
+    uid: c.get('uid'),
+  });
   return c.json({
     revisions: results.slice(0, 50),
     next: results.length > 50 ? results[49]!.id : null,

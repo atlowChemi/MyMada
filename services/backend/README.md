@@ -13,9 +13,10 @@ pnpm backend:test
 pnpm --filter @mymada/backend dev
 ```
 
-`check` runs Oxfmt and `oxlint --type-aware --type-check`, with pinned
+`check` validates migrations, prepares the local analysis schema, then runs Oxfmt
+and `oxlint --type-aware --type-check`, with pinned
 **tsrs 7.1.0** as Oxlint's type-aware backend. The lint command sets
-`TSRS_LINT_RUN_EXTERNAL_CODE=1` so configured content mappers can run under Oxlint.
+`TSRS_LINT_RUN_EXTERNAL_CODE=1` so Reylo's configured SQL content mapper runs under Oxlint.
 `pnpm --filter @mymada/backend format`
 applies formatting. All maintained backend TypeScript (source, tests, scripts and
 configuration) is included. `test` builds with **cf 1.0.0**
@@ -79,7 +80,31 @@ migration rather than reordering or renaming already-deployed history.
 Syncular continues to own `sync_*` and the materialized replica tables declared in
 `src/schema.ts`; `.reylo.yaml` excludes those objects. Application source tables
 and their outbox triggers remain in Reylo. Update the exclusion list when adding a
-Syncular-owned table. Ordinary query conversion follows separately.
+Syncular-owned table.
+
+### Typed application queries
+
+New dictionary queries live in `src/queries/dictionary/*.sql`, imported directly
+through Reylo. Use named parameters; nullable comparison parameters need
+`::nullable(text)` at each occurrence. Application query migration is incremental.
+
+`migrations:prepare` applies the locked history only to the disposable analysis
+database. Check/build/dev/deploy scripts run it before SQL analysis; it does not
+apply D1 migrations. After changing branches, use `migrations:dev` to reconcile
+that disposable database if its history differs.
+
+Vite loads SQL through `reylo/vite`; Node scripts/tests that import the server
+schema use `node --import reylo/register` (already included in package scripts).
+For focused backend tests, prepare/build first, then use:
+
+```sh
+pnpm build
+node --import reylo/register --test test/dictionary-migration.test.ts test/sync.test.ts
+```
+
+Dictionary writes use Reylo's `batch` with bound queries, which calls D1's atomic
+batch once. Keep grant/version checks, mutations and receipt completion in that
+same batch; separate `.run()` calls would lose the transaction guarantee.
 
 ## Identity and data contract
 
@@ -170,7 +195,7 @@ values when present. `POST /api/dictionary/commands` accepts:
 
 `dictionary:view` permits `/review` and `/revisions/:term` (50-row `after`/`next`
 pages). Decisions require both `dictionary:view` and `dictionary:approve`, checked
-inside the mutation transaction. Migration 0013 backfills these two grants once for
+inside the mutation transaction. `20261219205438_dictionary.sql` backfills these two grants once for
 existing active administrators holding all five legacy bootstrap scopes:
 `codes:view`, `codes:approve`, `admin_permissions:view`, `admin_permissions:add`,
 `admin_permissions:delete` (the same criterion used by the chat migration).
@@ -496,7 +521,7 @@ No production import or Firebase rule change is part of this code.
 ## Native offline consumers
 
 `src/schema.ts` is the wire schema. After changing it, run
-`pnpm --filter @mymada/backend exec node scripts/client-schema.ts --write`;
+`pnpm --filter @mymada/backend exec node --import reylo/register scripts/client-schema.ts --write`;
 `backend:check` verifies the Android asset against its explicitly supported
 schema version; an unsupported version or mismatched shape fails. `--write`
 always emits the newest schema. Remove an older schema window only after its

@@ -16,6 +16,10 @@ import {
 import type { RowValue } from '@syncular/core';
 import { HTTPException } from 'hono/http-exception';
 import { applyDictionaryCommand, dictionaryCommand, type DictionaryCommand } from './dictionary.ts';
+import outbox from './queries/dictionary/outbox.sql';
+import projectTerm from './queries/dictionary/project-term.sql';
+import projectSuggestion from './queries/dictionary/project-suggestion.sql';
+import ackEvent from './queries/dictionary/ack-event.sql';
 
 export const dictionaryPartition = 'dictionary-v1';
 export const dictionaryTables: ServerSchema['tables'] = [
@@ -172,20 +176,14 @@ export async function drainDictionarySync(env: { DB: D1Database }, config: SyncS
       },
     },
   }).runOnce();
-  const { results } = await env.DB.prepare(
-    'SELECT seq,table_name,row_id FROM dictionary_sync_outbox ORDER BY seq LIMIT 100',
-  ).all<{ seq: number; table_name: string; row_id: string }>();
+  const results = await outbox.run(env.DB);
   for (const event of results) {
     const term = event.table_name === 'dictionary_terms';
     const table = term ? 'dictionary_term_rows' : 'dictionary_pending_rows';
     // Current authority prevents delayed events from resurrecting decided proposals.
-    const row = await env.DB.prepare(
-      term
-        ? "SELECT id,'published' AS public_scope,name,definition,current_revision_id FROM dictionary_terms WHERE id=?"
-        : "SELECT id,owner_id,term_id,name,definition,version,updated_at FROM dictionary_suggestions WHERE id=? AND status='pending'",
-    )
-      .bind(event.row_id)
-      .first<Record<string, RowValue>>();
+    const row = term
+      ? await projectTerm.run(env.DB, { id: event.row_id })
+      : await projectSuggestion.run(env.DB, { id: event.row_id });
     const result = await publish.run(
       { ...internal, partition: dictionaryPartition, actorId: 'dictionary-publisher' },
       'dictionary-publisher',
@@ -194,7 +192,7 @@ export async function drainDictionarySync(env: { DB: D1Database }, config: SyncS
     );
     if (result.kind !== 'command' || result.status === 'rejected')
       throw new Error('Dictionary projection rejected');
-    await env.DB.prepare('DELETE FROM dictionary_sync_outbox WHERE seq=?').bind(event.seq).run();
+    await ackEvent.run(env.DB, { seq: event.seq });
   }
   await pruneReactions({ storage, partition: dictionaryPartition, nowMs: Date.now() });
   if (await storage.getPartitionLogEpoch(dictionaryPartition))
