@@ -8,6 +8,8 @@ export const permissions = [
   'dispatch:read',
   'codes:view',
   'codes:approve',
+  'dictionary:view',
+  'dictionary:approve',
   'admin_permissions:view',
   'admin_permissions:add',
   'admin_permissions:delete',
@@ -26,6 +28,7 @@ export function validatePermissions(value: unknown): Permission[] {
   const grants = value as Permission[];
   if (
     (grants.includes('codes:approve') && !grants.includes('codes:view')) ||
+    (grants.includes('dictionary:approve') && !grants.includes('dictionary:view')) ||
     (grants.some(
       (p) =>
         p === 'admin_permissions:add' ||
