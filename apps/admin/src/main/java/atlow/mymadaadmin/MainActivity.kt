@@ -43,11 +43,13 @@ internal class AdminNavigation {
     var requests by mutableStateOf<ActivationRequests?>(null)
     var users by mutableStateOf<AdminUsers?>(null)
     var invitations by mutableStateOf<AdminInvitations?>(null)
+    var chats by mutableStateOf<AdminChats?>(null)
     fun navigate(destination: AdminDestination?) {
         route = destination
         requests = null
         users = null
         invitations = null
+        chats = null
     }
     fun clear() = navigate(null)
 }
@@ -97,6 +99,8 @@ class MainActivity : ComponentActivity() {
                     }, navigation = session.navigation, currentUid = session.uid,
                         invitations = invitationsOverride ?: {
                             AdminInvitationsApi(AdminApi(requireNotNull(session.account())))
+                        }, chats = chatsOverride ?: {
+                            AdminChatsApi(application, requireNotNull(session.account()))
                         })
                     if (session.state == LoginState.Rechecking) Dialog(onDismissRequest = {},
                         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
@@ -155,6 +159,7 @@ class MainActivity : ComponentActivity() {
         internal var requestsOverride: (() -> ActivationRequestsBackend)? = null
         internal var usersOverride: (() -> AdminUsersBackend)? = null
         internal var invitationsOverride: (() -> AdminInvitationsBackend)? = null
+        internal var chatsOverride: (() -> AdminChatsBackend)? = null
     }
 }
 
@@ -164,7 +169,8 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     requests: (() -> ActivationRequestsBackend)? = null, authorized: Boolean = true,
     users: (() -> AdminUsersBackend)? = null,
     navigation: AdminNavigation = remember { AdminNavigation() }, currentUid: String? = null,
-    invitations: (() -> AdminInvitationsBackend)? = null) {
+    invitations: (() -> AdminInvitationsBackend)? = null,
+    chats: (() -> AdminChatsBackend)? = null) {
     val route = navigation.route
     var requestStore by navigation::requests
     var userStore by navigation::users
@@ -183,6 +189,9 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     }
     if (authorized && route == AdminDestination.AdminCodes && requests != null && requestStore == null) {
         requestStore = ActivationRequests(requests())
+    }
+    if (authorized && route == AdminDestination.ChatAdmin && chats != null && navigation.chats == null) {
+        navigation.chats = AdminChats(chats())
     }
     val page = route?.name ?: "Home"
     // Explicit screen_view contract: initial entry, navigation, Back and recreated view.
@@ -248,6 +257,8 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             } else if (userStore != null) {
                 AdminUsersScreen(requireNotNull(userStore), Modifier.padding(padding).consumeWindowInsets(padding), authorized = authorized,
                     currentUid = currentUid, invitations = navigation.invitations)
+            } else if (navigation.chats != null) {
+                AdminChatsScreen(requireNotNull(navigation.chats), Modifier.padding(padding), authorized)
             } else
             Box(Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 contentAlignment = Alignment.Center) {

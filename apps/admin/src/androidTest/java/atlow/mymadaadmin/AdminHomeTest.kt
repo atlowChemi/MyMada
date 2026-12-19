@@ -40,6 +40,7 @@ class AdminHomeTest {
             auth = AdminSessionFixture()
             MainActivity.sessionOverride = auth.session
             MainActivity.requestsOverride = { RequestsFixture() }
+            MainActivity.chatsOverride = { ChatsFixture() }
             MainActivity.usersOverride = {
                 object : AdminUsersBackend {
                     override fun page(filter: UserFilter, after: String?) = com.google.android.gms.tasks.Tasks.forResult(AdminUserPage(emptyList(), null))
@@ -48,7 +49,7 @@ class AdminHomeTest {
                 }
             }
         }
-        override fun after() { MainActivity.traceOverride = null; MainActivity.sessionOverride = null; MainActivity.requestsOverride = null; MainActivity.usersOverride = null }
+        override fun after() { MainActivity.traceOverride = null; MainActivity.sessionOverride = null; MainActivity.requestsOverride = null; MainActivity.usersOverride = null; MainActivity.chatsOverride = null }
     }
     @get:Rule val rules: RuleChain = RuleChain.outerRule(trace).around(compose)
 
@@ -89,6 +90,7 @@ class AdminHomeTest {
             compose.onNodeWithTag(when (destination) {
                 AdminDestination.AdminCodes -> "requests-screen"
                 AdminDestination.AdminUsers -> "users-screen"
+                AdminDestination.ChatAdmin -> "chats-screen"
                 else -> "placeholder"
             }).assertIsDisplayed()
             compose.runOnIdle {
