@@ -1,4 +1,12 @@
 <resources>
+    <string name="chats_waiting">ממתינות לתגובה</string>
+    <string name="chats_unread">לא נקראו</string>
+    <string name="chats_read">נקראו</string>
+    <string name="chats_unknown_read">מצב קריאה לא ידוע</string>
+    <string name="chats_empty">אין שיחות במסנן זה</string>
+    <string name="chats_unnamed">ללא שם</string>
+    <string name="chats_no_messages">אין הודעות עדיין</string>
+    <string name="chats_failed">לא ניתן לטעון שיחות. יש לנסות שוב.</string>
     <string name="users_existing">משתמשים קיימים</string>
     <string name="users_pending_invitations">הזמנות ממתינות</string>
     <string name="users_accepted_invitations">הזמנות שהתקבלו</string>

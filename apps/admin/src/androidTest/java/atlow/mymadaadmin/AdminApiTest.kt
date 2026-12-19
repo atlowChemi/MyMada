@@ -10,6 +10,32 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 
 class AdminApiTest {
+    @Test fun chatListDecodesNullableReadStateAndKeepsPaginationAndDenial() {
+        val account = AdminAccount("a") { Tasks.forResult("bearer") }
+        val app = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as android.app.Application
+        var requested: URL? = null
+        val api = AdminChatsApi(app, account, AdminApi(account) { url ->
+            requested = url
+            Response(url, 200, """{"rooms":[
+                {"id":"empty","name":null,"preview":null,"last_sent_at":null,"last_sender":null,"seen_by_admin":null},
+                {"id":"unread","name":"Name","preview":"Hello","last_sent_at":123,"last_sender":"installation","seen_by_admin":0},
+                {"id":"read","name":"Name","preview":"Reply","last_sent_at":124,"last_sender":"admin","seen_by_admin":1}
+                ],"next":"next-cursor","revision":7}""")
+        })
+        val page = Tasks.await(api.page(ChatFilter.Waiting, """{"id":"tie"}"""), 5, TimeUnit.SECONDS)
+        assertEquals(listOf(null, false, true), page.rows.map { it.seen })
+        assertNull(page.rows.first().lastSentAt)
+        assertNull(page.rows.first().preview)
+        assertEquals("next-cursor", page.next)
+        assertEquals(7L, page.revision)
+        assertEquals("/api/admin/chats", requested!!.path)
+        assertEquals("filter=waiting&after=%7B%22id%22%3A%22tie%22%7D", requested!!.query)
+        val denied = AdminChatsApi(app, account, AdminApi(account) { Response(it, 403, "") })
+            .page(ChatFilter.All, null)
+        runCatching { Tasks.await(denied, 5, TimeUnit.SECONDS) }
+        assertEquals(403, (denied.exception as AdminApiException).status)
+    }
     @Test fun userDirectoryAndDetailDecodeEmailWithoutInventingMissingContactData() {
         val account = AdminAccount("a") { Tasks.forResult("bearer") }
         val row = org.json.JSONObject("""{"uid":"target","name":"Name","email":"contact@example.test","permissions":["codes:view"],"revision":"r"}""")
