@@ -4,44 +4,31 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.MetadataChanges
 
 /** A fixture source exercises the same lifecycle and submission callbacks without live writes. */
 internal interface DictionarySource {
     fun newKey(): String
     fun listen(result: (List<DictionaryEntry>?, Boolean, Exception?) -> Unit): () -> Unit
-    fun submit(key: String, edit: Boolean, fields: Map<String, Any>, result: (Exception?) -> Unit)
+    fun pending(key: String, result: (DictionaryProposal?, Exception?) -> Unit) = result(null, null)
+    fun submit(key: String, edit: Boolean, fields: Map<String, Any>, proposal: DictionaryProposal?,
+               result: (Exception?) -> Unit): () -> Unit
+    fun errors(changed: () -> Unit): () -> Unit = {}
 }
 
-internal class FirestoreDictionarySource : DictionarySource {
-    private val collection get() = FirebaseFirestore.getInstance().collection("dictionary")
-    override fun newKey(): String = collection.document().id
-    override fun listen(result: (List<DictionaryEntry>?, Boolean, Exception?) -> Unit): () -> Unit {
-        val registration = collection.whereEqualTo("approved", true)
-            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
-                result(snapshot?.documents?.mapNotNull { dictionaryEntry(it.id, it.data.orEmpty()) },
-                    snapshot?.metadata?.isFromCache ?: false, error)
-            }
-        return { registration.remove() }
-    }
-    override fun submit(key: String, edit: Boolean, fields: Map<String, Any>, result: (Exception?) -> Unit) {
-        val document = collection.document(key)
-        val task = if (edit) document.update(fields) else document.set(fields)
-        task.addOnSuccessListener { result(null) }.addOnFailureListener { result(it) }
-    }
-}
-
-internal class DictionaryModel(private val source: DictionarySource = FirestoreDictionarySource()) : ViewModel() {
+internal class DictionaryModel(private val source: DictionarySource) : ViewModel() {
     var entries by mutableStateOf(emptyList<DictionaryEntry>()); private set
     var loading by mutableStateOf(true); private set
     var cached by mutableStateOf(false); private set
     var readError by mutableStateOf(false); private set
     var sending by mutableStateOf(false); private set
     var writeError by mutableStateOf(false); private set
+    var writeConflict by mutableStateOf(false); private set
     var success by mutableStateOf<String?>(null); private set
     var submittedEdit = false; private set
     private var removeListener: (() -> Unit)? = null
+    private var removeErrors: (() -> Unit)? = null
+    private var cancelSubmission: (() -> Unit)? = null
+    private var submission = 0
     private var generation = 0
 
     fun newKey(): String = source.newKey()
@@ -51,6 +38,7 @@ internal class DictionaryModel(private val source: DictionarySource = FirestoreD
         val current = ++generation
         loading = true
         readError = false
+        removeErrors = source.errors { writeError = true }
         removeListener = source.listen { words, fromCache, error ->
             if (current == generation) {
                 loading = false
@@ -63,22 +51,29 @@ internal class DictionaryModel(private val source: DictionarySource = FirestoreD
             }
         }
     }
-    fun stop() { generation++; removeListener?.invoke(); removeListener = null }
+    fun stop() { generation++; removeListener?.invoke(); removeListener = null; removeErrors?.invoke(); removeErrors = null }
     fun retry() { stop(); start() }
-    fun submit(key: String, original: DictionaryEntry?, name: String, definition: String) {
+    fun pending(key: String, result: (DictionaryProposal?, Exception?) -> Unit) = source.pending(key, result)
+    fun submit(key: String, original: DictionaryEntry?, name: String, definition: String, proposal: DictionaryProposal? = null) {
         if (sending) return
         val fields = dictionarySubmission(key, original, name, definition)
         sending = true
         submittedEdit = original != null
         writeError = false
+        writeConflict = false
         success = null
-        source.submit(key, original != null, fields) { error ->
-            sending = false
-            writeError = error != null
-            if (error == null) success = key
+        val current = ++submission
+        cancelSubmission = source.submit(key, original != null, fields, proposal) { error ->
+            if (current == submission) {
+                sending = false
+                writeError = error != null
+                writeConflict = error is DictionaryRejected && error.reason == "suggestion_conflict"
+                if (error == null) success = key
+            }
         }
     }
+    fun cancelEditor() { submission++; cancelSubmission?.invoke(); cancelSubmission = null; sending = false }
     fun consumeSuccess() { success = null }
-    fun clearWriteError() { writeError = false }
-    override fun onCleared() = stop()
+    fun clearWriteError() { writeError = false; writeConflict = false }
+    override fun onCleared() { cancelEditor(); stop() }
 }

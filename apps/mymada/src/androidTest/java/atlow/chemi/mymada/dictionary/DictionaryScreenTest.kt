@@ -109,7 +109,7 @@ class DictionaryScreenTest {
                 assertEquals(1, source.writes.size)
                 val addition = source.writes.single()
                 assertFalse(addition.edit)
-                assertEquals(mapOf("key" to addition.key, "name" to "New term", "definition" to "New meaning", "approved" to false), addition.fields)
+                assertEquals(mapOf("name" to "New term", "definition" to "New meaning"), addition.fields)
                 capture("pending-$language")
                 scenario.recreate()
                 compose.onNodeWithTag("dialog-positive").assertIsNotEnabled()
@@ -149,8 +149,35 @@ class DictionaryScreenTest {
                 capture("unchanged-edit-$language")
                 onView(withId(R.id.wordName)).inRoot(isDialog()).perform(replaceText("Changed"), closeSoftKeyboard())
                 compose.onNodeWithTag("dialog-positive").performClick()
-                assertEquals(Write("a", true, mapOf("newName" to "Changed")), source.writes.last())
-                scenario.onActivity { source.complete(null); source.emit(listOf(beta)) }
+                assertEquals(Write("a", true, mapOf("name" to "Changed", "definition" to alpha.definition)), source.writes.last())
+                scenario.onActivity {
+                    source.complete(null)
+                    source.proposed = DictionaryProposal("Own pending", "Whole pending definition",
+                        "73506985-d5e1-4abc-a3d7-d7091fb8030e")
+                }
+                compose.onNodeWithText("Alpha").performClick()
+                compose.onNodeWithTag("dialog-positive").performClick()
+                onView(withId(R.id.wordName)).inRoot(isDialog()).check(matches(withText("Own pending")))
+                onView(withId(R.id.wordDefinition)).inRoot(isDialog()).check(matches(withText("Whole pending definition")))
+                scenario.recreate()
+                onView(withId(R.id.wordDefinition)).inRoot(isDialog()).check(matches(withText("Whole pending definition")))
+                onView(withId(R.id.wordName)).inRoot(isDialog()).perform(replaceText("Revised pending"), closeSoftKeyboard())
+                compose.onNodeWithTag("dialog-positive").performClick()
+                assertEquals("73506985-d5e1-4abc-a3d7-d7091fb8030e", source.proposals.last()?.suggestionId)
+                assertEquals(mapOf("name" to "Revised pending", "definition" to "Whole pending definition"), source.writes.last().fields)
+                scenario.onActivity { source.complete(DictionaryRejected("suggestion_conflict")) }
+                assertTrue(model.writeConflict)
+                onView(withId(R.id.wordName)).inRoot(isDialog()).check(matches(withText("Revised pending")))
+                onView(withId(R.id.wordDefinition)).inRoot(isDialog()).check(matches(withText("Whole pending definition")))
+                compose.onNodeWithTag("dialog-negative").performClick()
+                compose.onNodeWithText("Alpha").assertExists() // Pending values never replace publication.
+                scenario.onActivity { source.delayPending = true }
+                compose.onNodeWithText("Alpha").performClick()
+                compose.onNodeWithTag("dialog-positive").performClick()
+                compose.onNodeWithTag("dialog-negative").performClick()
+                scenario.onActivity { source.pendingCompletion!!(source.proposed, null) }
+                compose.onNodeWithTag("dialog-positive").assertDoesNotExist()
+                scenario.onActivity { source.emit(listOf(beta)) }
                 compose.onNodeWithText("Alpha").assertDoesNotExist()
                 scenario.onActivity { source.emit(emptyList()) }
                 assertTrue(model.entries.isEmpty())
@@ -253,13 +280,23 @@ class DictionaryScreenTest {
         var completion: ((Exception?) -> Unit)? = null
         var removals = 0
         val writes = mutableListOf<Write>()
+        val proposals = mutableListOf<DictionaryProposal?>()
+        var proposed: DictionaryProposal? = null
+        var delayPending = false
+        var pendingCompletion: ((DictionaryProposal?, Exception?) -> Unit)? = null
+        override fun pending(key: String, result: (DictionaryProposal?, Exception?) -> Unit) {
+            pendingCompletion = result
+            if (!delayPending) result(proposed, null)
+        }
         override fun listen(result: (List<DictionaryEntry>?, Boolean, Exception?) -> Unit): () -> Unit {
             listener = result
             return { removals++ }
         }
-        override fun submit(key: String, edit: Boolean, fields: Map<String, Any>, result: (Exception?) -> Unit) {
+        override fun submit(key: String, edit: Boolean, fields: Map<String, Any>, proposal: DictionaryProposal?, result: (Exception?) -> Unit): () -> Unit {
             writes += Write(key, edit, fields)
+            proposals += proposal
             completion = result
+            return {}
         }
         fun emit(entries: List<DictionaryEntry>, cached: Boolean = false) { listener!!(entries, cached, null) }
         fun error() { listener!!(null, false, Exception("fixture read denied")) }

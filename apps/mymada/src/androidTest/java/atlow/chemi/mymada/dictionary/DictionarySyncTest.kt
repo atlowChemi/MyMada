@@ -1,0 +1,116 @@
+package atlow.chemi.mymada.dictionary
+
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.mymada.syncular.SyncReplica
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+import java.util.UUID
+
+/** Real pinned JNI/schema/subscriptions/mutations; synthetic receipts test client decisions only. */
+class DictionarySyncTest {
+    @Test fun publicPaginationNeverCommitsPartialOrMalformedSnapshots() {
+        fun page(id: String, next: String?) = JSONObject().put("terms", org.json.JSONArray().put(
+            JSONObject().put("id", id).put("name", "Term $id").put("definition", "Definition $id")))
+            .put("next", next ?: JSONObject.NULL)
+        val calls = mutableListOf<String?>()
+        val entries = publishedDictionary {
+            calls += it
+            if (it == null) page("one", "one") else page("two", null)
+        }
+        assertEquals(listOf(null, "one"), calls)
+        assertEquals(listOf("one", "two"), entries.map { it.key })
+        for (response in listOf<(String?) -> JSONObject>(
+            { if (it == null) page("one", "one") else error("offline") },
+            { page("one", "one") },
+            { JSONObject("""{"terms":[{"id":"bad","name":4,"definition":"text"}],"next":null}""") }
+        )) {
+            var committed = entries
+            try { committed = publishedDictionary(response); fail("Invalid snapshot accepted") }
+            catch (_: Exception) { assertSame(entries, committed) }
+        }
+    }
+
+    @Test fun independentUnitsDurableOfflineEditsAndModerationRace() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(app.cacheDir, "dictionary-${UUID.randomUUID()}").apply { mkdirs() }
+        val journal = File(directory, "drafts.json")
+        fun queue() = DictionaryQueue({ if (journal.exists()) journal.readText() else "[]" }, journal::writeText)
+        fun open() = SyncReplica(File(directory, "dictionary.db"),
+            JSONObject(app.assets.open(DictionarySync.spec.schemaAsset).bufferedReader().use { it.readText() }),
+            "dictionary-fixture", JSONObject(), { null }, {}).also { DictionarySync.spec.subscribe(it, "owner") }
+        var first = ""
+        var second = ""
+        try {
+            open().use { replica ->
+                assertEquals(2, replica.command("units").getJSONArray("units").length())
+                DictionarySync.spec.subscribe(replica, "owner")
+                assertEquals(2, replica.command("units").getJSONArray("units").length())
+                first = queue().submit("term", "term", mapOf("name" to "One", "definition" to "Full one"), null)
+                assertEquals(first, queue().submit("term", "term", mapOf("name" to "One", "definition" to "Full one"), null))
+                assertTrue(queue().drain("owner", replica))
+                val proposal = queue().pending("term", replica)!!
+                assertEquals(first, proposal.commandId)
+                second = queue().submit("term", "term", mapOf("name" to "Two", "definition" to "Full two"), proposal)
+                assertFalse(queue().drain("owner", replica))
+                assertEquals("Two", queue().pending("term", replica)!!.name)
+                assertEquals(1, replica.command("pendingCommitIds").getJSONArray("ids").length())
+                assertTrue(DictionarySync.rows(replica, "dictionary_term_rows").isEmpty())
+            }
+            open().use { replica ->
+                assertEquals("Full two", queue().pending("term", replica)!!.definition)
+                assertEquals(first, DictionarySync.rows(replica, "dictionary_commands").single().getString("id"))
+                val suggestion = UUID.randomUUID().toString()
+                fun receipt(id: String, result: String) = JSONObject().put("id", id).put("result",
+                    JSONObject().put("id", id).put("result", result).put("suggestion_id", suggestion).toString())
+                // Actual authority ID may differ from first UUID if an own pending proposal existed.
+                assertTrue(queue().drain("owner", replica, mapOf(first to receipt(first, "accepted"))))
+                val command = DictionarySync.rows(replica, "dictionary_commands").single { it.getString("id") == second }
+                assertEquals(suggestion, command.getString("suggestion_id"))
+                assertEquals("Full two", command.getString("definition"))
+                assertTrue(command.isNull("current_revision_id"))
+                queue().drain("owner", replica, mapOf(second to receipt(second, "suggestion_conflict")))
+                assertEquals(setOf(second), queue().errors())
+                assertNull("Reopening must reread authority after a decision", queue().pending("term", replica))
+                val saved = org.json.JSONArray(journal.readText()).getJSONObject(1)
+                assertEquals("Two", saved.getString("name"))
+                assertEquals(suggestion, saved.getString("suggestion_id"))
+                assertTrue(DictionarySync.rows(replica, "dictionary_term_rows").isEmpty())
+            }
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun duplicateNewNamesStayIndependentAndNativeFailureDoesNotPublish() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(app.cacheDir, "dictionary-${UUID.randomUUID()}").apply { mkdirs() }
+        var journal = "[]"
+        val queue = DictionaryQueue({ journal }, { journal = it })
+        try {
+            SyncReplica(File(directory, "dictionary.db"),
+                JSONObject(app.assets.open(DictionarySync.spec.schemaAsset).bufferedReader().use { it.readText() }),
+                "dictionary-fixture", JSONObject(), { null }, {}).use { replica ->
+                DictionarySync.spec.subscribe(replica, "owner")
+                val first = queue.submit("new-a", null, mapOf("name" to "Same", "definition" to "A"), null)
+                val second = queue.submit("new-b", null, mapOf("name" to "Same", "definition" to "B"), null)
+                queue.drain("owner", replica)
+                assertNotEquals(first, second)
+                assertEquals(2, DictionarySync.rows(replica, "dictionary_commands").size)
+                val suggestion = UUID.randomUUID().toString()
+                val receipt = JSONObject().put("id", first).put("result", JSONObject()
+                    .put("id", first).put("result", "accepted").put("suggestion_id", suggestion).toString())
+                queue.drain("owner", replica, commands = mapOf(first to receipt))
+                assertEquals(suggestion, queue.pending("new-a", replica)!!.suggestionId)
+                // A restored editor retains the accepted proposal identity even without a
+                // pending-row snapshot; moderation between these saves cannot reopen it.
+                val late = queue.submit("new-a", null, mapOf("name" to "Same", "definition" to "Revised A"), null)
+                queue.drain("owner", replica, rejected = setOf(second))
+                assertEquals(suggestion, DictionarySync.rows(replica, "dictionary_commands")
+                    .single { it.getString("id") == late }.getString("suggestion_id"))
+                assertEquals(setOf(second), queue.errors())
+                assertEquals("B", queue.pending("new-b", replica)!!.definition)
+                assertTrue(DictionarySync.rows(replica, "dictionary_term_rows").isEmpty())
+            }
+        } finally { directory.deleteRecursively() }
+    }
+}

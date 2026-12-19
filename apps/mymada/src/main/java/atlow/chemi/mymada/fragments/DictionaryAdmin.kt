@@ -19,7 +19,11 @@ import atlow.chemi.mymada.dictionary.DictionaryScreen
 
 /** Preserve the Tools destination and published toolbar; Compose owns the content and dialog state. */
 class DictionaryAdmin : Fragment() {
-    private val model get() = ViewModelProvider(this)[DictionaryModel::class.java]
+    private val model get() = ViewModelProvider(this, object : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
+            DictionaryModel(atlow.chemi.mymada.dictionary.SyncDictionarySource(requireActivity().application)) as T
+    })[DictionaryModel::class.java]
     private var query by mutableStateOf("")
     private var addRequest by mutableStateOf(0)
     override fun onCreate(savedInstanceState: Bundle?) {

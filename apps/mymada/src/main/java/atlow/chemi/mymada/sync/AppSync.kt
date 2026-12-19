@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit
 /** prepare runs on the serial worker and returns true when it queues follow-up work. */
 internal data class ReplicaSpec(val name: String, val endpoint: String,
     val prepare: (Application, String, SyncReplica) -> Boolean = { _, _, _ -> false },
+    val schemaAsset: String = "sync-schema.json",
     val units: (String) -> JSONArray) {
     // Each unit must cover at least one table; unrelated variables are separate units.
     fun subscribe(replica: SyncReplica, uid: String) =
@@ -96,7 +97,7 @@ internal object AppSync {
         val identity = java.security.MessageDigest.getInstance("SHA-256").digest(user.uid.toByteArray())
             .joinToString("") { "%02x".format(it) }
         val replica = SyncReplica(File(app.noBackupFilesDir, "sync/$marker/$identity/$name.db"),
-            JSONObject(app.assets.open("sync-schema.json").bufferedReader().use { it.readText() }),
+            JSONObject(app.assets.open(spec.schemaAsset).bufferedReader().use { it.readText() }),
             "$marker-$identity-$name", JSONObject().put("baseUrl", BuildConfig.BACKEND_URL + spec.endpoint)
                 .put("requestTimeoutMs", 10000).put("roundDeadlineMs", 15000),
             { question ->

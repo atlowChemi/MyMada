@@ -122,6 +122,7 @@ def domain(path)
     apps/mymada/src/main/java/atlow/chemi/mymada/ui/AppTypography.kt
   ].include?(path)
   return 'admin' if path.start_with?('apps/admin/')
+  return 'dictionary' if path == 'apps/mymada/src/main/assets/dictionary-sync-schema.json'
   return 'home-ui' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
   return 'ui-tests' if path.start_with?('packages/ui-android/src/androidTest/')
   return 'backend' if path.start_with?('services/backend/') ||
@@ -549,6 +550,23 @@ def self_test(lanes)
     packages/syncular-android/src/main/java/dev/mymada/syncular/SyncularClient.kt
     .github/workflows/syncular-android.yml]
   sync_lanes = select_lanes(lanes, bridge).first
+  %w[DictionarySync.kt SyncDictionarySource.kt DictionaryModel.kt DictionaryEntry.kt DictionaryScreen.kt].each do |file|
+    chosen, = select_lanes(lanes, [main + "dictionary/#{file}"])
+    %w[DictionarySyncTest DictionaryContractTest DictionaryScreenTest].each do |test|
+      test_lanes(lanes, "atlow.chemi.mymada.dictionary.#{test}").each do |lane|
+        check.call(chosen.include?(lane), "#{file} must retain dictionary native, contract and UI consumers")
+      end
+    end
+    test_lanes(lanes, 'atlow.chemi.mymada.integrations.MedicalLocalAcceptanceTest').each do |lane|
+      check.call(chosen.include?(lane), "#{file} must retain local dictionary acceptance")
+    end
+    check.call((chosen - sync_lanes).empty?, 'Shared native runtime must cover dictionary consumers')
+  end
+  check.call(test_lanes(lanes, 'atlow.chemi.mymada.dictionary.DictionarySyncTest').map { |lane| lane['api'] }.sort == [24, 37],
+    'Dictionary native contracts require API24 and API37 lanes')
+  dictionary_schema_lanes, = select_lanes(lanes, ['apps/mymada/src/main/assets/dictionary-sync-schema.json'])
+  check.call(dictionary_schema_lanes == select_lanes(lanes, [main + 'dictionary/DictionarySync.kt']).first,
+    'Dictionary v6 schema must retain its adapter consumers')
   access_lanes, = select_lanes(lanes, [main + 'integrations/AccessSync.kt'])
   test_lanes(lanes, 'atlow.chemi.mymada.integrations.AccessSyncOfflineTest').each do |lane|
     check.call(access_lanes.include?(lane), 'Access subscription changes must retain native offline/wire checks')
@@ -596,7 +614,8 @@ def self_test(lanes)
     'Oxygen must use primary EN/HE batches, without legacy functional duplication')
   legacy = lanes.find { |lane| lane['case'] == 'legacy-ui' }
   check.call(legacy && legacy['api'] == 24 && legacy.fetch('tests').split(',').sort ==
-    %w[atlow.chemi.mymada.helpers.SharedHelpersTest#xmlInputConstructorsAndStaticBridgesRetainBehavior
+    %w[atlow.chemi.mymada.dictionary.DictionarySyncTest
+       atlow.chemi.mymada.helpers.SharedHelpersTest#xmlInputConstructorsAndStaticBridgesRetainBehavior
        atlow.chemi.mymada.tools.vitals.VitalsScreenTest#captionAndTintMetrics].sort,
     'Legacy UI batch must contain only reviewed compatibility methods')
   check.call(lanes.none? { |lane| %w[vitals-aosp vitals-google-4k].include?(lane['case']) },

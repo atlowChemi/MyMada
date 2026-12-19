@@ -4,7 +4,8 @@ require 'fiddle/import'
 require 'json'
 require 'tmpdir'
 
-abort 'Usage: ruby test-chat-subscriptions.rb /path/to/libsyncular.{dylib,so}' unless ARGV.size == 1
+abort 'Usage: ruby test-chat-subscriptions.rb /path/to/libsyncular.{dylib,so} [dictionary]' unless
+  ARGV.size == 1 || (ARGV.size == 2 && ARGV[1] == 'dictionary')
 native = Module.new do
   extend Fiddle::Importer
   dlload File.expand_path(ARGV.fetch(0))
@@ -13,11 +14,24 @@ native = Module.new do
   extern 'void syncular_free_string(char*)'
   extern 'void syncular_client_close(void*)'
 end
-schema = JSON.parse(File.read(File.expand_path('../../apps/mymada/src/main/assets/sync-schema.json', __dir__)))
+dictionary = ARGV[1] == 'dictionary'
+asset = dictionary ? 'dictionary-sync-schema.json' : 'sync-schema.json'
+schema = JSON.parse(File.read(File.expand_path("../../apps/mymada/src/main/assets/#{asset}", __dir__)))
+if dictionary
+  legacy = JSON.parse(File.read(File.expand_path('../../apps/mymada/src/main/assets/sync-schema.json', __dir__)))
+  raise 'Dictionary must use v6 independently of existing replicas' unless schema['version'] == 6 && legacy['version'] < 6
+  raise 'Existing table contracts changed' unless (legacy.fetch('tables') - schema.fetch('tables')).empty?
+  owners = schema.fetch('tables').count { |t| t.fetch('scopes').any? { |s| s['pattern'] == 'owner:{owner_id}' } }
+  raise 'Owner bootstrap must include all six tables' unless owners == 6
+end
 uid = 'offline-native-fixture'
 units = [{'owner_id' => uid}, {'room_id' => "installation:#{uid}"}]
+units[1] = {'public_scope' => 'published'} if dictionary
+table = dictionary ? 'dictionary_commands' : 'chat_commands'
 claim = {'id' => '73506985-d5e1-4abc-a3d7-d7091fb8030e', 'owner_id' => uid,
   'kind' => 'claim', 'legacy_id' => 'offline-legacy-fixture'}
+claim = {'id' => claim['id'], 'owner_id' => uid, 'kind' => 'save', 'term_id' => nil,
+  'suggestion_id' => nil, 'name' => 'עברית 🚑', 'definition' => "Full\nproposal"} if dictionary
 
 Dir.mktmpdir('chat-subscriptions') do |directory|
   3.times do |round|
@@ -56,14 +70,19 @@ Dir.mktmpdir('chat-subscriptions') do |directory|
         raise 'Wrong native unit scopes' unless call.call('unit', {id: id}).fetch('unit').fetch('scopes') == units[index]
       end
       if round == 1
-        call.call('mutate', {mutations: [{op: 'upsert', table: 'chat_commands', values: claim}]})
+        call.call('mutate', {mutations: [{op: 'upsert', table: table, values: claim}]})
       end
       raise 'Claim must survive native database reopen' unless
-        call.call('readRows', {table: 'chat_commands'}).fetch('rows').size == 1 &&
+        call.call('readRows', {table: table}).fetch('rows').size == 1 &&
           call.call('pendingCommitIds').fetch('ids').size == 1
+      if dictionary
+        raise 'Proposal must not publish a term' unless call.call('readRows', {table: 'dictionary_term_rows'}).fetch('rows').empty?
+        values = call.call('readRows', {table: table}).fetch('rows').first.fetch('values')
+        claim.each { |key, value| raise "Lost #{key}" unless values[key] == value }
+      end
     ensure
       native.syncular_client_close(handle)
     end
   end
 end
-puts 'Real native chat subscription rejection, independent units and persisted claim regression passed'
+puts "Real native #{dictionary ? 'dictionary' : 'chat'} subscriptions and persisted command regression passed"
