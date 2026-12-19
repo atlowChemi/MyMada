@@ -43,13 +43,21 @@ internal fun DictionaryScreen(model: DictionaryModel, query: String, addRequest:
     var name by rememberSaveable { mutableStateOf("") }
     var definition by rememberSaveable { mutableStateOf("") }
     var mode by rememberSaveable { mutableStateOf("") }
+    var suggestionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var commandId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editorId by rememberSaveable { mutableStateOf("") }
+    var editName by rememberSaveable { mutableStateOf("") }
+    var editDefinition by rememberSaveable { mutableStateOf("") }
     var handledAdd by remember { mutableIntStateOf(addRequest) }
     val view = LocalView.current
     LaunchedEffect(addRequest) {
         if (handledAdd != addRequest) {
             handledAdd = addRequest
+            model.cancelEditor()
             model.clearWriteError()
             key = model.newKey()
+            editorId = java.util.UUID.randomUUID().toString()
+            suggestionId = null; commandId = null
             name = ""; definition = ""; mode = "add"
         }
     }
@@ -62,10 +70,34 @@ internal fun DictionaryScreen(model: DictionaryModel, query: String, addRequest:
             model.consumeSuccess()
         }
     }
+    LaunchedEffect(mode, key) {
+        if (mode == "load-edit") {
+            var active = true
+            val requestedKey = key
+            val requestedEditor = editorId
+            try {
+                model.pending(key) { proposal, error ->
+                    if (active && mode == "load-edit" && key == requestedKey && editorId == requestedEditor) {
+                        if (error != null) mode = "edit-error"
+                        else {
+                            name = proposal?.name ?: originalName
+                            definition = proposal?.definition ?: originalDefinition
+                            editName = name; editDefinition = definition
+                            suggestionId = proposal?.suggestionId
+                            commandId = proposal?.commandId
+                            mode = "edit"
+                        }
+                    }
+                }
+                kotlinx.coroutines.awaitCancellation()
+            } finally { active = false }
+        }
+    }
     atlow.chemi.mymada.ui.AppTheme {
         Column(Modifier.fillMaxSize()) {
             val status = when {
                 model.readError -> R.string.dictionary_read_error
+                model.writeError -> if (model.writeConflict) R.string.dictionary_conflict else R.string.dictionary_write_error
                 model.loading -> R.string.dictionary_loading
                 model.cached -> R.string.dictionary_cached
                 else -> null
@@ -94,11 +126,18 @@ internal fun DictionaryScreen(model: DictionaryModel, query: String, addRequest:
                 }
             }
         }
-        if (mode == "details") DictionaryDetails(originalName, originalDefinition, { mode = "edit" }, { mode = "" })
-        if (mode == "add" || mode == "edit") DictionaryEditor(mode == "edit", name, definition,
-            originalName, originalDefinition, model.sending, model.writeError,
-            { name = it }, { definition = it }, { mode = "" }) {
-            model.submit(key, if (mode == "edit") DictionaryEntry(key, originalName, originalDefinition) else null, name, definition)
+        if (mode == "details") DictionaryDetails(originalName, originalDefinition, {
+            editorId = java.util.UUID.randomUUID().toString()
+            mode = "load-edit"
+        }, { mode = "" })
+        if (mode in listOf("add", "edit", "load-edit", "edit-error")) DictionaryEditor(mode != "add", name, definition,
+            editName, editDefinition, model.sending || mode == "load-edit", model.writeError || mode == "edit-error",
+            lookupFailed = mode == "edit-error",
+            conflict = model.writeConflict,
+            { name = it }, { definition = it }, { model.cancelEditor(); mode = "" }) {
+            if (mode == "edit-error") mode = "load-edit"
+            else model.submit(key, if (mode == "edit") DictionaryEntry(key, originalName, originalDefinition) else null,
+                name, definition, DictionaryProposal(name, definition, suggestionId, commandId, editorId))
         }
     }
 }
@@ -114,25 +153,33 @@ private fun DictionaryDetails(name: String, definition: String, edit: () -> Unit
 
 @Composable
 private fun DictionaryEditor(edit: Boolean, name: String, definition: String, originalName: String,
-    originalDefinition: String, sending: Boolean, failed: Boolean, onName: (String) -> Unit,
+    originalDefinition: String, sending: Boolean, failed: Boolean, lookupFailed: Boolean, conflict: Boolean, onName: (String) -> Unit,
     onDefinition: (String) -> Unit, dismiss: () -> Unit, submit: () -> Unit) {
     var nameError by rememberSaveable { mutableIntStateOf(0) }
     var definitionError by rememberSaveable { mutableIntStateOf(0) }
     val currentName by rememberUpdatedState(onName)
     val currentDefinition by rememberUpdatedState(onDefinition)
     val pendingText = stringResource(R.string.dictionary_pending)
-    val failureText = stringResource(R.string.dictionary_write_error)
+    val failureText = stringResource(when {
+        lookupFailed -> R.string.dictionary_pending_error
+        conflict -> R.string.dictionary_conflict
+        else -> R.string.dictionary_write_error
+    })
     val resources = androidx.compose.ui.platform.LocalResources.current
     AppAlertDialog(onDismissRequest = dismiss,
         title = stringResource(if (edit) R.string.dictionary_edit_title else R.string.dictionary_add_title),
         dismissButton = { AppDialogButton(R.string.ret, "dialog-negative", onClick = dismiss) },
         confirmButton = {
             AppDialogButton(if (edit) R.string.save else R.string.add, "dialog-positive", enabled = !sending) {
+                if (lookupFailed) { submit(); return@AppDialogButton }
                 val n = name.trim(); val d = definition.trim()
                 val unchanged = edit && n == originalName && d == originalDefinition
                 nameError = when { n.isEmpty() -> R.string.dictionary_term_required; unchanged -> R.string.dictionary_term_unchanged; else -> 0 }
                 definitionError = when { d.isEmpty() -> R.string.dictionary_definition_required; unchanged -> R.string.dictionary_definition_unchanged; else -> 0 }
-                if (nameError == 0 && definitionError == 0) submit()
+                if (nameError == 0 && definitionError == 0) {
+                    if (!dictionaryTextValid(n, d)) definitionError = R.string.dictionary_invalid
+                    else submit()
+                }
             }
         }, text = {
         AndroidView(factory = { context ->
@@ -162,8 +209,8 @@ private fun DictionaryEditor(edit: Boolean, name: String, definition: String, or
             val meaningLayout = content.findViewById<TextInputLayout>(R.id.definitionTil)
             if (term.text.toString() != name) term.setText(name)
             if (meaning.text.toString() != definition) meaning.setText(definition)
-            term.isEnabled = !sending
-            meaning.isEnabled = !sending
+            term.isEnabled = !sending && !lookupFailed
+            meaning.isEnabled = !sending && !lookupFailed
             termLayout.error = nameError.takeIf { it != 0 }?.let(resources::getString)
             meaningLayout.error = definitionError.takeIf { it != 0 }?.let(resources::getString)
             for (layout in listOf(termLayout, meaningLayout)) {

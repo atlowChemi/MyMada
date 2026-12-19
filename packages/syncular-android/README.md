@@ -79,6 +79,12 @@ it makes no transport calls. It reproduces the rejection of combined unrelated
 scope variables, then checks separate owner/room units and durable claim enqueue.
 Each subscription unit must cover a table declaring all its variables. Use
 `subscribeMany` for unrelated scope families, rather than combining them in one unit.
+Add `dictionary` to that host command to check the dictionary v6 schema, separate
+owner/public subscriptions, and persisted full-value proposals without publication.
+`ReplicaSpec.schemaAsset` lets a newly adopted schema use its own asset without
+upgrading existing chat/access databases. Generate assets with the backend's
+Reylo-enabled `scripts/client-schema.ts`; retain the versions still used by other
+replicas and the other app.
 
 Tests use synthetic databases in the test package and loopback-only transport.
 They cover Hebrew/emoji roundtrip, retained outbox after reopening, command errors,

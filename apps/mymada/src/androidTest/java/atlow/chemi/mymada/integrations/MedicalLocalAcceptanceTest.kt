@@ -71,12 +71,14 @@ class MedicalLocalAcceptanceTest {
         val source = object : DictionarySource {
             override fun newKey() = "local-fixture"
             override fun listen(result: (List<DictionaryEntry>?, Boolean, Exception?) -> Unit): () -> Unit = {}
-            override fun submit(key: String, edit: Boolean, fields: Map<String, Any>, result: (Exception?) -> Unit) {
+            override fun submit(key: String, edit: Boolean, fields: Map<String, Any>,
+                                proposal: atlow.chemi.mymada.dictionary.DictionaryProposal?, result: (Exception?) -> Unit): () -> Unit {
                 writes++
                 assertEquals("local-fixture", key)
                 assertFalse(edit)
-                assertEquals(false, fields["approved"])
+                assertEquals(setOf("name", "definition"), fields.keys)
                 completion = result
+                return {}
             }
         }
         instrumentation.runOnMainSync {

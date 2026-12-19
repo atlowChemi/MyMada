@@ -1,4 +1,7 @@
 <resources>
+    <string name="dictionary_conflict">ההצעה השתנתה או שכבר התקבלה החלטה לגביה. הטקסט נשמר כאן. יש לסגור ולפתוח את המונח מחדש לפני שליחה נוספת.</string>
+    <string name="dictionary_pending_error">לא ניתן לטעון את ההצעה הממתינה שלך. יש ללחוץ על שמירה כדי לנסות שוב.</string>
+    <string name="dictionary_invalid">המונח מוגבל ל־200 תווים וההגדרה ל־4000 תווים, ללא תווי בקרה.</string>
     <string name="dictionary_loading">טוען מילון…</string>
     <string name="dictionary_cached">מציג מילון מהמכשיר; העדכון מהשרת טרם התקבל.</string>
     <string name="dictionary_read_error">לא ניתן לעדכן את המילון.</string>

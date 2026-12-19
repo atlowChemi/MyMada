@@ -1,4 +1,7 @@
 <resources>
+    <string name="dictionary_conflict">This proposal changed or was decided. Your text is kept here. Close and reopen the term before submitting again.</string>
+    <string name="dictionary_pending_error">Could not load your pending proposal. Tap Save to retry.</string>
+    <string name="dictionary_invalid">Use up to 200 characters for the term and 4000 for its definition, without control characters.</string>
     <string name="dictionary_loading">Loading dictionary…</string>
     <string name="dictionary_cached">Showing the on-device dictionary; a server update has not arrived yet.</string>
     <string name="dictionary_read_error">Could not update the dictionary.</string>

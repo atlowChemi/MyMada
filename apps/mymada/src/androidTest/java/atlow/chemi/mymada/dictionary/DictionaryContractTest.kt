@@ -14,18 +14,20 @@ class DictionaryContractTest {
         assertEquals(listOf(a), dictionarySearch(listOf(a, b), "עברית"))
         assertTrue(dictionarySearch(listOf(a, b), "absent").isEmpty())
         assertEquals(a, dictionaryEntry("actual", mapOf("key" to "forged", "name" to a.name, "definition" to a.definition, "approved" to true)))
-        for (data in listOf(emptyMap(), mapOf("approved" to "true"), mapOf("approved" to true, "name" to 5),
-            mapOf("approved" to true, "name" to "bad", "definition" to null),
-            mapOf("approved" to false, "name" to a.name, "definition" to a.definition))) assertNull(dictionaryEntry("id", data))
-        assertEquals(mapOf("key" to "id", "name" to "term", "definition" to "meaning", "approved" to false),
+        for (data in listOf(emptyMap(), mapOf("name" to 5),
+            mapOf("name" to "bad", "definition" to null),
+            mapOf("name" to "", "definition" to a.definition))) assertNull(dictionaryEntry("id", data))
+        assertEquals(mapOf("name" to "term", "definition" to "meaning"),
             dictionarySubmission("id", null, " term ", " meaning\n"))
-        assertEquals(mapOf("newName" to "Changed"), dictionarySubmission(a.key, a, " Changed ", a.definition))
-        assertEquals(mapOf("newDefinition" to "Changed"), dictionarySubmission(a.key, a, a.name, "Changed"))
-        assertEquals(setOf("newName", "newDefinition"), dictionarySubmission(a.key, a, "new", "meaning").keys)
+        assertEquals(mapOf("name" to "Changed", "definition" to a.definition), dictionarySubmission(a.key, a, " Changed ", a.definition))
+        assertEquals(mapOf("name" to a.name, "definition" to "Changed"), dictionarySubmission(a.key, a, a.name, "Changed"))
+        assertEquals(setOf("name", "definition"), dictionarySubmission(a.key, a, "new", "meaning").keys)
         for (operation in listOf<() -> Unit>(
             { dictionarySubmission("id", null, "  ", "definition") },
             { dictionarySubmission("id", null, "name", "\n") },
-            { dictionarySubmission(a.key, a, a.name, a.definition) },
+            { dictionarySubmission(a.key, a, "a".repeat(201), a.definition) },
+            { dictionarySubmission(a.key, a, a.name, "d".repeat(4001)) },
+            { dictionarySubmission(a.key, a, "bad\nname", a.definition) },
             { dictionarySubmission("wrong", a, "new", a.definition) }
         )) {
             try { operation(); fail("Invalid submission accepted") } catch (_: IllegalArgumentException) { }
