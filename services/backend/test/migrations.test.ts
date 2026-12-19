@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -109,7 +109,9 @@ await test('Reylo baseline and generated migrations preserve D1 history and rows
     // Verify the frozen schema baseline against every original migration,
     // including their triggers, without inferring equivalence from an empty diff.
     const baseline = await readFile(join(generated, 'init.sql'), 'utf8');
-    await writeFile(join(directory, 'reylo/schema.sql'), baseline);
+    await mkdir(join(directory, 'reylo/schema'));
+    const baselineSchema = join(directory, 'reylo/schema/baseline.sql');
+    await writeFile(baselineSchema, baseline);
     for (const file of await readdir(generated)) {
       if (file !== 'init.sql') await rm(join(generated, file));
     }
@@ -133,13 +135,15 @@ await test('Reylo baseline and generated migrations preserve D1 history and rows
     assert.deepEqual(JSON.parse((await run()).stdout), []);
     assert.deepEqual(JSON.parse((await run(generated)).stdout), []);
     await cp(join(root, 'reylo/migrations'), generated, { recursive: true });
-    await cp(join(root, 'reylo/schema.sql'), join(directory, 'reylo/schema.sql'));
+    await rm(baselineSchema);
+    await cp(join(root, 'reylo/schema'), join(directory, 'reylo/schema'), { recursive: true });
     await cp(join(root, 'reylo/reylo.lock'), join(directory, 'reylo/reylo.lock'));
     await reylo('migrate', 'deploy');
-    const schema = await readFile(join(directory, 'reylo/schema.sql'), 'utf8');
+    const usersSchema = join(directory, 'reylo/schema/users.sql');
+    const schema = await readFile(usersSchema, 'utf8');
     assert.ok(schema.includes('CREATE TABLE "users" ('));
     await writeFile(
-      join(directory, 'reylo/schema.sql'),
+      usersSchema,
       schema.replace(
         'CREATE TABLE "users" (',
         'CREATE TABLE "users" (\n  reylo_probe TEXT,\n  reylo_second TEXT,',

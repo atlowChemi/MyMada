@@ -14,7 +14,9 @@ pnpm --filter @mymada/backend dev
 ```
 
 `check` runs Oxfmt and `oxlint --type-aware --type-check`, with pinned
-**tsrs 7.1.0-rc.3** as Oxlint's type-aware backend. `pnpm --filter @mymada/backend format`
+**tsrs 7.1.0** as Oxlint's type-aware backend. The lint command sets
+`TSRS_LINT_RUN_EXTERNAL_CODE=1` so configured content mappers can run under Oxlint.
+`pnpm --filter @mymada/backend format`
 applies formatting. All maintained backend TypeScript (source, tests, scripts and
 configuration) is included. `test` builds with **cf 1.0.0**
 and runs Node tests against the resulting Worker in Miniflare/workerd, using
@@ -31,14 +33,17 @@ aliases/expressions used as default values.
 
 ## Application migrations
 
-Reylo owns the desired application schema in `reylo/schema.sql` and generates new
-timestamped SQL files in `reylo/migrations/`. Commit the schema, migration and
+Reylo composes the desired application schema from `reylo/schema/*.sql` via
+`migrate.schema` in `.reylo.yaml`. Files are grouped by feature (activation, chat,
+invitations and users/permissions), with their indexes and triggers alongside
+their tables. It generates timestamped SQL files in `reylo/migrations/`.
+Commit the affected schema files, migration and
 `reylo/reylo.lock` together:
 
 ```sh
 cd services/backend
 pnpm migrations:dev
-# Edit reylo/schema.sql.
+# Edit the affected files in reylo/schema/.
 pnpm migrations:new describe_change
 # Review the generated SQL; add any required data backfill.
 pnpm migrations:dev

@@ -2,6 +2,7 @@
 direct_url: sqlite:./reylo/development.sqlite
 env: []
 migrate:
+  schema: $(cat reylo/schema/*.sql)
   exclude:
     tables:
       - sync_*
