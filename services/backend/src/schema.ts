@@ -43,7 +43,13 @@ export const schema: ServerSchema = {
   version: 6,
   tables: [...adminChatSchema.tables, ...dictionaryTables],
 };
-export const supportedSchemas = [schema, adminChatSchema, requestSchema, chatSchema, legacySchema] as const;
+export const supportedSchemas = [
+  schema,
+  adminChatSchema,
+  requestSchema,
+  chatSchema,
+  legacySchema,
+] as const;
 
 export const resolveScopes =
   (config: AuthConfig & { DB?: D1Database }): ResolveScopes =>

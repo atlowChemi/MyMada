@@ -213,9 +213,9 @@ Names are trimmed nonempty text up to 200 UTF-16 units; definitions up to 4000
 (multiline allowed). Unknown fields, control characters and invalid types are
 rejected; HTTP bodies are capped at 8 KiB. Commands are limited to 30 per UID/minute.
 
-Schema v5 adds `/dictionary/{sync,realtime,segments/...}` in partition
-`dictionary-v1`; v2/v3/v4 remain served unchanged. The existing schema generator
-can emit v5 when a native client adopts it. `dictionary_commands` carries the same
+Schema v6 adds `/dictionary/{sync,realtime,segments/...}` in partition
+`dictionary-v1`; v2/v3/v4/v5 remain served unchanged. The existing schema generator
+can emit v6 when a native client adopts it. `dictionary_commands` carries the same
 command fields plus authenticated `owner_id` and a server-owned JSON `result`
 receipt. Immutable queued commands run through the HTTP command authority.
 Read-only `dictionary_pending_rows` uses the private owner scope and removes
@@ -223,7 +223,7 @@ decided rows; `dictionary_term_rows` uses `public_scope:"published"`. That sync
 transport requires silent authentication; unauthenticated readers use `/terms`.
 The outbox republishes current authority on POST/cron and cannot resurrect old
 pending snapshots. Clients must finish paginated bootstrap before treating a pull
-as complete; v5 has six owner-scoped tables.
+as complete; v6 has six owner-scoped tables.
 
 Historical published snapshots may have null `approved_by`; new approvals cannot.
 Legacy pending proposals require manual selection before any future import.

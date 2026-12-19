@@ -346,7 +346,7 @@ export async function testDictionary(
     assert.equal((await api('dict-reviewer', '/review')).status, 403);
   });
   await t.test(
-    'dictionary v5 local-first commands, scope isolation, publication and pending removal',
+    'dictionary v6 local-first commands, scope isolation, publication and pending removal',
     async () => {
       const storage = new D1ServerStorage(DB);
       const namespace = await mf.getDurableObjectNamespace('COORDINATOR');
