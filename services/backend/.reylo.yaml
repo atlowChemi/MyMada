@@ -1,0 +1,14 @@
+# Disposable application-only SQLite database; cf remains the D1 migration runner.
+direct_url: sqlite:./reylo/development.sqlite
+env: []
+migrate:
+  exclude:
+    tables:
+      - sync_*
+      - private_notes
+      - access_submissions
+      - access_history
+      - chat_commands
+      - chat_room_rows
+      - chat_message_rows
+      - admin_request_revision

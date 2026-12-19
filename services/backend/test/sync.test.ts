@@ -25,6 +25,7 @@ import { testChat } from './chat.ts';
 import { testAdminRequests } from './admin-requests.ts';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { migrationStatements } from '../scripts/migrations.ts';
 
 await test('built Worker identity isolation', { concurrency: true }, async (t) => {
   const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: true });
@@ -138,16 +139,8 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
   });
   try {
     const db = await mf.getD1Database('DB');
-    for (const file of (await readdir('migrations'))
-      .filter((name) => name.endsWith('.sql'))
-      .sort()) {
-      const sql = await readFile(`migrations/${file}`, 'utf8');
-      for (const statement of sql
-        .replace(/^--.*$/gm, '')
-        .trim()
-        .split(/\n\s*\n/)) {
-        await db.prepare(statement).run();
-      }
+    for (const statement of migrationStatements()) {
+      await db.prepare(statement).run();
     }
     await t.test(
       'App Link association trusts only the supplied Play signer and installed package',
