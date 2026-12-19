@@ -23,6 +23,7 @@ import { testDelivery } from './delivery.ts';
 import { testAccessSync } from './access-sync.ts';
 import { testChat } from './chat.ts';
 import { testAdminRequests } from './admin-requests.ts';
+import { testAdminChats } from './admin-chats.ts';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -244,6 +245,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     await testInvitations(t, mf, token, { disabled, revoked, serviceAccount });
     await testUsers(t, mf, token);
     await testAdminRequests(t, mf, token);
+    await testAdminChats(t, mf, token);
     await testDispatch(t, mf, token);
     await testChat(t, mf, token, serviceAccount);
     if (process.env.NATIVE_SYNC_SERIAL)
