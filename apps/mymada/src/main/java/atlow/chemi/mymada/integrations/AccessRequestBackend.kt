@@ -48,6 +48,9 @@ class FirebaseActivationBackend internal constructor(
     internal fun requestDispatchAccess() = call("POST", "/api/dispatch/access",
         JSONObject().put("volunteer", true))
 
+    internal fun sendChat(id: String, text: String) = call("POST", "/api/chat/commands",
+        JSONObject().put("id", id).put("kind", "send").put("text", text))
+
     private fun response(method: String, path: String, body: JSONObject? = null, etag: String? = null): Task<ApiResponse> = Tasks.call(executor) {
         for (refresh in listOf(false, true)) {
             val bearer = Tasks.await(credentials(refresh), 30, TimeUnit.SECONDS)

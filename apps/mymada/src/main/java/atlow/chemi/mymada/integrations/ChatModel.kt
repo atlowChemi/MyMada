@@ -8,7 +8,7 @@ import com.google.android.gms.tasks.Task
 interface ChatBackend {
     fun identity(): Task<String>
     fun listen(identity: String, changed: (String, Any?) -> Unit, failed: () -> Unit): () -> Unit
-    fun send(identity: String, id: String, name: String, text: String): Task<Void>
+    fun send(identity: String, id: String, name: String, text: String): Task<ChatDelivery>
     fun name(identity: String, name: String): Task<Void>
 }
 
@@ -102,6 +102,8 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
                 if (!task.isSuccessful) {
                     outgoing.remove(id)
                     messages[id]?.takeIf { it.pending }?.let { messages[id] = it.copy(pending = false, failed = true) }
+                } else if (task.result == ChatDelivery.CONFIRMED) {
+                    messages[id]?.let { messages[id] = it.copy(confirmed = true) }
                 }
                 state.value = state.value!!.copy(busy = false, error = !task.isSuccessful, sending = null,
                     sent = state.value!!.sent + if (task.isSuccessful) 1 else 0)

@@ -99,7 +99,8 @@ internal object ChatSync {
     }
 
     internal data class Snapshot(val messages: List<ChatContract.Message>, val name: String?,
-                                 val seen: Boolean?, val errors: Set<String>, val accepted: Set<String>)
+                                 val seen: Boolean?, val errors: Set<String>, val accepted: Set<String>,
+                                 val confirmedName: String?)
 
     internal fun snapshot(uid: String, rooms: List<JSONObject>, messages: List<JSONObject>,
                           commands: List<JSONObject>, failures: Set<String>): Snapshot {
@@ -127,7 +128,8 @@ internal object ChatSync {
             if (pending.isNotEmpty()) false else room?.takeUnless { it.isNull("seen_by_admin") }
                 ?.getInt("seen_by_admin")?.let { it != 0 }, errors,
             commands.filter { it.optString("kind") == "send" && it.optString("result") == "accepted" }
-                .map { it.getString("id") }.toSet())
+                .map { it.getString("id") }.toSet(),
+            room?.takeIf { pendingName == null && !it.isNull("name") }?.getString("name"))
     }
 }
 
@@ -191,7 +193,31 @@ internal class SyncChatBackend(private val app: Application) : ChatBackend {
         return { closed = true; observer.close() }
     }
 
-    override fun send(identity: String, id: String, name: String, text: String): Task<Void> {
+    override fun send(identity: String, id: String, name: String, text: String): Task<ChatDelivery> {
+        val validated = try { ChatContract.text(text, multiline = true) }
+        catch (error: Exception) { return Tasks.forException(error) }
+        val connectivity = app.getSystemService(android.net.ConnectivityManager::class.java)
+        val online = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        // Existing, named rooms can send without waiting for a native pull. First-time
+        // initialization and pending renames keep their existing durable ordering.
+        if (online && ChatSync.cached?.let { it.first == identity && it.second.confirmedName == name } == true) {
+            val started = android.os.SystemClock.elapsedRealtime()
+            return InstallationIdentity.user(app).onSuccessTask { user ->
+                check(user.uid == identity)
+                deliverChat(id, online = { FirebaseActivationBackend(app).sendChat(id, validated) },
+                    queue = { enqueue(identity, id, name, validated) })
+            }.addOnCompleteListener {
+                if (atlow.chemi.mymada.BuildConfig.DEBUG) android.util.Log.d("ChatTiming",
+                    "direct_send_ms=${android.os.SystemClock.elapsedRealtime() - started} " +
+                        "delivery=${if (it.isSuccessful) it.result else "failed"}")
+                AppSync.refresh(app, ChatSync.spec.name)
+            }
+        }
+        return enqueue(identity, id, name, validated).onSuccessTask { Tasks.forResult(ChatDelivery.QUEUED) }
+    }
+
+    private fun enqueue(identity: String, id: String, name: String, text: String): Task<Void> {
         val started = android.os.SystemClock.elapsedRealtime()
         return write(identity) { uid, replica ->
             val roomName = ChatSync.rows(replica, "chat_room_rows").firstOrNull { it.getString("id") == "installation:$uid" }
