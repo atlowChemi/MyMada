@@ -9,9 +9,22 @@ import org.json.JSONObject
 internal data class AdminUser(val uid: String, val name: String?, val permissions: Set<String>, val revision: String,
     val email: String? = null)
 internal data class AdminUserDetail(val user: AdminUser, val actor: String, val grants: Set<String>)
-internal data class AdminUserPage(val rows: List<AdminUser>, val next: String?)
+internal enum class UserFilter(val wire: String, val label: Int) {
+    All("all", R.string.requests_all), Users("users", R.string.users_existing),
+    Pending("pending", R.string.users_pending_invitations), Accepted("accepted", R.string.users_accepted_invitations),
+    Expired("expired", R.string.users_expired_invitations), Revoked("revoked", R.string.users_revoked_invitations),
+}
+internal data class AdminDirectoryEntry(val user: AdminUser? = null, val invitation: AdminInvitation? = null,
+    val stableKey: String? = null) {
+    init { require((user == null) != (invitation == null)) }
+    val tag get() = user?.let { "user-${it.uid}" } ?: "invitation-${requireNotNull(invitation).id}"
+    val key get() = stableKey ?: tag
+}
+internal data class AdminUserPage(val rows: List<AdminDirectoryEntry>, val next: String?,
+    val actor: String = "", val grants: Set<String> = emptySet(), val nextExpiry: Long? = null,
+    val asOf: Long = System.currentTimeMillis())
 internal interface AdminUsersBackend {
-    fun page(after: String?): Task<AdminUserPage>
+    fun page(filter: UserFilter, after: String?): Task<AdminUserPage>
     fun detail(uid: String): Task<AdminUserDetail>
     fun save(user: AdminUser, grants: Set<String>): Task<Unit>
     fun rename(name: String): Task<Unit> = com.google.android.gms.tasks.Tasks.forException(UnsupportedOperationException())
@@ -24,13 +37,21 @@ internal class AdminUsersApi(private val api: AdminApi) : AdminUsersBackend {
     private fun JSONObject.user() = AdminUser(getString("uid"),
         if (isNull("name")) null else getString("name"), strings("permissions"), getString("revision"),
         if (isNull("email")) null else getString("email"))
-    override fun page(after: String?) = api.call("GET", "/api/admin/permissions" +
-        (after?.let { "?after=${Uri.encode(it)}" } ?: "")).continueWith {
+    override fun page(filter: UserFilter, after: String?) = api.call("GET", "/api/admin/users?filter=${filter.wire}" +
+        (after?.let { "&after=${Uri.encode(it)}" } ?: "")).continueWith {
         if (!it.isSuccessful) throw requireNotNull(it.exception)
         val json = it.result
-        val rows = json.getJSONArray("users")
-        AdminUserPage((0 until rows.length()).map { i -> rows.getJSONObject(i).user() },
-            if (json.isNull("next")) null else json.getString("next"))
+        val rows = json.getJSONArray("entries")
+        AdminUserPage((0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            when (row.getString("kind")) {
+                "user" -> AdminDirectoryEntry(user = row.getJSONObject("user").user(), stableKey = row.getString("key"))
+                "invitation" -> AdminDirectoryEntry(invitation = row.getJSONObject("invitation").invitation(), stableKey = row.getString("key"))
+                else -> error("Unknown directory entry")
+            }
+        }, if (json.isNull("next")) null else json.getString("next"),
+            json.getString("actor_uid"), json.strings("actor_permissions"),
+            if (json.isNull("nextExpiry")) null else json.getLong("nextExpiry"), json.getLong("asOf"))
     }
     override fun detail(uid: String) = api.call("GET", "/api/admin/permissions/${Uri.encode(uid)}").continueWith {
         if (!it.isSuccessful) throw requireNotNull(it.exception)
@@ -48,9 +69,16 @@ internal class AdminUsersApi(private val api: AdminApi) : AdminUsersBackend {
     }
 }
 
-internal class AdminUsers(private val backend: AdminUsersBackend) {
-    val listState = androidx.compose.foundation.lazy.LazyListState()
-    var rows by mutableStateOf(emptyList<AdminUser>()); private set
+internal class AdminUsers(private val backend: AdminUsersBackend,
+    private val authorityChanged: (String, Set<String>) -> Unit = { _, _ -> }) {
+    var listState = androidx.compose.foundation.lazy.LazyListState(); private set
+    val filterScroll = androidx.compose.foundation.ScrollState(0)
+    var filter by mutableStateOf(UserFilter.All); private set
+    var entries by mutableStateOf(emptyList<AdminDirectoryEntry>()); private set
+    val rows get() = entries.mapNotNull { it.user }
+    var actor by mutableStateOf(""); private set
+    var grants by mutableStateOf(emptySet<String>()); private set
+    var expiryDelay by mutableStateOf<Long?>(null); private set
     var selected by mutableStateOf<String?>(null); private set
     var detail by mutableStateOf<AdminUserDetail?>(null); private set
     var draft by mutableStateOf(emptySet<String>()); private set
@@ -65,21 +93,32 @@ internal class AdminUsers(private val backend: AdminUsersBackend) {
     val refreshing: Boolean get() = loading && !started
 
     fun start() { if (!started && !loading && error == null) loadMore() }
+    fun selectFilter(value: UserFilter) {
+        if (filter == value) return
+        filter = value; entries = emptyList(); listState = androidx.compose.foundation.lazy.LazyListState(); refresh()
+    }
     fun refresh() {
-        generation++; loading = false; rows = emptyList(); next = null; started = false
+        generation++; loading = false; next = null; started = false; expiryDelay = null
+        grants = emptySet(); authorityChanged(actor, grants)
         loadMore()
     }
     fun loadMore() {
         if (loading || (started && next == null)) return
         val request = generation
         loading = true; error = null
-        backend.page(next).addOnCompleteListener {
+        backend.page(filter, next).addOnCompleteListener {
             if (request != generation) return@addOnCompleteListener
             loading = false
             if (it.isSuccessful) {
-                rows = (rows + it.result.rows).distinctBy { row -> row.uid }
+                entries = ((if (started) entries else emptyList()) + it.result.rows).distinctBy { row -> row.key }
+                actor = it.result.actor; grants = it.result.grants
+                authorityChanged(actor, grants)
+                if (!started) expiryDelay = it.result.nextExpiry?.let { expiry ->
+                    android.os.SystemClock.elapsedRealtime() + (expiry - it.result.asOf).coerceAtLeast(0)
+                }
                 next = it.result.next; started = true
-            } else fail(it.exception)
+            } else if ((it.exception as? AdminApiException)?.status == 409) refresh()
+            else fail(it.exception)
         }
     }
     fun open(uid: String) {
@@ -150,7 +189,7 @@ internal class AdminUsers(private val backend: AdminUsersBackend) {
             if (it.isSuccessful) {
                 val updated = current.user.copy(name = name)
                 detail = current.copy(user = updated)
-                rows = rows.map { row -> if (row.uid == updated.uid) updated else row }
+                entries = entries.map { row -> if (row.user?.uid == updated.uid) row.copy(user = updated) else row }
                 nameDraft = name
             } else fail(it.exception)
         }
@@ -162,7 +201,8 @@ internal class AdminUsers(private val backend: AdminUsersBackend) {
             else -> R.string.requests_failed
         }
         if ((exception as? AdminApiException)?.status in listOf(401, 403)) {
-            rows = emptyList(); detail = null
+            entries = emptyList(); grants = emptySet(); detail = null
+            authorityChanged(actor, grants)
         }
     }
 }

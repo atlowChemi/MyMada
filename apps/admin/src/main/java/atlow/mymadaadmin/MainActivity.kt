@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         session = sessionOverride ?: AdminFirebase.session(application)
         receiveInvitation(intent)
         retainedSession = lastCustomNonConfigurationInstance === session
@@ -75,7 +76,9 @@ class MainActivity : ComponentActivity() {
             FirebaseAnalytics.getInstance(this)::logEvent
         }
         setContent {
-            MaterialTheme(typography = AppTypography, colorScheme = lightColorScheme(primary = Color(0xffbf1616))) {
+            MaterialTheme(typography = AppTypography, colorScheme = lightColorScheme(
+                primary = Color(0xffbf1616), primaryContainer = Color(0xffbf1616),
+                onPrimaryContainer = Color.White)) {
                 val login = {
                     val google = GoogleSignIn.getClient(this,
                         GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
@@ -166,7 +169,17 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     var requestStore by navigation::requests
     var userStore by navigation::users
     if (authorized && route == AdminDestination.AdminUsers && users != null && userStore == null) {
-        userStore = AdminUsers(users())
+        lateinit var owner: AdminUsers
+        owner = AdminUsers(users()) { actor, grants ->
+            if (navigation.users === owner) navigation.invitations?.authority(actor, grants)
+        }
+        userStore = owner
+    }
+    if (authorized && route == AdminDestination.AdminUsers && invitations != null && navigation.invitations == null) {
+        val owner = userStore
+        navigation.invitations = AdminInvitations(invitations()) {
+            if (navigation.users === owner) owner?.refresh()
+        }
     }
     if (authorized && route == AdminDestination.AdminCodes && requests != null && requestStore == null) {
         requestStore = ActivationRequests(requests())
@@ -185,8 +198,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_navigation")
             putString(FirebaseAnalytics.Param.ITEM_ID, "Back")
         })
-        if (navigation.invitations?.composing == true) navigation.invitations?.composing = false
-        else if (navigation.invitations != null) navigation.invitations = null
+        if (navigation.invitations?.let { it.composing || it.selected != null } == true) navigation.invitations?.close()
         else if (requestStore?.selected != null) requestStore?.closeDetail()
         else if (userStore?.selected != null) userStore?.close()
         else navigation.navigate(null)
@@ -228,15 +240,14 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         }
     } else {
         Scaffold(topBar = topBar) { padding ->
-            if (navigation.invitations != null) {
-                AdminInvitationsScreen(requireNotNull(navigation.invitations), Modifier.padding(padding), authorized)
+            if (navigation.invitations?.let { it.composing || it.selected != null } == true) {
+                AdminInvitationsScreen(requireNotNull(navigation.invitations),
+                    Modifier.padding(padding).consumeWindowInsets(padding), authorized)
             } else if (requestStore != null) {
                 ActivationRequestsScreen(requireNotNull(requestStore), Modifier.padding(padding), authorized = authorized)
             } else if (userStore != null) {
-                AdminUsersScreen(requireNotNull(userStore), Modifier.padding(padding), authorized = authorized,
-                    currentUid = currentUid, onInvitations = invitations?.let { factory ->
-                        { if (authorized) navigation.invitations = AdminInvitations(factory()) }
-                    })
+                AdminUsersScreen(requireNotNull(userStore), Modifier.padding(padding).consumeWindowInsets(padding), authorized = authorized,
+                    currentUid = currentUid, invitations = navigation.invitations)
             } else
             Box(Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 contentAlignment = Alignment.Center) {

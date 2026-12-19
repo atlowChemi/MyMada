@@ -31,12 +31,12 @@ class AdminUsersTest {
     private val names = mutableListOf<String>()
     private var fetch: ((String?) -> Task<AdminUserPage>)? = null
     private val backend = object : AdminUsersBackend {
-        override fun page(after: String?): Task<AdminUserPage> {
+        override fun page(filter: UserFilter, after: String?): Task<AdminUserPage> {
             calls += after
             fetch?.let { return it(after) }
             val start = after?.toInt() ?: 0
             return Tasks.forResult(AdminUserPage((start until minOf(start + 50, 105)).map {
-                AdminUser("$it", displayName("$it"), saved, "revision", email)
+                AdminDirectoryEntry(user = AdminUser("$it", displayName("$it"), saved, "revision", email))
             }, if (start < 100) "${start + 50}" else null))
         }
         override fun detail(uid: String) = Tasks.forResult(AdminUserDetail(
@@ -103,7 +103,7 @@ class AdminUsersTest {
         lateinit var store: AdminUsers
         compose.runOnIdle {
             store = AdminUsers(object : AdminUsersBackend {
-                override fun page(after: String?): Task<AdminUserPage> =
+                override fun page(filter: UserFilter, after: String?): Task<AdminUserPage> =
                     TaskCompletionSource<AdminUserPage>().also { pending += it }.task
                 override fun detail(uid: String) = Tasks.forResult(AdminUserDetail(
                     AdminUser(uid, null, setOf("codes:view"), "revision"), uid, grants))
@@ -111,11 +111,11 @@ class AdminUsersTest {
             })
             store.refresh()
             store.refresh()
-            pending[1].setResult(AdminUserPage(listOf(AdminUser("new", null, emptySet(), "")), null))
+            pending[1].setResult(AdminUserPage(listOf(AdminDirectoryEntry(user = AdminUser("new", null, emptySet(), ""))), null))
         }
         compose.waitUntil { store.rows.singleOrNull()?.uid == "new" }
         compose.runOnIdle {
-            pending[0].setResult(AdminUserPage(listOf(AdminUser("old", null, emptySet(), "")), null))
+            pending[0].setResult(AdminUserPage(listOf(AdminDirectoryEntry(user = AdminUser("old", null, emptySet(), ""))), null))
             store.open("self")
         }
         compose.waitUntil { store.detail != null }
@@ -151,11 +151,11 @@ class AdminUsersTest {
             .assertCountEquals(1)
         compose.runOnIdle {
             assertNull(calls.last())
-            append.setResult(AdminUserPage(listOf(AdminUser("stale", null, emptySet(), "")), null))
+            append.setResult(AdminUserPage(listOf(AdminDirectoryEntry(user = AdminUser("stale", null, emptySet(), ""))), null))
         }
         compose.onNodeWithTag("user-stale").assertDoesNotExist()
         compose.runOnIdle {
-            first.setResult(AdminUserPage(listOf(AdminUser("fresh", "Fresh", emptySet(), "")), null))
+            first.setResult(AdminUserPage(listOf(AdminDirectoryEntry(user = AdminUser("fresh", "Fresh", emptySet(), ""))), null))
         }
         compose.onNodeWithTag("user-fresh").assertIsDisplayed()
         compose.onNodeWithTag("user-0").assertDoesNotExist()
@@ -170,7 +170,7 @@ class AdminUsersTest {
         pullDown()
         compose.onNodeWithText(compose.activity.getString(R.string.requests_failed)).assertIsDisplayed()
         compose.runOnIdle {
-            fetch = { Tasks.forResult(AdminUserPage(listOf(AdminUser("recovered", null, emptySet(), "")), null)) }
+            fetch = { Tasks.forResult(AdminUserPage(listOf(AdminDirectoryEntry(user = AdminUser("recovered", null, emptySet(), ""))), null)) }
         }
         pullDown()
         compose.onNodeWithTag("user-recovered").assertIsDisplayed()
@@ -291,7 +291,7 @@ class AdminUsersTest {
         displayName = { "Same name" }
         fetch = {
             Tasks.forResult(AdminUserPage(listOf("a", "other").map {
-                AdminUser(it, displayName(it), saved, "revision", email)
+                AdminDirectoryEntry(user = AdminUser(it, displayName(it), saved, "revision", email))
             }, null))
         }
         compose.onNodeWithTag("AdminUsers").performClick()

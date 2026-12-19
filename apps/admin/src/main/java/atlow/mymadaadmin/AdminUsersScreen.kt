@@ -4,18 +4,26 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 internal val permissionLabels = listOf(
     "chat:view" to R.string.permission_chat_view,
@@ -33,19 +41,34 @@ internal val permissionLabels = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, authorized: Boolean = true,
-    currentUid: String? = null, onInvitations: (() -> Unit)? = null) {
+    currentUid: String? = null, invitations: AdminInvitations? = null) {
     val scroll = store.listState
     LaunchedEffect(store, authorized) {
         if (authorized) store.start()
     }
-    Column(modifier.fillMaxSize().testTag("users-screen").padding(16.dp)) {
+    LaunchedEffect(store.expiryDelay, authorized) {
+        if (authorized) store.expiryDelay?.let {
+            kotlinx.coroutines.delay((it - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
+            store.refresh()
+        }
+    }
+    Column(modifier.fillMaxSize().safeDrawingPadding().imePadding().testTag("users-screen").padding(16.dp)) {
         store.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         if (store.selected == null) {
-            onInvitations?.let {
-                TextButton(onClick = it, enabled = authorized, modifier = Modifier.testTag("open-invitations")) {
-                    Text(stringResource(R.string.invites_title))
+            Row(Modifier.fillMaxWidth().horizontalScroll(store.filterScroll),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                UserFilter.entries.forEach { filter ->
+                    FilterChip(selected = store.filter == filter, onClick = { store.selectFilter(filter) },
+                        enabled = authorized, label = { Text(stringResource(filter.label)) },
+                        modifier = Modifier.testTag("users-filter-${filter.wire}"))
                 }
             }
+            invitations?.notice?.let { Text(stringResource(it), Modifier.testTag("invitation-notice")) }
+            if (!store.loading && invitations != null && !invitations.canInvite)
+                Text(stringResource(R.string.invites_need_permission))
+            var actionHeight by remember { mutableIntStateOf(0) }
+            val bottomSpace = if (invitations == null) 0.dp
+                else with(LocalDensity.current) { actionHeight.toDp() } + 16.dp
             val refreshLabel = stringResource(R.string.requests_refresh)
             PullToRefreshBox(isRefreshing = store.refreshing,
                 onRefresh = { if (authorized) store.refresh() },
@@ -55,11 +78,19 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                         store.refresh()
                         true
                     })
-                }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(store.rows, key = { it.uid }) { user ->
-                        Card(Modifier.fillMaxWidth().testTag("user-${user.uid}").clickable(enabled = authorized) { store.open(user.uid) }) {
+                }, contentPadding = PaddingValues(bottom = bottomSpace),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(store.entries, key = { it.key }) { entry ->
+                        Card(Modifier.fillMaxWidth().testTag(entry.tag).clickable(enabled = authorized) {
+                            entry.user?.let { store.open(it.uid) }
+                            entry.invitation?.let { invitations?.open(it.id) }
+                        }) {
                             Column(Modifier.padding(16.dp)) {
-                                AdminUserIdentity(user, currentUid, MaterialTheme.typography.titleMedium)
+                                entry.user?.let {
+                                    AdminUserIdentity(it, currentUid, MaterialTheme.typography.titleMedium)
+                                    UserCategoryBadge(UserFilter.Users)
+                                }
+                                entry.invitation?.let { InvitationSummary(it) }
                             }
                         }
                     }
@@ -68,10 +99,21 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                         else if (store.error != null) TextButton(onClick = store::loadMore, enabled = authorized) {
                             Text(stringResource(R.string.users_retry))
                         } else {
-                            if (!store.loading && store.rows.isEmpty()) Text(stringResource(R.string.users_empty))
-                            LaunchedEffect(store.rows.size, authorized) { if (authorized) store.loadMore() }
+                            if (!store.loading && store.entries.isEmpty()) Text(stringResource(R.string.users_empty))
+                            LaunchedEffect(store.entries.size, authorized) { if (authorized) store.loadMore() }
                         }
                     }
+                }
+                invitations?.let {
+                    val canInvite = authorized && it.canInvite && !it.saving
+                    ExtendedFloatingActionButton(
+                        onClick = { if (canInvite) it.compose() },
+                        icon = { Icon(painterResource(R.drawable.ic_invitation_add), contentDescription = null) },
+                        text = { Text(stringResource(R.string.invites_new)) },
+                        containerColor = if (canInvite) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = if (canInvite) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.BottomEnd).onSizeChanged { actionHeight = it.height }
+                            .testTag("invitation-new").semantics { if (!canInvite) disabled() })
                 }
             }
         } else {
@@ -123,6 +165,24 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                 }
             }
         }
+    }
+}
+
+internal fun userCategoryColors(filter: UserFilter): Pair<Color, Color> = when (filter) {
+    UserFilter.Users -> Color(0xFFDBEAFE) to Color(0xFF1E3A8A)
+    UserFilter.Pending -> Color(0xFFFEF3C7) to Color(0xFF78350F)
+    UserFilter.Accepted -> Color(0xFFDCFCE7) to Color(0xFF14532D)
+    UserFilter.Revoked -> Color(0xFFFEE2E2) to Color(0xFF7F1D1D)
+    else -> Color(0xFFF3F4F6) to Color(0xFF374151)
+}
+
+@Composable
+internal fun UserCategoryBadge(filter: UserFilter) {
+    val (background, foreground) = userCategoryColors(filter)
+    Surface(color = background, contentColor = foreground, shape = RoundedCornerShape(50),
+        modifier = Modifier.padding(vertical = 4.dp).testTag("user-category-${filter.wire}")) {
+        Text(stringResource(filter.label), Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelMedium)
     }
 }
 

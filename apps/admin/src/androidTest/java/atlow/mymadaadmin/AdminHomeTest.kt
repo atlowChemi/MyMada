@@ -42,7 +42,7 @@ class AdminHomeTest {
             MainActivity.requestsOverride = { RequestsFixture() }
             MainActivity.usersOverride = {
                 object : AdminUsersBackend {
-                    override fun page(after: String?) = com.google.android.gms.tasks.Tasks.forResult(AdminUserPage(emptyList(), null))
+                    override fun page(filter: UserFilter, after: String?) = com.google.android.gms.tasks.Tasks.forResult(AdminUserPage(emptyList(), null))
                     override fun detail(uid: String) = com.google.android.gms.tasks.Tasks.forException<AdminUserDetail>(AdminApiException(404))
                     override fun save(user: AdminUser, grants: Set<String>) = com.google.android.gms.tasks.Tasks.forException<Unit>(AdminApiException(403))
                 }
