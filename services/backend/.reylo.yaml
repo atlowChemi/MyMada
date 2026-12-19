@@ -13,3 +13,4 @@ migrate:
       - chat_room_rows
       - chat_message_rows
       - admin_request_revision
+      - admin_chat_revision
