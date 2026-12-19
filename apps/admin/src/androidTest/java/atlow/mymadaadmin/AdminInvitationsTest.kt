@@ -121,15 +121,17 @@ class AdminInvitationsTest {
                 }
                 image.recycle()
             }
-            compose.onNodeWithTag("user-badge-a").assertIsDisplayed()
-            compose.onNodeWithTag("user-category-users").assertIsDisplayed()
-            compose.onNodeWithTag("user-email-a").assertTextContains("contact@example.test", substring = true)
-            compose.onNodeWithTag("user-id-a").assertTextEquals("a")
+            // The clickable list card merges its identity/status descendants.
+            // Inspect the actual child nodes, as the identity list tests do.
+            compose.onNodeWithTag("user-badge-a", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithTag("user-category-users", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithTag("user-email-a", useUnmergedTree = true).assertTextContains("contact@example.test", substring = true)
+            compose.onNodeWithTag("user-id-a", useUnmergedTree = true).assertTextEquals("a")
             for ((index, filter) in UserFilter.entries.filter { it != UserFilter.All }.withIndex()) {
                 compose.onNodeWithTag("users-list").performScrollToIndex(index)
                 val tag = if (filter == UserFilter.Users) "user-a" else "invitation-${filter.wire}"
                 val card = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
-                val badge = compose.onNodeWithTag("user-category-${filter.wire}").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                val badge = compose.onNodeWithTag("user-category-${filter.wire}", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
                 compose.onNode(hasText(context.getString(filter.label)) and
                     hasAnyAncestor(hasTestTag("user-category-${filter.wire}")), useUnmergedTree = true).assertExists()
                 assertTrue("Badge wraps within card", badge.left >= card.left && badge.right <= card.right)
