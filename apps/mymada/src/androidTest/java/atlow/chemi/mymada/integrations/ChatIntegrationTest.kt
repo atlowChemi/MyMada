@@ -32,6 +32,32 @@ class ChatIntegrationTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private fun main(block: () -> Unit) { instrumentation.runOnMainSync(block); instrumentation.waitForIdleSync() }
+    @Test fun cachedHistoryDoesNotWaitForTheReplicaWorkerAndNeverCrossesIdentities() {
+        val file = File.createTempFile("chat-cache-", ".db", context.cacheDir).apply { delete() }
+        val schema = org.json.JSONObject(context.assets.open("sync-schema.json").bufferedReader().use { it.readText() })
+        val prior = ChatSync.cached
+        val uid = "cached-fixture"
+        val held = TaskCompletionSource<ChatSync.Snapshot>()
+        try {
+            dev.mymada.syncular.SyncReplica(file, schema, "cached-chat",
+                org.json.JSONObject().put("baseUrl", "http://127.0.0.1:9"), { null }, {}).use { replica ->
+                ChatSync.enqueue(replica, listOf(ChatSync.command(uid, "send", "Cached history")))
+                val captured = ChatSync.capture(uid, replica)
+                val initial = ChatSync.initial(uid) { error("A busy replica must not block cached history") }
+                assertTrue(initial.isSuccessful)
+                assertSame(captured, initial.result)
+                assertEquals("Cached history", initial.result.messages.single().text)
+                assertSame(held.task, ChatSync.initial("another-installation") { held.task })
+                assertFalse(held.task.isComplete)
+                ChatSync.cached = null // A fresh process reads SQLite instead of inventing empty history.
+                assertSame(held.task, ChatSync.initial(uid) { held.task })
+            }
+        } finally {
+            ChatSync.cached = prior
+            file.delete(); File(file.path + "-wal").delete(); File(file.path + "-shm").delete()
+        }
+    }
+
     @Test fun startupPreparationQueuesClaimBeforeChatAndRetainsItAcrossReopen() {
         val app = context.applicationContext as Application
         val uid = "startup-fixture-${java.util.UUID.randomUUID()}"

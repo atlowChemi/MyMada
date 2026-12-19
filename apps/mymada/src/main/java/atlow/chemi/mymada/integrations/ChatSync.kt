@@ -4,6 +4,7 @@ import android.app.Application
 import atlow.chemi.mymada.sync.AppSync
 import atlow.chemi.mymada.sync.ReplicaSpec
 import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.Tasks
 import dev.mymada.syncular.SyncReplica
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,7 +17,24 @@ internal object ChatSync {
             .put(JSONObject().put("room_id", "installation:$uid"))
     }
 
-    fun start(app: Application) = AppSync.start(app, spec.name).addOnSuccessListener { DeviceRegistration.retry(app) }
+    @Volatile internal var cached: Pair<String, Snapshot>? = null
+
+    fun start(app: Application) = AppSync.start(app, spec.name) {
+        AppSync.local(app, spec.name) { uid, replica ->
+            capture(uid, replica)
+            uid
+        }
+    }.addOnSuccessListener { DeviceRegistration.retry(app) }
+
+    fun initial(uid: String, load: () -> Task<Snapshot>): Task<Snapshot> =
+        cached?.takeIf { it.first == uid }?.let { Tasks.forResult(it.second) } ?: load()
+
+    fun capture(uid: String, replica: SyncReplica): Snapshot {
+        val rejected = failedCommands(replica)
+        return snapshot(uid, rows(replica, "chat_room_rows"), rows(replica, "chat_message_rows"),
+            rows(replica, "chat_commands") + rejected, rejected.map { it.getString("id") }.toSet())
+            .also { cached = uid to it }
+    }
 
     private fun initialize(app: Application, uid: String, replica: SyncReplica): Boolean {
         val preferences = app.getSharedPreferences("ChatInitialization", 0)
@@ -118,19 +136,19 @@ internal class SyncChatBackend(private val app: Application) : ChatBackend {
     private val order = app.getSharedPreferences("ChatPendingOrder", 0)
     private var initial: Pair<String, ChatSync.Snapshot>? = null
     override fun identity(): Task<String> = AppSync.start(app, ChatSync.spec.name) {
-        AppSync.local(app, ChatSync.spec.name) { uid, replica ->
-            // Capture cached history in the identity task, before start schedules network work.
-            initial = uid to snapshot(uid, replica)
-            uid
+        InstallationIdentity.user(app).onSuccessTask { user ->
+            // A network round on this replica must not hold already-loaded history hostage.
+            ChatSync.initial(user.uid) {
+                AppSync.local(app, ChatSync.spec.name) { uid, replica ->
+                    check(uid == user.uid)
+                    ChatSync.capture(uid, replica)
+                }
+            }.onSuccessTask { snapshot ->
+                initial = user.uid to snapshot
+                Tasks.forResult(user.uid)
+            }
         }
     }.addOnSuccessListener { DeviceRegistration.retry(app) }
-
-    private fun snapshot(uid: String, replica: SyncReplica): ChatSync.Snapshot {
-        val rejected = ChatSync.failedCommands(replica)
-        return ChatSync.snapshot(uid, ChatSync.rows(replica, "chat_room_rows"),
-            ChatSync.rows(replica, "chat_message_rows"), ChatSync.rows(replica, "chat_commands") + rejected,
-            rejected.map { it.getString("id") }.toSet())
-    }
 
     override fun listen(identity: String, changed: (String, Any?) -> Unit, failed: () -> Unit): () -> Unit {
         var closed = false
@@ -160,7 +178,7 @@ internal class SyncChatBackend(private val app: Application) : ChatBackend {
         fun read() {
             AppSync.local(app, ChatSync.spec.name) { uid, replica ->
                 check(uid == identity)
-                snapshot(uid, replica)
+                ChatSync.capture(uid, replica)
             }.addOnSuccessListener(::display).addOnFailureListener { if (!closed) failed() }
         }
         val observer = AppSync.observe(ChatSync.spec.name, ::read)
