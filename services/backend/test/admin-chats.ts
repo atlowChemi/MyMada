@@ -12,7 +12,7 @@ import {
   unitId,
   type RequestFrame,
 } from '@syncular/core';
-import { schema } from '../src/schema.ts';
+import { adminChatSchema as schema } from '../src/schema.ts';
 import { adminChatPartition } from '../src/admin/chat-sync.ts';
 
 export async function testAdminChats(

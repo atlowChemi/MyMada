@@ -11,7 +11,7 @@ import {
   registrationDigest,
   unitId,
 } from '@syncular/core';
-import { schema } from '../src/schema.ts';
+import { requestSchema as schema } from '../src/schema.ts';
 import { adminRequestPartition } from '../src/admin/request-sync.ts';
 
 export async function testAdminRequests(

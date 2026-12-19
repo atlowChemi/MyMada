@@ -18,6 +18,13 @@ import { activation } from './activation.ts';
 import { deliverPending } from './delivery.ts';
 import type { ApiBindings } from './http.ts';
 import { chat } from './chat.ts';
+import { dictionary } from './dictionary.ts';
+import {
+  dictionaryPartition,
+  dictionaryValidators,
+  dictionaryReactions,
+  drainDictionarySync,
+} from './dictionary-sync.ts';
 import { deliverChatNotifications } from './chat-delivery.ts';
 import { chatPartition, chatValidators, chatReactions, drainChatSync } from './chat-sync.ts';
 import { adminRequestPartition, publishAdminRequestRevision } from './admin/request-sync.ts';
@@ -43,10 +50,11 @@ const config = (env: Env, storage: D1ServerStorage) => ({
   storage,
   segments: new R2SegmentStore(env.SEGMENTS),
   resolveScopes: resolveScopes(env),
-  validators: { ...accessValidators, ...chatValidators },
+  validators: { ...accessValidators, ...chatValidators, ...dictionaryValidators },
   reactionPlanner: async (input: Parameters<typeof accessReactions>[0]) => [
     ...(await accessReactions(input)),
     ...(await chatReactions(input)),
+    ...(await dictionaryReactions(input)),
   ],
 });
 
@@ -74,10 +82,20 @@ export class Coordinator {
       await notifier.refreshScopes(chatPartition);
       await notifier.refreshScopes(adminRequestPartition);
       await notifier.refreshScopes(adminChatPartition);
+      await notifier.refreshScopes(dictionaryPartition);
     };
   }
   async fetch(request: Request) {
     await this.refresh();
+    if (new URL(request.url).pathname === '/_internal/dictionary-drain') {
+      await this.host.serialized((contextFor) =>
+        drainDictionarySync(
+          this.env,
+          contextFor({ partition: dictionaryPartition, actorId: 'dictionary-publisher' }),
+        ),
+      );
+      return new Response(null, { status: 204 });
+    }
     if (new URL(request.url).pathname === '/_internal/chat-drain') {
       await this.host.serialized((contextFor) =>
         drainChatSync(
@@ -157,6 +175,13 @@ const syncHandler = (partition: string) =>
 const sync = syncHandler('synthetic-v1');
 const accessSync = syncHandler(accessPartition);
 const chatSync = syncHandler(chatPartition);
+const dictionarySync = syncHandler(dictionaryPartition);
+const wakeDictionarySync = async (env: Env) => {
+  const result = await env.COORDINATOR.get(env.COORDINATOR.idFromName(dictionaryPartition)).fetch(
+    'https://coordinator/_internal/dictionary-drain',
+  );
+  if (!result.ok) throw new Error('Dictionary sync maintenance failed');
+};
 const wakeChatSync = async (env: Env) => {
   const result = await env.COORDINATOR.get(env.COORDINATOR.idFromName(chatPartition)).fetch(
     'https://coordinator/_internal/chat-drain',
@@ -182,6 +207,11 @@ const wakeAccessSync = async (env: Env) => {
 };
 
 const app = new Hono<{ Bindings: Env }>();
+app.all('/dictionary/*', (c) => {
+  const url = new URL(c.req.url);
+  url.pathname = url.pathname.slice('/dictionary'.length);
+  return dictionarySync(new Request(url, c.req.raw), c.env, c.executionCtx);
+});
 app.all('/chat/*', (c) => {
   const url = new URL(c.req.url);
   url.pathname = url.pathname.slice('/chat'.length);
@@ -245,6 +275,7 @@ app.route('/api/profile', profile);
 app.route('/api/devices', devices);
 app.route('/api/dispatch', dispatch);
 app.route('/api/chat', chat);
+app.route('/api/dictionary', dictionary);
 app.all('/api/*', (context) => context.json({ error: 'not_found' }, 404));
 app.get('/activate', (c) => {
   c.header('Cache-Control', 'no-store');
@@ -267,6 +298,14 @@ app.all('*', (context) => sync(context.req.raw, context.env, context.executionCt
 export default {
   fetch: async (request: Request, env: Env, ctx: ExecutionContext) => {
     const response = await app.fetch(request, env, ctx);
+    if (
+      request.method === 'POST' &&
+      response.ok &&
+      ['/dictionary/', '/api/dictionary/'].some((prefix) =>
+        new URL(request.url).pathname.startsWith(prefix),
+      )
+    )
+      ctx.waitUntil(wakeDictionarySync(env));
     if (request.method === 'POST' && response.ok) ctx.waitUntil(wakeAccessSync(env));
     if (
       request.method === 'POST' &&
@@ -286,5 +325,6 @@ export default {
     ctx.waitUntil(deliverPending(env));
     ctx.waitUntil(wakeAccessSync(env));
     ctx.waitUntil(wakeChatSync(env));
+    ctx.waitUntil(wakeDictionarySync(env));
   },
 };

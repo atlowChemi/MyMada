@@ -13,9 +13,10 @@ pnpm backend:test
 pnpm --filter @mymada/backend dev
 ```
 
-`check` runs Oxfmt and `oxlint --type-aware --type-check`, with pinned
+`check` validates migrations, prepares the local analysis schema, then runs Oxfmt
+and `oxlint --type-aware --type-check`, with pinned
 **tsrs 7.1.0** as Oxlint's type-aware backend. The lint command sets
-`TSRS_LINT_RUN_EXTERNAL_CODE=1` so configured content mappers can run under Oxlint.
+`TSRS_LINT_RUN_EXTERNAL_CODE=1` so Reylo's configured SQL content mapper runs under Oxlint.
 `pnpm --filter @mymada/backend format`
 applies formatting. All maintained backend TypeScript (source, tests, scripts and
 configuration) is included. `test` builds with **cf 1.0.0**
@@ -79,7 +80,31 @@ migration rather than reordering or renaming already-deployed history.
 Syncular continues to own `sync_*` and the materialized replica tables declared in
 `src/schema.ts`; `.reylo.yaml` excludes those objects. Application source tables
 and their outbox triggers remain in Reylo. Update the exclusion list when adding a
-Syncular-owned table. Ordinary query conversion follows separately.
+Syncular-owned table.
+
+### Typed application queries
+
+New dictionary queries live in `src/queries/dictionary/*.sql`, imported directly
+through Reylo. Use named parameters; nullable comparison parameters need
+`::nullable(text)` at each occurrence. Application query migration is incremental.
+
+`migrations:prepare` applies the locked history only to the disposable analysis
+database. Check/build/dev/deploy scripts run it before SQL analysis; it does not
+apply D1 migrations. After changing branches, use `migrations:dev` to reconcile
+that disposable database if its history differs.
+
+Vite loads SQL through `reylo/vite`; Node scripts/tests that import the server
+schema use `node --import reylo/register` (already included in package scripts).
+For focused backend tests, prepare/build first, then use:
+
+```sh
+pnpm build
+node --import reylo/register --test test/dictionary-migration.test.ts test/sync.test.ts
+```
+
+Dictionary writes use Reylo's `batch` with bound queries, which calls D1's atomic
+batch once. Keep grant/version checks, mutations and receipt completion in that
+same batch; separate `.run()` calls would lose the transaction guarantee.
 
 ## Identity and data contract
 
@@ -142,6 +167,67 @@ Versioned SQL migrations run before production deployment.
 administrative grants with `Cache-Control: no-store`. No administrative grants
 (including a dispatch-only volunteer) returns 403; missing authentication returns 401. This is a login gate, not authorization for subsequent operations: each
 privileged endpoint still checks its own live grants.
+
+### Dictionary
+
+`GET /api/dictionary/terms` is unauthenticated and returns only published
+`id`, `name`, `definition`, `current_revision_id`. Pages contain up to 100 rows;
+pass the returned `next` as `after` until null. Pagination is live, not a snapshot.
+
+Authenticated `/api/dictionary/pending[?term_id=…]` returns only the caller's
+pending proposals (100-row `after`/`next` pagination). Reopen those whole-term
+values when present. `POST /api/dictionary/commands` accepts:
+
+- Save: `{id, kind:"save", term_id:null|string, suggestion_id:null|UUID, name, definition}`.
+  `id` is a fresh UUIDv4 per save. Existing-term saves replace the one pending
+  proposal for that owner/term; pass its `suggestion_id` when editing it so a
+  moderation race returns `suggestion_conflict` instead of starting a new proposal.
+  New-term names are not unique; independent saves without a suggestion ID create
+  independent proposals. No user-editor base revision is required.
+- Approve: `{id, kind:"approve", suggestion_id, suggestion_version, current_revision_id}`.
+  Copy **both** reviewed versions from `/api/dictionary/review`; explicit null
+  `current_revision_id` is required for a new term. The backend atomically checks
+  both, creates an immutable whole-term snapshot, updates publication, approves
+  the selection and rejects every other pending proposal for that term as
+  `superseded`, with the same resolution revision and server decision actor/time.
+- Reject: `{id, kind:"reject", suggestion_id, suggestion_version}`. Records actor/time
+  and reason `rejected`, with no publication or resolution revision.
+
+`dictionary:view` permits `/review` and `/revisions/:term` (50-row `after`/`next`
+pages). Decisions require both `dictionary:view` and `dictionary:approve`, checked
+inside the mutation transaction. `20261219205438_dictionary.sql` backfills these two grants once for
+existing active administrators holding all five legacy bootstrap scopes:
+`codes:view`, `codes:approve`, `admin_permissions:view`, `admin_permissions:add`,
+`admin_permissions:delete` (the same criterion used by the chat migration).
+It preserves other grants, records before/after permission audits with actor
+`migration:0013-dictionary`, and updates only affected permission revisions.
+Recorded backfills cannot restore later revocations. Future users and administrator
+provisioning require explicit dictionary permission selection.
+
+Command receipts are `{id,result,suggestion_id,revision_id}`. HTTP 200 means a
+receipt, not necessarily acceptance: inspect `result` (`accepted`, `forbidden`,
+`rate_limited`, `term_not_found`, `suggestion_conflict`, `revision_conflict`).
+Retry identical commands with the same ID; changed payload/actor returns 409.
+Business rejections are permanent receipts too: rereview/correct and use a new ID.
+Names are trimmed nonempty text up to 200 UTF-16 units; definitions up to 4000
+(multiline allowed). Unknown fields, control characters and invalid types are
+rejected; HTTP bodies are capped at 8 KiB. Commands are limited to 30 per UID/minute.
+
+Schema v6 adds `/dictionary/{sync,realtime,segments/...}` in partition
+`dictionary-v1`; v2/v3/v4/v5 remain served unchanged. The existing schema generator
+can emit v6 when a native client adopts it. `dictionary_commands` carries the same
+command fields plus authenticated `owner_id` and a server-owned JSON `result`
+receipt. Immutable queued commands run through the HTTP command authority.
+Read-only `dictionary_pending_rows` uses the private owner scope and removes
+decided rows; `dictionary_term_rows` uses `public_scope:"published"`. That sync
+transport requires silent authentication; unauthenticated readers use `/terms`.
+The outbox republishes current authority on POST/cron and cannot resurrect old
+pending snapshots. Clients must finish paginated bootstrap before treating a pull
+as complete; v6 has six owner-scoped tables.
+
+Historical published snapshots may have null `approved_by`; new approvals cannot.
+Legacy pending proposals require manual selection before any future import.
+No dictionary importer or automatic approval of legacy data is provided.
 
 ### Admin invitations
 
@@ -435,7 +521,7 @@ No production import or Firebase rule change is part of this code.
 ## Native offline consumers
 
 `src/schema.ts` is the wire schema. After changing it, run
-`pnpm --filter @mymada/backend exec node scripts/client-schema.ts --write`;
+`pnpm --filter @mymada/backend exec node --import reylo/register scripts/client-schema.ts --write`;
 `backend:check` verifies the Android asset against its explicitly supported
 schema version; an unsupported version or mismatched shape fails. `--write`
 always emits the newest schema. Remove an older schema window only after its

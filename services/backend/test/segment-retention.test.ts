@@ -243,7 +243,7 @@ await test('production deployment always reconciles before cf, forwarding deploy
   const pkg = JSON.parse(await readFile(`${import.meta.dirname}/../package.json`, 'utf8'));
   assert.equal(
     pkg.scripts['deploy:production'],
-    'node scripts/segment-retention.ts --mode production && cf deploy --mode production',
+    'pnpm migrations:prepare && node scripts/segment-retention.ts --mode production && cf deploy --mode production',
   );
   const workflow = await readFile(
     `${import.meta.dirname}/../../../.github/workflows/backend.yml`,

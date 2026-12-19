@@ -1,0 +1,226 @@
+import { Hono } from 'hono';
+import { batch } from 'reylo';
+import { authenticatedRoutes, fail, object, text, uuid, type ApiEnv } from './http.ts';
+import { requireGrant } from './access.ts';
+import { chatHash } from './chat.ts';
+import ensureUser from './queries/dictionary/ensure-user.sql';
+import getReceipt from './queries/dictionary/receipt.sql';
+import saveOperation from './queries/dictionary/save-operation.sql';
+import saveSuggestion from './queries/dictionary/save-suggestion.sql';
+import moderateOperation from './queries/dictionary/moderate-operation.sql';
+import publishRevision from './queries/dictionary/publish-revision.sql';
+import publishTerm from './queries/dictionary/publish-term.sql';
+import supersedeSuggestions from './queries/dictionary/supersede-suggestions.sql';
+import resolveSuggestion from './queries/dictionary/resolve-suggestion.sql';
+import completeOperation from './queries/dictionary/complete-operation.sql';
+import listTerms from './queries/dictionary/list-terms.sql';
+import listPending from './queries/dictionary/list-pending.sql';
+import listReview from './queries/dictionary/list-review.sql';
+import listRevisions from './queries/dictionary/list-revisions.sql';
+
+export type DictionaryCommand = {
+  id: string;
+  kind: 'save' | 'approve' | 'reject';
+  suggestion_id: string | null;
+  term_id: string | null;
+  name: string | null;
+  definition: string | null;
+  suggestion_version: string | null;
+  current_revision_id: string | null;
+};
+
+export function dictionaryCommand(input: unknown): DictionaryCommand {
+  const row = object(input, [
+    'id',
+    'kind',
+    'suggestion_id',
+    'term_id',
+    'name',
+    'definition',
+    'suggestion_version',
+    'current_revision_id',
+  ]);
+  const id = text(row.id, 36);
+  if (!uuid.test(id)) fail(400, 'invalid_id');
+  if (!['save', 'approve', 'reject'].includes(String(row.kind))) fail(400, 'invalid_kind');
+  const kind = row.kind as DictionaryCommand['kind'];
+  const optional = (key: string, max: number) => (row[key] == null ? null : text(row[key], max));
+  const suggestion_id = optional('suggestion_id', 36);
+  if (suggestion_id !== null && !uuid.test(suggestion_id)) fail(400, 'invalid_id');
+  if (kind === 'save') {
+    if (row.suggestion_version != null || row.current_revision_id != null)
+      fail(400, 'invalid_payload');
+    return {
+      id,
+      kind,
+      suggestion_id,
+      term_id: optional('term_id', 200),
+      name: text(row.name, 200),
+      definition: text(row.definition, 4000, { multiline: true }),
+      suggestion_version: null,
+      current_revision_id: null,
+    };
+  }
+  if (!suggestion_id || row.name != null || row.definition != null || row.term_id != null)
+    fail(400, 'invalid_payload');
+  const suggestion_version = text(row.suggestion_version, 36);
+  if (!uuid.test(suggestion_version)) fail(400, 'invalid_revision');
+  if (kind === 'reject' && row.current_revision_id != null) fail(400, 'invalid_payload');
+  // Explicit null means the administrator reviewed a new-term proposal.
+  if (kind === 'approve' && !Object.hasOwn(row, 'current_revision_id'))
+    fail(400, 'reviewed_revision_required');
+  return {
+    id,
+    kind,
+    suggestion_id,
+    term_id: null,
+    name: null,
+    definition: null,
+    suggestion_version,
+    current_revision_id: optional('current_revision_id', 200),
+  };
+}
+
+type Receipt = NonNullable<Awaited<ReturnType<typeof getReceipt.run>>>;
+
+/** The reviewed versions, grants, receipt and every mutation share one D1 transaction. */
+export async function applyDictionaryCommand(db: D1Database, uid: string, input: unknown) {
+  const command = dictionaryCommand(input);
+  const { id, kind } = command;
+  const hash = await chatHash(JSON.stringify(command));
+  await ensureUser.run(db, { uid });
+  const receipt = () => getReceipt.run(db, { id });
+  const response = (row: Receipt) => {
+    if (row.actor_uid !== uid || row.input_hash !== hash) fail(409, 'operation_conflict');
+    return {
+      id,
+      result: row.result,
+      suggestion_id: row.suggestion_id,
+      revision_id: row.revision_id,
+    };
+  };
+  const previous = await receipt();
+  if (previous) return response(previous);
+  const now = Date.now();
+  const identity = { id, uid, hash };
+  const statements: Parameters<typeof batch>[1][number][] = [];
+  if (kind === 'save') {
+    statements.push(
+      saveOperation.bindParams({
+        ...identity,
+        now,
+        cutoff: now - 60_000,
+        term_id: command.term_id,
+        suggestion_id: command.suggestion_id,
+      }),
+    );
+    statements.push(
+      saveSuggestion.bindParams({
+        ...identity,
+        now,
+        term_id: command.term_id,
+        name: command.name!,
+        definition: command.definition!,
+      }),
+    );
+  } else {
+    statements.push(
+      moderateOperation.bindParams({
+        ...identity,
+        now,
+        cutoff: now - 60_000,
+        kind,
+        suggestion_id: command.suggestion_id!,
+        suggestion_version: command.suggestion_version!,
+        current_revision_id: command.current_revision_id,
+      }),
+    );
+    if (kind === 'approve') {
+      statements.push(
+        publishRevision.bindParams({ ...identity, now, suggestion_id: command.suggestion_id! }),
+        publishTerm.bindParams(identity),
+        supersedeSuggestions.bindParams({
+          ...identity,
+          now,
+          suggestion_id: command.suggestion_id!,
+        }),
+      );
+    }
+    statements.push(
+      resolveSuggestion.bindParams({
+        ...identity,
+        now,
+        suggestion_id: command.suggestion_id!,
+        status: kind === 'approve' ? 'approved' : 'rejected',
+        revision_id: kind === 'approve' ? id : null,
+        reason: kind === 'approve' ? 'approved' : 'rejected',
+      }),
+    );
+  }
+  statements.push(
+    completeOperation.bindParams({ ...identity, revision_id: kind === 'approve' ? id : null }),
+  );
+  await batch(db, statements);
+  return response((await receipt())!);
+}
+
+export const dictionary = new Hono<ApiEnv>();
+dictionary.get('/terms', async (c) => {
+  const after = c.req.query('after') ?? '';
+  if (after.length > 200) fail(400, 'invalid_cursor');
+  const results = await listTerms.run(c.env.DB, { after });
+  return c.json({
+    terms: results.slice(0, 100),
+    next: results.length > 100 ? results[99]!.id : null,
+  });
+});
+
+const privateRoutes = authenticatedRoutes();
+privateRoutes.use('*', async (c, next) => {
+  c.header('Cache-Control', 'no-store');
+  await next();
+});
+privateRoutes.post('/commands', async (c) =>
+  c.json(await applyDictionaryCommand(c.env.DB, c.get('uid'), await c.req.json())),
+);
+privateRoutes.get('/pending', async (c) => {
+  const after = c.req.query('after') ?? '';
+  if (after.length > 36) fail(400, 'invalid_cursor');
+  const term = c.req.query('term_id');
+  if (term !== undefined) text(term, 200);
+  const results = await listPending.run(c.env.DB, {
+    uid: c.get('uid'),
+    after,
+    term_id: term ?? null,
+  });
+  return c.json({
+    suggestions: results.slice(0, 100),
+    next: results.length > 100 ? results[99]!.id : null,
+  });
+});
+privateRoutes.get('/review', async (c) => {
+  const uid = c.get('uid');
+  await requireGrant(c.env.DB, uid, 'dictionary:view');
+  const after = c.req.query('after') ?? '';
+  if (after.length > 36) fail(400, 'invalid_cursor');
+  const results = await listReview.run(c.env.DB, { uid, after });
+  return c.json({
+    suggestions: results.slice(0, 50),
+    next: results.length > 50 ? results[49]!.id : null,
+  });
+});
+privateRoutes.get('/revisions/:term', async (c) => {
+  await requireGrant(c.env.DB, c.get('uid'), 'dictionary:view');
+  const after = c.req.query('after') ?? '';
+  if (after.length > 200) fail(400, 'invalid_cursor');
+  const results = await listRevisions.run(c.env.DB, {
+    term_id: text(c.req.param('term'), 200),
+    after,
+    uid: c.get('uid'),
+  });
+  return c.json({
+    revisions: results.slice(0, 50),
+    next: results.length > 50 ? results[49]!.id : null,
+  });
+});
+dictionary.route('/', privateRoutes);
