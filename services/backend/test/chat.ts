@@ -142,6 +142,11 @@ export async function testChat(
     assert.equal(upgraded.status, 101);
     const socket = upgraded.webSocket!;
     try {
+      let scopeRefreshes = 0;
+      socket.addEventListener('message', (event) => {
+        if (typeof event.data === 'string' && JSON.parse(event.data).event === 'scopes')
+          scopeRefreshes++;
+      });
       const hello = new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('Chat socket hello timed out')), 10_000);
         socket.addEventListener('message', (event) => {
@@ -153,16 +158,65 @@ export async function testChat(
       });
       socket.accept();
       await hello;
+      // A read-only socket round must not broadcast a host permission-change event.
+      const reply = new Promise<void>((resolve, reject) => {
+        let response = new Uint8Array();
+        const timer = setTimeout(() => reject(new Error('Socket read timed out')), 10_000);
+        socket.addEventListener('message', (event) => {
+          if (typeof event.data !== 'string' && new Uint8Array(event.data)[0] === 1) {
+            response = new Uint8Array([...response, ...new Uint8Array(event.data).subarray(1)]);
+            try {
+              const frames = decodeMessage(response).frames;
+              clearTimeout(timer);
+              assert.ok(!frames.some((frame) => frame.type === 'ERROR'));
+              resolve();
+            } catch (error) {
+              if (error instanceof assert.AssertionError) {
+                clearTimeout(timer);
+                reject(error);
+              }
+              // Response frames may span socket chunks.
+            }
+          }
+        });
+      });
+      const header: RequestFrame = {
+        type: 'REQ_HEADER',
+        clientId,
+        schemaVersion: schema.version,
+        logEpoch: (await storage.getPartitionLogEpoch(chatPartition))!,
+      };
+      socket.send(
+        new Uint8Array([
+          1,
+          ...encodeMessage({
+            wireVersion: PROTOCOL_WIRE_VERSION,
+            msgKind: 'request',
+            frames: [
+              header,
+              {
+                type: 'PULL_HEADER',
+                limitCommits: 100,
+                limitSnapshotRows: 100,
+                maxSnapshotPages: 4,
+                accept: 1,
+                cursor: -1,
+                registrationDigest: registrationDigest([{ owner_id: uid }]),
+                echoDigest: new Uint8Array(),
+              },
+              { type: 'UNIT', scopes: { owner_id: uid } },
+              { type: 'PROGRESS', id: unitId({ owner_id: uid }), cursor: -1 },
+            ],
+          }),
+        ]),
+      );
+      await reply;
+      assert.equal(scopeRefreshes, 0, 'Ordinary traffic must not refresh all sessions');
       const request = encodeMessage({
         wireVersion: PROTOCOL_WIRE_VERSION,
         msgKind: 'request',
         frames: [
-          {
-            type: 'REQ_HEADER',
-            clientId,
-            schemaVersion: schema.version,
-            logEpoch: (await storage.getPartitionLogEpoch(chatPartition))!,
-          },
+          header,
           push('chat_commands', { id, owner_id: uid, kind: 'send', text: 'Socket delivery' }),
         ],
       });
