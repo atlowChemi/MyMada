@@ -114,42 +114,58 @@ internal object ChatSync {
 internal class SyncChatBackend(private val app: Application) : ChatBackend {
     private val reported = mutableSetOf<String>()
     private val order = app.getSharedPreferences("ChatPendingOrder", 0)
-    override fun identity(): Task<String> = ChatSync.start(app)
+    private var initial: Pair<String, ChatSync.Snapshot>? = null
+    override fun identity(): Task<String> = AppSync.start(app, ChatSync.spec.name) {
+        AppSync.local(app, ChatSync.spec.name) { uid, replica ->
+            // Capture cached history in the identity task, before start schedules network work.
+            initial = uid to snapshot(uid, replica)
+            uid
+        }
+    }.addOnSuccessListener { DeviceRegistration.retry(app) }
+
+    private fun snapshot(uid: String, replica: SyncReplica): ChatSync.Snapshot {
+        val rejected = ChatSync.failedCommands(replica)
+        return ChatSync.snapshot(uid, ChatSync.rows(replica, "chat_room_rows"),
+            ChatSync.rows(replica, "chat_message_rows"), ChatSync.rows(replica, "chat_commands") + rejected,
+            rejected.map { it.getString("id") }.toSet())
+    }
 
     override fun listen(identity: String, changed: (String, Any?) -> Unit, failed: () -> Unit): () -> Unit {
         var closed = false
         var previous = emptySet<String>()
+        fun display(snapshot: ChatSync.Snapshot) {
+            if (closed) return
+            val keys = snapshot.messages.map { it.key }.toSet()
+            (previous - keys).forEach { changed(it, null) }
+            snapshot.messages.forEach {
+                changed(it.key, mapOf("sender" to it.sender, "msg" to it.text, "time" to it.time,
+                    "pending" to it.pending, "localOrder" to order.getLong(it.key, 0)))
+            }
+            order.edit().apply {
+                (snapshot.errors + snapshot.messages.filterNot { it.pending }.map { it.key }).forEach { remove(it) }
+            }.apply()
+            previous = keys
+            snapshot.name?.let { changed("Name", it) }
+            changed("SeenByAdmin", snapshot.seen)
+            if (snapshot.messages.isNotEmpty()) changed("Loading", false)
+            if ((snapshot.errors - reported).isNotEmpty()) {
+                reported.addAll(snapshot.errors)
+                changed("CommandError", true)
+            }
+        }
         fun read() {
             AppSync.local(app, ChatSync.spec.name) { uid, replica ->
                 check(uid == identity)
-                val rejected = ChatSync.failedCommands(replica)
-                ChatSync.snapshot(uid, ChatSync.rows(replica, "chat_room_rows"),
-                    ChatSync.rows(replica, "chat_message_rows"), ChatSync.rows(replica, "chat_commands") + rejected,
-                    rejected.map { it.getString("id") }.toSet())
-            }.addOnSuccessListener { snapshot ->
-                if (!closed) {
-                    val keys = snapshot.messages.map { it.key }.toSet()
-                    (previous - keys).forEach { changed(it, null) }
-                    snapshot.messages.forEach {
-                        changed(it.key, mapOf("sender" to it.sender, "msg" to it.text, "time" to it.time,
-                            "pending" to it.pending, "localOrder" to order.getLong(it.key, 0)))
-                    }
-                    order.edit().apply {
-                        (snapshot.errors + snapshot.messages.filterNot { it.pending }.map { it.key }).forEach { remove(it) }
-                    }.apply()
-                    previous = keys
-                    snapshot.name?.let { changed("Name", it) }
-                    changed("SeenByAdmin", snapshot.seen)
-                    if ((snapshot.errors - reported).isNotEmpty()) {
-                        reported.addAll(snapshot.errors)
-                        changed("CommandError", true)
-                    }
-                }
-            }.addOnFailureListener { if (!closed) failed() }
+                snapshot(uid, replica)
+            }.addOnSuccessListener(::display).addOnFailureListener { if (!closed) failed() }
         }
         val observer = AppSync.observe(ChatSync.spec.name, ::read)
+        initial?.takeIf { it.first == identity }?.second?.let(::display)
+        initial = null
         read()
-        AppSync.refresh(app)
+        AppSync.refresh(app, ChatSync.spec.name).addOnCompleteListener {
+            if (!closed) changed("Loading", false)
+        }
         return { closed = true; observer.close() }
     }
 
@@ -189,7 +205,7 @@ internal class SyncChatBackend(private val app: Application) : ChatBackend {
             work(uid, replica)
         }.continueWith<Void> {
             if (!it.isSuccessful) throw it.exception ?: IllegalStateException("Could not queue chat command")
-            AppSync.refresh(app)
+            AppSync.refresh(app, ChatSync.spec.name)
             null
         }
 }

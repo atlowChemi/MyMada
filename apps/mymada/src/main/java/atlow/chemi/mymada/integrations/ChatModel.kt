@@ -15,7 +15,8 @@ interface ChatBackend {
 class ChatModel(application: Application) : AndroidViewModel(application) {
     internal var backend: ChatBackend = SyncChatBackend(application)
     data class State(val ready: Boolean = false, val busy: Boolean = false, val error: Boolean = false,
-        val messages: List<ChatContract.Message> = emptyList(), val seen: Boolean? = null, val sent: Long = 0)
+        val messages: List<ChatContract.Message> = emptyList(), val seen: Boolean? = null, val sent: Long = 0,
+        val loading: Boolean = !ready)
     val state = MutableLiveData(State())
     private val preferences = application.getSharedPreferences("Settings", 0)
     val name: String get() = preferences.getString("UserName", "").orEmpty()
@@ -27,18 +28,19 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
     fun connect() {
         if (connecting || unsubscribe != null) return
         connecting = true
-        state.value = state.value!!.copy(error = false)
+        state.value = state.value!!.copy(error = false, loading = true)
         backend.identity().addOnCompleteListener { task ->
             connecting = false
             if (closed) return@addOnCompleteListener
             val key = if (task.isSuccessful) ChatContract.identity(task.result) else null
-            if (key == null) { state.value = state.value!!.copy(error = true); return@addOnCompleteListener }
+            if (key == null) { state.value = state.value!!.copy(error = true, loading = false); return@addOnCompleteListener }
             identity = key
             messages.clear()
             state.value = state.value!!.copy(ready = true, messages = emptyList(), seen = null)
             unsubscribe = backend.listen(key, { child, value ->
                 if (!closed) {
                     if (child == "SeenByAdmin") state.value = state.value!!.copy(seen = value as? Boolean)
+                    else if (child == "Loading") state.value = state.value!!.copy(loading = value == true)
                     else if (child == "CommandError") state.value = state.value!!.copy(error = true)
                     else if (child == "Name") {
                         if (value is String) preferences.edit().putString("UserName", value).apply()
@@ -47,14 +49,14 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
                     else if (child != "LastSent") {
                         val message = ChatContract.message(child, value)
                         if (message == null) messages.remove(child) else messages[child] = message
-                        state.value = state.value!!.copy(messages = messages.values.sortedWith(
+                        state.value = state.value!!.copy(loading = false, messages = messages.values.sortedWith(
                             compareBy<ChatContract.Message> { it.pending }
                                 .thenBy { if (it.pending) it.localOrder else it.time ?: -1 }.thenBy { it.key }))
                     }
                 }
             }, {
                 unsubscribe?.invoke(); unsubscribe = null
-                if (!closed) state.value = state.value!!.copy(ready = false, error = true)
+                if (!closed) state.value = state.value!!.copy(ready = false, error = true, loading = false)
             })
         }
     }

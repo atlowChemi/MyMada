@@ -114,7 +114,12 @@ because shutdown waits for it to return. Credentials are not logged or cached by
 this wrapper.
 
 Poll events while realtime is connected, handling `realtime-wake` with a
-`drainRealtime` command. Application scheduling, background execution, schema
+`drainRealtime` command. `SyncReplica` also forwards native `sync-intent` events
+to `syncRequested(delayMillis)`; production consumers must schedule those requests
+(zero for interactive work, the supplied delay for background retries), coalescing
+bursts and honoring lifecycle/connectivity. Draining the socket alone does not
+perform the requested pull. `SyncWakeScheduler` provides deadline coalescing.
+Application scheduling, background execution, schema
 migration and business models belong to consumers. The binding does not implement
 server authorization: real identity, scope/revocation checks and deployed backend
 acceptance remain prerequisites for production migration (issue #8).

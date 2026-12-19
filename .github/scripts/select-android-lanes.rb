@@ -336,8 +336,13 @@ def self_test(lanes)
     check.call(chosen == lanes.select { |lane| cases.include?(lane['case']) ||
       (lane['api'] == 37 && BASELINE.include?(lane['case'])) }, "Shared Back icon consumer missing: #{file}")
   end
-  check.call(select_lanes(lanes, ['packages/syncular-android/src/main/java/dev/mymada/syncular/SyncReplica.kt']).first.any? {
-    |lane| lane['case'] == 'admin-home' }, 'Native sync runtime must cover its admin consumer')
+  %w[SyncReplica.kt SyncWakeScheduler.kt].each do |source|
+    chosen = select_lanes(lanes, ["packages/syncular-android/src/main/java/dev/mymada/syncular/#{source}"]).first
+    check.call(chosen.any? { |lane| lane['case'] == 'admin-home' },
+      'Native sync runtime must cover its admin consumer')
+    check.call(chosen.any? { |lane| assigned?(lane, 'atlow.chemi.mymada.integrations.ChatIntegrationTest') },
+      'Native sync runtime must cover its MyMada chat consumer')
+  end
   %w[settings/SettingsContent.kt fragments/SettingsAdvanced.kt].each do |path|
     chosen, why = select_lanes(lanes, [main + path])
     check.call(chosen.map { |lane| lane['case'] }.uniq.sort == HOST_LANES.fetch('SettingsPage').sort &&
