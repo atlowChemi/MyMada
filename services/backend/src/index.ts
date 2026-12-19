@@ -61,12 +61,20 @@ const config = (env: Env, storage: D1ServerStorage) => ({
 export class Coordinator {
   private readonly host: SyncularRealtimeHost;
   private readonly refresh: () => Promise<void>;
+  private readonly pendingDrains = new Set<string>();
   constructor(
-    state: DurableObjectState,
+    private readonly state: DurableObjectState,
     private readonly env: Env,
   ) {
     this.host = new SyncularRealtimeHost(state, env.DB, {
-      syncConfig: (storage) => config(env, storage),
+      syncConfig: (storage) => ({
+        ...config(env, storage),
+        events: {
+          emit: (event) => {
+            if (event.type === 'reaction.queued') this.pendingDrains.add(event.partition);
+          },
+        },
+      }),
     });
     // Use Syncular's public refresh protocol in-process, including after hibernation.
     const notifier = durableObjectRealtimeNotifier(
@@ -136,7 +144,19 @@ export class Coordinator {
   }
   async webSocketMessage(ws: WebSocket, message: ArrayBuffer | string) {
     await this.refresh();
-    return this.host.webSocketMessage(ws, message);
+    try {
+      await this.host.webSocketMessage(ws, message);
+    } finally {
+      // Socket commits bypass the Worker's HTTP post-response maintenance.
+      // Wake only after committed reactions, not on every heartbeat or pull.
+      for (const partition of this.pendingDrains) {
+        if (partition === chatPartition) this.state.waitUntil(wakeChatSync(this.env));
+        else if (partition === accessPartition) this.state.waitUntil(wakeAccessSync(this.env));
+        else if (partition === dictionaryPartition)
+          this.state.waitUntil(wakeDictionarySync(this.env));
+      }
+      this.pendingDrains.clear();
+    }
   }
   webSocketClose(ws: WebSocket) {
     return this.host.webSocketClose(ws);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import type { Miniflare } from 'miniflare';
-import { D1ServerStorage } from '@syncular/server';
+import { compileSchema, D1ServerStorage } from '@syncular/server';
 import {
   decodeMessage,
   decodeRowsSegment,
@@ -14,8 +14,9 @@ import {
   type RowValue,
 } from '@syncular/core';
 // Keep exercising the already-shipped chat wire version against the current server.
-import { chatSchema as schema } from '../src/schema.ts';
+import { chatSchema as schema, schema as currentSchema } from '../src/schema.ts';
 import { chatPartition } from '../src/chat-sync.ts';
+import { adminChatPartition } from '../src/admin/chat-sync.ts';
 import { applyChatCommand, chatHash, ownRoom, purgeChat } from '../src/chat.ts';
 import { prepareChatIngestion } from '../scripts/prepare-chat-ingestion.ts';
 import { deliverChatNotifications } from '../src/chat-delivery.ts';
@@ -127,6 +128,68 @@ export async function testChat(
         : [],
     );
   await drain();
+
+  await t.test('socket sends apply without an HTTP sync or scheduled drain', async () => {
+    await storage.migrateSchema(compileSchema(currentSchema));
+    const uid = 'socket-chat-sender';
+    await grant(uid, ['chat:view']);
+    const before = await storage.getRow(adminChatPartition, 'admin_chat_revision', 'chats');
+    const id = crypto.randomUUID();
+    const clientId = 'socket-chat-client';
+    const upgraded = await mf.dispatchFetch(`https://backend/chat/realtime?clientId=${clientId}`, {
+      headers: { authorization: `Bearer ${await token(uid)}`, upgrade: 'websocket' },
+    });
+    assert.equal(upgraded.status, 101);
+    const socket = upgraded.webSocket!;
+    try {
+      const hello = new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Chat socket hello timed out')), 10_000);
+        socket.addEventListener('message', (event) => {
+          if (typeof event.data === 'string' && JSON.parse(event.data).event === 'hello') {
+            clearTimeout(timer);
+            resolve();
+          }
+        });
+      });
+      socket.accept();
+      await hello;
+      const request = encodeMessage({
+        wireVersion: PROTOCOL_WIRE_VERSION,
+        msgKind: 'request',
+        frames: [
+          {
+            type: 'REQ_HEADER',
+            clientId,
+            schemaVersion: schema.version,
+            logEpoch: (await storage.getPartitionLogEpoch(chatPartition))!,
+          },
+          push('chat_commands', { id, owner_id: uid, kind: 'send', text: 'Socket delivery' }),
+        ],
+      });
+      socket.send(new Uint8Array([1, ...request]));
+      // Read the business table directly: no HTTP request may accidentally wake the drain.
+      const deadline = Date.now() + 10_000;
+      let sent: { text: string; sender_uid: string } | null = null;
+      let published = false;
+      while (Date.now() < deadline) {
+        sent = await DB.prepare('SELECT text,sender_uid FROM chat_messages WHERE id=?')
+          .bind(id)
+          .first<{ text: string; sender_uid: string }>();
+        const projection = await storage.getRow(chatPartition, 'chat_message_rows', id);
+        const signal = await storage.getRow(adminChatPartition, 'admin_chat_revision', 'chats');
+        published = !!projection && (signal?.serverVersion ?? 0) > (before?.serverVersion ?? 0);
+        if (sent && published) break;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      assert.deepEqual(sent, { text: 'Socket delivery', sender_uid: uid });
+      assert.ok(
+        published,
+        'Sender projection and admin revision must publish without another request',
+      );
+    } finally {
+      socket.close();
+    }
+  });
 
   await t.test(
     'chat identity, permissions, server authorship, validation and retry receipts',
