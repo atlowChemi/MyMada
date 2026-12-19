@@ -227,7 +227,55 @@ as complete; v6 has six owner-scoped tables.
 
 Historical published snapshots may have null `approved_by`; new approvals cannot.
 Legacy pending proposals require manual selection before any future import.
-No dictionary importer or automatic approval of legacy data is provided.
+
+### Legacy dictionary preparation
+
+`scripts/prepare-dictionary-ingestion.ts` reads a private, collection-scoped Firestore
+REST export shaped as `{project,readTime,pages:[{documents:[...]}]}`. Preserve that
+original export; do not export unrelated collections. Its directory must be 0700
+and source/output files 0600, outside the repository.
+
+```sh
+node --import reylo/register scripts/prepare-dictionary-ingestion.ts \
+  --input /private/dictionary/firestore-dictionary.json --project PROJECT_ID \
+  --out /private/dictionary/plan-directory
+```
+
+The output directory must already exist and be empty. The CLI writes `review.json`,
+human-readable `review.md`, and `plan.json` with exclusive creation. It prints only
+aggregate counts and source/plan hashes; it has no remote-apply or Firebase-write path.
+Malformed/unrecognized fields block plan generation but leave private review material.
+Firestore document IDs are authoritative; embedded `key` mismatches are reported.
+Published text is validated but preserved byte-for-byte, including surrounding
+whitespace. Pending `newName`/`newDefinition` overlay the published values into one
+whole-term proposal; pending new terms remain independent.
+
+By default the plan imports **published entries only**. After manual review, an
+optional private `--selection` JSON contains `{sourceSha256,reviewedBy,accepted}`.
+`accepted` is an explicit array of `{id,proposalHash}` copied from the review.
+Missing IDs are excluded, not approved or deleted. Unknown/duplicate/stale selections
+fail. Generate each plan in a fresh private output directory. No proposer UID is
+invented for legacy data.
+
+`applyDictionaryIngestion(db, plan, expectedSha256)` is the narrowly scoped apply
+entry point for a separately authorized D1 operation; it checks the independently
+reviewed hash of `JSON.stringify(plan)` and uses Reylo's single atomic D1 batch.
+The CLI itself only prepares files. The immutable initial revision is its import
+receipt: repeating the same source is a no-op, different published values or
+colliding target IDs fail atomically. Later live publication is never rolled back.
+Selected legacy proposals require the recorded reviewer's live dictionary view/approve
+grants in that batch. An edit selected after intervening live publication fails.
+Initial snapshots have null historical approver and origin suggestion; selected
+legacy snapshots record the reviewing admin but retain null originating suggestion
+because the legacy source has no authenticated proposer. The private source/selection
+manifest is the provenance record. Initial `published_at` is the export snapshot time,
+and selected revisions use preparation time; neither claims a historical publication
+timestamp. Import triggers enqueue the existing Syncular outbox.
+
+Rehearse against disposable Miniflare D1 using both migration histories before
+requesting production application. `test/dictionary-ingestion.test.ts` exercises the
+same apply function, concurrency, rollback, content conflicts and live-edit protection.
+Data import needs no schema change or new migration.
 
 ### Admin invitations
 
