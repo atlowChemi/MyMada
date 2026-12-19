@@ -143,7 +143,9 @@ export class Coordinator {
     return this.host.fetch(request);
   }
   async webSocketMessage(ws: WebSocket, message: ArrayBuffer | string) {
-    await this.refresh();
+    // Syncular authorizes each round. A host-wide refresh here rechecks every
+    // session (even for acknowledgements) and broadcasts spurious scopes events.
+    // Keep explicit refreshes before fanout in fetch() and for idle revocation in alarm().
     try {
       await this.host.webSocketMessage(ws, message);
     } finally {
