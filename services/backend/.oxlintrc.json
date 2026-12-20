@@ -9,5 +9,11 @@
     "typescript/no-misused-promises": "error",
     "typescript/await-thenable": "error"
   },
+  "overrides": [
+    {
+      "files": ["src/**/*.{ts,mts,cts,tsx,js,mjs,cjs,jsx}"],
+      "rules": { "typescript/no-deprecated": "error" }
+    }
+  ],
   "ignorePatterns": [".cloudflare/**", "node_modules/**", "dist/**"]
 }
