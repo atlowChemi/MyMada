@@ -1,0 +1,13 @@
+CREATE INDEX chat_rooms_claimed ON chat_rooms(claimed_at,id);
+CREATE INDEX dictionary_revisions_approver ON dictionary_revisions(approved_by) WHERE approved_by IS NOT NULL;
+CREATE INDEX dictionary_revisions_suggestion ON dictionary_revisions(suggestion_id) WHERE suggestion_id IS NOT NULL;
+CREATE INDEX dictionary_suggestions_decider ON dictionary_suggestions(decided_by) WHERE decided_by IS NOT NULL;
+CREATE INDEX dictionary_suggestions_owner ON dictionary_suggestions(owner_id,status,id);
+CREATE INDEX dictionary_suggestions_resolution ON dictionary_suggestions(resolution_revision_id) WHERE resolution_revision_id IS NOT NULL;
+CREATE INDEX dictionary_suggestions_term ON dictionary_suggestions(term_id,status);
+CREATE INDEX dictionary_terms_revision ON dictionary_terms(current_revision_id);
+CREATE INDEX invitation_operations_actor ON invitation_operations(actor_uid);
+CREATE INDEX invitations_accepted ON admin_invitations(accepted_uid) WHERE accepted_uid IS NOT NULL;
+CREATE INDEX invitations_inviter ON admin_invitations(inviter_uid);
+CREATE INDEX user_identity_audit_invitation ON user_identity_audit(invitation_id);
+CREATE INDEX user_identity_audit_target ON user_identity_audit(target_id);

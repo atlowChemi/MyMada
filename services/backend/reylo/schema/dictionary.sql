@@ -42,7 +42,15 @@ WHERE status='pending' AND term_id IS NOT NULL;
 
 CREATE INDEX dictionary_pending ON dictionary_suggestions(status,id);
 
+CREATE INDEX dictionary_suggestions_owner ON dictionary_suggestions(owner_id,status,id);
+CREATE INDEX dictionary_suggestions_term ON dictionary_suggestions(term_id,status);
+CREATE INDEX dictionary_suggestions_decider ON dictionary_suggestions(decided_by) WHERE decided_by IS NOT NULL;
+CREATE INDEX dictionary_suggestions_resolution ON dictionary_suggestions(resolution_revision_id) WHERE resolution_revision_id IS NOT NULL;
+
+CREATE INDEX dictionary_terms_revision ON dictionary_terms(current_revision_id);
 CREATE INDEX dictionary_term_history ON dictionary_revisions(term_id,published_at,id);
+CREATE INDEX dictionary_revisions_approver ON dictionary_revisions(approved_by) WHERE approved_by IS NOT NULL;
+CREATE INDEX dictionary_revisions_suggestion ON dictionary_revisions(suggestion_id) WHERE suggestion_id IS NOT NULL;
 
 CREATE TRIGGER dictionary_revision_no_update BEFORE UPDATE ON dictionary_revisions
 BEGIN SELECT RAISE(ABORT,'immutable_dictionary_revision'); END;

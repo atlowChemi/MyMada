@@ -150,17 +150,13 @@ await test('dictionary D1 import is atomic, idempotent and never overwrites live
     await assert.rejects(apply(selected), /NOT NULL/);
     await db.prepare("INSERT INTO user_permissions VALUES('reviewer','dictionary:approve')").run();
     await apply(selected);
-    const snapshots = await db.prepare('SELECT * FROM dictionary_revisions ORDER BY id').all();
-    const outbox = await db.prepare('SELECT * FROM dictionary_sync_outbox ORDER BY seq').all();
+    const revisions = db.prepare('SELECT * FROM dictionary_revisions ORDER BY id');
+    const events = db.prepare('SELECT * FROM dictionary_sync_outbox ORDER BY seq');
+    const snapshots = (await revisions.all()).results;
+    const outbox = (await events.all()).results;
     await apply(selected);
-    assert.deepEqual(
-      await db.prepare('SELECT * FROM dictionary_revisions ORDER BY id').all(),
-      snapshots,
-    );
-    assert.deepEqual(
-      await db.prepare('SELECT * FROM dictionary_sync_outbox ORDER BY seq').all(),
-      outbox,
-    );
+    assert.deepEqual((await revisions.all()).results, snapshots);
+    assert.deepEqual((await events.all()).results, outbox);
     assert.equal((await db.prepare('SELECT count(*) n FROM dictionary_terms').first())!.n, 2);
     assert.equal(
       (await db

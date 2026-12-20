@@ -50,6 +50,9 @@ CREATE TABLE "user_permissions" (
 
 create unique index pending_user_email ON users(invited_email) WHERE state='pending';
 
+CREATE INDEX user_identity_audit_target ON user_identity_audit(target_id);
+CREATE INDEX user_identity_audit_invitation ON user_identity_audit(invitation_id);
+
 CREATE TRIGGER activated_user_chat_access AFTER UPDATE OF state ON users
 WHEN OLD.state='pending' AND NEW.state='active'
 BEGIN INSERT INTO user_permissions VALUES(NEW.firebase_uid,'chat:view'); END;
