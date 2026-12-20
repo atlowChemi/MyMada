@@ -1,6 +1,7 @@
 package atlow.chemi.mymada.integrations
 
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
@@ -153,6 +154,12 @@ class FirebaseClientLocalAcceptanceTest {
                     hidden
                 }
                 compose.waitForIdle()
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    // Sample the gutter, clear of the message cards and composer.
+                    val pixels = compose.onNodeWithTag("chat-content").captureToImage().toPixelMap()
+                    assertTrue("Chat gradient should lighten toward the middle",
+                        pixels[2, pixels.height / 2].red > pixels[2, 2].red + 0.05f)
+                }
                 lateinit var model: ChatModel
                 scenario.onActivity { model = ViewModelProvider(it)[ChatModel::class.java] }
                 main {
