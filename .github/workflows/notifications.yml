@@ -77,4 +77,30 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: pnpm --filter @mymada/notifications deploy:production
+          BACKEND_D1_ID: ${{ vars.BACKEND_D1_ID }}
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          ACTIVATION_LINK_URL: ${{ vars.ACTIVATION_LINK_URL }}
+          ADMIN_INVITATION_LINK_URL: ${{ vars.ADMIN_INVITATION_LINK_URL }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ACTIVATION_KEY: ${{ secrets.ACTIVATION_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/notification-secrets.json"' EXIT
+          node --input-type=module <<'JS'
+          import { writeFile } from 'node:fs/promises';
+          const { FIREBASE_SERVICE_ACCOUNT, ACTIVATION_KEY, RESEND_API_KEY } = process.env;
+          if (!RESEND_API_KEY || !ACTIVATION_KEY || Buffer.from(ACTIVATION_KEY, 'base64').length !== 32)
+            throw new Error('Missing Resend key or invalid activation key');
+          let credential;
+          try { credential = JSON.parse(FIREBASE_SERVICE_ACCOUNT); }
+          catch { throw new Error('Invalid Firebase credential'); }
+          if (!credential?.client_email || !credential.private_key || credential.project_id !== process.env.FIREBASE_PROJECT_ID)
+            throw new Error('Missing or mismatched Firebase credential');
+          await writeFile(`${process.env.RUNNER_TEMP}/notification-secrets.json`,
+            JSON.stringify({ FIREBASE_SERVICE_ACCOUNT, ACTIVATION_KEY, RESEND_API_KEY }),
+            { mode: 0o600, flag: 'wx' });
+          JS
+          unset FIREBASE_SERVICE_ACCOUNT ACTIVATION_KEY RESEND_API_KEY
+          pnpm --filter @mymada/notifications deploy:production --secrets-file "$RUNNER_TEMP/notification-secrets.json"

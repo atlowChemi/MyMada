@@ -6,19 +6,24 @@ from the repository root. The test invokes the built Worker locally without publ
 The production workflow on `master` creates missing queues and deploys the
 consumer using the `backend-production` environment. Its Cloudflare API token
 needs Queues read/write and Workers Scripts edit access. For staging, select
-the intended Cloudflare account and run from this directory:
+the intended Cloudflare account and set `CLOUDFLARE_ACCOUNT_ID`, `BACKEND_D1_ID`,
+`FIREBASE_PROJECT_ID` and `BACKEND_URL` for staging. The Worker uses the backend's
+existing D1 database. `ACTIVATION_LINK_URL` and `ADMIN_INVITATION_LINK_URL` default
+to `/activate` and `/admin-invite` on that backend. Supply a private JSON secrets
+file with `FIREBASE_SERVICE_ACCOUNT`, `ACTIVATION_KEY` and `RESEND_API_KEY` for
+the same environment, then run from this directory:
 
 ```sh
 mode=staging
 pnpm exec cf queues create --queue-name "mymada-notifications-$mode-dlq"
 pnpm exec cf queues create --queue-name "mymada-notifications-$mode"
 pnpm prepare-db
-pnpm exec cf deploy --mode "$mode"
+pnpm exec cf deploy --mode "$mode" --secrets-file "$SECRETS_FILE"
 ```
 
-Keep producers disconnected until the Worker has D1 and provider bindings.
-Without them each message retries independently, then moves to the dead-letter
-queue after three retries. Dead letters expire under queue retention.
+Keep producers disconnected until deployment and delivery are verified.
+Queue failures retry independently, then move to the dead-letter queue after
+three retries. Dead letters expire under queue retention.
 
 Use `Notification` from `@mymada/notification-types` for record references only. Email events
 reference an existing delivery job. Each FCM event targets one installation so
