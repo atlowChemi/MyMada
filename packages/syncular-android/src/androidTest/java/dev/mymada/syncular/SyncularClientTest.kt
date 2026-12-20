@@ -13,6 +13,50 @@ import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 
 class SyncularClientTest {
+    @Test fun localReadAndMutationDoNotWaitForNetworkCredentialsAndFailedRoundKeepsTheOutbox() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val owner = Executors.newSingleThreadExecutor()
+        val network = Executors.newSingleThreadExecutor()
+        val db = database()
+        val replica = SyncReplica(db, schema, "split-round",
+            JSONObject("""{"baseUrl":"http://127.0.0.1:9","requestTimeoutMs":1000,"roundDeadlineMs":10000}"""),
+            headers = {
+                entered.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+                null
+            }, changed = {}, owner = owner)
+        try {
+            owner.submit { replica.command("subscribe", JSONObject("""{"scopes":{"list_id":"shared"}}""")) }
+                .get(5, TimeUnit.SECONDS)
+            val sync = replica.syncAsync(network, realtime = { false })
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            val local = owner.submit<String> {
+                replica.command("mutate", JSONObject("""{"mutations":[{"op":"upsert","table":"note",
+                    "values":{"id":"during-round","list_id":"shared","title":"local stays responsive"}}]}"""))
+                replica.command("readRows", JSONObject().put("table", "note"))
+                    .getJSONArray("rows").getJSONObject(0).getJSONObject("values").getString("title")
+            }
+            assertEquals("local stays responsive", local.get(1, TimeUnit.SECONDS))
+            assertFalse("The credentials provider is still blocked", sync.isDone)
+            release.countDown()
+            assertFalse(sync.get(5, TimeUnit.SECONDS).getBoolean("ok"))
+            assertEquals(1, replica.command("pendingCommitIds").getJSONArray("ids").length())
+            assertFalse(replica.syncAsync(network, realtime = { false })
+                .get(5, TimeUnit.SECONDS).getBoolean("ok"))
+        } finally {
+            release.countDown()
+            replica.close()
+            owner.shutdownNow()
+            network.shutdownNow()
+        }
+        SyncularClient().use { reopened ->
+            reopened.command("create", JSONObject().put("schema", schema).put("clientId", "split-round")
+                .put("dbPath", db.absolutePath))
+            assertEquals(1, reopened.command("pendingCommitIds").getJSONArray("ids").length())
+        }
+    }
+
     @Test fun nativeSyncIntentsWakeTheHostWithoutWaitingForPeriodicRefresh() {
         val intents = java.util.concurrent.LinkedBlockingQueue<Long>()
         SyncReplica(database(), schema, "wake-test", JSONObject(), { null }, {},

@@ -51,4 +51,17 @@ smoke = File.read('.github/scripts/emulator-smoke.sh')
 abort 'Instrumentation can access Maven' unless smoke.include?("test_args+=('--offline'")
 download = steps.find { |s| s['name'] == 'Download build dependency snapshot' }
 abort 'Reruns must accept prior successful build attempts' unless download.fetch('with').fetch('pattern').end_with?('-*')
+native_name = 'android-native-candidate-${{ github.sha }}'
+native_upload = jobs.fetch('build').fetch('steps').find { |s| s.dig('with', 'name') == native_name }
+native_download = steps.find { |s| s.dig('with', 'name') == native_name }
+abort 'Native candidate must travel with the exact build under test' unless
+  native_upload&.dig('with', 'path') == native_download&.dig('with', 'path') &&
+  native_download&.fetch('if') == "needs.build.outputs.native_candidate == 'true'"
+%w[build emulator].each do |job|
+  commands = jobs.fetch(job).fetch('steps').map { |s| s.fetch('run', '') }.join("\n")
+  %w[Lock=build/native-bundle/native-bundle.properties Archive=build/native-bundle/syncular-android-native.zip].each do |property|
+    abort "#{job} must verify the candidate with its lock and archive" unless
+      commands.include?("ORG_GRADLE_PROJECT_syncularNative#{property}")
+  end
+end
 puts 'Dependency snapshot: round trip, metadata replacement, credential exclusion, offline consumers and rerun reuse passed'

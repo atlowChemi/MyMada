@@ -55,7 +55,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.required == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     outputs:
       rebuild: ${{ steps.native.outputs.rebuild }}
     steps:
@@ -96,6 +96,7 @@ jobs:
           git -C "$SYNCULAR_SOURCE" remote add origin https://github.com/syncular/syncular.git
           git -C "$SYNCULAR_SOURCE" fetch --depth=1 origin 60c0851d20fdd3b8342b859f3d9f9c0a6799d2f8
           git -C "$SYNCULAR_SOURCE" checkout --detach FETCH_HEAD
+          bash packages/syncular-android/build-native.sh test
           bash packages/syncular-android/build-native.sh
           ./gradlew :syncular-android:bundleNativeLibraries -PsyncularNativeSource=local --no-daemon
       - name: Install Android SDK
@@ -145,6 +146,9 @@ jobs:
             target: google_apis_ps16k
             arch: x86_64
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: syncular-android
@@ -168,8 +172,13 @@ jobs:
           arch: ${{ matrix.arch }}
           ram-size: 2048M
           disk-size: 2G
+          pre-emulator-launch-script: bash .github/scripts/emulator-smoke.sh isolate
           emulator-options: -no-window -accel on -gpu swangle -no-snapshot -noaudio -no-boot-anim -no-metrics
           script: |
+            adb root
+            adb wait-for-device
+            adb shell 'iptables -w -I OUTPUT ! -o lo -j REJECT && ip6tables -w -I OUTPUT ! -o lo -j REJECT'
+            adb shell 'iptables -w -C OUTPUT ! -o lo -j REJECT && ip6tables -w -C OUTPUT ! -o lo -j REJECT'
             adb shell 'getconf PAGESIZE || grep -m1 KernelPageSize /proc/self/smaps'
             adb install binding/apk/androidTest/debug/syncular-android-debug-androidTest.apk
             adb shell am instrument -w dev.mymada.syncular.test/androidx.test.runner.AndroidJUnitRunner | tee binding-tests.txt

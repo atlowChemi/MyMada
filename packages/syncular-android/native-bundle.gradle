@@ -15,7 +15,7 @@ def sha256 = { File source ->
     digest.digest().encodeHex().toString()
 }
 // The script pins upstream revision (including Cargo.lock), Rust, NDK, API and flags.
-def nativeInputs = ['bridge.c', 'build-native.sh']
+def nativeInputs = ['bridge.c', 'build-native.sh', 'native/syncular-ffi-split-round.patch']
 def inputHash = {
     def manifest = nativeInputs.collect { "${sha256(file(it))}  ${it}\n" }.join('')
     MessageDigest.getInstance('SHA-256').digest(manifest.getBytes('UTF-8')).encodeHex().toString()
