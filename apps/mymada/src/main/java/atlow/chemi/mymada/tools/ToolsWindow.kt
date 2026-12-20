@@ -138,7 +138,10 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
                         }
                         val search = featureMenu?.findItem(R.id.app_bar_search)?.actionView as? SearchView
                         if (searchExpanded && search != null) key(search) {
-                            AndroidView(factory = { search.apply { isIconified = false } },
+                            AndroidView(factory = { search.apply {
+                                setOnCloseListener { collapseSearch(); true }
+                                isIconified = false
+                            } },
                                 modifier = Modifier.weight(1f).fillMaxHeight())
                         }
                         else {
@@ -195,7 +198,6 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
         (featureMenu?.findItem(R.id.app_bar_search)?.actionView as? SearchView)?.apply {
             setQuery("", false)
             clearFocus()
-            isIconified = true
         }
         searchExpanded = false
     }
