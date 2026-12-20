@@ -1,5 +1,5 @@
+import { revision as getRevision } from '@mymada/db/admin-codes';
 import { seedMutations, type ServerSchema, type SyncServerConfig } from '@syncular/server';
-import getRevision from '../queries/admin-codes/revision.sql';
 
 export const adminRequestPartition = 'admin-requests-v1';
 export const adminRequestTable: ServerSchema['tables'][number] = {

@@ -11,6 +11,22 @@
   },
   "overrides": [
     {
+      "files": ["services/**/*.ts", "packages/{db,delivery}/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "(^@mymada/|(^|/)\\.\\./(services/)?)(backend|notifications)(/|$)",
+                "message": "Workers must use shared packages, never another service."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["services/backend/src/**/*.{ts,mts,cts,tsx,js,mjs,cjs,jsx}"],
       "rules": { "typescript/no-deprecated": "error" }
     }

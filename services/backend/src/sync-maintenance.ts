@@ -1,5 +1,5 @@
 import { compileSchema, StorageQueryError, type SyncServerConfig } from '@syncular/server';
-import pending from './queries/sync/pending.sql';
+import { pending } from '@mymada/db/sync';
 
 export async function schemaReady({
   storage,

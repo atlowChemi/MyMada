@@ -1,15 +1,17 @@
+import {
+  listUsers,
+  getUser,
+  snapshot,
+  claimRevision,
+  removeGrant,
+  addGrant,
+  audit,
+} from '@mymada/db/admin-permissions';
+import { listGrants } from '@mymada/db/permissions';
 import { batch } from 'reylo';
 import { authenticatedRoutes, fail, object, text } from '../http.ts';
 import { requireGrant, validatePermissions, type Permission } from '../access.ts';
 import { admins } from './session.ts';
-import listUsers from '../queries/admin-permissions/list-users.sql';
-import getUser from '../queries/admin-permissions/get-user.sql';
-import listGrants from '../queries/permissions/list-grants.sql';
-import snapshot from '../queries/admin-permissions/snapshot.sql';
-import claimRevision from '../queries/admin-permissions/claim-revision.sql';
-import removeGrant from '../queries/admin-permissions/remove-grant.sql';
-import addGrant from '../queries/admin-permissions/add-grant.sql';
-import audit from '../queries/admin-permissions/audit.sql';
 
 export const permissionRoutes = authenticatedRoutes();
 

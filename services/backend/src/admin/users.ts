@@ -1,9 +1,8 @@
+import { listAuthority, listEntries } from '@mymada/db/admin-users';
 import { batch } from 'reylo';
 import { authenticatedRoutes, fail } from '../http.ts';
 import { requireGrant } from '../access.ts';
 import { admins } from './session.ts';
-import listAuthority from '../queries/admin-users/list-authority.sql';
-import listEntries from '../queries/admin-users/list-entries.sql';
 
 const filters = ['all', 'users', 'pending', 'accepted', 'expired', 'revoked'];
 type Cursor = { filter: string; at: number; key: string };

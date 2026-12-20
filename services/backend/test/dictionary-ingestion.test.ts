@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Miniflare } from 'miniflare';
-import { migrationStatements } from '../scripts/migrations.ts';
+import { migrationStatements } from '@mymada/db/migrations';
 import {
   applyDictionaryIngestion,
   dictionaryHash,

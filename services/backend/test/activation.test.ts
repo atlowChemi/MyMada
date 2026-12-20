@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { Miniflare } from 'miniflare';
-import { emailMessage } from '../src/activation.ts';
+import { emailMessage } from '@mymada/delivery/activation';
 
 await test('email expiry separates language labels and isolates the timestamp after Hebrew', () => {
   const message = JSON.parse(
@@ -21,7 +21,7 @@ await test('email expiry separates language labels and isolates the timestamp af
 });
 
 const migration = readFileSync(
-  `${import.meta.dirname}/../migrations/0001_access_requests.sql`,
+  `${import.meta.dirname}/../../../packages/db/migrations/0001_access_requests.sql`,
   'utf8',
 );
 const ttl = 72 * 60 * 60 * 1000;

@@ -16,7 +16,7 @@ import { profile } from './profile.ts';
 import { devices } from './devices.ts';
 import { dispatch } from './dispatch.ts';
 import { activation } from './activation.ts';
-import { deliverPending } from './delivery.ts';
+import { deliverPending } from '@mymada/delivery';
 import type { ApiBindings } from './http.ts';
 import { chat } from './chat.ts';
 import { dictionary } from './dictionary.ts';
@@ -27,8 +27,8 @@ import {
   dictionaryReactions,
   drainDictionarySync,
 } from './dictionary-sync.ts';
-import { deliverChatNotifications } from './chat-delivery.ts';
 import { scheduledSync } from './sync-maintenance.ts';
+import { deliverChatNotifications } from '@mymada/delivery/chat';
 import { chatPartition, chatValidators, chatReactions, drainChatSync } from './chat-sync.ts';
 import { adminRequestPartition, publishAdminRequestRevision } from './admin/request-sync.ts';
 import { adminChatPartition, publishAdminChatRevision } from './admin/chat-sync.ts';

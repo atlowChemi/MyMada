@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { test } from 'node:test';
 import { Miniflare } from 'miniflare';
-import { migrationStatements } from '../../backend/scripts/migrations.ts';
-import { credentials } from '../../backend/src/activation.ts';
-import { consume, type Notification } from '../src/index.ts';
+import { migrationStatements } from '@mymada/db/migrations';
+import { credentials } from '@mymada/delivery/activation';
+import type { Notification } from '@mymada/delivery/types';
+import { consume } from '../src/consume.ts';
 
 await test('mixed delivery isolates retries and rechecks current recipients', async (t) => {
   const mf = new Miniflare({

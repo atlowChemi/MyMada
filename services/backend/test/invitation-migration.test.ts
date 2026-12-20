@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 
 await test('invite catalog upgrade preserves grants and default chat access without granting invitation authority broadly', () => {
   const db = new DatabaseSync(':memory:');
-  const directory = `${import.meta.dirname}/../migrations`;
+  const directory = `${import.meta.dirname}/../../../packages/db/migrations`;
   try {
     db.exec('PRAGMA foreign_keys=ON');
     for (const file of readdirSync(directory)
@@ -68,7 +68,7 @@ await test('invite catalog upgrade preserves grants and default chat access with
 
 await test('bootstrap seeds exactly the verified three, audits changes and never restores a later revocation', () => {
   const db = new DatabaseSync(':memory:');
-  const directory = `${import.meta.dirname}/../migrations`;
+  const directory = `${import.meta.dirname}/../../../packages/db/migrations`;
   const migration = readFileSync(`${directory}/0011_admin_invitations.sql`, 'utf8');
   // Replay only the bootstrap DML/temporary table, not the one-time schema creation.
   const seed = migration.slice(migration.indexOf('-- Exact legacy bootstrap identities'));

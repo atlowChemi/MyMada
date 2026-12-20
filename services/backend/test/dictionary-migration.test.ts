@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { migrationFiles, migrationStatements } from '../scripts/migrations.ts';
+import { migrationFiles, migrationStatements } from '@mymada/db/migrations';
 import { Miniflare } from 'miniflare';
 
 const files = migrationFiles();

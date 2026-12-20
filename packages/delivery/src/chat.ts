@@ -1,19 +1,19 @@
-import type { ApiBindings } from './http.ts';
+import { claim, due, save, target } from '@mymada/db/chat-notifications';
+import { removeStaleToken } from '@mymada/db/devices';
+import type { DeliveryBindings } from './types.ts';
 import { sendFcmHint } from './delivery.ts';
-import claim from './queries/chat-notifications/claim.sql';
-import due from './queries/chat-notifications/due.sql';
-import save from './queries/chat-notifications/save.sql';
-import target from './queries/chat-notifications/target.sql';
-import removeStaleToken from './queries/devices/remove-stale-token.sql';
 
-export async function deliverChatNotifications(env: ApiBindings, fetcher: typeof fetch = fetch) {
+export async function deliverChatNotifications(
+  env: DeliveryBindings,
+  fetcher: typeof fetch = fetch,
+) {
   const now = Date.now();
   const results = await due.run(env.DB, { now });
   for (const job of results) await deliverChatNotification(env, job, fetcher);
 }
 
 export async function deliverChatNotification(
-  env: ApiBindings,
+  env: DeliveryBindings,
   job: { message_id: string; installation_id: string },
   fetcher: typeof fetch = fetch,
 ) {
@@ -50,7 +50,7 @@ export async function deliverChatNotification(
 }
 
 export async function deliverHint(
-  env: ApiBindings,
+  env: DeliveryBindings,
   owner: { uid: string; installation: string },
   token: string,
   data: Record<string, string>,

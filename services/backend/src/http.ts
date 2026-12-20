@@ -1,18 +1,13 @@
+import { ensureUser, activeUser } from '@mymada/db/users';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
+import { ActivationConfigurationError } from '@mymada/delivery/activation';
+import type { DeliveryBindings } from '@mymada/delivery/types';
 import { authenticate, type AuthConfig } from './auth.ts';
-import ensureUser from './queries/users/ensure-user.sql';
-import activeUser from './queries/users/active-user.sql';
 
-export interface ApiBindings extends AuthConfig {
-  DB: D1Database;
+export interface ApiBindings extends AuthConfig, DeliveryBindings {
   DISPATCH_CONFIG?: R2Bucket;
-  // 32 random bytes, base64 encoded. Required for approvals; never returned.
-  ACTIVATION_KEY?: string;
-  RESEND_API_KEY?: string;
-  ACTIVATION_LINK_URL?: string;
-  ADMIN_INVITATION_LINK_URL?: string;
   ADMIN_APP_SHA256_CERT_FINGERPRINTS?: string;
 }
 export type ApiEnv = {
@@ -84,6 +79,8 @@ export function authenticatedRoutes({ provisionUser = true }: { provisionUser?: 
     await next();
   });
   app.onError((error, c) => {
+    if (error instanceof ActivationConfigurationError)
+      return c.json({ error: 'activation_not_configured' }, 503);
     if (error instanceof HTTPException) return error.getResponse();
     if (error instanceof SyntaxError) return c.json({ error: 'invalid_json' }, 400);
     // Never log request payloads, SQL parameters or activation material.

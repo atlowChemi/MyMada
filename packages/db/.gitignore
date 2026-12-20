@@ -1,0 +1,3 @@
+.reylo/
+reylo/*.sqlite*
+reylo/.cache/

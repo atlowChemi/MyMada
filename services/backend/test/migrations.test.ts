@@ -6,16 +6,14 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
-import { migrationFiles, migrationStatements } from '../scripts/migrations.ts';
+import { migrationFiles, migrationStatements } from '@mymada/db/migrations';
 import { schema as syncSchema } from '../src/schema.ts';
 
 const exec = promisify(execFile);
-const root = join(import.meta.dirname, '..');
+const root = join(import.meta.dirname, '../../../packages/db');
 
 await test('checked-in migration numbers are unique', async () => {
-  const files = (await readdir(join(import.meta.dirname, '../migrations'))).filter((file) =>
-    file.endsWith('.sql'),
-  );
+  const files = (await readdir(join(root, 'migrations'))).filter((file) => file.endsWith('.sql'));
   const numbers = files.map((file) => {
     assert.match(file, /^\d{4}_.+\.sql$/);
     return Number(file.slice(0, 4));
@@ -145,7 +143,7 @@ await test('Reylo baseline and generated migrations preserve D1 history and rows
             '--body',
             JSON.stringify({ batch: [{ sql }] }),
           ],
-          { cwd: root, timeout: 30_000 },
+          { cwd: join(import.meta.dirname, '..'), timeout: 30_000 },
         )
       ).stdout,
     );

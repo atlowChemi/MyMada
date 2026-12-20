@@ -1,3 +1,4 @@
+import { importRevision, importTerm } from '@mymada/db/dictionary';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, realpath, stat } from 'node:fs/promises';
@@ -5,8 +6,6 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { batch } from 'reylo';
 import { text } from '../src/http.ts';
-import importRevision from '../src/queries/dictionary/import-revision.sql';
-import importTerm from '../src/queries/dictionary/import-term.sql';
 
 export const dictionaryHash = (value: string) => createHash('sha256').update(value).digest('hex');
 const digest = (value: unknown) => dictionaryHash(JSON.stringify(value));

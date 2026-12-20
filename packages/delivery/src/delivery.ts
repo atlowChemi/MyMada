@@ -1,33 +1,35 @@
+import {
+  activationFailed,
+  activationRecipient,
+  activationSent,
+  claimActivation,
+  claimInvitation,
+  claimNotification,
+  dueActivations,
+  dueInvitations,
+  dueNotifications,
+  expireActivations,
+  expireInvitations,
+  freezeActivation,
+  invitationFailed,
+  invitationRecipient,
+  invitationSent,
+  notificationDevice,
+  queueNotifications,
+  saveNotification,
+} from '@mymada/db/delivery';
+import { removeStaleToken } from '@mymada/db/devices';
 import { JWT } from 'google-auth-library';
 import { activationKeys, decrypt, emailMessage, encrypt } from './activation.ts';
-import type { ApiBindings } from './http.ts';
+import type { DeliveryBindings } from './types.ts';
 import { batch } from 'reylo';
-import activationFailed from './queries/delivery/activation-failed.sql';
-import activationRecipient from './queries/delivery/activation-recipient.sql';
-import activationSent from './queries/delivery/activation-sent.sql';
-import claimActivation from './queries/delivery/claim-activation.sql';
-import claimInvitation from './queries/delivery/claim-invitation.sql';
-import claimNotification from './queries/delivery/claim-notification.sql';
-import dueActivations from './queries/delivery/due-activations.sql';
-import dueInvitations from './queries/delivery/due-invitations.sql';
-import dueNotifications from './queries/delivery/due-notifications.sql';
-import expireActivations from './queries/delivery/expire-activations.sql';
-import expireInvitations from './queries/delivery/expire-invitations.sql';
-import freezeActivation from './queries/delivery/freeze-activation.sql';
-import invitationFailed from './queries/delivery/invitation-failed.sql';
-import invitationRecipient from './queries/delivery/invitation-recipient.sql';
-import invitationSent from './queries/delivery/invitation-sent.sql';
-import notificationDevice from './queries/delivery/notification-device.sql';
-import queueNotifications from './queries/delivery/queue-notifications.sql';
-import saveNotification from './queries/delivery/save-notification.sql';
-import removeStaleToken from './queries/devices/remove-stale-token.sql';
 
 const retryWindow = 23 * 60 * 60 * 1000;
 const leaseTime = 60_000;
 const backoff = (attempt: number) => Math.min(60 * 60_000, 60_000 * 2 ** Math.min(attempt, 6));
 
 export async function sendFcmHint(
-  env: ApiBindings,
+  env: DeliveryBindings,
   deviceToken: string,
   data: Record<string, string>,
   fetcher: typeof fetch = fetch,
@@ -63,7 +65,7 @@ export async function sendFcmHint(
 }
 
 export async function deliverEmail(
-  env: ApiBindings,
+  env: DeliveryBindings,
   id: string,
   fetcher: typeof fetch = fetch,
   { invitation = false }: { invitation?: boolean } = {},
@@ -145,7 +147,7 @@ export async function deliverEmail(
 }
 
 export async function notifyActivation(
-  env: ApiBindings,
+  env: DeliveryBindings,
   id: string,
   installation: string,
   fetcher: typeof fetch = fetch,
@@ -231,7 +233,7 @@ export async function notifyActivation(
   }
 }
 
-export async function deliverPending(env: ApiBindings) {
+export async function deliverPending(env: DeliveryBindings) {
   const now = Date.now();
   const window = { now, cutoff: now - retryWindow };
   await expireInvitations.run(env.DB, window);

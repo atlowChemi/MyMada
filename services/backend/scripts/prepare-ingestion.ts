@@ -1,3 +1,8 @@
+import { importAdmin, getProfile } from '@mymada/db/users';
+import { importGrant, listGrants } from '@mymada/db/permissions';
+import { importRejected, getImported, count as countRequests } from '@mymada/db/requests';
+import { countCredentials, countEmails } from '@mymada/db/activation';
+import { count as countDevices } from '@mymada/db/devices';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
@@ -5,18 +10,8 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 import { permissions, type Permission } from '../src/access.ts';
-import { migrationFiles } from './migrations.ts';
+import { migrationFiles } from '@mymada/db/migrations';
 import { planStatement } from './plan-statement.ts';
-import importAdmin from '../src/queries/users/import-admin.sql';
-import importGrant from '../src/queries/permissions/import-grant.sql';
-import importRejected from '../src/queries/requests/import-rejected.sql';
-import getProfile from '../src/queries/users/get-profile.sql';
-import listGrants from '../src/queries/permissions/list-grants.sql';
-import getImported from '../src/queries/requests/get-imported.sql';
-import countCredentials from '../src/queries/activation/count-credentials.sql';
-import countEmails from '../src/queries/activation/count-emails.sql';
-import countRequests from '../src/queries/requests/count.sql';
-import countDevices from '../src/queries/devices/count.sql';
 
 type RecordMap = Record<string, Record<string, unknown>>;
 type Statement = ReturnType<typeof planStatement>;

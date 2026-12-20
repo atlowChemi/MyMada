@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import type { Miniflare } from 'miniflare';
-import { activationKeys, decrypt } from '../src/activation.ts';
-import { deliverEmail } from '../src/delivery.ts';
+import { activationKeys, decrypt } from '@mymada/delivery/activation';
+import { deliverEmail } from '@mymada/delivery';
 import { invitationEmail } from '../src/admin/invitations.ts';
 import type { ApiBindings } from '../src/http.ts';
 

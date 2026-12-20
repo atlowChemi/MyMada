@@ -1,9 +1,8 @@
+import { grantAccess, updateRevision } from '@mymada/db/dispatch';
 import { authenticatedRoutes, fail, object } from './http.ts';
 import { validateDispatchConfig } from './dispatch-config.ts';
 import { requireGrant } from './access.ts';
 import { batch } from 'reylo';
-import grantAccess from './queries/dispatch/grant-access.sql';
-import updateRevision from './queries/dispatch/update-revision.sql';
 
 export const dispatch = authenticatedRoutes();
 

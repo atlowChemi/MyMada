@@ -1,15 +1,10 @@
+import { listAuthority, listRequests, detail, reviewState, review } from '@mymada/db/admin-codes';
+import { issue, queueEmail } from '@mymada/db/activation';
 import { authenticatedRoutes, fail, object, text } from '../http.ts';
 import { batch } from 'reylo';
 import { requireGrant } from '../access.ts';
 import { publicRequest } from '../requests.ts';
-import { credentials } from '../activation.ts';
-import listAuthority from '../queries/admin-codes/list-authority.sql';
-import listRequests from '../queries/admin-codes/list-requests.sql';
-import detail from '../queries/admin-codes/detail.sql';
-import reviewState from '../queries/admin-codes/review-state.sql';
-import review from '../queries/admin-codes/review.sql';
-import issue from '../queries/activation/issue.sql';
-import queueEmail from '../queries/activation/queue-email.sql';
+import { credentials } from '@mymada/delivery/activation';
 
 const ttl = 72 * 60 * 60 * 1000;
 const filters = ['all', 'pending', 'approved', 'rejected', 'expired', 'activated'];

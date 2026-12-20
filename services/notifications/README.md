@@ -20,7 +20,7 @@ Keep producers disconnected until the Worker has D1 and provider bindings.
 Without them each message retries independently, then moves to the dead-letter
 queue after three retries. Dead letters expire under queue retention.
 
-Use `Notification` in `src/index.ts` for record references only. Email events
+Use `Notification` from `@mymada/delivery/types` for record references only. Email events
 reference an existing delivery job. Each FCM event targets one installation so
 retrying one device does not resend to others. Chat and activation delivery reuse
 the backend's D1 claims and durable retry schedule. Admin review hints use queue

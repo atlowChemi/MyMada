@@ -3,11 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "prepare-db": "pnpm --filter @mymada/backend migrations:prepare",
+    "prepare-db": "pnpm --filter @mymada/db migrations:prepare",
     "check": "pnpm prepare-db && pnpm -w format --check services/notifications && TSRS_LINT_RUN_EXTERNAL_CODE=1 pnpm -w lint services/notifications",
     "build": "pnpm prepare-db && cf build --mode production",
     "test": "pnpm build && node --import reylo/register --test test/*.test.ts",
     "deploy:production": "pnpm prepare-db && node provision.ts && cf deploy --mode production"
+  },
+  "dependencies": {
+    "@mymada/db": "workspace:*",
+    "@mymada/delivery": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.1",

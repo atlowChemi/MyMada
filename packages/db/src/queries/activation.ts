@@ -1,0 +1,10 @@
+export { default as consume } from './activation/consume.sql';
+export { default as countCredentials } from './activation/count-credentials.sql';
+export { default as countEmails } from './activation/count-emails.sql';
+export { default as countFailure } from './activation/count-failure.sql';
+export { default as getResend } from './activation/get-resend.sql';
+export { default as issue } from './activation/issue.sql';
+export { default as queueEmail } from './activation/queue-email.sql';
+export { default as recordResend } from './activation/record-resend.sql';
+export { default as redeem } from './activation/redeem.sql';
+export { default as resend } from './activation/resend.sql';

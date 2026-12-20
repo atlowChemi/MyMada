@@ -34,7 +34,7 @@ aliases/expressions used as default values.
 
 ## Application migrations
 
-Reylo composes the desired application schema from `reylo/schema/*.sql` via
+In `packages/db`, Reylo composes the desired application schema from `reylo/schema/*.sql` via
 `migrate.schema` in `.reylo.yaml`. Files are grouped by feature (activation, chat,
 invitations and users/permissions), with their indexes and triggers alongside
 their tables. It generates timestamped SQL files in `reylo/migrations/`.
@@ -42,14 +42,14 @@ Commit the affected schema files, migration and
 `reylo/reylo.lock` together:
 
 ```sh
-cd services/backend
+cd packages/db
 pnpm migrations:dev
 # Edit the affected files in reylo/schema/.
 pnpm migrations:new describe_change
 # Review the generated SQL; add any required data backfill.
 pnpm migrations:dev
 pnpm check
-pnpm test
+pnpm --filter @mymada/backend test
 ```
 
 The SQLite database `reylo/development.sqlite` is disposable, for schema authoring
@@ -63,11 +63,12 @@ including historical backfills and seed rows. Do not add numbered migrations the
 Do not rename historical files or record a new baseline in production.
 
 Apply both histories **in this order**, using the same D1 history table. For a
-disposable local database (a UUID, not a binding name):
+disposable local database (a UUID, not a binding name), from `services/backend`:
 
 ```sh
-pnpm exec cf d1 migrations apply "$LOCAL_D1_ID" --local --dir migrations
-pnpm exec cf d1 migrations apply "$LOCAL_D1_ID" --local --dir reylo/migrations --pattern 'reylo/migrations/[0-9]*.sql'
+db="$(cd ../../packages/db && pwd)"
+pnpm exec cf d1 migrations apply "$LOCAL_D1_ID" --local --dir "$db/migrations"
+pnpm exec cf d1 migrations apply "$LOCAL_D1_ID" --local --dir "$db/reylo/migrations" --pattern "$db/reylo/migrations/[0-9]*.sql"
 ```
 
 Production CI uses this same order with `--mode production`. `cf`, not Reylo,
@@ -85,8 +86,10 @@ Syncular-owned table.
 
 ### Typed application queries
 
-New application queries live in `src/queries/<feature>/*.sql`, imported directly
-through Reylo. Use named parameters; nullable comparison parameters need
+New application queries live in `packages/db/src/queries/<feature>/*.sql`.
+Re-export them from `packages/db/src/queries/<feature>.ts` using relative SQL
+paths so Reylo compiles them. Workers import from `@mymada/db/<feature>`.
+Use named parameters; nullable comparison parameters need
 `::nullable(text)` at each occurrence. Application query migration is incremental.
 
 `migrations:prepare` applies the locked history only to the disposable analysis

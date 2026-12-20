@@ -1,3 +1,4 @@
+import { outbox, projectTerm, projectSuggestion, ackEvent } from '@mymada/db/dictionary';
 import {
   ReactionRunner,
   seedMutations,
@@ -14,11 +15,7 @@ import {
 import type { RowValue } from '@syncular/core';
 import { HTTPException } from 'hono/http-exception';
 import { applyDictionaryCommand, dictionaryCommand, type DictionaryCommand } from './dictionary.ts';
-import outbox from './queries/dictionary/outbox.sql';
 import { schemaReady } from './sync-maintenance.ts';
-import projectTerm from './queries/dictionary/project-term.sql';
-import projectSuggestion from './queries/dictionary/project-suggestion.sql';
-import ackEvent from './queries/dictionary/ack-event.sql';
 
 export const dictionaryPartition = 'dictionary-v1';
 export const dictionaryTables: ServerSchema['tables'] = [

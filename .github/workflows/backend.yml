@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'services/backend/**'
+      - 'packages/db/**'
+      - 'packages/delivery/**'
       - '.oxfmtrc.json'
       - '.oxlintrc.json'
       - 'scripts/lint-rules.mjs'
@@ -123,8 +125,9 @@ jobs:
           JS
       - name: Apply pending production D1 migrations
         run: |
-          pnpm --filter @mymada/backend exec cf d1 migrations apply "$BACKEND_D1_ID" --mode production --dir migrations
-          pnpm --filter @mymada/backend exec cf d1 migrations apply "$BACKEND_D1_ID" --mode production --dir reylo/migrations --pattern 'reylo/migrations/[0-9]*.sql'
+          db="$GITHUB_WORKSPACE/packages/db"
+          pnpm --filter @mymada/backend exec cf d1 migrations apply "$BACKEND_D1_ID" --mode production --dir "$db/migrations"
+          pnpm --filter @mymada/backend exec cf d1 migrations apply "$BACKEND_D1_ID" --mode production --dir "$db/reylo/migrations" --pattern "$db/reylo/migrations/[0-9]*.sql"
       - name: Deploy production Worker
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
