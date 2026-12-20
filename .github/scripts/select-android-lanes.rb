@@ -133,8 +133,9 @@ def domain(path)
   return 'home-ui' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
   return 'sync' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/ChatMessage.kt'
   return 'ui-tests' if path.start_with?('packages/ui-android/src/androidTest/')
-  return 'backend' if path.start_with?('services/backend/') ||
-    %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml].include?(path)
+  return 'backend' if path.start_with?('services/backend/', 'services/notifications/') ||
+    %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml
+       .github/workflows/notifications.yml].include?(path)
   return 'sync' if path.start_with?('packages/syncular-android/', 'apps/mymada/src/main/java/atlow/chemi/mymada/sync/') ||
     path == '.github/workflows/syncular-android.yml'
   return 'public-assets' if path.start_with?('public-assets/', 'protected-assets/') ||
@@ -640,7 +641,8 @@ def self_test(lanes)
     'Native bridge must not hide shared build changes')
   check.call(select_lanes(lanes, ['packages/unknown/library.kt']).first == lanes,
     'Unknown packages must retain full fallback')
-  backend = %w[services/backend/src/index.ts package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml]
+  backend = %w[services/backend/src/index.ts services/notifications/src/index.ts .github/workflows/notifications.yml
+    package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml]
   check.call(select_lanes(lanes, backend).first.empty? && !android_required?(backend + ['README.md']),
     'Backend-only changes must skip every Android job')
   check.call(select_lanes(lanes, backend + [main + 'oxygen/OxygenScreen.kt']).first == oxygen &&
