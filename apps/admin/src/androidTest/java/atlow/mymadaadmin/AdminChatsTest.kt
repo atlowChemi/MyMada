@@ -2,7 +2,6 @@ package atlow.mymadaadmin
 
 import android.content.res.Configuration
 import androidx.activity.compose.setContent
-import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
@@ -41,7 +40,7 @@ internal class ChatsFixture : AdminChatsBackend {
         "latest", 1, canReply = true, seen = false)
     var read: (String?) -> Task<ThreadPage> = { before ->
         Tasks.forResult(if (before == null) thread else thread.copy(
-            messages = listOf(ThreadMessage("old", "Earlier", "admin", null)), next = null))
+            messages = listOf(ThreadMessage("old", "Earlier", "admin", null, "Dana")), next = null))
     }
     var respond: () -> Task<String> = { Tasks.forResult("accepted") }
     override fun messages(room: String, before: String?) = read(before)
@@ -94,7 +93,7 @@ class AdminChatsTest {
     }
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fixture).around(compose)
     private fun open() {
-        compose.onNodeWithTag("home-grid").performScrollToIndex(4)
+        compose.onNodeWithTag("home-grid").performScrollToIndex(2)
         compose.onNodeWithTag("ChatAdmin").performClick()
         compose.onNodeWithTag("chats-screen").assertIsDisplayed()
     }
@@ -102,10 +101,15 @@ class AdminChatsTest {
     @Test fun searchClearAndConfirmedDeleteOnlyWithGrant() {
         backend.thread = backend.thread.copy(canDelete = true)
         open()
-        compose.onNodeWithTag("chat-query").performTextInput(" hello ")
+        compose.onNodeWithTag("chat-query").assertDoesNotExist()
         compose.onNodeWithTag("chat-search").performClick()
-        compose.runOnIdle { assertEquals("hello", backend.searches.last()) }
+        compose.onNodeWithTag("chat-query").performTextInput(" hello ")
+        compose.waitUntil { backend.searches.lastOrNull() == "hello" }
         compose.onNodeWithTag("chat-clear").performClick()
+        compose.onNodeWithTag("chat-query").assertDoesNotExist()
+        compose.onNodeWithTag("chat-search").performClick()
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("chat-search").assertIsDisplayed()
         compose.runOnIdle { assertEquals("", backend.searches.last()) }
         compose.onNodeWithTag("chat-0").performClick()
         compose.onNodeWithTag("chat-delete").performClick()
@@ -124,13 +128,17 @@ class AdminChatsTest {
         assertFalse(AdminMessagingService.accepts(data, "admin", "admin"))
         assertFalse(AdminMessagingService.accepts(mapOf("event" to "other"), "admin", null))
         assertTrue(AdminMessagingService.accepts(data, "admin", null))
-        compose.onNodeWithTag("home-grid").performScrollToIndex(4)
+        compose.onNodeWithTag("home-grid").performScrollToIndex(2)
         compose.runOnIdle {
-            backend.unreadCount = 12
+            backend.unreadCount = 53
             AdminMessagingService.incoming.value++
         }
-        compose.onNodeWithText(compose.activity.getString(R.string.chat_unread_count, 12),
+        compose.onNodeWithText(compose.activity.getString(R.string.chat_unread_count, 53),
             useUnmergedTree = true).assertIsDisplayed()
+        val chats = compose.onNodeWithTag("ChatAdmin").fetchSemanticsNode().boundsInRoot
+        val dictionary = compose.onNodeWithTag("dicAdmin").fetchSemanticsNode().boundsInRoot
+        assertEquals(chats.top, dictionary.top, 1f)
+        assertEquals(chats.bottom, dictionary.bottom, 1f)
     }
 
     @Test fun openReadOlderLiveReplyRetryAndBackPreserveFilter() {
@@ -141,6 +149,7 @@ class AdminChatsTest {
         compose.waitUntil { backend.reads.isNotEmpty() }
         compose.runOnIdle { assertEquals(listOf("0" to 1L), backend.reads) }
         compose.onNodeWithText("Earlier").assertIsDisplayed()
+        compose.onNodeWithText("Dana").assertIsDisplayed()
         compose.runOnIdle {
             backend.thread = backend.thread.copy(revision = 2, seen = false,
                 messages = listOf(ThreadMessage("second", "שלום", "installation", 124)) + backend.thread.messages)
@@ -171,7 +180,7 @@ class AdminChatsTest {
         val reads = mutableListOf<String?>()
         val first = backend.thread.copy(messages = (1..20).map {
             ThreadMessage("m$it", "Message $it", "installation", 123)
-        }, next = "m20", seen = true)
+        }, next = "m20", seen = true, viewerName = "Alex")
         val refresh = TaskCompletionSource<ThreadPage>()
         backend.read = { cursor ->
             reads += cursor
@@ -198,6 +207,7 @@ class AdminChatsTest {
         val bubble = compose.onNodeWithTag("message-$id")
         compose.waitUntil(timeoutMillis = 2_000) { bubble.isDisplayed() }
         bubble.assertIsDisplayed()
+        compose.onNodeWithText("Alex").assertIsDisplayed()
         compose.runOnIdle { receipt.setResult("accepted") }
         compose.waitUntil { reads.size == 3 }
         compose.runOnIdle {
@@ -339,7 +349,6 @@ class AdminChatsTest {
                 val store = AdminChats(backend)
                 activity.setContent {
                     CompositionLocalProvider(LocalContext provides context,
-                        LocalActivityResultRegistryOwner provides activity,
                         LocalDensity provides Density(context.resources.displayMetrics.density, 2f),
                         LocalLayoutDirection provides if (language == "he") LayoutDirection.Rtl else LayoutDirection.Ltr) {
                         MaterialTheme(typography = AppTypography) { AdminChatsScreen(store) }

@@ -94,7 +94,9 @@ internal fun AdminConversationScreen(thread: AdminConversation, modifier: Modifi
                 if (messages.isEmpty()) item { Text(stringResource(R.string.chats_no_messages)) }
                 items(messages, key = { it.id }) { message ->
                     val admin = message.sender == "admin"
-                    ChatMessage(if (admin) stringResource(R.string.chat_team) else name, message.text,
+                    val sender = if (admin) message.senderName?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.chat_team) else name
+                    ChatMessage(sender, message.text,
                         if (message.id == outgoing?.id) stringResource(R.string.chat_sending)
                         else message.time?.let { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
                             .format(Date(it)) } ?: if (admin) stringResource(R.string.chat_sent) else "",

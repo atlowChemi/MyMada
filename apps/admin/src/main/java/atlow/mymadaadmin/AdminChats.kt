@@ -35,10 +35,10 @@ internal class AdminChatsApi(private val app: Application, private val account: 
             ThreadPage(json.stringOrNull("name"), (0 until rows.length()).map { index ->
                 val row = rows.getJSONObject(index)
                 ThreadMessage(row.getString("id"), row.getString("text"), row.getString("sender_kind"),
-                    if (row.isNull("sent_at")) null else row.getLong("sent_at"))
+                    if (row.isNull("sent_at")) null else row.getLong("sent_at"), row.stringOrNull("sender_name"))
             }, json.stringOrNull("next"), json.getLong("revision"),
                 canReply = json.getInt("can_reply") == 1, seen = json.optInt("seen_by_admin") == 1,
-                canDelete = json.optInt("can_delete") == 1)
+                canDelete = json.optInt("can_delete") == 1, viewerName = json.stringOrNull("viewer_name"))
         }
 
     override fun unread() = api.call("GET", "/api/admin/chats/unread").continueWith {
@@ -102,6 +102,11 @@ internal class AdminChats(private val backend: AdminChatsBackend) {
     var listState = LazyListState(); private set
     var filter by mutableStateOf(ChatFilter.All); private set
     var search by mutableStateOf(""); private set
+    var searchOpen by mutableStateOf(false)
+    fun closeSearch() {
+        searchOpen = false
+        search("")
+    }
     fun search(value: String) {
         if (value.trim() == search) return
         search = value.trim()

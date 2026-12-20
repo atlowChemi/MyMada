@@ -4,9 +4,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import java.util.UUID
 
-internal data class ThreadMessage(val id: String, val text: String, val sender: String, val time: Long?)
+internal data class ThreadMessage(val id: String, val text: String, val sender: String, val time: Long?,
+    val senderName: String? = null)
 internal data class ThreadPage(val name: String?, val messages: List<ThreadMessage>, val next: String?,
-    val revision: Long, val canReply: Boolean, val seen: Boolean, val canDelete: Boolean = false)
+    val revision: Long, val canReply: Boolean, val seen: Boolean, val canDelete: Boolean = false,
+    val viewerName: String? = null)
 
 internal class AdminConversation(private val room: String, private val backend: AdminChatsBackend) {
     val list = LazyListState()
@@ -134,7 +136,7 @@ internal class AdminConversation(private val room: String, private val backend: 
         val id = pendingId ?: UUID.randomUUID().toString()
         pendingId = id
         sending = true
-        val reply = ThreadMessage(id, draft.trim(), "admin", null)
+        val reply = ThreadMessage(id, draft.trim(), "admin", null, page?.viewerName)
         outgoing = reply
         draft = ""
         sendError = null

@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
     private var leftForeground = false
     private var invalidInvitation by mutableStateOf(false)
     private var openChats by mutableStateOf(false)
+    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
     private val googleResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val token = runCatching { GoogleSignIn.getSignedInAccountFromIntent(result.data).result.idToken }.getOrNull()
         if (token != null) session.login(token)
@@ -158,6 +159,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (!retainedSession && sessionOverride == null && android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
         if (!retainedSession || session.account() == null) session.refresh()
         retainedSession = false
         leftForeground = false
@@ -221,6 +226,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             putString(FirebaseAnalytics.Param.SCREEN_CLASS, page)
         })
     }
+    val chatList = navigation.chats?.takeIf { it.conversation == null }
     fun back() {
         log(FirebaseAnalytics.Event.SELECT_CONTENT, Bundle().apply {
             putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_navigation")
@@ -228,6 +234,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         })
         if (navigation.invitations?.let { it.composing || it.selected != null } == true) navigation.invitations?.close()
         else if (navigation.chats?.conversation != null) navigation.chats?.closeConversation()
+        else if (chatList?.searchOpen == true) chatList.closeSearch()
         else if (requestStore?.selected != null) requestStore?.closeDetail()
         else if (userStore?.selected != null) userStore?.close()
         else navigation.navigate(null)
@@ -235,7 +242,24 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     BackHandler(enabled = route != null) { back() }
     val topBar: @Composable () -> Unit = {
         TopAppBar(
-            title = { Text(stringResource(route?.title ?: R.string.app_name)) },
+            title = {
+                if (chatList?.searchOpen == true) ChatSearchField(chatList, authorized)
+                else Text(stringResource(route?.title ?: R.string.app_name))
+            },
+            actions = {
+                if (chatList != null) {
+                    if (chatList.searchOpen) {
+                        TextButton(onClick = chatList::closeSearch, enabled = authorized,
+                            modifier = Modifier.testTag("chat-clear")) {
+                            Text(stringResource(R.string.chat_clear), color = Color.White)
+                        }
+                    } else IconButton(onClick = { chatList.searchOpen = true }, enabled = authorized,
+                        modifier = Modifier.testTag("chat-search")) {
+                        Icon(painterResource(android.R.drawable.ic_menu_search),
+                            stringResource(R.string.chat_search), tint = Color.White)
+                    }
+                }
+            },
             navigationIcon = {
                 if (route != null) IconButton(onClick = ::back, modifier = Modifier.testTag("back")) {
                     Icon(painterResource(dev.mymada.ui.R.drawable.ic_back), contentDescription = stringResource(R.string.back),
@@ -274,19 +298,21 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
                 startColor = Color(0xffd59e9e), horizontalOverflow = 100.dp, topOverflow = 90.dp,
                 modifier = Modifier.testTag("home-backdrop"))
         }) {
-            AdminDestination.entries.forEach { destination ->
-                item(key = destination.name, span = {
-                    GridItemSpan(if (destination == AdminDestination.LogOut) maxLineSpan else 1)
-                }) {
-                    val title = if (destination == AdminDestination.ChatAdmin && unread > 0)
-                        stringResource(R.string.chat_unread_count, unread) else stringResource(destination.title)
-                    HomeTile(title, painterResource(destination.image),
-                        modifier = Modifier.testTag(destination.name)) {
-                        log(FirebaseAnalytics.Event.SELECT_CONTENT, Bundle().apply {
-                            putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_home")
-                            putString(FirebaseAnalytics.Param.ITEM_ID, destination.name)
-                        })
-                        if (destination == AdminDestination.LogOut) logout() else navigation.navigate(destination)
+            AdminDestination.entries.chunked(2).forEach { pair ->
+                item(key = pair.first().name, span = { GridItemSpan(maxLineSpan) }) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { destination ->
+                            val title = if (destination == AdminDestination.ChatAdmin && unread > 0)
+                                stringResource(R.string.chat_unread_count, unread) else stringResource(destination.title)
+                            HomeTile(title, painterResource(destination.image),
+                                modifier = Modifier.weight(1f).fillMaxHeight().testTag(destination.name)) {
+                                log(FirebaseAnalytics.Event.SELECT_CONTENT, Bundle().apply {
+                                    putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_home")
+                                    putString(FirebaseAnalytics.Param.ITEM_ID, destination.name)
+                                })
+                                if (destination == AdminDestination.LogOut) logout() else navigation.navigate(destination)
+                            }
+                        }
                     }
                 }
             }

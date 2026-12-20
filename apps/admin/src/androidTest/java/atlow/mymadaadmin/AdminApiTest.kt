@@ -42,7 +42,8 @@ class AdminApiTest {
         val api = AdminChatsApi(app, account, AdminApi(account) { url ->
             Response(url, 200, when (url.path) {
                 "/api/admin/chats/messages" -> """{"name":null,"revision":7,"can_reply":1,"seen_by_admin":0,
-                    "messages":[{"id":"m","text":"שלום","sender_kind":"installation","sent_at":null}],"next":null}"""
+                    "viewer_name":"Alex","messages":[{"id":"m","text":"שלום","sender_kind":"admin",
+                    "sender_name":"Dana","sent_at":null}],"next":null}"""
                 "/api/admin/chats/seen" -> """{"updated":false}"""
                 "/api/chat/commands" -> """{"result":"accepted","id":"same","room_id":"a+b"}"""
                 else -> error("Unexpected route")
@@ -53,6 +54,8 @@ class AdminApiTest {
         assertTrue(page.canReply)
         assertFalse(page.seen)
         assertNull(page.messages.single().time)
+        assertEquals("Alex", page.viewerName)
+        assertEquals("Dana", page.messages.single().senderName)
         assertFalse(Tasks.await(api.seen("a+b", page.revision), 5, TimeUnit.SECONDS))
         assertEquals(7L, org.json.JSONObject(requests.last().written.toString()).getLong("revision"))
         assertEquals("accepted", Tasks.await(api.reply("a+b", "same", "hello"), 5, TimeUnit.SECONDS))

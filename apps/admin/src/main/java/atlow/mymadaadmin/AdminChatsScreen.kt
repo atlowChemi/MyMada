@@ -10,11 +10,12 @@ import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalContext
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -33,6 +34,34 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.DateFormat
 import java.util.Date
+
+@Composable
+internal fun ChatSearchField(store: AdminChats, authorized: Boolean) {
+    var query by remember(store) { mutableStateOf(store.search) }
+    val requester = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    val hint = stringResource(R.string.chat_query)
+    LaunchedEffect(store) { if (query.isEmpty() && authorized) requester.requestFocus() }
+    LaunchedEffect(query, authorized) {
+        if (authorized && query.trim() != store.search) {
+            kotlinx.coroutines.delay(300)
+            store.search(query)
+        }
+    }
+    BasicTextField(query, { if (it.length <= 200) query = it }, singleLine = true, enabled = authorized,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(requester)
+            .testTag("chat-query").semantics { contentDescription = hint },
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+        cursorBrush = SolidColor(Color.White),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); store.search(query) }),
+        decorationBox = { field ->
+            Box(contentAlignment = androidx.compose.ui.Alignment.CenterStart) {
+                if (query.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                field()
+            }
+        })
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,43 +84,12 @@ internal fun AdminChatsScreen(store: AdminChats, modifier: Modifier = Modifier, 
         AdminConversationScreen(thread, modifier, authorized = authorized, offline = store.liveUnavailable)
         return
     }
-    var query by remember(store) { mutableStateOf(store.search) }
-    val focus = LocalFocusManager.current
-    fun submit() {
-        focus.clearFocus()
-        if (authorized) store.search(query)
-    }
     Column(modifier.fillMaxSize().imePadding().testTag("chats-screen")) {
-        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(query, { if (it.length <= 200) query = it }, singleLine = true, enabled = authorized,
-                modifier = Modifier.weight(1f).testTag("chat-query"), label = { Text(stringResource(R.string.chat_query)) },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { submit() }),
-                trailingIcon = if (query.isNotEmpty() || store.search.isNotEmpty()) ({
-                    TextButton(enabled = authorized, onClick = { query = ""; submit() },
-                        modifier = Modifier.testTag("chat-clear")) { Text(stringResource(R.string.chat_clear)) }
-                }) else null)
-            TextButton(onClick = ::submit, enabled = authorized, modifier = Modifier.testTag("chat-search")) {
-                Text(stringResource(R.string.chat_search))
-            }
-        }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
             ChatFilter.entries.forEach { filter ->
                 FilterChip(selected = store.filter == filter, onClick = { store.selectFilter(filter) },
                     enabled = authorized, label = { Text(stringResource(filter.label)) },
                     modifier = Modifier.padding(horizontal = 4.dp).testTag("chat-filter-${filter.wire}"))
-            }
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                val context = LocalContext.current
-                val permission = android.Manifest.permission.POST_NOTIFICATIONS
-                var granted by remember { mutableStateOf(context.checkSelfPermission(permission) ==
-                    android.content.pm.PackageManager.PERMISSION_GRANTED) }
-                val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-                    granted = it
-                }
-                if (!granted) TextButton(onClick = { request.launch(permission) }, enabled = authorized) {
-                    Text(stringResource(R.string.chat_alerts))
-                }
             }
         }
         if (store.liveUnavailable) Text(stringResource(R.string.requests_live_unavailable),

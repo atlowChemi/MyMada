@@ -8,7 +8,6 @@
     <string name="chat_delete_failed">Deletion not confirmed. Check the conversation before retrying.</string>
     <string name="chat_unread_count">Chats (%1$d unread)</string>
     <string name="chat_notification">New message in Admin chat</string>
-    <string name="chat_alerts">Enable alerts</string>
     <string name="chat_team">Admin team</string>
     <string name="chat_sent">Sent</string>
     <string name="chat_latest">Jump to latest message</string>

@@ -380,6 +380,8 @@ def self_test(lanes)
   check.call(select_lanes(lanes, ['packages/ui-android/src/main/java/dev/mymada/ui/UnknownTheme.kt']).first == lanes,
     'Unknown shared UI must retain full fallback')
   home_ui, = select_lanes(lanes, [shared_home])
+  check.call((select_lanes(lanes, ['apps/admin/src/main/java/atlow/mymadaadmin/MainActivity.kt']).first - home_ui).empty?,
+    'Shared home tiles must cover the Admin paired grid')
   check.call(home_ui.map { |lane| [lane['api'], lane['case']] }.sort ==
     [[37, 'admin-home'], [37, 'home-and-integrations'], [37, 'platform-alone'], [37, 'settings-and-history'], [37, 'shared-home-ui']],
     'Shared Home UI must select only its consumer batches and primary smoke')
