@@ -1,3 +1,5 @@
+import { ensureUser } from '@mymada/db/users';
+import { outbox, ackEvent } from '@mymada/db/requests';
 import {
   ReactionRunner,
   seedMutations,
@@ -11,9 +13,6 @@ import {
 import { text, uuid } from './http.ts';
 import { schemaReady } from './sync-maintenance.ts';
 import { submitRequest } from './requests.ts';
-import ensureUser from './queries/users/ensure-user.sql';
-import outbox from './queries/requests/outbox.sql';
-import ackEvent from './queries/requests/ack-event.sql';
 import { HTTPException } from 'hono/http-exception';
 
 export const accessPartition = 'access-v1';

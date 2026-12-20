@@ -1,5 +1,5 @@
+import { revision as chatRevision } from '@mymada/db/admin-chats';
 import { seedMutations, type ServerSchema, type SyncServerConfig } from '@syncular/server';
-import chatRevision from '../queries/admin-chats/revision.sql';
 
 export const adminChatPartition = 'admin-chats-v1';
 export const adminChatTable: ServerSchema['tables'][number] = {

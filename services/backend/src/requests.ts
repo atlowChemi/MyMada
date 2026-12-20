@@ -1,9 +1,5 @@
+import { getById, getOwned, getActive, listOwned, submit } from '@mymada/db/requests';
 import { authenticatedRoutes, fail, object, text, uuid } from './http.ts';
-import getById from './queries/requests/get-by-id.sql';
-import getOwned from './queries/requests/get-owned.sql';
-import getActive from './queries/requests/get-active.sql';
-import listOwned from './queries/requests/list-owned.sql';
-import submit from './queries/requests/submit.sql';
 
 export function publicRequest(row: Record<string, unknown>) {
   return {

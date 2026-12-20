@@ -35,10 +35,10 @@ def component_paths_required?(component, paths)
     tooling = %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .oxfmtrc.json .oxlintrc.json
                  scripts/lint-rules.mjs].include?(path)
     case component
-    when 'notifications'
-      shared || tooling || path.start_with?('services/notifications/') || path == '.github/workflows/notifications.yml'
-    when 'backend'
-      shared || tooling || path.start_with?('services/backend/') || path == '.github/workflows/backend.yml'
+    when 'notifications', 'backend'
+      shared || tooling || path.start_with?("services/#{component}/", 'packages/db/', 'packages/common/') ||
+        (component == 'notifications' && path.start_with?('packages/notification-types/')) ||
+        path == ".github/workflows/#{component}.yml"
     when 'syncular-android'
       shared || path.start_with?('packages/syncular-android/', 'gradle/') ||
         %w[build.gradle settings.gradle gradle.properties gradlew gradlew.bat
@@ -146,6 +146,16 @@ def component_ci_self_test
     config = YAML.load_file(".github/workflows/#{component}.yml")
     triggers = config.fetch('on', config[true])
     if component != 'syncular-android'
+      other = component == 'notifications' ? 'backend' : 'notifications'
+      check.call(!component_paths_required?(component, ["services/#{other}/src/index.ts"]),
+        "#{other} changes must not redeploy #{component}")
+      packages = %w[packages/db packages/common]
+      packages << 'packages/notification-types' if component == 'notifications'
+      packages.each do |package|
+        check.call(triggers.dig('pull_request', 'paths').include?("#{package}/**") &&
+          component_paths_required?(component, ["#{package}/package.json"]),
+          "#{package} must check #{component} on PR and push")
+      end
       %w[.oxfmtrc.json .oxlintrc.json scripts/lint-rules.mjs].each do |path|
         check.call(triggers.dig('pull_request', 'paths').include?(path) && component_paths_required?(component, [path]),
           "#{path} must check #{component} on PR and push")

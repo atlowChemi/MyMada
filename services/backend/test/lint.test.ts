@@ -43,6 +43,9 @@ await test('raw D1 lint applies only to application sources', async () => {
       }),
     );
     const source = `
+        import '../../notifications/src/index.ts';
+        export * from '@mymada/backend';
+        import '@mymada/db/users';
         import * as reylo from 'reylo';
         declare const env: { DB: D1Database };
         declare const imported: import('@cloudflare/workers-types').D1Database;
@@ -85,6 +88,11 @@ await test('raw D1 lint applies only to application sources', async () => {
       .flatMap((line, i) => (line.endsWith('// raw') ? [i + 1] : []));
     for (const path of paths) {
       const errors = diagnostics.filter((entry) => entry.filename === `${path}/fixture.ts`);
+      assert.equal(
+        errors.filter((e) => e.code.includes('no-restricted-imports')).length,
+        2,
+        result.stdout,
+      );
       assert.equal(
         errors.filter((e) => e.code.includes('no-positional-boolean-defaults')).length,
         1,

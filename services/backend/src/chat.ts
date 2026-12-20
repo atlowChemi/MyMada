@@ -1,26 +1,28 @@
+import { ensureUser } from '@mymada/db/users';
+import {
+  receipt,
+  startOperation,
+  openRoom,
+  send,
+  updateActivity,
+  rename,
+  markSeen,
+  deleteMessages,
+  claim,
+  mergeRoom,
+  moveMessages,
+  retireRoom,
+  completeOperation,
+  purgeNotifications,
+  purgeMessages,
+  ownRoom as getOwnRoom,
+  listRooms,
+  visibleRoom,
+  messages,
+} from '@mymada/db/chat';
 import { batch } from 'reylo';
 import { authenticatedRoutes, fail, object, text, uuid } from './http.ts';
 import { requireGrant } from './access.ts';
-import ensureUser from './queries/users/ensure-user.sql';
-import receipt from './queries/chat/receipt.sql';
-import startOperation from './queries/chat/start-operation.sql';
-import openRoom from './queries/chat/open-room.sql';
-import send from './queries/chat/send.sql';
-import updateActivity from './queries/chat/update-activity.sql';
-import rename from './queries/chat/rename.sql';
-import markSeen from './queries/chat/mark-seen.sql';
-import deleteMessages from './queries/chat/delete-messages.sql';
-import claim from './queries/chat/claim.sql';
-import mergeRoom from './queries/chat/merge-room.sql';
-import moveMessages from './queries/chat/move-messages.sql';
-import retireRoom from './queries/chat/retire-room.sql';
-import completeOperation from './queries/chat/complete-operation.sql';
-import purgeNotifications from './queries/chat/purge-notifications.sql';
-import purgeMessages from './queries/chat/purge-messages.sql';
-import getOwnRoom from './queries/chat/own-room.sql';
-import listRooms from './queries/chat/list-rooms.sql';
-import visibleRoom from './queries/chat/visible-room.sql';
-import messages from './queries/chat/messages.sql';
 
 export type ChatCommand = {
   id: string;

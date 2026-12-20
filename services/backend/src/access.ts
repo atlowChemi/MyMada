@@ -1,5 +1,5 @@
+import { hasGrants } from '@mymada/db/permissions';
 import { fail } from './http.ts';
-import hasGrants from './queries/permissions/has-grants.sql';
 
 export const permissions = [
   'chat:view',

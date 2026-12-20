@@ -1,12 +1,14 @@
+import {
+  thread,
+  messages,
+  markSeen,
+  listAuthority,
+  listRooms,
+  unread,
+} from '@mymada/db/admin-chats';
 import { batch } from 'reylo';
 import { authenticatedRoutes, fail, object, text } from '../http.ts';
 import { requireGrant } from '../access.ts';
-import thread from '../queries/admin-chats/thread.sql';
-import messages from '../queries/admin-chats/messages.sql';
-import markSeen from '../queries/admin-chats/mark-seen.sql';
-import listAuthority from '../queries/admin-chats/list-authority.sql';
-import listRooms from '../queries/admin-chats/list-rooms.sql';
-import unread from '../queries/admin-chats/unread.sql';
 import { chatHash } from '../chat.ts';
 
 const filters = ['all', 'waiting', 'unread', 'read'];

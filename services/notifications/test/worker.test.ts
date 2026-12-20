@@ -37,10 +37,19 @@ await test('the built consumer isolates unexpected work without acknowledging de
   const { default: worker } = await import(`${output}/bundle/${config.manifest.mainModule}`);
   assert.equal(worker.fetch, undefined);
   let retried = false;
-  await worker.queue({
-    retryAll() {
-      retried = true;
+  await worker.queue(
+    {
+      messages: [
+        {
+          body: { type: 'email', event: 'activation', requestId: 'id' },
+          retry() {
+            retried = true;
+          },
+          ack: assert.fail,
+        },
+      ],
     },
-  });
+    {},
+  );
   assert.ok(retried);
 });

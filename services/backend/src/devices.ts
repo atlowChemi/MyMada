@@ -1,6 +1,5 @@
+import { register, unregister } from '@mymada/db/devices';
 import { authenticatedRoutes, fail, object, text, uuid } from './http.ts';
-import register from './queries/devices/register.sql';
-import unregister from './queries/devices/unregister.sql';
 
 export const devices = authenticatedRoutes();
 

@@ -1,7 +1,6 @@
+import { session as sessionGrants, setInitialName } from '@mymada/db/admin-users';
 import { authenticatedRoutes } from '../http.ts';
 import type { Permission } from '../access.ts';
-import sessionGrants from '../queries/admin-users/session.sql';
-import setInitialName from '../queries/admin-users/set-initial-name.sql';
 
 export const session = authenticatedRoutes();
 export const adminPermissions = [

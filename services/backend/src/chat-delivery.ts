@@ -1,10 +1,7 @@
 import type { ApiBindings } from './http.ts';
 import { sendFcmHint } from './delivery.ts';
-import claim from './queries/chat-notifications/claim.sql';
-import due from './queries/chat-notifications/due.sql';
-import save from './queries/chat-notifications/save.sql';
-import target from './queries/chat-notifications/target.sql';
-import removeStaleToken from './queries/devices/remove-stale-token.sql';
+import { claim, due, save, target } from '@mymada/db/chat-notifications';
+import { removeStaleToken } from '@mymada/db/devices';
 
 export async function deliverChatNotifications(env: ApiBindings, fetcher: typeof fetch = fetch) {
   const now = Date.now();

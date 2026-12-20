@@ -1,3 +1,5 @@
+import { ensureUser, activeUser } from '@mymada/db/users';
+import { chatPermissions, hasGrants } from '@mymada/db/permissions';
 import { SyncError, type ResolveScopes, type ServerSchema } from '@syncular/server';
 import { accountStillValid, firebaseAuth, type AuthConfig } from './auth.ts';
 import { accessPartition, accessTables } from './access-sync.ts';
@@ -7,10 +9,6 @@ import { adminRequestPartition, adminRequestTable } from './admin/request-sync.t
 import { adminChatPartition, adminChatTable } from './admin/chat-sync.ts';
 import { dictionaryPartition, dictionaryTables } from './dictionary-sync.ts';
 import { batch } from 'reylo';
-import ensureUser from './queries/users/ensure-user.sql';
-import chatPermissions from './queries/permissions/chat-permissions.sql';
-import activeUser from './queries/users/active-user.sql';
-import hasGrants from './queries/permissions/has-grants.sql';
 
 export const legacySchema: ServerSchema = {
   version: 2,

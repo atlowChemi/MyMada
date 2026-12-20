@@ -1,32 +1,34 @@
+import { listGrants } from '@mymada/db/permissions';
+import {
+  list,
+  detail,
+  get as getInvitation,
+  create,
+  queueEmail,
+  recordOperation,
+  getResend,
+  resend,
+  requeueEmail,
+  revoke,
+  recordRevocation,
+  getPending,
+  claim,
+  bindUser,
+  auditIdentity,
+  relink,
+  retireDuplicate,
+  accept,
+  auditGrants,
+  addGrant,
+  updateProfile,
+  completeAudit,
+} from '@mymada/db/admin-invitations';
 import { batch } from 'reylo';
 import { authenticatedRoutes, fail, object, text, uuid, type ApiBindings } from '../http.ts';
 import { requireGrant, validatePermissions, type Permission } from '../access.ts';
 import { adminPermissions } from './session.ts';
-import { activationKeys, encrypt, linkVerifier } from '../activation.ts';
+import { activationKeys, encrypt, linkVerifier } from '@mymada/common/activation';
 import { firebaseAuth } from '../auth.ts';
-import listGrants from '../queries/permissions/list-grants.sql';
-import list from '../queries/admin-invitations/list.sql';
-import detail from '../queries/admin-invitations/detail.sql';
-import getInvitation from '../queries/admin-invitations/get.sql';
-import create from '../queries/admin-invitations/create.sql';
-import queueEmail from '../queries/admin-invitations/queue-email.sql';
-import recordOperation from '../queries/admin-invitations/record-operation.sql';
-import getResend from '../queries/admin-invitations/get-resend.sql';
-import resend from '../queries/admin-invitations/resend.sql';
-import requeueEmail from '../queries/admin-invitations/requeue-email.sql';
-import revoke from '../queries/admin-invitations/revoke.sql';
-import recordRevocation from '../queries/admin-invitations/record-revocation.sql';
-import getPending from '../queries/admin-invitations/get-pending.sql';
-import claim from '../queries/admin-invitations/claim.sql';
-import bindUser from '../queries/admin-invitations/bind-user.sql';
-import auditIdentity from '../queries/admin-invitations/audit-identity.sql';
-import relink from '../queries/admin-invitations/relink.sql';
-import retireDuplicate from '../queries/admin-invitations/retire-duplicate.sql';
-import accept from '../queries/admin-invitations/accept.sql';
-import auditGrants from '../queries/admin-invitations/audit-grants.sql';
-import addGrant from '../queries/admin-invitations/add-grant.sql';
-import updateProfile from '../queries/admin-invitations/update-profile.sql';
-import completeAudit from '../queries/admin-invitations/complete-audit.sql';
 
 const lifetime = 72 * 60 * 60_000;
 // Preserve local-part spelling, including case, dots and plus tags; only DNS domains are case-insensitive.

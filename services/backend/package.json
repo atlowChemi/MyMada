@@ -3,11 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "pnpm migrations:check && pnpm migrations:prepare && reylo lint src/queries && pnpm -w format --check services/backend && TSRS_LINT_RUN_EXTERNAL_CODE=1 pnpm -w lint services/backend && node --import reylo/register scripts/client-schema.ts",
-    "migrations:check": "reylo migrate deploy --dry-run",
-    "migrations:prepare": "reylo migrate deploy",
-    "migrations:new": "reylo migrate new",
-    "migrations:dev": "reylo migrate dev",
+    "check": "pnpm --filter @mymada/db check && pnpm -w format --check services/backend packages/db packages/common && TSRS_LINT_RUN_EXTERNAL_CODE=1 pnpm -w lint services/backend packages/db packages/common && node --import reylo/register scripts/client-schema.ts",
+    "migrations:prepare": "pnpm --filter @mymada/db migrations:prepare",
     "format": "pnpm -w format services/backend",
     "test": "pnpm build && node --import reylo/register --test --test-reporter=@reporters/gh test/*.test.ts",
     "build": "pnpm migrations:prepare && cf build --mode development",
@@ -16,6 +13,8 @@
     "dev": "pnpm migrations:prepare && cf dev --mode development"
   },
   "dependencies": {
+    "@mymada/common": "workspace:*",
+    "@mymada/db": "workspace:*",
     "@syncular/server": "0.112.0",
     "@syncular/server-workers": "0.112.0",
     "firebase-admin": "14.6.0",

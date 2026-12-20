@@ -1,3 +1,4 @@
+import { outbox, projectRoom, projectMessage, ackEvent } from '@mymada/db/chat';
 import {
   ReactionRunner,
   seedMutations,
@@ -15,11 +16,7 @@ import {
 import type { RowValue } from '@syncular/core';
 import { HTTPException } from 'hono/http-exception';
 import { applyChatCommand, chatCommand, purgeChat, type ChatCommand } from './chat.ts';
-import outbox from './queries/chat/outbox.sql';
 import { schemaReady } from './sync-maintenance.ts';
-import projectRoom from './queries/chat/project-room.sql';
-import projectMessage from './queries/chat/project-message.sql';
-import ackEvent from './queries/chat/ack-event.sql';
 
 export const chatPartition = 'chat-v1';
 export const chatTables: ServerSchema['tables'] = [

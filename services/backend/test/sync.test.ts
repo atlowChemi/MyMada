@@ -29,7 +29,7 @@ import { testAdminRequests } from './admin-requests.ts';
 import { testAdminChats } from './admin-chats.ts';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { migrationStatements } from '../scripts/migrations.ts';
+import { migrationStatements } from '@mymada/db/migrations';
 
 await test('built Worker identity isolation', { concurrency: true }, async (t) => {
   const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: true });

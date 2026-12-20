@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { Miniflare } from 'miniflare';
 
-const directory = `${import.meta.dirname}/../migrations`;
+const directory = `${import.meta.dirname}/../../../packages/db/migrations`;
 const migration = readFileSync(`${directory}/0012_pending_users.sql`, 'utf8');
 const fixture = `
 INSERT INTO users(firebase_uid,name,email) VALUES ('owner','Original','edited@example.test'),('admin','Admin','admin@example.test');

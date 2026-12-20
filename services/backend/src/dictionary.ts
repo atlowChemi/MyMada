@@ -1,22 +1,24 @@
+import { ensureUser } from '@mymada/db/users';
+import {
+  receipt as getReceipt,
+  saveOperation,
+  saveSuggestion,
+  moderateOperation,
+  publishRevision,
+  publishTerm,
+  supersedeSuggestions,
+  resolveSuggestion,
+  completeOperation,
+  listTerms,
+  listPending,
+  listReview,
+  listRevisions,
+} from '@mymada/db/dictionary';
 import { Hono } from 'hono';
 import { batch } from 'reylo';
 import { authenticatedRoutes, fail, object, text, uuid, type ApiEnv } from './http.ts';
 import { requireGrant } from './access.ts';
 import { chatHash } from './chat.ts';
-import ensureUser from './queries/users/ensure-user.sql';
-import getReceipt from './queries/dictionary/receipt.sql';
-import saveOperation from './queries/dictionary/save-operation.sql';
-import saveSuggestion from './queries/dictionary/save-suggestion.sql';
-import moderateOperation from './queries/dictionary/moderate-operation.sql';
-import publishRevision from './queries/dictionary/publish-revision.sql';
-import publishTerm from './queries/dictionary/publish-term.sql';
-import supersedeSuggestions from './queries/dictionary/supersede-suggestions.sql';
-import resolveSuggestion from './queries/dictionary/resolve-suggestion.sql';
-import completeOperation from './queries/dictionary/complete-operation.sql';
-import listTerms from './queries/dictionary/list-terms.sql';
-import listPending from './queries/dictionary/list-pending.sql';
-import listReview from './queries/dictionary/list-review.sql';
-import listRevisions from './queries/dictionary/list-revisions.sql';
 
 export type DictionaryCommand = {
   id: string;

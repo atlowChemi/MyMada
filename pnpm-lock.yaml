@@ -195,8 +195,35 @@ importers:
         specifier: 7.1.0
         version: 7.1.0
 
+  packages/common:
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 5.20261208.1
+        version: 5.20261208.1
+
+  packages/db:
+    dependencies:
+      reylo:
+        specifier: 0.12.0
+        version: 0.12.0
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 5.20261208.1
+        version: 5.20261208.1
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+
+  packages/notification-types: {}
+
   services/backend:
     dependencies:
+      '@mymada/common':
+        specifier: workspace:*
+        version: link:../../packages/common
+      '@mymada/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@syncular/server':
         specifier: 0.112.0
         version: 0.112.0
@@ -251,6 +278,22 @@ importers:
         version: 8.23.1
 
   services/notifications:
+    dependencies:
+      '@mymada/common':
+        specifier: workspace:*
+        version: link:../../packages/common
+      '@mymada/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@mymada/notification-types':
+        specifier: workspace:*
+        version: link:../../packages/notification-types
+      google-auth-library:
+        specifier: 11.4.0
+        version: 11.4.0(supports-color@10.2.2)
+      reylo:
+        specifier: 0.12.0
+        version: 0.12.0
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 2.0.1
@@ -264,6 +307,9 @@ importers:
       cf:
         specifier: 1.0.0
         version: 1.0.0(@types/node@26.6.11)
+      miniflare:
+        specifier: 5.20261207.1
+        version: 5.20261207.1(@types/node@26.6.11)
       vite:
         specifier: 8.4.2
         version: 8.4.2(@types/node@26.6.11)

@@ -1,8 +1,7 @@
+import { current, publish } from '@mymada/db/vitals';
 import { Hono } from 'hono';
 import { requireGrant } from './access.ts';
 import { authenticatedRoutes, fail, object, type ApiEnv } from './http.ts';
-import current from './queries/vitals/current.sql';
-import publish from './queries/vitals/publish.sql';
 
 const ages = ['adult', 'child', 'baby'];
 const metrics = ['pulse', 'breathing', 'systolic', 'diastolic'];

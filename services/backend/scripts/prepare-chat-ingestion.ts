@@ -1,3 +1,4 @@
+import { importRoom, importMessage, importReceipt } from '@mymada/db/chat';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, realpath, writeFile } from 'node:fs/promises';
@@ -5,9 +6,6 @@ import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { legacyIdentity } from '../src/chat.ts';
 import { planStatement } from './plan-statement.ts';
-import importRoom from '../src/queries/chat/import-room.sql';
-import importMessage from '../src/queries/chat/import-message.sql';
-import importReceipt from '../src/queries/chat/import-receipt.sql';
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 function record(value: unknown): Record<string, unknown> {

@@ -6,7 +6,7 @@ import { prepareChatIngestion } from '../scripts/prepare-chat-ingestion.ts';
 
 await test('chat migration snapshots verified legacy admin policy once, preserving explicit future scopes', () => {
   const db = new DatabaseSync(':memory:');
-  const directory = `${import.meta.dirname}/../migrations`;
+  const directory = `${import.meta.dirname}/../../../packages/db/migrations`;
   try {
     db.exec('PRAGMA foreign_keys=ON');
     for (const file of readdirSync(directory)
@@ -64,7 +64,7 @@ await test('chat migration snapshots verified legacy admin policy once, preservi
 
 await test('sender migration preserves history, receipts, constraints and triggers; unexpected senders roll back', () => {
   const db = new DatabaseSync(':memory:');
-  const directory = `${import.meta.dirname}/../migrations`;
+  const directory = `${import.meta.dirname}/../../../packages/db/migrations`;
   const migration = readFileSync(`${directory}/0009_chat_sender_kinds.sql`, 'utf8');
   const input = {
     retained: {

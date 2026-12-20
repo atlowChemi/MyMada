@@ -1,7 +1,5 @@
+import { getProfile, updateProfile, updateName } from '@mymada/db/users';
 import { authenticatedRoutes, fail, object, text } from './http.ts';
-import getProfile from './queries/users/get-profile.sql';
-import updateProfile from './queries/users/update-profile.sql';
-import updateName from './queries/users/update-name.sql';
 
 export const profile = authenticatedRoutes();
 
