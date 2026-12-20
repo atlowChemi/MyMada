@@ -9,6 +9,7 @@ import { authenticate, type AuthConfig } from './auth.ts';
 import { resolveScopes, schema, supportedSchemas } from './schema.ts';
 import { compileSchema } from '@syncular/server';
 import { Hono } from 'hono';
+import { getPath } from 'hono/utils/url';
 import { admin } from './admin.ts';
 import { requests } from './requests.ts';
 import { profile } from './profile.ts';
@@ -34,6 +35,7 @@ import {
   accessReactions,
   accessPartition,
   drainAccessSync,
+  wakesAccessSync,
 } from './access-sync.ts';
 
 interface Env extends AuthConfig, ApiBindings {
@@ -328,7 +330,8 @@ export default {
       )
     )
       ctx.waitUntil(wakeDictionarySync(env));
-    if (request.method === 'POST' && response.ok) ctx.waitUntil(wakeAccessSync(env));
+    if (request.method === 'POST' && response.ok && wakesAccessSync(getPath(request)))
+      ctx.waitUntil(wakeAccessSync(env));
     if (
       request.method === 'POST' &&
       response.ok &&

@@ -129,6 +129,23 @@ export async function testChat(
     );
   await drain();
 
+  await t.test(
+    'first chat pull sees the installation grant and a later pull sees revocation',
+    async () => {
+      const uid = 'first-chat-pull';
+      const scopes = { room_id: ownRoom(uid) };
+      assert.ok(
+        (await pull(uid, scopes)).some((f) => f.type === 'SUB_START' && f.status === 'active'),
+      );
+      await DB.prepare("DELETE FROM user_permissions WHERE user_uid=? AND permission='chat:view'")
+        .bind(uid)
+        .run();
+      assert.ok(
+        (await pull(uid, scopes)).some((f) => f.type === 'SUB_START' && f.status === 'revoked'),
+      );
+    },
+  );
+
   await t.test('socket sends apply without an HTTP sync or scheduled drain', async () => {
     await storage.migrateSchema(compileSchema(currentSchema));
     const uid = 'socket-chat-sender';
