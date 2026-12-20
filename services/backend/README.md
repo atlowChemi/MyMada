@@ -54,7 +54,8 @@ pnpm test
 
 The SQLite database `reylo/development.sqlite` is disposable, for schema authoring
 and analysis only. It is not the local D1 application database. `check` also runs
-Reylo's migration dry-run, including schema/lock consistency.
+Reylo's migration dry-run, including schema/lock consistency, then prepares the
+local database and runs `reylo lint src/queries` for SQL errors and missing indexes.
 
 `migrations/0001_…` through `0012_…` retain their deployed names and contents,
 including historical backfills and seed rows. Do not add numbered migrations there.

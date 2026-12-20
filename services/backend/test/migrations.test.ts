@@ -205,6 +205,21 @@ await test('Reylo baseline and generated migrations preserve D1 history and rows
     });
     try {
       assert.equal(checked.prepare('SELECT id FROM sync_probe').get()!.id, 'keep');
+      // Reylo only sees foreign-key checks exercised by the standalone queries.
+      const keys = checked
+        .prepare(
+          `SELECT m.name AS child, fk."from" AS column_name
+           FROM sqlite_schema m, pragma_foreign_key_list(m.name) fk WHERE m.type='table'`,
+        )
+        .all();
+      assert.ok(keys.length > 0);
+      for (const { child, column_name } of keys) {
+        assert.ok(typeof child === 'string' && typeof column_name === 'string');
+        const plan = checked
+          .prepare(`EXPLAIN QUERY PLAN SELECT 1 FROM "${child}" WHERE "${column_name}"=?`)
+          .get(null);
+        assert.match(String(plan?.detail), /^SEARCH /, `Missing index on ${child}.${column_name}`);
+      }
     } finally {
       checked.close();
     }

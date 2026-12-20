@@ -1,8 +1,10 @@
 # On a conflict, keep main's and run reylo migrate dev
 version: 1
-schema: bde3d59c
+schema: 72da001d
 migrations:
   - name: init.sql
     checksum: 4c689f08
   - name: 20261219205438_dictionary.sql
     checksum: 1051d2d4
+  - name: 20261220102015_query_indexes.sql
+    checksum: 1c6832e0

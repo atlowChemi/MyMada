@@ -63,6 +63,8 @@ CREATE TABLE "chat_messages" (
   CHECK(legacy_key IS NOT NULL OR (sender_uid IS NOT NULL AND sent_at IS NOT NULL))
 ) STRICT;
 
+CREATE INDEX chat_rooms_claimed ON chat_rooms(claimed_at,id);
+
 CREATE INDEX chat_messages_deleted ON chat_messages(deleted_at) WHERE deleted_at IS NOT NULL;
 
 create index chat_messages_room_time ON chat_messages(room_id,sent_at,id);

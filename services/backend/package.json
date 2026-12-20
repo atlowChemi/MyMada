@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "pnpm migrations:check && pnpm migrations:prepare && oxfmt --check . && TSRS_LINT_RUN_EXTERNAL_CODE=1 oxlint --type-aware --type-check && node --import reylo/register scripts/client-schema.ts",
+    "check": "pnpm migrations:check && pnpm migrations:prepare && reylo lint src/queries && oxfmt --check . && TSRS_LINT_RUN_EXTERNAL_CODE=1 oxlint --type-aware --type-check && node --import reylo/register scripts/client-schema.ts",
     "migrations:check": "reylo migrate deploy --dry-run",
     "migrations:prepare": "reylo migrate deploy",
     "migrations:new": "reylo migrate new",
