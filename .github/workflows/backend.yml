@@ -6,6 +6,7 @@ on:
       - 'services/backend/**'
       - 'packages/db/**'
       - 'packages/common/**'
+      - 'packages/notification-types/**'
       - '.oxfmtrc.json'
       - '.oxlintrc.json'
       - 'scripts/lint-rules.mjs'

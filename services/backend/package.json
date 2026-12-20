@@ -15,6 +15,7 @@
   "dependencies": {
     "@mymada/common": "workspace:*",
     "@mymada/db": "workspace:*",
+    "@mymada/notification-types": "workspace:*",
     "@syncular/server": "0.112.0",
     "@syncular/server-workers": "0.112.0",
     "firebase-admin": "14.6.0",

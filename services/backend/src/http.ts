@@ -1,4 +1,5 @@
 import { ensureUser, activeUser } from '@mymada/db/users';
+import type { Notification } from '@mymada/notification-types';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
@@ -7,6 +8,7 @@ import { authenticate, type AuthConfig } from './auth.ts';
 
 export interface ApiBindings extends AuthConfig {
   DB: D1Database;
+  NOTIFICATIONS?: Pick<Queue<Notification>, 'sendBatch'>;
   DISPATCH_CONFIG?: R2Bucket;
   // 32 random bytes, base64 encoded. Required for approvals; never returned.
   ACTIVATION_KEY?: string;

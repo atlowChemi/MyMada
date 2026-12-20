@@ -6,6 +6,20 @@ import { removeStaleToken } from '@mymada/db/devices';
 export async function deliverChatNotifications(env: ApiBindings, fetcher: typeof fetch = fetch) {
   const now = Date.now();
   const results = await due.run(env.DB, { now });
+  if (env.NOTIFICATIONS) {
+    if (results.length)
+      await env.NOTIFICATIONS.sendBatch(
+        results.map(({ message_id, installation_id }) => ({
+          body: {
+            type: 'fcm',
+            event: 'chat_message',
+            messageId: message_id,
+            installationId: installation_id,
+          },
+        })),
+      );
+    return;
+  }
   for (const job of results) {
     const lease = crypto.randomUUID();
     const claimed = await claim.run(env.DB, { ...job, lease, now, until: now + 60_000 });

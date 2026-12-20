@@ -22,6 +22,7 @@ import { removeStaleToken } from '@mymada/db/devices';
 import { JWT } from 'google-auth-library';
 import { activationKeys, decrypt, emailMessage, encrypt } from '@mymada/common/activation';
 import type { ApiBindings } from './http.ts';
+import type { Notification } from '@mymada/notification-types';
 import { batch } from 'reylo';
 
 const retryWindow = 23 * 60 * 60 * 1000;
@@ -238,13 +239,29 @@ export async function deliverPending(env: ApiBindings) {
   const window = { now, cutoff: now - retryWindow };
   await expireInvitations.run(env.DB, window);
   const invitations = await dueInvitations.run(env.DB, window);
-  for (const row of invitations)
-    await deliverEmail(env, row.request_id, fetch, { invitation: true });
   // Resend retains idempotency keys for 24h. Never automatically resend an
   // ambiguous send outside that window; an explicit bounded resend gets a new key.
   await expireActivations.run(env.DB, window);
   const emails = await dueActivations.run(env.DB, window);
-  // ponytail: bounded sequential batches; use a queue if ten jobs/minute becomes insufficient.
+  if (env.NOTIFICATIONS) {
+    // Only the consumer claims work. Failed or ambiguous publishes remain due for recovery.
+    const jobs: Notification[] = [];
+    for (const row of invitations)
+      jobs.push({ type: 'email', event: 'invitation', invitationId: row.request_id });
+    for (const row of emails)
+      jobs.push({ type: 'email', event: 'activation', requestId: row.request_id });
+    for (const row of await dueNotifications.run(env.DB, { now }))
+      jobs.push({
+        type: 'fcm',
+        event: 'activation_approved',
+        requestId: row.request_id,
+        installationId: row.installation_id,
+      });
+    if (jobs.length) await env.NOTIFICATIONS.sendBatch(jobs.map((body) => ({ body })));
+    return;
+  }
+  for (const row of invitations)
+    await deliverEmail(env, row.request_id, fetch, { invitation: true });
   for (const row of emails) await deliverEmail(env, row.request_id);
   const notifications = await dueNotifications.run(env.DB, { now });
   for (const row of notifications) await notifyActivation(env, row.request_id, row.installation_id);

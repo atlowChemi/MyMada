@@ -224,6 +224,9 @@ importers:
       '@mymada/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@mymada/notification-types':
+        specifier: workspace:*
+        version: link:../../packages/notification-types
       '@syncular/server':
         specifier: 0.112.0
         version: 0.112.0
