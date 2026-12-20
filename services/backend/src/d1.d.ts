@@ -1,4 +1,4 @@
-// Mark raw methods for Oxlint's type-aware no-deprecated check in src only.
+// These deprecation tags are program-wide. Oxlint enforces them only in src.
 // Workers exposes both ambient and module versions of the D1 classes.
 import '@cloudflare/workers-types';
 

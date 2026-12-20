@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,9 +9,9 @@ import test from 'node:test';
 const cli = join(dirname(fileURLToPath(import.meta.resolve('oxlint/package.json'))), 'bin/oxlint');
 
 await test('raw D1 lint applies only to application sources', async () => {
-  // Resolve the installed Workers types from the parent workspace.
-  const directory = await mkdtemp(resolve('mymada-d1-'));
+  const directory = await mkdtemp(join(tmpdir(), 'mymada-d1-'));
   try {
+    await symlink(resolve('node_modules'), join(directory, 'node_modules'), 'junction');
     for (const path of ['src/admin', 'test', 'scripts']) {
       await mkdir(join(directory, path), { recursive: true });
     }
