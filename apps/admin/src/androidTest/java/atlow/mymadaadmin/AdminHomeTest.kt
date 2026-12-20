@@ -84,7 +84,7 @@ class AdminHomeTest {
                 assertTrue("Home symbols must be density-independent vectors",
                     compose.activity.getDrawable(destination.image) is VectorDrawable)
             }
-            compose.onNodeWithTag("home-grid").performScrollToIndex(index)
+            compose.onNodeWithTag("home-grid").performScrollToIndex(index / 2)
             assertSharedFont(compose.onNodeWithText(compose.activity.getString(destination.title), useUnmergedTree = true))
             compose.onNodeWithTag(destination.name).assertHasClickAction().performClick()
             compose.onNodeWithTag(when (destination) {
@@ -112,7 +112,7 @@ class AdminHomeTest {
             assertEquals(12, clicks().size)
             assertTrue("Injected tests must not initialize production Firebase", FirebaseApp.getApps(compose.activity).isEmpty())
         }
-        compose.onNodeWithTag("home-grid").performScrollToIndex(6)
+        compose.onNodeWithTag("home-grid").performScrollToIndex(3)
         compose.onNodeWithTag("LogOut").performClick()
         compose.onNodeWithTag("google-login").assertIsDisplayed()
         compose.onNodeWithTag("home-grid").assertDoesNotExist()

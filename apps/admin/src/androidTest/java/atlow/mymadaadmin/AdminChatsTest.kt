@@ -25,13 +25,22 @@ import java.io.Closeable
 import java.util.Locale
 
 internal class ChatsFixture : AdminChatsBackend {
+    var unreadCount = 0
+    val searches = mutableListOf<String>()
+    val deletions = mutableListOf<Pair<String, String>>()
+    override fun unread() = Tasks.forResult(unreadCount)
+    override fun delete(room: String, id: String): Task<String> {
+        deletions += room to id
+        thread = thread.copy(messages = emptyList(), next = null)
+        return Tasks.forResult("accepted")
+    }
     val reads = mutableListOf<Pair<String, Long>>()
     val replies = mutableListOf<Triple<String, String, String>>()
     var thread = ThreadPage("Person 0", listOf(ThreadMessage("latest", "Hello", "installation", 123)),
         "latest", 1, canReply = true, seen = false)
     var read: (String?) -> Task<ThreadPage> = { before ->
         Tasks.forResult(if (before == null) thread else thread.copy(
-            messages = listOf(ThreadMessage("old", "Earlier", "admin", null)), next = null))
+            messages = listOf(ThreadMessage("old", "Earlier", "admin", null, "Dana")), next = null))
     }
     var respond: () -> Task<String> = { Tasks.forResult("accepted") }
     override fun messages(room: String, before: String?) = read(before)
@@ -53,7 +62,8 @@ internal class ChatsFixture : AdminChatsBackend {
             AdminChat("$it", "Person $it", "Latest message $it", 1700000000000, "installation", false)
         }, if (start < 100) "${start + 50}" else null, revision))
     }
-    override fun page(filter: ChatFilter, after: String?): Task<ChatPage> {
+    override fun page(filter: ChatFilter, after: String?, search: String): Task<ChatPage> {
+        searches += search
         calls += filter to after
         return fetch(filter, after)
     }
@@ -83,9 +93,52 @@ class AdminChatsTest {
     }
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fixture).around(compose)
     private fun open() {
-        compose.onNodeWithTag("home-grid").performScrollToIndex(4)
+        compose.onNodeWithTag("home-grid").performScrollToIndex(2)
         compose.onNodeWithTag("ChatAdmin").performClick()
         compose.onNodeWithTag("chats-screen").assertIsDisplayed()
+    }
+
+    @Test fun searchClearAndConfirmedDeleteOnlyWithGrant() {
+        backend.thread = backend.thread.copy(canDelete = true)
+        open()
+        compose.onNodeWithTag("chat-query").assertDoesNotExist()
+        compose.onNodeWithTag("chat-search").performClick()
+        compose.onNodeWithTag("chat-query").performTextInput(" hello ")
+        compose.waitUntil { backend.searches.lastOrNull() == "hello" }
+        compose.onNodeWithTag("chat-clear").performClick()
+        compose.onNodeWithTag("chat-query").assertDoesNotExist()
+        compose.onNodeWithTag("chat-search").performClick()
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("chat-search").assertIsDisplayed()
+        compose.runOnIdle { assertEquals("", backend.searches.last()) }
+        compose.onNodeWithTag("chat-0").performClick()
+        compose.onNodeWithTag("chat-delete").performClick()
+        compose.onNodeWithTag("chat-delete-cancel").performClick()
+        compose.runOnIdle { assertTrue(backend.deletions.isEmpty()) }
+        compose.onNodeWithTag("chat-delete").performClick()
+        compose.onNodeWithTag("chat-delete-confirm").performClick()
+        compose.runOnIdle { assertEquals("0", backend.deletions.single().first) }
+        compose.onNodeWithText("Hello").assertDoesNotExist()
+        compose.onNodeWithTag("chat-delete").assertDoesNotExist()
+    }
+
+    @Test fun genericHintRefreshesHomeAndIgnoresSignedOutOrRevokingSessions() {
+        val data = mapOf("event" to "admin_chat")
+        assertFalse(AdminMessagingService.accepts(data, null, null))
+        assertFalse(AdminMessagingService.accepts(data, "admin", "admin"))
+        assertFalse(AdminMessagingService.accepts(mapOf("event" to "other"), "admin", null))
+        assertTrue(AdminMessagingService.accepts(data, "admin", null))
+        compose.onNodeWithTag("home-grid").performScrollToIndex(2)
+        compose.runOnIdle {
+            backend.unreadCount = 53
+            AdminMessagingService.incoming.value++
+        }
+        compose.onNodeWithText(compose.activity.getString(R.string.chat_unread_count, 53),
+            useUnmergedTree = true).assertIsDisplayed()
+        val chats = compose.onNodeWithTag("ChatAdmin").fetchSemanticsNode().boundsInRoot
+        val dictionary = compose.onNodeWithTag("dicAdmin").fetchSemanticsNode().boundsInRoot
+        assertEquals(chats.top, dictionary.top, 1f)
+        assertEquals(chats.bottom, dictionary.bottom, 1f)
     }
 
     @Test fun openReadOlderLiveReplyRetryAndBackPreserveFilter() {
@@ -96,6 +149,7 @@ class AdminChatsTest {
         compose.waitUntil { backend.reads.isNotEmpty() }
         compose.runOnIdle { assertEquals(listOf("0" to 1L), backend.reads) }
         compose.onNodeWithText("Earlier").assertIsDisplayed()
+        compose.onNodeWithText("Dana").assertIsDisplayed()
         compose.runOnIdle {
             backend.thread = backend.thread.copy(revision = 2, seen = false,
                 messages = listOf(ThreadMessage("second", "שלום", "installation", 124)) + backend.thread.messages)
@@ -126,7 +180,7 @@ class AdminChatsTest {
         val reads = mutableListOf<String?>()
         val first = backend.thread.copy(messages = (1..20).map {
             ThreadMessage("m$it", "Message $it", "installation", 123)
-        }, next = "m20", seen = true)
+        }, next = "m20", seen = true, viewerName = "Alex")
         val refresh = TaskCompletionSource<ThreadPage>()
         backend.read = { cursor ->
             reads += cursor
@@ -153,6 +207,7 @@ class AdminChatsTest {
         val bubble = compose.onNodeWithTag("message-$id")
         compose.waitUntil(timeoutMillis = 2_000) { bubble.isDisplayed() }
         bubble.assertIsDisplayed()
+        compose.onNodeWithText("Alex").assertIsDisplayed()
         compose.runOnIdle { receipt.setResult("accepted") }
         compose.waitUntil { reads.size == 3 }
         compose.runOnIdle {
@@ -174,6 +229,7 @@ class AdminChatsTest {
         compose.onNodeWithTag("chat-0").performClick()
         compose.onNodeWithText("Hello").assertIsDisplayed()
         compose.onNodeWithTag("conversation-draft").assertDoesNotExist()
+        compose.onNodeWithTag("chat-delete").assertDoesNotExist()
         compose.runOnIdle {
             backend.read = { Tasks.forException(AdminApiException(403)) }
             backend.changed!!(3, true)
@@ -287,10 +343,11 @@ class AdminChatsTest {
                 backend.fetch = { _, _ -> Tasks.forResult(ChatPage(
                     listOf(AdminChat("visible", "שם ארוך / Long name", "Latest message / הודעה אחרונה",
                         1700000000000, "installation", false)), null, 1)) }
-                val context = compose.activity.createConfigurationContext(
+                val activity = compose.activity
+                val context = activity.createConfigurationContext(
                     Configuration(compose.activity.resources.configuration).apply { setLocale(Locale(language)); fontScale = 2f })
                 val store = AdminChats(backend)
-                compose.activity.setContent {
+                activity.setContent {
                     CompositionLocalProvider(LocalContext provides context,
                         LocalDensity provides Density(context.resources.displayMetrics.density, 2f),
                         LocalLayoutDirection provides if (language == "he") LayoutDirection.Rtl else LayoutDirection.Ltr) {

@@ -19,7 +19,9 @@ internal interface AdminChatsBackend {
     fun messages(room: String, before: String?): Task<ThreadPage>
     fun seen(room: String, revision: Long): Task<Boolean>
     fun reply(room: String, id: String, text: String): Task<String>
-    fun page(filter: ChatFilter, after: String?): Task<ChatPage>
+    fun page(filter: ChatFilter, after: String?, search: String = ""): Task<ChatPage>
+    fun unread(): Task<Int>
+    fun delete(room: String, id: String): Task<String>
     fun observe(changed: (Long?, Boolean) -> Unit): Closeable
 }
 internal class AdminChatsApi(private val app: Application, private val account: AdminAccount,
@@ -33,10 +35,16 @@ internal class AdminChatsApi(private val app: Application, private val account: 
             ThreadPage(json.stringOrNull("name"), (0 until rows.length()).map { index ->
                 val row = rows.getJSONObject(index)
                 ThreadMessage(row.getString("id"), row.getString("text"), row.getString("sender_kind"),
-                    if (row.isNull("sent_at")) null else row.getLong("sent_at"))
+                    if (row.isNull("sent_at")) null else row.getLong("sent_at"), row.stringOrNull("sender_name"))
             }, json.stringOrNull("next"), json.getLong("revision"),
-                canReply = json.getInt("can_reply") == 1, seen = json.optInt("seen_by_admin") == 1)
+                canReply = json.getInt("can_reply") == 1, seen = json.optInt("seen_by_admin") == 1,
+                canDelete = json.optInt("can_delete") == 1, viewerName = json.stringOrNull("viewer_name"))
         }
+
+    override fun unread() = api.call("GET", "/api/admin/chats/unread").continueWith {
+        it.exception?.let { error -> throw error }
+        it.result.getInt("unread")
+    }
 
     override fun seen(room: String, revision: Long) =
         api.call("POST", "/api/admin/chats/seen", JSONObject().put("room", room).put("revision", revision))
@@ -45,16 +53,19 @@ internal class AdminChatsApi(private val app: Application, private val account: 
                 it.result.getBoolean("updated")
             }
 
-    override fun reply(room: String, id: String, text: String) =
-        api.call("POST", "/api/chat/commands", JSONObject().put("id", id).put("kind", "reply")
+    override fun reply(room: String, id: String, text: String) = command(room, id, "reply", text)
+    override fun delete(room: String, id: String) = command(room, id, "delete", null)
+    private fun command(room: String, id: String, kind: String, text: String?) =
+        api.call("POST", "/api/chat/commands", JSONObject().put("id", id).put("kind", kind)
             .put("room_id", room).put("text", text)).continueWith {
             it.exception?.let { error -> throw error }
             require(it.result.getString("id") == id && it.result.getString("room_id") == room)
             it.result.getString("result")
         }
-    override fun page(filter: ChatFilter, after: String?) =
-        api.call("GET", "/api/admin/chats?filter=${filter.wire}" +
-            (after?.let { "&after=${URLEncoder.encode(it, "UTF-8")}" } ?: "")).continueWith {
+    override fun page(filter: ChatFilter, after: String?, search: String) =
+        api.call(if (search.isEmpty()) "GET" else "QUERY", "/api/admin/chats?filter=${filter.wire}" +
+            (after?.let { "&after=${URLEncoder.encode(it, "UTF-8")}" } ?: ""),
+            search.takeIf { it.isNotEmpty() }?.let { JSONObject().put("search", it) }).continueWith {
             if (!it.isSuccessful) throw it.exception ?: IllegalStateException("Chat list failed")
             val json = it.result
             val rows = json.getJSONArray("rooms")
@@ -90,6 +101,17 @@ internal class AdminChats(private val backend: AdminChatsBackend) {
     }
     var listState = LazyListState(); private set
     var filter by mutableStateOf(ChatFilter.All); private set
+    var search by mutableStateOf(""); private set
+    var searchOpen by mutableStateOf(false)
+    fun closeSearch() {
+        searchOpen = false
+        search("")
+    }
+    fun search(value: String) {
+        if (value.trim() == search) return
+        search = value.trim()
+        resetWindow()
+    }
     var rows by mutableStateOf(emptyList<AdminChat>()); private set
     var loading by mutableStateOf(false); private set
     var refreshing by mutableStateOf(false); private set
@@ -107,6 +129,9 @@ internal class AdminChats(private val backend: AdminChatsBackend) {
     fun selectFilter(value: ChatFilter) {
         if (filter == value) return
         filter = value
+        resetWindow()
+    }
+    private fun resetWindow() {
         rows = emptyList()
         listState = LazyListState()
         refresh()
@@ -130,7 +155,7 @@ internal class AdminChats(private val backend: AdminChatsBackend) {
         else { error = null; loadMore() }
     }
     private fun fetch(request: Int, after: String?, replacement: List<AdminChat>?, target: Int) {
-        backend.page(filter, after).addOnCompleteListener { result ->
+        backend.page(filter, after, search).addOnCompleteListener { result ->
             if (request != generation) return@addOnCompleteListener
             if (result.isSuccessful) {
                 val page = result.result

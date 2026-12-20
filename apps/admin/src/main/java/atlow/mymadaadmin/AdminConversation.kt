@@ -4,9 +4,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import java.util.UUID
 
-internal data class ThreadMessage(val id: String, val text: String, val sender: String, val time: Long?)
+internal data class ThreadMessage(val id: String, val text: String, val sender: String, val time: Long?,
+    val senderName: String? = null)
 internal data class ThreadPage(val name: String?, val messages: List<ThreadMessage>, val next: String?,
-    val revision: Long, val canReply: Boolean, val seen: Boolean)
+    val revision: Long, val canReply: Boolean, val seen: Boolean, val canDelete: Boolean = false,
+    val viewerName: String? = null)
 
 internal class AdminConversation(private val room: String, private val backend: AdminChatsBackend) {
     val list = LazyListState()
@@ -16,6 +18,32 @@ internal class AdminConversation(private val room: String, private val backend: 
     var draft by mutableStateOf(""); private set
     var sending by mutableStateOf(false); private set
     var outgoing by mutableStateOf<ThreadMessage?>(null); private set
+    var deleting by mutableStateOf(false); private set
+    private var deletionId: String? = null
+    var deleteFailed by mutableStateOf(false); private set
+    fun deleteHistory() {
+        val current = page ?: return
+        if (sending || deleting || !current.canDelete || current.messages.isEmpty()) return
+        val id = deletionId ?: UUID.randomUUID().toString()
+        deletionId = id
+        deleting = true
+        deleteFailed = false
+        backend.delete(room, id).addOnCompleteListener { task ->
+            deleting = false
+            if (task.isSuccessful) deletionId = null
+            if (task.isSuccessful && task.result == "accepted") {
+                generation++
+                loading = false
+                reload = false
+                page = null
+                refresh()
+            } else {
+                deleteFailed = true
+                if ((task.exception as? AdminApiException)?.status in listOf(401, 403)) failed(task.exception)
+                else refresh()
+            }
+        }
+    }
     var sendError by mutableStateOf<Int?>(null); private set
     private var pendingId: String? = null
     private var reading: Long? = null
@@ -104,11 +132,11 @@ internal class AdminConversation(private val room: String, private val backend: 
     }
 
     fun send() {
-        if (sending || draft.isBlank() || page?.canReply != true) return
+        if (sending || deleting || draft.isBlank() || page?.canReply != true) return
         val id = pendingId ?: UUID.randomUUID().toString()
         pendingId = id
         sending = true
-        val reply = ThreadMessage(id, draft.trim(), "admin", null)
+        val reply = ThreadMessage(id, draft.trim(), "admin", null, page?.viewerName)
         outgoing = reply
         draft = ""
         sendError = null

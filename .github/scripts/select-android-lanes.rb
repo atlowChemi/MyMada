@@ -320,7 +320,7 @@ def self_test(lanes)
   %w[apps/admin/src/main/java/atlow/mymadaadmin/AdminConversationScreen.kt apps/mymada/src/main/java/atlow/chemi/mymada/integrations/ChatScreen.kt].each do |path|
     check.call((select_lanes(lanes, [path]).first - shared_chat).empty?, "Shared message must cover #{path}")
   end
-  %w[ActivationRequests.kt ActivationRequestsScreen.kt AdminRequestsBackend.kt AdminRevisionObserver.kt AdminChats.kt AdminChatsScreen.kt AdminConversation.kt AdminConversationScreen.kt AdminUsers.kt AdminUsersScreen.kt AdminInvitations.kt AdminInvitationsScreen.kt AdminApi.kt LoginScreen.kt MainActivity.kt AdminSession.kt].each do |file|
+  %w[ActivationRequests.kt ActivationRequestsScreen.kt AdminRequestsBackend.kt AdminRevisionObserver.kt AdminChats.kt AdminChatsScreen.kt AdminConversation.kt AdminConversationScreen.kt AdminUsers.kt AdminUsersScreen.kt AdminInvitations.kt AdminInvitationsScreen.kt AdminApi.kt LoginScreen.kt MainActivity.kt AdminSession.kt AdminFirebase.kt].each do |file|
     chosen = select_lanes(lanes, ["apps/admin/src/main/java/atlow/mymadaadmin/#{file}"]).first
     check.call(chosen == lanes.select { |lane| lane['case'] == 'admin-home' ||
       (lane['api'] == 37 && BASELINE.include?(lane['case'])) }, "Admin request consumer missing: #{file}")
@@ -380,6 +380,8 @@ def self_test(lanes)
   check.call(select_lanes(lanes, ['packages/ui-android/src/main/java/dev/mymada/ui/UnknownTheme.kt']).first == lanes,
     'Unknown shared UI must retain full fallback')
   home_ui, = select_lanes(lanes, [shared_home])
+  check.call((select_lanes(lanes, ['apps/admin/src/main/java/atlow/mymadaadmin/MainActivity.kt']).first - home_ui).empty?,
+    'Shared home tiles must cover the Admin paired grid')
   check.call(home_ui.map { |lane| [lane['api'], lane['case']] }.sort ==
     [[37, 'admin-home'], [37, 'home-and-integrations'], [37, 'platform-alone'], [37, 'settings-and-history'], [37, 'shared-home-ui']],
     'Shared Home UI must select only its consumer batches and primary smoke')

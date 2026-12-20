@@ -33,7 +33,7 @@ class FirebaseActivationBackend internal constructor(
     internal fun registerDevice(token: String): Task<JSONObject> {
         val id = InstallationIdentity.id(application)
             ?: return Tasks.forException(IllegalStateException("No installation identity"))
-        return call("PUT", "/api/devices/$id", JSONObject().put("token", token))
+        return call("PUT", "/api/devices/$id", JSONObject().put("token", token).put("app", "mymada"))
     }
 
     private fun call(method: String, path: String, body: JSONObject? = null): Task<JSONObject> =

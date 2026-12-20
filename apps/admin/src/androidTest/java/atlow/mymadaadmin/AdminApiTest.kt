@@ -42,7 +42,8 @@ class AdminApiTest {
         val api = AdminChatsApi(app, account, AdminApi(account) { url ->
             Response(url, 200, when (url.path) {
                 "/api/admin/chats/messages" -> """{"name":null,"revision":7,"can_reply":1,"seen_by_admin":0,
-                    "messages":[{"id":"m","text":"שלום","sender_kind":"installation","sent_at":null}],"next":null}"""
+                    "viewer_name":"Alex","messages":[{"id":"m","text":"שלום","sender_kind":"admin",
+                    "sender_name":"Dana","sent_at":null}],"next":null}"""
                 "/api/admin/chats/seen" -> """{"updated":false}"""
                 "/api/chat/commands" -> """{"result":"accepted","id":"same","room_id":"a+b"}"""
                 else -> error("Unexpected route")
@@ -53,6 +54,8 @@ class AdminApiTest {
         assertTrue(page.canReply)
         assertFalse(page.seen)
         assertNull(page.messages.single().time)
+        assertEquals("Alex", page.viewerName)
+        assertEquals("Dana", page.messages.single().senderName)
         assertFalse(Tasks.await(api.seen("a+b", page.revision), 5, TimeUnit.SECONDS))
         assertEquals(7L, org.json.JSONObject(requests.last().written.toString()).getLong("revision"))
         assertEquals("accepted", Tasks.await(api.reply("a+b", "same", "hello"), 5, TimeUnit.SECONDS))
@@ -140,7 +143,7 @@ class AdminApiTest {
         runCatching { Tasks.await(denied, 5, TimeUnit.SECONDS) }
         assertEquals(403, (denied.exception as AdminApiException).status)
     }
-    private class Response(url: URL, val status: Int, val body: String) : HttpURLConnection(url) {
+    private open class Response(url: URL, val status: Int, val body: String) : HttpURLConnection(url) {
         val written = ByteArrayOutputStream()
         override fun connect() {}
         override fun disconnect() {}
@@ -181,8 +184,38 @@ class AdminApiTest {
         Tasks.await(api.revoke(id), 5, TimeUnit.SECONDS)
         assertEquals(listOf("PUT", "DELETE"), requests.map { it.requestMethod })
         assertTrue(requests.all { it.url.path == "/api/devices/$id" })
-        assertEquals("""{"token":"fcm-token"}""", requests.first().written.toString("UTF-8"))
+        assertEquals("""{"token":"fcm-token","app":"admin"}""", requests.first().written.toString("UTF-8"))
         assertEquals(0, requests.last().written.size())
+    }
+
+    @Test fun searchKeepsPrivateTextOutOfUrlAndDeleteUsesExistingCommand() {
+        val requests = mutableListOf<Response>()
+        val account = AdminAccount("a") { Tasks.forResult("bearer") }
+        val app = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as android.app.Application
+        val backend = AdminChatsApi(app, account, AdminApi(account) { url ->
+            object : Response(url, 200, when (url.path) {
+                "/api/admin/chats" -> """{"rooms":[],"next":null,"revision":12}"""
+                "/api/chat/commands" -> """{"id":"op","room_id":"room","result":"accepted"}"""
+                else -> error("Unexpected endpoint")
+            }) {
+                override fun setRequestMethod(value: String) {
+                    if (value == "QUERY" && requests.size == 2) throw java.net.ProtocolException()
+                    method = value
+                }
+            }.also(requests::add)
+        })
+        Tasks.await(backend.page(ChatFilter.Unread, null, "private"), 5, TimeUnit.SECONDS)
+        assertEquals("filter=unread", requests.first().url.query)
+        assertEquals("QUERY", requests.first().requestMethod)
+        assertEquals("""{"search":"private"}""", requests.first().written.toString("UTF-8"))
+        Tasks.await(backend.page(ChatFilter.Unread, null, "private"), 5, TimeUnit.SECONDS)
+        assertEquals("POST", requests.last().requestMethod)
+        assertEquals(requests.first().written.toString("UTF-8"), requests.last().written.toString("UTF-8"))
+        assertEquals("accepted", Tasks.await(backend.delete("room", "op"), 5, TimeUnit.SECONDS))
+        val body = org.json.JSONObject(requests.last().written.toString("UTF-8"))
+        assertEquals("delete", body.getString("kind"))
+        assertFalse(body.has("text"))
     }
 
     @Test fun invitationDtoAndWritesPreserveOperationIdsAndNewAdminGrantsUnlockOnlyOwnSession() {

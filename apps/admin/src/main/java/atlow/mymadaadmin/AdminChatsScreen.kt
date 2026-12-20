@@ -10,6 +10,15 @@ import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -25,6 +34,34 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.DateFormat
 import java.util.Date
+
+@Composable
+internal fun ChatSearchField(store: AdminChats, authorized: Boolean) {
+    var query by remember(store) { mutableStateOf(store.search) }
+    val requester = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    val hint = stringResource(R.string.chat_query)
+    LaunchedEffect(store) { if (query.isEmpty() && authorized) requester.requestFocus() }
+    LaunchedEffect(query, authorized) {
+        if (authorized && query.trim() != store.search) {
+            kotlinx.coroutines.delay(300)
+            store.search(query)
+        }
+    }
+    BasicTextField(query, { if (it.length <= 200) query = it }, singleLine = true, enabled = authorized,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(requester)
+            .testTag("chat-query").semantics { contentDescription = hint },
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+        cursorBrush = SolidColor(Color.White),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); store.search(query) }),
+        decorationBox = { field ->
+            Box(contentAlignment = androidx.compose.ui.Alignment.CenterStart) {
+                if (query.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                field()
+            }
+        })
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,7 +84,7 @@ internal fun AdminChatsScreen(store: AdminChats, modifier: Modifier = Modifier, 
         AdminConversationScreen(thread, modifier, authorized = authorized, offline = store.liveUnavailable)
         return
     }
-    Column(modifier.fillMaxSize().testTag("chats-screen")) {
+    Column(modifier.fillMaxSize().imePadding().testTag("chats-screen")) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
             ChatFilter.entries.forEach { filter ->
                 FilterChip(selected = store.filter == filter, onClick = { store.selectFilter(filter) },
