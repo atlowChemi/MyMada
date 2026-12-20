@@ -17,7 +17,6 @@
     <string name="vitals_denied">נדרשת הרשאה לפרסום טווחי מדדים חיוניים.</string>
     <string name="chats_waiting">ממתינות לתגובה</string>
     <string name="chat_search">חיפוש</string>
-    <string name="chat_clear">ניקוי</string>
     <string name="chat_query">שם או הודעה</string>
     <string name="chat_delete">מחיקת היסטוריה</string>
     <string name="chat_delete_warning">למחוק את כל ההודעות בשיחה לשני הצדדים? לא ניתן לבטל את המחיקה. השיחה תישאר פתוחה להודעות חדשות.</string>

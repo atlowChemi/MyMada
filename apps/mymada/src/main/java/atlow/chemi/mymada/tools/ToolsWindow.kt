@@ -11,7 +11,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
-import androidx.appcompat.widget.SearchView
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
@@ -51,6 +50,8 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.iterator
 import androidx.core.view.doOnAttach
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.fragments.DictionaryAdmin
+import dev.mymada.ui.SearchTopBar
 import atlow.chemi.mymada.ui.AppFont
 import atlow.chemi.mymada.settings.DetectionStateEffect
 import atlow.chemi.mymada.ui.DetectionActions
@@ -64,8 +65,7 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
     var title by mutableStateOf(activity.title.toString())
     private val preferences = activity.getSharedPreferences("Settings", 0)
     private var featureMenu by mutableStateOf<Menu?>(null)
-    private var feature: Fragment? = null
-    private var searchExpanded by mutableStateOf(false)
+    private var feature by mutableStateOf<Fragment?>(null)
 
     fun install(tools: Boolean, onSelect: (MenuItem) -> Boolean, onReady: () -> Unit) {
         val attributes = activity.obtainStyledAttributes(intArrayOf(androidx.appcompat.R.attr.actionBarSize))
@@ -81,14 +81,9 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
                     fragment.onCreateOptionsMenu(this, popup.menuInflater)
                     fragment.onPrepareOptionsMenu(this)
                 }
-                searchExpanded = (featureMenu?.findItem(R.id.app_bar_search)?.actionView as? SearchView)?.query?.isNotEmpty() == true
-                if (searchExpanded) (featureMenu?.findItem(R.id.app_bar_search)?.actionView as SearchView).apply {
-                    isIconified = false
-                    clearFocus()
-                }
             }
             override fun onFragmentViewDestroyed(manager: FragmentManager, fragment: Fragment) {
-                if (feature === fragment) { featureMenu = null; feature = null; searchExpanded = false }
+                if (feature === fragment) { featureMenu = null; feature = null }
             }
         }, false)
         activity.enableEdgeToEdge(
@@ -118,6 +113,10 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
                         }
                     }
                 }
+                val dictionary = feature as? DictionaryAdmin
+                val query = dictionary?.query
+                val searchExpanded = query != null
+                fun collapseSearch() { dictionary?.query = null }
                 BackHandler(searchExpanded && !drawer.isOpen) { collapseSearch() }
                 Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
                     Row(Modifier.fillMaxWidth().zIndex(1f).shadow(4.dp).background(colorResource(R.color.ColorPrimary))
@@ -136,15 +135,10 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
                                     Offset(3.dp.toPx(), y.dp.toPx()), Offset(21.dp.toPx(), y.dp.toPx()), 2.dp.toPx())
                             }
                         }
-                        val search = featureMenu?.findItem(R.id.app_bar_search)?.actionView as? SearchView
-                        if (searchExpanded && search != null) key(search) {
-                            AndroidView(factory = { search.apply {
-                                setOnCloseListener { collapseSearch(); true }
-                                isIconified = false
-                            } },
-                                modifier = Modifier.weight(1f).fillMaxHeight())
-                        }
-                        else {
+                        if (query != null) {
+                            SearchTopBar(query, stringResource(R.string.searchDictionary),
+                                onQueryChange = { dictionary.query = it }, onClose = ::collapseSearch)
+                        } else {
                         Text(title, Modifier.weight(1f).padding(start = 16.dp), style = nativeTextMetrics, color = Color.White, fontSize = titleSize,
                             fontFamily = atlow.chemi.mymada.ui.AppFont, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                             letterSpacing = 0.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -156,8 +150,7 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
                         }
                         featureMenu?.let { actions ->
                             for (item in actions) if (item.isVisible) IconButton(onClick = {
-                                if (item.itemId == R.id.app_bar_search) searchExpanded = true
-                                else feature?.onOptionsItemSelected(item)
+                                feature?.onOptionsItemSelected(item)
                             }, modifier = Modifier.testTag("shell-action-${item.itemId}")) {
                                 item.icon?.let { icon -> Icon(remember(icon) { icon.toBitmap().asImageBitmap() },
                                     item.title.toString(), Modifier.size(24.dp), tint = Color.White) }
@@ -192,14 +185,6 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
                 }
             }
         }
-    }
-
-    private fun collapseSearch() {
-        (featureMenu?.findItem(R.id.app_bar_search)?.actionView as? SearchView)?.apply {
-            setQuery("", false)
-            clearFocus()
-        }
-        searchExpanded = false
     }
 
     @Composable private fun DrawerItems(items: Menu, detecting: Boolean, select: (MenuItem) -> Unit) {

@@ -7,7 +7,6 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import androidx.appcompat.widget.SearchView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,15 +23,16 @@ class DictionaryAdmin : Fragment() {
         override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
             DictionaryModel(atlow.chemi.mymada.dictionary.SyncDictionarySource(requireActivity().application)) as T
     })[DictionaryModel::class.java]
-    private var query by mutableStateOf("")
+    // Null means the toolbar is collapsed; an empty query is still editing.
+    internal var query by mutableStateOf<String?>(null)
     private var addRequest by mutableStateOf(0)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        query = savedInstanceState?.getString("dictionaryQuery").orEmpty()
+        query = savedInstanceState?.getString("dictionaryQuery")
         setHasOptionsMenu(true)
     }
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View =
-        fragmentContent(R.id.dictionary_word_list) { DictionaryScreen(model, query, addRequest) }
+        fragmentContent(R.id.dictionary_word_list) { DictionaryScreen(model, query.orEmpty(), addRequest) }
     override fun onStart() {
         super.onStart()
         requireActivity().setTitle(R.string.button_dict)
@@ -45,16 +45,9 @@ class DictionaryAdmin : Fragment() {
     }
     override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
         inflater.inflate(R.menu.search_menu, menu)
-        val item = menu.findItem(R.id.app_bar_search)
-        val search = item.actionView as SearchView
-        search.queryHint = getString(R.string.searchDictionary)
-        if (query.isNotEmpty()) { item.expandActionView(); search.setQuery(query, false); search.clearFocus() }
-        search.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
-            override fun onQueryTextSubmit(text: String): Boolean { search.clearFocus(); return true }
-            override fun onQueryTextChange(text: String): Boolean { query = text; return true }
-        })
     }
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == R.id.app_bar_search) { query = ""; return true }
         if (item.itemId == R.id.app_bar_word_add) { addRequest++; return true }
         return super.onOptionsItemSelected(item)
     }

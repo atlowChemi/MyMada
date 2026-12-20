@@ -252,14 +252,10 @@ class ToolsBackNavigationTest {
             open()
             destination(R.id.dictionary).performScrollTo().performClick()
             compose.onNodeWithTag("shell-action-${R.id.app_bar_search}").performClick()
-            compose.waitForIdle()
-            scenario.onActivity { it.findViewById<android.widget.TextView>(androidx.appcompat.R.id.search_src_text).text = "fixture query" }
+            compose.onNodeWithTag("search-query").performTextInput("fixture query")
             compose.waitForIdle()
             scenario.recreate()
-            compose.waitForIdle()
-            scenario.onActivity {
-                assertEquals("fixture query", it.findViewById<android.widget.TextView>(androidx.appcompat.R.id.search_src_text).text.toString())
-            }
+            compose.onNodeWithTag("search-query").assertTextEquals("fixture query")
             compose.onNodeWithTag("shell-navigation").performClick()
             compose.onNodeWithTag("shell-action-${R.id.app_bar_word_add}").performClick()
             androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(R.id.wordName))

@@ -5,6 +5,9 @@ import android.os.Bundle
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -126,20 +129,23 @@ class DictionaryScreenTest {
                 scenario.onActivity { source.emit(listOf(beta, alpha)) }
                 capture("list-$language")
                 compose.onNodeWithTag("shell-action-${R.id.app_bar_search}").performClick()
-                val input = onView(withId(androidx.appcompat.R.id.search_src_text))
-                val close = onView(withId(androidx.appcompat.R.id.search_close_btn))
-                input.perform(replaceText("meaning"))
-                close.perform(click())
-                input.check(matches(withText(""))).check(matches(isDisplayed()))
-                close.perform(click())
+                val input = compose.onNodeWithTag("search-query")
+                val close = compose.onNodeWithTag("search-clear")
+                input.assertIsFocused().performTextInput("meaning")
+                compose.onNodeWithText("beta").assertDoesNotExist()
+                close.performClick()
+                input.assertIsFocused()
+                compose.onNodeWithText("beta").assertExists()
+                close.performClick()
                 compose.onNodeWithTag("shell-action-${R.id.app_bar_word_add}").assertExists()
-                input.check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist())
+                input.assertDoesNotExist()
                 compose.onNodeWithTag("shell-action-${R.id.app_bar_search}").performClick()
-                input.perform(replaceText("meaning"), pressImeActionButton())
+                input.performTextInput("meaning")
+                input.performImeAction()
                 compose.onNodeWithText("Alpha").assertExists()
                 compose.onNodeWithText("beta").assertDoesNotExist()
                 scenario.recreate()
-                onView(withId(androidx.appcompat.R.id.search_src_text)).check(matches(withText("meaning")))
+                input.assertTextEquals("meaning")
                 compose.onNodeWithText("Alpha").performClick()
                 capture("details-$language")
                 compose.onNodeWithTag("dialog-neutral").assertTextEquals(if (language == "en") "Close" else "סגור")
@@ -198,10 +204,8 @@ class DictionaryScreenTest {
                 assertFalse(model.readError)
                 assertTrue(source.removals > 0)
                 androidx.test.espresso.Espresso.closeSoftKeyboard()
-                compose.onNodeWithTag("shell-navigation").performClick() // Collapse native SearchView.
-                compose.waitForIdle()
-                onView(withId(androidx.appcompat.R.id.search_src_text))
-                    .check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist())
+                compose.onNodeWithTag("shell-navigation").performClick()
+                input.assertDoesNotExist()
                 compose.waitUntil(5_000) {
                     var focused = false
                     scenario.onActivity { focused = it.hasWindowFocus() }

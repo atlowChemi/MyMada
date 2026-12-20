@@ -101,13 +101,19 @@ class AdminChatsTest {
     @Test fun searchClearAndConfirmedDeleteOnlyWithGrant() {
         backend.thread = backend.thread.copy(canDelete = true)
         open()
-        compose.onNodeWithTag("chat-query").assertDoesNotExist()
+        val query = compose.onNodeWithTag("search-query")
+        val clear = compose.onNodeWithTag("search-clear")
+        query.assertDoesNotExist()
         compose.onNodeWithTag("chat-search").performClick()
-        compose.onNodeWithTag("chat-query").performTextInput(" hello ")
+        query.assertIsFocused().performTextInput(" hello ")
         compose.waitUntil { backend.searches.lastOrNull() == "hello" }
-        compose.onNodeWithTag("chat-clear").performClick()
-        compose.onNodeWithTag("chat-query").assertDoesNotExist()
+        clear.performClick()
+        query.assertIsFocused()
+        compose.waitUntil { backend.searches.lastOrNull() == "" }
+        clear.performClick()
+        query.assertDoesNotExist()
         compose.onNodeWithTag("chat-search").performClick()
+        query.performTextInput("pending")
         compose.onNodeWithTag("back").performClick()
         compose.onNodeWithTag("chat-search").assertIsDisplayed()
         compose.runOnIdle { assertEquals("", backend.searches.last()) }

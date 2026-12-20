@@ -256,13 +256,8 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
                 else Text(stringResource(route?.title ?: R.string.app_name))
             },
             actions = {
-                if (chatList != null) {
-                    if (chatList.searchOpen) {
-                        TextButton(onClick = chatList::closeSearch, enabled = authorized,
-                            modifier = Modifier.testTag("chat-clear")) {
-                            Text(stringResource(R.string.chat_clear), color = Color.White)
-                        }
-                    } else IconButton(onClick = { chatList.searchOpen = true }, enabled = authorized,
+                if (chatList != null && !chatList.searchOpen) {
+                    IconButton(onClick = { chatList.searchOpen = true }, enabled = authorized,
                         modifier = Modifier.testTag("chat-search")) {
                         Icon(painterResource(android.R.drawable.ic_menu_search),
                             stringResource(R.string.chat_search), tint = Color.White)
