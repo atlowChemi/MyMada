@@ -76,6 +76,7 @@ internal fun AboutScreen(
                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
             }
             Spacer(Modifier.height(14.dp))
+            dev.mymada.ui.LicenseButton()
         }
     }
 }

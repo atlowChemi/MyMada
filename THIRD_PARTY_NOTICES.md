@@ -3,6 +3,28 @@
 The proprietary notice in `LICENSE` applies to original MyMada material, not
 third-party components. Dependencies retain their respective licenses.
 
+## Android distributions
+
+Open **Open-source licenses** in MyMada's About page or below the Admin home
+tiles. Both readers work offline. `gradle/licenses.gradle` uses each app's
+release runtime artifacts for both debug and release builds. It extracts
+third-party notices from Google SDK archives and includes only the applicable
+entries from `gradle/licenses/android.tsv`. When upgrading a dependency, review
+its POM, parent POM and published notices before adding the exact coordinate,
+terms and optional notice filename (without `.txt`) as tab-separated fields.
+SDK terms apply separately from the licenses of bundled open-source components.
+
+For a new Syncular pin, run `ruby gradle/licenses/syncular.rb /path/to/syncular`
+with the pinned upstream checkout, Rust toolchain and crates.io cache. Review
+the generated `Syncular.txt` alongside the pin. It covers normal dependencies
+of `syncular-ffi` with `native-transport` across all four Android targets;
+review any changes to build features, targets, vendored code and toolchain
+notices separately. MyMada's patch splits FFI synchronization into prepare,
+exchange and apply steps. Syncular is distributed under Apache-2.0.
+
+The OkHttp Public Suffix List notice links to the [source data for 4.12.0](https://github.com/square/okhttp/blob/parent-4.12.0/okhttp/src/test/resources/okhttp3/internal/publicsuffix/public_suffix_list.dat).
+Recheck that link against the packaged list when upgrading OkHttp.
+
 ## Open Sans Hebrew
 
 Bundled copies:

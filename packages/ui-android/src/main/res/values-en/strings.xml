@@ -1,4 +1,8 @@
 <resources>
+    <string name="open_source_licenses">Open-source licenses</string>
+    <string name="licenses_close">Close</string>
+    <string name="licenses_back">Back to list</string>
+    <string name="licenses_unavailable">Unable to read the license</string>
     <string name="close_search">Close search</string>
     <string name="clear_search">Clear search</string>
 </resources>

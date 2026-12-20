@@ -13,8 +13,11 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasText
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
@@ -43,6 +46,21 @@ class AboutScreenTest {
 
     @Test fun englishAboutNavigationAndState() = verifyScreen("en", "Info")
     @Test fun hebrewAboutNavigationAndState() = verifyScreen("he", "אודות")
+
+    @Test fun offlineLicensesReturnToAbout() {
+        ActivityScenario.launch(InfoActivityKt::class.java).use { scenario ->
+            compose.onNodeWithTag("licenses").performScrollTo().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("license-index").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("license-index").performScrollToNode(hasText("Syncular"))
+            compose.onNodeWithText("Syncular").performClick()
+            scenario.recreate()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("license-text").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("github.com/syncular/syncular", substring = true).assertIsDisplayed()
+            compose.onNodeWithTag("licenses-back").performClick()
+            compose.onNodeWithTag("licenses-back").performClick()
+            compose.onNodeWithTag("licenses").assertIsDisplayed()
+        }
+    }
 
     @Test fun hardwareMenuSettingsAndCompatibilityUpSurviveRecreation() {
         val context = instrumentation.targetContext
