@@ -129,6 +129,10 @@ def domain(path)
     apps/mymada/src/main/java/atlow/chemi/mymada/ui/AppTypography.kt
   ].include?(path)
   return 'admin' if path.start_with?('apps/admin/')
+  return 'about-artwork' if %w[
+    apps/mymada/src/main/res/drawable-nodpi/privacy_mask.png
+    apps/mymada/src/main/res/drawable/ic_licenses.xml
+  ].include?(path)
   return 'dictionary' if path == 'apps/mymada/src/main/assets/dictionary-sync-schema.json'
   return 'dictionary' if path == 'apps/mymada/src/main/res/menu/search_menu.xml'
   return 'licenses' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/LicenseButton.kt' ||
@@ -192,6 +196,7 @@ def select_lanes(lanes, paths, full_reason: nil)
     code_changed = true
     klass = path[%r{\A(?:apps/mymada|apps/admin|packages/ui-android)/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
     source = path[%r{\Aapps/mymada/src/main/java/atlow/chemi/mymada/(.+)\z}, 1]
+    source = 'about/AboutScreen.kt' if domain(path) == 'about-artwork'
     helper = path[%r{\Aapps/mymada/src/androidTest/java/atlow/chemi/mymada/(.+)\z}, 1]
     helper ||= 'LocalizedComposeTestActivity.kt' if path == 'apps/mymada/src/debug/java/atlow/chemi/mymada/LocalizedComposeTestActivity.kt'
     if klass
@@ -346,6 +351,10 @@ def self_test(lanes)
   end
   license_consumers = select_lanes(lanes, [main + 'about/AboutScreen.kt',
     'apps/admin/src/main/java/atlow/mymadaadmin/MainActivity.kt']).first
+  %w[drawable-nodpi/privacy_mask.png drawable/ic_licenses.xml].each do |icon|
+    check.call(select_lanes(lanes, ["apps/mymada/src/main/res/#{icon}"]).first ==
+      select_lanes(lanes, [main + 'about/AboutScreen.kt']).first, "About artwork: #{icon}")
+  end
   ['java/dev/mymada/ui/LicenseButton.kt', 'assets/licenses/Open Sans Hebrew.txt'].each do |file|
     check.call(select_lanes(lanes, ["packages/ui-android/src/main/#{file}"]).first == license_consumers,
       "Licenses must cover About and admin home: #{file}")
