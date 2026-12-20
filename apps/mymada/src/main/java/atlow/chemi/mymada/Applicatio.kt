@@ -15,6 +15,15 @@ import atlow.chemi.mymada.recieversAndServices.GrobootRec
 import atlow.chemi.mymada.calls.DetectionStatus
 import atlow.chemi.mymada.settings.LocaleRefresh
 import atlow.chemi.mymada.settings.PreferenceMigration
+import com.google.firebase.crashlytics.FirebaseCrashlytics
+
+internal fun clearLegacyCrashUserId(setUserId: (String) -> Unit) {
+    try {
+        setUserId("")
+    } catch (_: RuntimeException) {
+        // Crash reporting must not block startup. Retry on the next process start.
+    }
+}
 
 /** Keep the installed Application identity; register call execution before rebinding listeners. */
 class Applicatio : Application() {
@@ -24,6 +33,7 @@ class Applicatio : Application() {
     }
     override fun onCreate() {
         super.onCreate()
+        clearLegacyCrashUserId { FirebaseCrashlytics.getInstance().setUserId(it) }
         atlow.chemi.mymada.helpers.MyFirebaseMessagingService.preserveLegacyIdentity(this)
         atlow.chemi.mymada.sync.AppSync.register(atlow.chemi.mymada.integrations.AccessSync.spec)
         atlow.chemi.mymada.sync.AppSync.register(atlow.chemi.mymada.integrations.ChatSync.spec)
