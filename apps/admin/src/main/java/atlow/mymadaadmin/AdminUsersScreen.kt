@@ -25,18 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 
-internal val permissionLabels = listOf(
-    "chat:view" to R.string.permission_chat_view,
-    "chat:view_all" to R.string.permission_chat_all,
-    "chat:reply" to R.string.permission_chat_reply,
-    "chat:delete" to R.string.permission_chat_delete,
-    "codes:view" to R.string.permission_codes_view,
-    "codes:approve" to R.string.permission_codes_approve,
-    "admin_permissions:view" to R.string.permission_admin_view,
-    "admin_permissions:add" to R.string.permission_admin_add,
-    "admin_permissions:delete" to R.string.permission_admin_delete,
-    "admin_permissions:invite" to R.string.permission_admin_invite,
-)
+private val permissionLabels = listOf("chat:view" to R.string.permission_chat_view) + adminPermissionLabels.toList()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

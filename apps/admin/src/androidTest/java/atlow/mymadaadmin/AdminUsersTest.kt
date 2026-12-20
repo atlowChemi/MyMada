@@ -82,6 +82,21 @@ class AdminUsersTest {
         compose.onNodeWithTag("home-grid").assertIsDisplayed()
     }
 
+    @Test fun dictionaryApprovalRequiresViewingAndVitalsCanBeGrantedIndependently() {
+        val additions = setOf("dictionary:view", "dictionary:approve", "vitals:write")
+        grants += additions
+        compose.onNodeWithTag("AdminUsers").performClick()
+        compose.onNodeWithTag("user-0").performClick()
+        detailNode("grant-dictionary:approve").assertIsNotEnabled()
+        detailNode("grant-vitals:write").performClick()
+        detailNode("grant-dictionary:view").performClick()
+        detailNode("grant-dictionary:approve").performClick()
+        detailNode("grant-dictionary:view").assertIsOn().assertIsNotEnabled()
+        detailNode("users-save").performClick()
+        compose.waitUntil { writes.isNotEmpty() }
+        compose.runOnIdle { assertEquals(additions + "codes:view", writes.single().second) }
+    }
+
     @Test fun permissionsAreGatedAndConflictRequiresReload() {
         writeError = AdminApiException(409)
         compose.onNodeWithTag("AdminUsers").performClick()

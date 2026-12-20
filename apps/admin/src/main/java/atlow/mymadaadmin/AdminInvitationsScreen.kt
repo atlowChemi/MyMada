@@ -74,7 +74,7 @@ private fun InvitationContent(store: AdminInvitations, authorized: Boolean, modi
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                     keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
                 modifier = Modifier.fillMaxWidth().testTag("invitation-email"))
-            permissionLabels.filter { it.first != "chat:view" }.forEach { (grant, label) ->
+            adminPermissionLabels.forEach { (grant, label) ->
                 val enabled = authorized && store.canToggle(grant)
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("invite-grant-$grant")
                     .toggleable(grant in store.draft, enabled = enabled, role = Role.Checkbox,
@@ -104,7 +104,7 @@ private fun InvitationContent(store: AdminInvitations, authorized: Boolean, modi
             row?.let {
                 InvitationSummary(row)
                 if (row.status == "accepted") Text(stringResource(R.string.users_acceptance_history))
-                Text(permissionLabels.filter { it.first in row.grants }.map { stringResource(it.second) }.joinToString(" · "))
+                Text(adminPermissionLabels.filterKeys { it in row.grants }.values.map { stringResource(it) }.joinToString(" · "))
                 if (row.status in setOf("pending", "expired")) {
                     Text(stringResource(when {
                         row.deliveryError -> R.string.invites_delivery_error

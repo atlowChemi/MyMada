@@ -146,7 +146,7 @@ class AdminApiTest {
         Tasks.await(backend.resend("i", "resend-operation"), 5, TimeUnit.SECONDS)
         assertEquals("operation", org.json.JSONObject(requests[1].written.toString("UTF-8")).getString("id"))
         assertEquals("resend-operation", org.json.JSONObject(requests[2].written.toString("UTF-8")).getString("id"))
-        for (grant in listOf("admin_permissions:invite", "chat:reply")) {
+        for (grant in listOf("admin_permissions:invite", "chat:reply", "dictionary:view", "vitals:write")) {
             Tasks.await(AdminApi(account) { Response(it, 200, """{"uid":"a","grants":["$grant"]}""") }.authorize(), 5, TimeUnit.SECONDS)
         }
         val wrongUid = AdminApi(account) { Response(it, 200, """{"uid":"other","grants":["admin_permissions:invite"]}""") }.authorize()

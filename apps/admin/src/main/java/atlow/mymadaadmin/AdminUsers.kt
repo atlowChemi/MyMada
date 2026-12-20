@@ -6,6 +6,35 @@ import com.google.android.gms.tasks.Task
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal val adminPermissionLabels = mapOf(
+    "chat:view_all" to R.string.permission_chat_all,
+    "chat:reply" to R.string.permission_chat_reply,
+    "chat:delete" to R.string.permission_chat_delete,
+    "codes:view" to R.string.permission_codes_view,
+    "codes:approve" to R.string.permission_codes_approve,
+    "dictionary:view" to R.string.permission_dictionary_view,
+    "dictionary:approve" to R.string.permission_dictionary_approve,
+    "vitals:write" to R.string.permission_vitals_write,
+    "admin_permissions:view" to R.string.permission_admin_view,
+    "admin_permissions:add" to R.string.permission_admin_add,
+    "admin_permissions:delete" to R.string.permission_admin_delete,
+    "admin_permissions:invite" to R.string.permission_admin_invite,
+)
+
+private val prerequisites = mapOf(
+    "codes:approve" to "codes:view",
+    "dictionary:approve" to "dictionary:view",
+    "admin_permissions:add" to "admin_permissions:view",
+    "admin_permissions:delete" to "admin_permissions:view",
+    "admin_permissions:invite" to "admin_permissions:view",
+)
+
+internal fun Set<String>.hasPrerequisites() = prerequisites.all { (grant, required) ->
+    grant !in this || required in this
+}
+
+internal fun Set<String>.toggling(grant: String) = if (grant in this) this - grant else this + grant
+
 internal data class AdminUser(val uid: String, val name: String?, val permissions: Set<String>, val revision: String,
     val email: String? = null)
 internal data class AdminUserDetail(val user: AdminUser, val actor: String, val grants: Set<String>)
@@ -146,21 +175,15 @@ internal class AdminUsers(private val backend: AdminUsersBackend,
             if ("admin_permissions:add" !in current.grants) return R.string.users_need_add
             if (grant !in current.grants) return R.string.users_need_possession
         }
-        if (grant in draft && ((grant == "codes:view" && "codes:approve" in draft) ||
-            (grant == "admin_permissions:view" && draft.any { it in setOf("admin_permissions:add", "admin_permissions:delete", "admin_permissions:invite") })))
-            return R.string.users_remove_dependents
-        if (grant !in draft && ((grant == "codes:approve" && "codes:view" !in draft) ||
-            (grant in setOf("admin_permissions:add", "admin_permissions:delete", "admin_permissions:invite") && "admin_permissions:view" !in draft)))
-            return R.string.users_add_prerequisite
+        if (!draft.toggling(grant).hasPrerequisites())
+            return if (grant in draft) R.string.users_remove_dependents else R.string.users_add_prerequisite
         return if (editing) R.string.users_saving else null
     }
     fun canChange(grant: String) = disabledReason(grant) == null
     fun toggle(grant: String) {
-        if (canChange(grant)) draft = if (grant in draft) draft - grant else draft + grant
+        if (canChange(grant)) draft = draft.toggling(grant)
     }
-    val valid: Boolean get() = ("codes:approve" !in draft || "codes:view" in draft) &&
-        (draft.none { it in setOf("admin_permissions:add", "admin_permissions:delete", "admin_permissions:invite") } ||
-            "admin_permissions:view" in draft)
+    val valid: Boolean get() = draft.hasPrerequisites()
     fun save() {
         val current = detail ?: return
         if (editing || !valid || draft == current.user.permissions || current.actor == current.user.uid) return

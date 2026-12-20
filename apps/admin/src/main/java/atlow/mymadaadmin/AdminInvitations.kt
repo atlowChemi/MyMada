@@ -92,20 +92,11 @@ internal class AdminInvitations(private val backend: AdminInvitationsBackend, pr
     }
     val valid get() = email.trim().matches(Regex("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) && email.trim().length <= 254 &&
         draft.isNotEmpty() && draft.all { it in grants } &&
-        ("codes:approve" !in draft || "codes:view" in draft) &&
-        (draft.none { it in setOf("admin_permissions:add", "admin_permissions:delete", "admin_permissions:invite") } || "admin_permissions:view" in draft)
+        draft.hasPrerequisites()
 
-    fun canToggle(grant: String): Boolean {
-        if (!canInvite || saving || grant !in grants || grant == "chat:view") return false
-        return when (grant) {
-            "codes:approve" -> "codes:view" in draft
-            "codes:view" -> "codes:approve" !in draft
-            "admin_permissions:add", "admin_permissions:delete", "admin_permissions:invite" -> "admin_permissions:view" in draft
-            "admin_permissions:view" -> draft.none { it in setOf("admin_permissions:add", "admin_permissions:delete", "admin_permissions:invite") }
-            else -> true
-        }
-    }
-    fun toggle(grant: String) { if (canToggle(grant)) draft = if (grant in draft) draft - grant else draft + grant }
+    fun canToggle(grant: String) = canInvite && !saving && grant in grants &&
+        grant in adminPermissionLabels && draft.toggling(grant).hasPrerequisites()
+    fun toggle(grant: String) { if (canToggle(grant)) draft = draft.toggling(grant) }
     fun send() {
         if (saving || !canInvite || !valid) return
         val address = email.trim()

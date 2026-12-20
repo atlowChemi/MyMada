@@ -178,6 +178,7 @@ class AdminInvitationsTest {
     }
 
     @Test fun invitationFormDelegatesOnlyHeldGrantsAndListsQueuedRevokedStatus() {
+        grants += setOf("dictionary:view", "dictionary:approve")
         openList()
         compose.onNodeWithTag("invitation-new").performClick()
         compose.onNodeWithTag("invitation-email").performTextInput("new@example.test")
@@ -187,11 +188,18 @@ class AdminInvitationsTest {
         compose.onNodeWithTag("invite-grant-codes:view").performScrollTo().performClick()
         compose.onNodeWithTag("invite-grant-codes:approve").performScrollTo().performClick()
         compose.onNodeWithTag("invite-grant-codes:view").assertIsNotEnabled()
+        compose.onNodeWithTag("invite-grant-vitals:write").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("invite-grant-dictionary:approve").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("invite-grant-dictionary:view").performScrollTo().performClick()
+        compose.onNodeWithTag("invite-grant-dictionary:approve").performScrollTo().performClick()
+        compose.onNodeWithTag("invite-grant-dictionary:view").assertIsNotEnabled()
         compose.onNodeWithTag("invitation-send").assertIsDisplayed().performClick()
         compose.waitUntil { sent.isNotEmpty() }
         compose.onNodeWithText("new@example.test").assertIsDisplayed()
         compose.onNodeWithTag("users-list").assertIsDisplayed()
-        compose.runOnIdle { assertEquals(setOf("codes:view", "codes:approve"), sent.single().third) }
+        compose.runOnIdle {
+            assertEquals(setOf("codes:view", "codes:approve", "dictionary:view", "dictionary:approve"), sent.single().third)
+        }
         val id = sent.single().first
         compose.onNodeWithTag("invitation-$id").performClick()
         compose.onNodeWithTag("invite-revoke-$id").performScrollTo().performClick()
