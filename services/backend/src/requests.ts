@@ -5,9 +5,6 @@ import getActive from './queries/requests/get-active.sql';
 import listOwned from './queries/requests/list-owned.sql';
 import submit from './queries/requests/submit.sql';
 
-export const columns =
-  'id, name, email, reason, status, created_at, reviewed_at, decision_reason, expires_at, activated_at';
-
 export function publicRequest(row: Record<string, unknown>) {
   return {
     ...row,
