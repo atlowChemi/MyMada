@@ -30,6 +30,20 @@ internal fun AdminConversationScreen(thread: AdminConversation, modifier: Modifi
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latest = page?.messages?.firstOrNull()?.id
+    var confirm by remember(thread, latest) { mutableStateOf(false) }
+    val canDelete = authorized && page?.canDelete == true && latest != null && !thread.sending && !thread.deleting
+    if (confirm && canDelete) AlertDialog(onDismissRequest = { confirm = false },
+        title = { Text(stringResource(R.string.chat_delete)) },
+        text = { Text(stringResource(R.string.chat_delete_warning)) },
+        confirmButton = {
+            TextButton(onClick = { confirm = false; thread.deleteHistory() },
+                modifier = Modifier.testTag("chat-delete-confirm")) {
+                Text(stringResource(R.string.chat_delete), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = { confirm = false }, modifier = Modifier.testTag("chat-delete-cancel")) {
+            Text(stringResource(android.R.string.cancel))
+        } })
     val name = page?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.chats_unnamed)
     val atBottom by remember(thread) { derivedStateOf { thread.list.firstVisibleItemIndex == 0 } }
     // Scroll against the committed list, not the previous history layout during an IME resize.
@@ -62,12 +76,17 @@ internal fun AdminConversationScreen(thread: AdminConversation, modifier: Modifi
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (page?.canDelete == true && latest != null) TextButton(onClick = { confirm = true },
+                enabled = canDelete, modifier = Modifier.testTag("chat-delete")) {
+                Text(stringResource(R.string.chat_delete), color = MaterialTheme.colorScheme.error)
+            }
             TextButton(onClick = thread::refresh, enabled = authorized && !thread.loading) {
                 Text(stringResource(if (thread.error != null) R.string.retry else R.string.requests_refresh))
             }
         }
         if (offline) Text(stringResource(R.string.requests_live_unavailable))
-        if (thread.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (thread.loading || thread.deleting) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (thread.deleteFailed) Text(stringResource(R.string.chat_delete_failed), color = MaterialTheme.colorScheme.error)
         thread.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("conversation-messages"),
             state = thread.list, reverseLayout = true, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -93,7 +112,7 @@ internal fun AdminConversationScreen(thread: AdminConversation, modifier: Modifi
                 OutlinedTextField(thread.draft, thread::edit, enabled = authorized && !thread.sending,
                     label = { Text(stringResource(R.string.chat_reply)) }, maxLines = 4,
                     modifier = Modifier.weight(1f).testTag("conversation-draft"))
-                TextButton(onClick = thread::send, enabled = authorized && !thread.sending && thread.draft.isNotBlank(),
+                TextButton(onClick = thread::send, enabled = authorized && !thread.sending && !thread.deleting && thread.draft.isNotBlank(),
                     modifier = Modifier.testTag("conversation-send")) {
                     Text(stringResource(if (thread.sending) R.string.chat_sending else R.string.chat_send))
                 }

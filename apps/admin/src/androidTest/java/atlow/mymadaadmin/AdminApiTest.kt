@@ -181,8 +181,30 @@ class AdminApiTest {
         Tasks.await(api.revoke(id), 5, TimeUnit.SECONDS)
         assertEquals(listOf("PUT", "DELETE"), requests.map { it.requestMethod })
         assertTrue(requests.all { it.url.path == "/api/devices/$id" })
-        assertEquals("""{"token":"fcm-token"}""", requests.first().written.toString("UTF-8"))
+        assertEquals("""{"token":"fcm-token","admin_chat":true}""", requests.first().written.toString("UTF-8"))
         assertEquals(0, requests.last().written.size())
+    }
+
+    @Test fun searchKeepsPrivateTextOutOfUrlAndDeleteUsesExistingCommand() {
+        val requests = mutableListOf<Response>()
+        val account = AdminAccount("a") { Tasks.forResult("bearer") }
+        val app = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as android.app.Application
+        val backend = AdminChatsApi(app, account, AdminApi(account) { url ->
+            Response(url, 200, when (url.path) {
+                "/api/admin/chats" -> """{"rooms":[],"next":null,"revision":12}"""
+                "/api/chat/commands" -> """{"id":"op","room_id":"room","result":"accepted"}"""
+                else -> error("Unexpected endpoint")
+            }).also(requests::add)
+        })
+        Tasks.await(backend.page(ChatFilter.Unread, null, "private"), 5, TimeUnit.SECONDS)
+        assertEquals("filter=unread", requests.first().url.query)
+        assertEquals("POST", requests.first().requestMethod)
+        assertEquals("""{"search":"private"}""", requests.first().written.toString("UTF-8"))
+        assertEquals("accepted", Tasks.await(backend.delete("room", "op"), 5, TimeUnit.SECONDS))
+        val body = org.json.JSONObject(requests.last().written.toString("UTF-8"))
+        assertEquals("delete", body.getString("kind"))
+        assertFalse(body.has("text"))
     }
 
     @Test fun invitationDtoAndWritesPreserveOperationIdsAndNewAdminGrantsUnlockOnlyOwnSession() {

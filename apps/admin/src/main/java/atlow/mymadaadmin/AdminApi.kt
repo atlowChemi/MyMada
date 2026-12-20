@@ -28,7 +28,8 @@ internal class AdminApi(
         require((0 until grants.length()).any { grants.getString(it) in adminPermissionLabels })
     }
 
-    fun register(id: String, token: String) = call("PUT", "/api/devices/$id", JSONObject().put("token", token))
+    fun register(id: String, token: String) = call("PUT", "/api/devices/$id",
+        JSONObject().put("token", token).put("admin_chat", true))
     fun revoke(id: String) = call("DELETE", "/api/devices/$id")
 
     private fun worker(path: String) = if (path == "/api/chat/commands") chatWrites else executor

@@ -9,6 +9,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material3.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.currentCoroutineContext
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +65,7 @@ class MainActivity : ComponentActivity() {
     private var retainedSession = false
     private var leftForeground = false
     private var invalidInvitation by mutableStateOf(false)
+    private var openChats by mutableStateOf(false)
     private val googleResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val token = runCatching { GoogleSignIn.getSignedInAccountFromIntent(result.data).result.idToken }.getOrNull()
         if (token != null) session.login(token)
@@ -92,6 +99,13 @@ class MainActivity : ComponentActivity() {
                 if (session.invitation != null) {
                     InvitationAcceptanceScreen(session, login)
                 } else if (session.state == LoginState.Ready || session.state == LoginState.Rechecking) key(session.uid) {
+                    LaunchedEffect(openChats, session.state) {
+                        if (openChats && session.state == LoginState.Ready) {
+                            openChats = false
+                            if (session.navigation.route != AdminDestination.ChatAdmin)
+                                session.navigation.navigate(AdminDestination.ChatAdmin)
+                        }
+                    }
                     AdminHome(log, { session.logout() }, requestsOverride ?: {
                         AdminRequestsBackend(application, requireNotNull(session.account()))
                     }, authorized = session.state == LoginState.Ready, users = usersOverride ?: {
@@ -99,9 +113,9 @@ class MainActivity : ComponentActivity() {
                     }, navigation = session.navigation, currentUid = session.uid,
                         invitations = invitationsOverride ?: {
                             AdminInvitationsApi(AdminApi(requireNotNull(session.account())))
-                        }, chats = chatsOverride ?: {
+                        }, chats = chatsOverride ?: if (sessionOverride != null) null else ({
                             AdminChatsApi(application, requireNotNull(session.account()))
-                        })
+                        }))
                     if (session.state == LoginState.Rechecking) Dialog(onDismissRequest = {},
                         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
                         Surface(shape = MaterialTheme.shapes.medium, modifier = Modifier.testTag("session-rechecking")) {
@@ -123,6 +137,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun receiveInvitation(intent: android.content.Intent) {
+        if (intent.action == AdminMessagingService.OPEN_CHATS) {
+            openChats = true
+            intent.action = android.content.Intent.ACTION_MAIN
+            return
+        }
         if (intent.action != android.content.Intent.ACTION_VIEW) return
         val link = AdminInvitationLink.parse(intent.data)
         if (link != null) { session.openInvitation(link); invalidInvitation = false }
@@ -228,6 +247,28 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         )
     }
     if (route == null) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        var unread by remember(currentUid, authorized) { mutableIntStateOf(0) }
+        val hint by AdminMessagingService.incoming.collectAsState()
+        LaunchedEffect(lifecycle, currentUid, authorized, hint) {
+            if (authorized && chats != null) {
+                val backend = chats()
+                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    val job = currentCoroutineContext()
+                    var fetching = false
+                    while (isActive) {
+                        if (!fetching) {
+                            fetching = true
+                            backend.unread().addOnCompleteListener {
+                                fetching = false
+                                if (job.isActive) unread = if (it.isSuccessful) it.result else 0
+                            }
+                        }
+                        delay(30_000)
+                    }
+                }
+            }
+        }
         HomeLayout(topBar = topBar, gridModifier = Modifier.testTag("home-grid"), gridBackground = {
             dev.mymada.ui.HomeBackdrop(primaryColor = MaterialTheme.colorScheme.primary,
                 startColor = Color(0xffd59e9e), horizontalOverflow = 100.dp, topOverflow = 90.dp,
@@ -237,7 +278,9 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
                 item(key = destination.name, span = {
                     GridItemSpan(if (destination == AdminDestination.LogOut) maxLineSpan else 1)
                 }) {
-                    HomeTile(stringResource(destination.title), painterResource(destination.image),
+                    val title = if (destination == AdminDestination.ChatAdmin && unread > 0)
+                        stringResource(R.string.chat_unread_count, unread) else stringResource(destination.title)
+                    HomeTile(title, painterResource(destination.image),
                         modifier = Modifier.testTag(destination.name)) {
                         log(FirebaseAnalytics.Event.SELECT_CONTENT, Bundle().apply {
                             putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_home")

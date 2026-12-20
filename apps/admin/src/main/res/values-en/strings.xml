@@ -1,5 +1,14 @@
 <resources>
     <string name="chats_waiting">Waiting response</string>
+    <string name="chat_search">Search</string>
+    <string name="chat_clear">Clear</string>
+    <string name="chat_query">Name or message</string>
+    <string name="chat_delete">Delete history</string>
+    <string name="chat_delete_warning">Delete all messages in this conversation for both sides? This cannot be undone. The conversation will remain open for new messages.</string>
+    <string name="chat_delete_failed">Deletion not confirmed. Check the conversation before retrying.</string>
+    <string name="chat_unread_count">Chats (%1$d unread)</string>
+    <string name="chat_notification">New message in Admin chat</string>
+    <string name="chat_alerts">Enable alerts</string>
     <string name="chat_team">Admin team</string>
     <string name="chat_sent">Sent</string>
     <string name="chat_latest">Jump to latest message</string>

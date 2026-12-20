@@ -25,6 +25,15 @@ import java.io.Closeable
 import java.util.Locale
 
 internal class ChatsFixture : AdminChatsBackend {
+    var unreadCount = 0
+    val searches = mutableListOf<String>()
+    val deletions = mutableListOf<Pair<String, String>>()
+    override fun unread() = Tasks.forResult(unreadCount)
+    override fun delete(room: String, id: String): Task<String> {
+        deletions += room to id
+        thread = thread.copy(messages = emptyList(), next = null)
+        return Tasks.forResult("accepted")
+    }
     val reads = mutableListOf<Pair<String, Long>>()
     val replies = mutableListOf<Triple<String, String, String>>()
     var thread = ThreadPage("Person 0", listOf(ThreadMessage("latest", "Hello", "installation", 123)),
@@ -53,7 +62,8 @@ internal class ChatsFixture : AdminChatsBackend {
             AdminChat("$it", "Person $it", "Latest message $it", 1700000000000, "installation", false)
         }, if (start < 100) "${start + 50}" else null, revision))
     }
-    override fun page(filter: ChatFilter, after: String?): Task<ChatPage> {
+    override fun page(filter: ChatFilter, after: String?, search: String): Task<ChatPage> {
+        searches += search
         calls += filter to after
         return fetch(filter, after)
     }
@@ -86,6 +96,40 @@ class AdminChatsTest {
         compose.onNodeWithTag("home-grid").performScrollToIndex(4)
         compose.onNodeWithTag("ChatAdmin").performClick()
         compose.onNodeWithTag("chats-screen").assertIsDisplayed()
+    }
+
+    @Test fun searchClearAndConfirmedDeleteOnlyWithGrant() {
+        backend.thread = backend.thread.copy(canDelete = true)
+        open()
+        compose.onNodeWithTag("chat-query").performTextInput(" hello ")
+        compose.onNodeWithTag("chat-search").performClick()
+        compose.runOnIdle { assertEquals("hello", backend.searches.last()) }
+        compose.onNodeWithTag("chat-clear").performClick()
+        compose.runOnIdle { assertEquals("", backend.searches.last()) }
+        compose.onNodeWithTag("chat-0").performClick()
+        compose.onNodeWithTag("chat-delete").performClick()
+        compose.onNodeWithTag("chat-delete-cancel").performClick()
+        compose.runOnIdle { assertTrue(backend.deletions.isEmpty()) }
+        compose.onNodeWithTag("chat-delete").performClick()
+        compose.onNodeWithTag("chat-delete-confirm").performClick()
+        compose.runOnIdle { assertEquals("0", backend.deletions.single().first) }
+        compose.onNodeWithText("Hello").assertDoesNotExist()
+        compose.onNodeWithTag("chat-delete").assertDoesNotExist()
+    }
+
+    @Test fun genericHintRefreshesHomeAndIgnoresSignedOutOrRevokingSessions() {
+        val data = mapOf("event" to "admin_chat")
+        assertFalse(AdminMessagingService.accepts(data, null, null))
+        assertFalse(AdminMessagingService.accepts(data, "admin", "admin"))
+        assertFalse(AdminMessagingService.accepts(mapOf("event" to "other"), "admin", null))
+        assertTrue(AdminMessagingService.accepts(data, "admin", null))
+        compose.onNodeWithTag("home-grid").performScrollToIndex(4)
+        compose.runOnIdle {
+            backend.unreadCount = 12
+            AdminMessagingService.incoming.value++
+        }
+        compose.onNodeWithText(compose.activity.getString(R.string.chat_unread_count, 12),
+            useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test fun openReadOlderLiveReplyRetryAndBackPreserveFilter() {
@@ -174,6 +218,7 @@ class AdminChatsTest {
         compose.onNodeWithTag("chat-0").performClick()
         compose.onNodeWithText("Hello").assertIsDisplayed()
         compose.onNodeWithTag("conversation-draft").assertDoesNotExist()
+        compose.onNodeWithTag("chat-delete").assertDoesNotExist()
         compose.runOnIdle {
             backend.read = { Tasks.forException(AdminApiException(403)) }
             backend.changed!!(3, true)

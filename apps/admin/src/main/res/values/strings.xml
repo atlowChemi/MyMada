@@ -1,5 +1,14 @@
 <resources>
     <string name="chats_waiting">ממתינות לתגובה</string>
+    <string name="chat_search">חיפוש</string>
+    <string name="chat_clear">ניקוי</string>
+    <string name="chat_query">שם או הודעה</string>
+    <string name="chat_delete">מחיקת היסטוריה</string>
+    <string name="chat_delete_warning">למחוק את כל ההודעות בשיחה לשני הצדדים? לא ניתן לבטל את המחיקה. השיחה תישאר פתוחה להודעות חדשות.</string>
+    <string name="chat_delete_failed">המחיקה לא אושרה. יש לבדוק את השיחה לפני ניסיון נוסף.</string>
+    <string name="chat_unread_count">שיחות (%1$d לא נקראו)</string>
+    <string name="chat_notification">הודעה חדשה בצ׳אט הניהול</string>
+    <string name="chat_alerts">הפעלת התראות</string>
     <string name="chat_team">צוות הניהול</string>
     <string name="chat_sent">נשלח</string>
     <string name="chat_latest">להודעה האחרונה</string>
