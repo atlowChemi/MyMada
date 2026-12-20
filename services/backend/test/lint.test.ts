@@ -11,15 +11,27 @@ const cli = join(dirname(fileURLToPath(import.meta.resolve('oxlint/package.json'
 await test('raw D1 lint applies only to application sources', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'mymada-d1-'));
   try {
-    await symlink(resolve('node_modules'), join(directory, 'node_modules'), 'junction');
-    for (const path of ['src/admin', 'test', 'scripts']) {
+    await symlink(resolve('../../node_modules'), join(directory, 'node_modules'), 'junction');
+    const paths = [
+      'services/backend/src',
+      'services/backend/src/admin',
+      'services/backend/test',
+      'services/backend/scripts',
+      'services/notifications/src',
+    ];
+    for (const path of ['scripts', ...paths]) {
       await mkdir(join(directory, path), { recursive: true });
     }
-    for (const path of ['.oxlintrc.json', 'scripts/lint-rules.mjs', 'src/d1.d.ts']) {
-      await copyFile(path, join(directory, path));
+    await symlink(resolve('node_modules'), join(directory, 'services/node_modules'), 'junction');
+    for (const path of [
+      '.oxlintrc.json',
+      'scripts/lint-rules.mjs',
+      'services/backend/src/d1.d.ts',
+    ]) {
+      await copyFile(resolve('../..', path), join(directory, path));
     }
     await writeFile(
-      join(directory, 'tsconfig.json'),
+      join(directory, 'services/tsconfig.json'),
       JSON.stringify({
         compilerOptions: {
           strict: true,
@@ -55,7 +67,6 @@ await test('raw D1 lint applies only to application sources', async () => {
         void reylo.batch(store, []);
         export function example(flag = true) { return flag; }
       `;
-    const paths = ['src', 'src/admin', 'test', 'scripts'];
     for (const path of paths) {
       await writeFile(join(directory, path, 'fixture.ts'), source);
     }
@@ -65,6 +76,7 @@ await test('raw D1 lint applies only to application sources', async () => {
     });
     assert.ifError(result.error);
     assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.ok(result.stdout.trimStart().startsWith('{'), result.stdout + result.stderr);
     const { diagnostics } = JSON.parse(result.stdout) as {
       diagnostics: { filename: string; code: string; labels: { span: { line: number } }[] }[];
     };
@@ -83,7 +95,7 @@ await test('raw D1 lint applies only to application sources', async () => {
           .filter((e) => e.code.includes('no-deprecated'))
           .map((e) => e.labels[0]!.span.line)
           .sort((a, b) => a - b),
-        path.startsWith('src') ? rawLines : [],
+        path.startsWith('services/backend/src') ? rawLines : [],
         result.stdout,
       );
     }
@@ -133,7 +145,7 @@ export const settings = { enabled: false };
           [
             cli,
             '--config',
-            resolve('.oxlintrc.json'),
+            resolve('../../.oxlintrc.json'),
             '--disable-nested-config',
             '--format',
             'json',
