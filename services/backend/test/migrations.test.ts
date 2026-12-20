@@ -272,7 +272,9 @@ await test('Reylo baseline and generated migrations preserve D1 history and rows
       assert.equal(checked.prepare('SELECT id FROM sync_probe').get()!.id, 'keep');
       for (const [queryName, index] of [
         ['chat-notifications/due', 'chat_notifications_due'],
-        ['delivery/due-notifications', 'activation_notifications_due'],
+        ['delivery/due-jobs', 'admin_invitation_pending'],
+        ['delivery/due-jobs', 'activation_email_due'],
+        ['delivery/due-jobs', 'activation_notifications_due'],
         ['delivery/expire-invitations', 'invitation_email_expiry'],
       ] as const) {
         const sql = await readFile(join(root, 'src/queries', `${queryName}.sql`), 'utf8');
