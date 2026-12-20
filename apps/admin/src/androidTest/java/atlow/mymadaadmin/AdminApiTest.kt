@@ -10,6 +10,61 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 
 class AdminApiTest {
+    @Test fun chatReplyBypassesSaturatedReadWorkers() {
+        val blocked = java.util.concurrent.CountDownLatch(2)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val account = AdminAccount("a") { Tasks.forResult("bearer") }
+        val app = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as android.app.Application
+        val api = AdminApi(account) { url ->
+            if (url.path == "/api/chat/commands")
+                Response(url, 200, """{"id":"op","room_id":"room","result":"accepted"}""")
+            else {
+                blocked.countDown()
+                check(release.await(10, TimeUnit.SECONDS))
+                Response(url, 200, "{}")
+            }
+        }
+        val reads = List(2) { api.call("GET", "/api/admin/chats/messages") }
+        try {
+            assertTrue(blocked.await(5, TimeUnit.SECONDS))
+            val reply = AdminChatsApi(app, account, api).reply("room", "op", "test")
+            assertEquals("accepted", Tasks.await(reply, 3, TimeUnit.SECONDS))
+            assertTrue(reads.none { it.isComplete })
+        } finally { release.countDown() }
+    }
+
+    @Test fun conversationUsesScopedHistoryAndChecksReplyReceipt() {
+        val account = AdminAccount("a") { Tasks.forResult("bearer") }
+        val app = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as android.app.Application
+        val requests = mutableListOf<Response>()
+        val api = AdminChatsApi(app, account, AdminApi(account) { url ->
+            Response(url, 200, when (url.path) {
+                "/api/admin/chats/messages" -> """{"name":null,"revision":7,"can_reply":1,"seen_by_admin":0,
+                    "messages":[{"id":"m","text":"שלום","sender_kind":"installation","sent_at":null}],"next":null}"""
+                "/api/admin/chats/seen" -> """{"updated":false}"""
+                "/api/chat/commands" -> """{"result":"accepted","id":"same","room_id":"a+b"}"""
+                else -> error("Unexpected route")
+            }).also { requests += it }
+        })
+        val page = Tasks.await(api.messages("a+b", "x&y"), 5, TimeUnit.SECONDS)
+        assertEquals("room=a%2Bb&before=x%26y", requests.first().url.query)
+        assertTrue(page.canReply)
+        assertFalse(page.seen)
+        assertNull(page.messages.single().time)
+        assertFalse(Tasks.await(api.seen("a+b", page.revision), 5, TimeUnit.SECONDS))
+        assertEquals(7L, org.json.JSONObject(requests.last().written.toString()).getLong("revision"))
+        assertEquals("accepted", Tasks.await(api.reply("a+b", "same", "hello"), 5, TimeUnit.SECONDS))
+        val body = org.json.JSONObject(requests.last().written.toString())
+        assertEquals("reply", body.getString("kind"))
+        assertEquals("same", body.getString("id"))
+        assertEquals("a+b", body.getString("room_id"))
+        val wrong = api.reply("a+b", "different", "hello")
+        runCatching { Tasks.await(wrong, 5, TimeUnit.SECONDS) }
+        assertFalse(wrong.isSuccessful)
+    }
+
     @Test fun chatListDecodesNullableReadStateAndKeepsPaginationAndDenial() {
         val account = AdminAccount("a") { Tasks.forResult("bearer") }
         val app = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()

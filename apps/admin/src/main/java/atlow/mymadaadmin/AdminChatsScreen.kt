@@ -43,6 +43,10 @@ internal fun AdminChatsScreen(store: AdminChats, modifier: Modifier = Modifier, 
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) start()
         onDispose { lifecycle.removeObserver(observer); connection?.close() }
     }
+    store.conversation?.let { thread ->
+        AdminConversationScreen(thread, modifier, authorized = authorized, offline = store.liveUnavailable)
+        return
+    }
     Column(modifier.fillMaxSize().testTag("chats-screen")) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
             ChatFilter.entries.forEach { filter ->
@@ -70,7 +74,7 @@ internal fun AdminChatsScreen(store: AdminChats, modifier: Modifier = Modifier, 
                     authorized
                 })
             }, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(store.rows, key = { it.id }) { row -> ChatCard(row) }
+                items(store.rows, key = { it.id }) { row -> ChatCard(row, enabled = authorized) { store.open(row) } }
                 item {
                     if (store.loading && !store.refreshing) CircularProgressIndicator(Modifier.testTag("chats-loading"))
                     else if (store.error != null) Column {
@@ -86,8 +90,8 @@ internal fun AdminChatsScreen(store: AdminChats, modifier: Modifier = Modifier, 
 }
 
 @Composable
-private fun ChatCard(row: AdminChat) {
-    OutlinedCard(Modifier.fillMaxWidth().testTag("chat-${row.id}")) {
+private fun ChatCard(row: AdminChat, enabled: Boolean, open: () -> Unit) {
+    OutlinedCard(onClick = open, enabled = enabled, modifier = Modifier.fillMaxWidth().testTag("chat-${row.id}")) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(row.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.chats_unnamed),
                 style = MaterialTheme.typography.titleMedium,

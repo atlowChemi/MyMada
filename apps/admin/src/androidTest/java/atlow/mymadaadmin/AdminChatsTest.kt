@@ -25,6 +25,25 @@ import java.io.Closeable
 import java.util.Locale
 
 internal class ChatsFixture : AdminChatsBackend {
+    val reads = mutableListOf<Pair<String, Long>>()
+    val replies = mutableListOf<Triple<String, String, String>>()
+    var thread = ThreadPage("Person 0", listOf(ThreadMessage("latest", "Hello", "installation", 123)),
+        "latest", 1, canReply = true, seen = false)
+    var read: (String?) -> Task<ThreadPage> = { before ->
+        Tasks.forResult(if (before == null) thread else thread.copy(
+            messages = listOf(ThreadMessage("old", "Earlier", "admin", null)), next = null))
+    }
+    var respond: () -> Task<String> = { Tasks.forResult("accepted") }
+    override fun messages(room: String, before: String?) = read(before)
+    override fun seen(room: String, revision: Long): Task<Boolean> {
+        reads += room to revision
+        thread = thread.copy(seen = true)
+        return Tasks.forResult(true)
+    }
+    override fun reply(room: String, id: String, text: String): Task<String> {
+        replies += Triple(room, id, text)
+        return respond()
+    }
     val calls = mutableListOf<Pair<ChatFilter, String?>>()
     var changed: ((Long?, Boolean) -> Unit)? = null
     var revision = 1L
@@ -69,10 +88,104 @@ class AdminChatsTest {
         compose.onNodeWithTag("chats-screen").assertIsDisplayed()
     }
 
-    @Test fun rootListIsReadOnlyBoundedAndFiltersResetPagination() {
+    @Test fun openReadOlderLiveReplyRetryAndBackPreserveFilter() {
+        open()
+        compose.onNodeWithTag("chat-filter-unread").performScrollTo().performClick()
+        compose.onNodeWithTag("chat-0").performClick()
+        compose.onNodeWithText("Hello").assertIsDisplayed()
+        compose.waitUntil { backend.reads.isNotEmpty() }
+        compose.runOnIdle { assertEquals(listOf("0" to 1L), backend.reads) }
+        compose.onNodeWithText("Earlier").assertIsDisplayed()
+        compose.runOnIdle {
+            backend.thread = backend.thread.copy(revision = 2, seen = false,
+                messages = listOf(ThreadMessage("second", "שלום", "installation", 124)) + backend.thread.messages)
+            backend.changed!!(2, true)
+            backend.respond = { Tasks.forException(java.io.IOException()) }
+        }
+        compose.onNodeWithText("שלום").assertIsDisplayed()
+        compose.waitUntil { backend.reads.contains("0" to 2L) }
+        compose.onNodeWithTag("conversation-draft").performTextInput("Reply")
+        compose.onNodeWithTag("conversation-send").performClick()
+        compose.onNodeWithTag("conversation-draft").assertTextContains("Reply")
+        compose.runOnIdle { backend.respond = { Tasks.forResult("accepted") } }
+        compose.onNodeWithTag("conversation-send").performClick()
+        compose.runOnIdle {
+            assertEquals(2, backend.replies.size)
+            assertEquals(backend.replies.first(), backend.replies.last())
+            assertEquals("0", backend.replies.first().first)
+            assertEquals("Reply", backend.replies.first().third)
+        }
+        compose.onNodeWithText("Reply").assertDoesNotExist()
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("chat-filter-unread").assertIsSelected()
+    }
+
+    @Test fun scrollingLoadsHistoryAndHeldReadsNeverGateAnOutgoingReply() {
+        val older = TaskCompletionSource<ThreadPage>()
+        val receipt = TaskCompletionSource<String>()
+        val reads = mutableListOf<String?>()
+        val first = backend.thread.copy(messages = (1..20).map {
+            ThreadMessage("m$it", "Message $it", "installation", 123)
+        }, next = "m20", seen = true)
+        val refresh = TaskCompletionSource<ThreadPage>()
+        backend.read = { cursor ->
+            reads += cursor
+            when {
+                cursor != null -> older.task
+                reads.size == 1 -> Tasks.forResult(first)
+                else -> refresh.task
+            }
+        }
+        backend.respond = { receipt.task }
+        open()
+        compose.onNodeWithTag("chat-0").performClick()
+        compose.onNodeWithText("Message 1").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf<String?>(null), reads) }
+        compose.onNodeWithTag("conversation-messages").performScrollToIndex(19)
+        compose.waitUntil { reads.contains("m20") }
+        compose.onNodeWithTag("conversation-draft").performTextInput("Fast reply")
+        compose.onNodeWithTag("conversation-send").performClick()
+        val id = compose.runOnIdle {
+            assertEquals(listOf(null, "m20"), reads)
+            backend.replies.single().second
+        }
+        // The IME can still be resizing the window after Compose idles. Both requests stay held.
+        val bubble = compose.onNodeWithTag("message-$id")
+        compose.waitUntil(timeoutMillis = 2_000) { bubble.isDisplayed() }
+        bubble.assertIsDisplayed()
+        compose.runOnIdle { receipt.setResult("accepted") }
+        compose.waitUntil { reads.size == 3 }
+        compose.runOnIdle {
+            older.setResult(first.copy(messages = listOf(ThreadMessage("old", "Stale", "admin", null)), next = null))
+        }
+        bubble.assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.chat_sent)).assertIsDisplayed()
+        compose.runOnIdle {
+            refresh.setResult(first.copy(revision = 2, messages =
+                listOf(ThreadMessage(id, "Fast reply", "admin", 124)) + first.messages))
+        }
+        compose.onAllNodesWithText("Fast reply").assertCountEquals(1)
+        compose.onNodeWithText("Stale").assertDoesNotExist()
+    }
+
+    @Test fun readerCannotReplyAndRevocationClearsHistory() {
+        backend.thread = backend.thread.copy(canReply = false)
+        open()
+        compose.onNodeWithTag("chat-0").performClick()
+        compose.onNodeWithText("Hello").assertIsDisplayed()
+        compose.onNodeWithTag("conversation-draft").assertDoesNotExist()
+        compose.runOnIdle {
+            backend.read = { Tasks.forException(AdminApiException(403)) }
+            backend.changed!!(3, true)
+        }
+        compose.onNodeWithText("Hello").assertDoesNotExist()
+        compose.onNodeWithTag("conversation-send").assertDoesNotExist()
+    }
+
+    @Test fun rootListIsBoundedAndFiltersResetPagination() {
         open()
         compose.onNodeWithTag("chat-filter-all").assertIsSelected()
-        compose.onNodeWithTag("chat-0").assertIsDisplayed().assertHasNoClickAction()
+        compose.onNodeWithTag("chat-0").assertIsDisplayed().assertHasClickAction()
         compose.runOnIdle { assertEquals(listOf(ChatFilter.All to null), backend.calls) }
         compose.onNodeWithTag("chats-list").performScrollToIndex(47)
         compose.waitUntil { backend.calls.any { it.second == "50" } }

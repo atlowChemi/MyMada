@@ -16,11 +16,42 @@ internal data class AdminChat(val id: String, val name: String?, val preview: St
     val lastSentAt: Long?, val lastSender: String?, val seen: Boolean?)
 internal data class ChatPage(val rows: List<AdminChat>, val next: String?, val revision: Long)
 internal interface AdminChatsBackend {
+    fun messages(room: String, before: String?): Task<ThreadPage>
+    fun seen(room: String, revision: Long): Task<Boolean>
+    fun reply(room: String, id: String, text: String): Task<String>
     fun page(filter: ChatFilter, after: String?): Task<ChatPage>
     fun observe(changed: (Long?, Boolean) -> Unit): Closeable
 }
 internal class AdminChatsApi(private val app: Application, private val account: AdminAccount,
     private val api: AdminApi = AdminApi(account)) : AdminChatsBackend {
+    override fun messages(room: String, before: String?) =
+        api.call("GET", "/api/admin/chats/messages?room=${URLEncoder.encode(room, "UTF-8")}" +
+            (before?.let { "&before=${URLEncoder.encode(it, "UTF-8")}" } ?: "")).continueWith {
+            it.exception?.let { error -> throw error }
+            val json = it.result
+            val rows = json.getJSONArray("messages")
+            ThreadPage(json.stringOrNull("name"), (0 until rows.length()).map { index ->
+                val row = rows.getJSONObject(index)
+                ThreadMessage(row.getString("id"), row.getString("text"), row.getString("sender_kind"),
+                    if (row.isNull("sent_at")) null else row.getLong("sent_at"))
+            }, json.stringOrNull("next"), json.getLong("revision"),
+                canReply = json.getInt("can_reply") == 1, seen = json.optInt("seen_by_admin") == 1)
+        }
+
+    override fun seen(room: String, revision: Long) =
+        api.call("POST", "/api/admin/chats/seen", JSONObject().put("room", room).put("revision", revision))
+            .continueWith {
+                it.exception?.let { error -> throw error }
+                it.result.getBoolean("updated")
+            }
+
+    override fun reply(room: String, id: String, text: String) =
+        api.call("POST", "/api/chat/commands", JSONObject().put("id", id).put("kind", "reply")
+            .put("room_id", room).put("text", text)).continueWith {
+            it.exception?.let { error -> throw error }
+            require(it.result.getString("id") == id && it.result.getString("room_id") == room)
+            it.result.getString("result")
+        }
     override fun page(filter: ChatFilter, after: String?) =
         api.call("GET", "/api/admin/chats?filter=${filter.wire}" +
             (after?.let { "&after=${URLEncoder.encode(it, "UTF-8")}" } ?: "")).continueWith {
@@ -42,6 +73,21 @@ internal class AdminChatsApi(private val app: Application, private val account: 
 
 /** Session-owned pages; refresh replaces the loaded window atomically without dropping scroll. */
 internal class AdminChats(private val backend: AdminChatsBackend) {
+    var conversation by mutableStateOf<AdminConversation?>(null); private set
+    fun open(row: AdminChat) {
+        generation++
+        loading = false
+        refreshing = false
+        conversation = AdminConversation(row.id, backend).also { it.refresh() }
+    }
+    fun closeConversation() {
+        if (conversation?.error == R.string.requests_denied) {
+            rows = emptyList()
+            next = null
+        }
+        conversation = null
+        refresh()
+    }
     var listState = LazyListState(); private set
     var filter by mutableStateOf(ChatFilter.All); private set
     var rows by mutableStateOf(emptyList<AdminChat>()); private set
@@ -66,6 +112,7 @@ internal class AdminChats(private val backend: AdminChatsBackend) {
         refresh()
     }
     fun refresh() {
+        conversation?.let { it.refresh(); return }
         val request = ++generation
         loading = true
         refreshing = true
@@ -123,6 +170,10 @@ internal class AdminChats(private val backend: AdminChatsBackend) {
     }
     fun observe() = backend.observe { changed, available ->
         liveUnavailable = !available
+        if (conversation != null) {
+            if (available) conversation?.changed(changed)
+            return@observe
+        }
         if (available && (changed == null || revision == null || changed > revision!!)) {
             if (loading) {
                 if (changed == null) recheck = true
