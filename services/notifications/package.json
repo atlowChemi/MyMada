@@ -6,7 +6,7 @@
     "prepare-db": "pnpm --filter @mymada/db migrations:prepare",
     "check": "pnpm prepare-db && pnpm -w format --check services/notifications packages/notification-types && TSRS_LINT_RUN_EXTERNAL_CODE=1 pnpm -w lint services/notifications packages/notification-types",
     "build": "pnpm prepare-db && cf build --mode production",
-    "test": "pnpm build && node --import reylo/register --test test/*.test.ts",
+    "test": "pnpm prepare-db && node --import reylo/register --test test/*.test.ts",
     "deploy:production": "pnpm prepare-db && node provision.ts && cf deploy --mode production"
   },
   "dependencies": {

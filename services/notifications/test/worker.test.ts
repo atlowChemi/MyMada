@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { URL } from 'node:url';
@@ -20,12 +21,34 @@ await test('provisioning resumes after partial setup and does not publish', asyn
 });
 
 await test('the built consumer isolates unexpected work without acknowledging delivery', async () => {
+  const database = '00000000-0000-4000-8000-000000000001';
+  execFileSync('cf', ['build', '--mode', 'production'], {
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      CLOUDFLARE_ACCOUNT_ID: '0'.repeat(32),
+      BACKEND_D1_ID: database,
+      FIREBASE_PROJECT_ID: 'demo-mymada',
+      BACKEND_URL: 'https://backend.invalid',
+      ACTIVATION_LINK_URL: 'https://app.invalid/activate',
+      ADMIN_INVITATION_LINK_URL: '',
+    },
+  });
   const output = '../.cloudflare/output/v1/workers/default';
   const config = JSON.parse(
     await readFile(new URL(`${output}/worker.config.json`, import.meta.url), 'utf8'),
   );
   assert.equal(config.workersDev, false);
   assert.equal(config.previewUrls, false);
+  assert.deepEqual(config.env, {
+    DB: { type: 'd1', name: 'mymada-backend-production-sync', id: database },
+    FIREBASE_PROJECT_ID: { type: 'text', value: 'demo-mymada' },
+    FIREBASE_SERVICE_ACCOUNT: { type: 'secret' },
+    RESEND_API_KEY: { type: 'secret' },
+    ACTIVATION_KEY: { type: 'secret' },
+    ACTIVATION_LINK_URL: { type: 'text', value: 'https://app.invalid/activate' },
+    ADMIN_INVITATION_LINK_URL: { type: 'text', value: 'https://backend.invalid/admin-invite' },
+  });
   assert.equal(config.triggers.length, 1);
   const [trigger] = config.triggers;
   assert.equal(trigger.type, 'queue');
