@@ -36,6 +36,12 @@ def render(report, run_url)
     graph << "  s#{index}[\"#{label.call(shard.fetch('name'))}: one emulator\"]"
     shard.fetch('groups').each { |name| graph << "  #{ids.fetch(name)} --> s#{index}" }
   end
+  # GitHub controls Mermaid's maxEdges; comments cannot raise it.
+  diagram = if graph.count { |line| line.include?(' --> ') } >= 500
+    'The file-to-test diagram exceeds GitHub’s rendering limit. See the workflow summary and **lane-selection** artifact for the complete mapping.'
+  else
+    "```mermaid\n#{graph.join("\n")}\n```\n\nArrows show file → test groups → emulator machines; smoke is added independently."
+  end
   body = <<~MARKDOWN
     #{MARKER}
     ## Android emulator selection
@@ -46,11 +52,9 @@ def render(report, run_url)
 
     #{label.call(report.fetch('reason'))}
 
-    ```mermaid
-    #{graph.join("\n")}
-    ```
+    #{diagram}
 
-    Arrows show file → test groups → emulator machines; smoke is added independently. Omitted groups are not passes.
+    Omitted groups are not passes.
     Full paths, selection reasons and omissions are in the run’s **Emulator lane selection** summary and **lane-selection** artifact.
   MARKDOWN
   # GitHub caps comment bodies; the artifact retains the complete mapping.
@@ -73,6 +77,14 @@ if ARGV == ['--self-test']
   raise 'Machine reuse lost' unless render(fixture, '').include?('l1 --> s0') && render(fixture, '').include?('1 emulator machines')
   fixture['causes'][0]['full'] = true
   raise 'Fallback lost' unless render(fixture, '').include?('full --> l1')
+  dense = fixture.merge('causes' => Array.new(250) { |i|
+    { 'path' => "file#{i}.kt", 'full' => false, 'lanes' => ['api24/oxygen'] }
+  })
+  summary = render(dense, 'https://github.com/example/repo/actions/runs/1')
+  raise 'Oversized graph must remain readable' if summary.include?('```mermaid')
+  raise 'Oversized graph lost selection evidence' unless summary.include?('2 selected; 1 omitted') &&
+    summary.include?('1 emulator machines') && summary.include?('rendering limit') &&
+    summary.include?('lane-selection')
   fixture.merge!('selected' => [], 'baseline' => [], 'shards' => [], 'causes' => [{'path' => 'README.md', 'full' => false, 'lanes' => []}])
   raise 'Docs-only lost' unless render(fixture, '').include?('No detailed emulator lanes')
   puts 'Lane comment attribution, fallback, docs-only and escaping checks passed'
