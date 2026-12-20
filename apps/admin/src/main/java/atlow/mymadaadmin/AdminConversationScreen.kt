@@ -22,6 +22,12 @@ import java.util.Date
 internal fun AdminConversationScreen(thread: AdminConversation, modifier: Modifier,
     authorized: Boolean, offline: Boolean) {
     val page = thread.page
+    val outgoing = thread.outgoing
+    // Keep the same keyed row when the receipt moves a reply into history.
+    val messages = remember(page?.messages, outgoing) {
+        val history = page?.messages.orEmpty()
+        if (outgoing == null) history else listOf(outgoing) + history
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latest = page?.messages?.firstOrNull()?.id
     val name = page?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.chats_unnamed)
@@ -62,17 +68,12 @@ internal fun AdminConversationScreen(thread: AdminConversation, modifier: Modifi
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("conversation-messages"),
             state = thread.list, reverseLayout = true, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (page != null) {
-                thread.outgoing?.let { reply ->
-                    item(key = reply.id) {
-                        ChatMessage(stringResource(R.string.chat_team), reply.text, stringResource(R.string.chat_sending),
-                            MaterialTheme.colorScheme.primaryContainer, Modifier.testTag("message-${reply.id}"))
-                    }
-                }
-                if (page.messages.isEmpty() && thread.outgoing == null) item { Text(stringResource(R.string.chats_no_messages)) }
-                items(page.messages, key = { it.id }) { message ->
+                if (messages.isEmpty()) item { Text(stringResource(R.string.chats_no_messages)) }
+                items(messages, key = { it.id }) { message ->
                     val admin = message.sender == "admin"
                     ChatMessage(if (admin) stringResource(R.string.chat_team) else name, message.text,
-                        message.time?.let { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                        if (message.id == outgoing?.id) stringResource(R.string.chat_sending)
+                        else message.time?.let { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
                             .format(Date(it)) } ?: if (admin) stringResource(R.string.chat_sent) else "",
                         if (admin) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                         Modifier.testTag("message-${message.id}"))
