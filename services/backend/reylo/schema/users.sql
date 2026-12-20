@@ -24,6 +24,7 @@ CREATE TABLE user_devices (
   installation_id TEXT NOT NULL CHECK (length(installation_id)=36),
   fcm_token TEXT NOT NULL UNIQUE CHECK (length(fcm_token) BETWEEN 1 AND 4096),
   updated_at INTEGER NOT NULL CHECK (updated_at >= 0),
+  app TEXT NOT NULL DEFAULT 'mymada' CHECK (app IN ('mymada','admin')),
   PRIMARY KEY (user_uid, installation_id),
   UNIQUE (installation_id)
 ) STRICT;

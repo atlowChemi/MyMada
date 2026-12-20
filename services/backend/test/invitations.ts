@@ -282,7 +282,9 @@ export async function testInvitations(
       await db.batch([
         db.prepare("INSERT INTO user_permissions VALUES (?,'dispatch:read')").bind(recipient),
         db
-          .prepare('INSERT INTO user_devices VALUES (?,?,?,1)')
+          .prepare(
+            'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,1)',
+          )
           .bind(recipient, crypto.randomUUID(), `token-${recipient}`),
         db
           .prepare('INSERT INTO chat_rooms(id,owner_uid,created_at) VALUES (?,?,1)')

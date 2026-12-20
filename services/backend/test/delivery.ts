@@ -181,8 +181,16 @@ export async function testDelivery(
       const row = await seed();
       const installation = crypto.randomUUID();
       await db
-        .prepare('INSERT INTO user_devices VALUES (?,?,?,?)')
+        .prepare(
+          'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
+        )
         .bind(row.uid, installation, `token-${row.id}`, Date.now())
+        .run();
+      await db
+        .prepare(
+          "INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at,app) VALUES (?,?,?,?,'admin')",
+        )
+        .bind(row.uid, crypto.randomUUID(), `admin-${row.id}`, Date.now())
         .run();
       const calls: { key: string | null; body: string }[] = [];
       const send: typeof fetch = async (url, options) => {
@@ -358,7 +366,9 @@ export async function testDelivery(
       const installation = crypto.randomUUID();
       const oldToken = `old-${row.id}`;
       await db
-        .prepare('INSERT INTO user_devices VALUES (?,?,?,?)')
+        .prepare(
+          'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
+        )
         .bind(row.uid, installation, oldToken, Date.now())
         .run();
       await notifyActivation(env, row.id, installation, async () => {
@@ -424,7 +434,9 @@ export async function testDelivery(
       const row = await seed();
       const installation = crypto.randomUUID();
       await db
-        .prepare('INSERT INTO user_devices VALUES (?,?,?,?)')
+        .prepare(
+          'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
+        )
         .bind(row.uid, installation, `dead-${row.id}`, Date.now())
         .run();
       await deliverEmail(env, row.id, async () => Response.json({ id: 'fcm-retry-email' }));
@@ -490,7 +502,9 @@ export async function testDelivery(
       const row = await seed();
       const installation = crypto.randomUUID();
       await db
-        .prepare('INSERT INTO user_devices VALUES (?,?,?,?)')
+        .prepare(
+          'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
+        )
         .bind(row.uid, installation, `missing-${row.id}`, Date.now())
         .run();
       await deliverEmail(env, row.id, async () => Response.json({ id: 'missing-device-email' }));
@@ -528,7 +542,9 @@ export async function testDelivery(
       const row = await seed(120_000);
       const installation = crypto.randomUUID();
       await db
-        .prepare('INSERT INTO user_devices VALUES (?,?,?,?)')
+        .prepare(
+          'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
+        )
         .bind(row.uid, installation, `scheduled-${row.id}`, Date.now())
         .run();
       const result = await (await mf.getWorker()).scheduled();

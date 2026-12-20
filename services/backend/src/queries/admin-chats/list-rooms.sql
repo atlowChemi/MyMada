@@ -8,6 +8,10 @@ WITH rooms AS (
   WHERE r.claimed_at IS NULL
 )
 SELECT * FROM rooms WHERE
+  (:search='' OR instr(lower(name),lower(:search))>0 OR EXISTS (
+    SELECT 1 FROM chat_messages
+    WHERE room_id=rooms.id AND deleted_at IS NULL AND instr(lower(text),lower(:search))>0
+  )) AND
   (:filter='all' OR (:filter='waiting' AND last_sender='installation') OR
    (:filter='unread' AND seen_by_admin=0) OR (:filter='read' AND seen_by_admin=1))
   AND (:after::nullable(text) IS NULL OR (activity_at,id)<(:time,:after::nullable(text)))

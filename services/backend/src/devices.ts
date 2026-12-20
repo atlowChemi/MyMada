@@ -7,11 +7,18 @@ export const devices = authenticatedRoutes();
 devices.put('/:id', async (c) => {
   const id = c.req.param('id').toLowerCase();
   if (!uuid.test(id)) fail(400, 'invalid_installation_id');
-  const body = object(await c.req.json(), ['token']);
-  const token = text(body.token, 4096);
+  const { token: rawToken, app = 'mymada' } = object(await c.req.json(), ['token', 'app']);
+  if (app !== 'mymada' && app !== 'admin') fail(400, 'invalid_app');
+  const token = text(rawToken, 4096);
   if (/\s/.test(token)) fail(400, 'invalid_token');
   try {
-    const result = await register.run(c.env.DB, { uid: c.get('uid'), id, token, now: Date.now() });
+    const result = await register.run(c.env.DB, {
+      uid: c.get('uid'),
+      id,
+      token,
+      app,
+      now: Date.now(),
+    });
     if (!result) fail(409, 'device_registration_conflict');
   } catch (error) {
     if (String(error).includes('UNIQUE constraint failed'))
