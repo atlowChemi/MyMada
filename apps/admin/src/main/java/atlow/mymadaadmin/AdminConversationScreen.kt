@@ -32,6 +32,10 @@ internal fun AdminConversationScreen(thread: AdminConversation, modifier: Modifi
     val latest = page?.messages?.firstOrNull()?.id
     val name = page?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.chats_unnamed)
     val atBottom by remember(thread) { derivedStateOf { thread.list.firstVisibleItemIndex == 0 } }
+    // Scroll against the committed list, not the previous history layout during an IME resize.
+    LaunchedEffect(thread, outgoing?.id) {
+        if (outgoing != null) thread.list.scrollToItem(0)
+    }
     LaunchedEffect(thread, lifecycle, authorized) {
         if (authorized) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow {

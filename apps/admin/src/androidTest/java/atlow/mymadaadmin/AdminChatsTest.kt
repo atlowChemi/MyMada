@@ -149,13 +149,16 @@ class AdminChatsTest {
             assertEquals(listOf(null, "m20"), reads)
             backend.replies.single().second
         }
-        compose.onNodeWithTag("message-$id").assertIsDisplayed()
+        // The IME can still be resizing the window after Compose idles. Both requests stay held.
+        val bubble = compose.onNodeWithTag("message-$id")
+        compose.waitUntil(timeoutMillis = 2_000) { bubble.isDisplayed() }
+        bubble.assertIsDisplayed()
         compose.runOnIdle { receipt.setResult("accepted") }
         compose.waitUntil { reads.size == 3 }
         compose.runOnIdle {
             older.setResult(first.copy(messages = listOf(ThreadMessage("old", "Stale", "admin", null)), next = null))
         }
-        compose.onNodeWithTag("message-$id").assertIsDisplayed()
+        bubble.assertIsDisplayed()
         compose.onNodeWithText(compose.activity.getString(R.string.chat_sent)).assertIsDisplayed()
         compose.runOnIdle {
             refresh.setResult(first.copy(revision = 2, messages =

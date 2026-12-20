@@ -111,7 +111,6 @@ internal class AdminConversation(private val room: String, private val backend: 
         val reply = ThreadMessage(id, draft.trim(), "admin", null)
         outgoing = reply
         draft = ""
-        list.requestScrollToItem(0)
         sendError = null
         val started = android.os.SystemClock.elapsedRealtime()
         backend.reply(room, id, reply.text).addOnCompleteListener { result ->
