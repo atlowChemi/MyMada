@@ -22,12 +22,26 @@ await test('raw D1 lint applies only to application sources', async () => {
         join(directory, path, 'fixture.ts'),
         `
         import { batch } from 'reylo';
+        import * as reylo from 'reylo';
         db.prepare(sql);
         env.DB['exec'](sql);
         session?.batch(items);
         const { prepare: make } = db;
+        const method = 'prepare';
+        const store = env.DB;
+        store[method](sql);
+        const { DB: client } = env;
+        client.exec(sql);
+        export function read(connection: D1Database) { return connection.prepare(sql); }
+        db.withSession().batch(items);
         export const run = () => make(sql);
         /Bearer/.exec(header);
+        const re = /Bearer/;
+        re.exec(header);
+        new RegExp(pattern).exec(header);
+        reylo.batch(db, items);
+        export const { batch: size } = config;
+        export function example(flag = true) { return flag; }
         query.run(db, params);
         batch(db, [query.bindParams(params)]);
       `,
@@ -42,10 +56,18 @@ await test('raw D1 lint applies only to application sources', async () => {
     const { diagnostics } = JSON.parse(result.stdout) as {
       diagnostics: { filename: string; code: string }[];
     };
-    assert.equal(diagnostics.length, 8, result.stdout);
-    for (const entry of diagnostics) {
-      assert.match(entry.code, /no-raw-d1/);
-      assert.match(entry.filename, /^src\//);
+    for (const path of ['src', 'src/admin', 'test', 'scripts']) {
+      const errors = diagnostics.filter((entry) => entry.filename === `${path}/fixture.ts`);
+      assert.equal(
+        errors.filter((e) => e.code.includes('no-positional-boolean-defaults')).length,
+        1,
+        result.stdout,
+      );
+      assert.equal(
+        errors.filter((e) => e.code.includes('no-raw-d1')).length,
+        path.startsWith('src') ? 8 : 0,
+        result.stdout,
+      );
     }
   } finally {
     await rm(directory, { recursive: true, force: true });

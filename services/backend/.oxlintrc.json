@@ -11,7 +11,7 @@
   },
   "overrides": [
     {
-      "files": ["src/**/*.ts"],
+      "files": ["src/**/*.{ts,mts,cts,tsx,js,mjs,cjs,jsx}"],
       "rules": { "mymada/no-raw-d1": "error" }
     }
   ],
