@@ -13,13 +13,36 @@ import {
   unitId,
 } from '@syncular/core';
 import { legacySchema as schema } from '../src/schema.ts';
-import { accessPartition } from '../src/access-sync.ts';
+import { accessPartition, wakesAccessSync } from '../src/access-sync.ts';
 
 export async function testAccessSync(
   t: TestContext,
   mf: Miniflare,
   token: (uid: string) => Promise<string>,
 ) {
+  await t.test('only request changes and access grants wake access maintenance on POST', () => {
+    for (const path of [
+      '/access/sync',
+      '/api/requests',
+      '/api/requests/id/redeem',
+      '/api/admin/codes/id/review',
+      '/api/admin/invitations/id/accept',
+    ])
+      assert.ok(wakesAccessSync(path), path);
+    for (const path of [
+      '/api/chat/commands',
+      '/chat/sync',
+      '/admin-chats/sync',
+      '/api/admin/chats/seen',
+      '/dictionary/sync',
+      '/api/dictionary/commands',
+      '/api/requests/id/resend',
+      '/api/dispatch/access',
+      '/admin-requests/sync',
+      '/sync',
+    ])
+      assert.equal(wakesAccessSync(path), false, path);
+  });
   const DB = await mf.getD1Database('DB');
   const storage = new D1ServerStorage(DB);
   const namespace = await mf.getDurableObjectNamespace('COORDINATOR');

@@ -6,7 +6,9 @@ import { ownRoom } from './chat.ts';
 import { adminRequestPartition, adminRequestTable } from './admin/request-sync.ts';
 import { adminChatPartition, adminChatTable } from './admin/chat-sync.ts';
 import { dictionaryPartition, dictionaryTables } from './dictionary-sync.ts';
-import ensureDictionaryUser from './queries/dictionary/ensure-user.sql';
+import { batch } from 'reylo';
+import ensureUser from './queries/ensure-user.sql';
+import chatPermissions from './queries/chat-permissions.sql';
 import activeDictionaryUser from './queries/dictionary/active-user.sql';
 
 export const legacySchema: ServerSchema = {
@@ -75,7 +77,7 @@ export const resolveScopes =
     }
     if (partition === dictionaryPartition) {
       if (!config.DB) throw new SyncError('sync.auth_required');
-      await ensureDictionaryUser.run(config.DB, { uid: actorId });
+      await ensureUser.run(config.DB, { uid: actorId });
       const active = await activeDictionaryUser.run(config.DB, { uid: actorId });
       if (!active) throw new SyncError('sync.auth_required');
       return { owner_id: [actorId], public_scope: ['published'] };
@@ -83,15 +85,11 @@ export const resolveScopes =
     if (partition === chatPartition) {
       const db = config.DB;
       if (!db) throw new SyncError('sync.auth_required');
-      await db
-        .prepare('INSERT INTO users(firebase_uid) VALUES (?) ON CONFLICT DO NOTHING')
-        .bind(actorId)
-        .run();
-      const { results } = await db
-        .prepare(`SELECT permission FROM user_permissions
-          JOIN users ON users.firebase_uid=user_uid AND users.state='active' WHERE user_uid=?`)
-        .bind(actorId)
-        .all<{ permission: string }>();
+      // The installation trigger grants chat:view on first insert, before the read.
+      const [, results] = await batch(db, [
+        ensureUser.bindParams({ uid: actorId }),
+        chatPermissions.bindParams({ uid: actorId }),
+      ]);
       const grants = new Set(results.map((row) => row.permission));
       return {
         owner_id: [actorId],

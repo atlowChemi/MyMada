@@ -15,6 +15,18 @@ import { submitRequest } from './requests.ts';
 import { HTTPException } from 'hono/http-exception';
 
 export const accessPartition = 'access-v1';
+
+// Access submissions, request history changes and newly granted admin request scopes.
+export function wakesAccessSync(path: string) {
+  return (
+    path.startsWith('/access/') ||
+    path === '/api/requests' ||
+    /^\/api\/requests\/[^/]+\/redeem$/.test(path) ||
+    /^\/api\/admin\/codes\/[^/]+\/review$/.test(path) ||
+    /^\/api\/admin\/invitations\/[^/]+\/accept$/.test(path)
+  );
+}
+
 export const accessTables: ServerSchema['tables'] = [
   {
     name: 'access_submissions',
