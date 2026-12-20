@@ -42,10 +42,6 @@ export function validatePermissions(value: unknown): Permission[] {
   return grants;
 }
 
-export const hasGrant = `EXISTS (SELECT 1 FROM user_permissions
-  JOIN users ON users.firebase_uid=user_permissions.user_uid AND users.state='active'
-  WHERE user_uid = ? AND permission = ?)`;
-
 export async function requireGrant(
   db: D1Database,
   uid: string,

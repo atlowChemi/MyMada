@@ -17,6 +17,10 @@ import {
 import type { RowValue } from '@syncular/core';
 import { HTTPException } from 'hono/http-exception';
 import { applyChatCommand, chatCommand, purgeChat, type ChatCommand } from './chat.ts';
+import outbox from './queries/chat/outbox.sql';
+import projectRoom from './queries/chat/project-room.sql';
+import projectMessage from './queries/chat/project-message.sql';
+import ackEvent from './queries/chat/ack-event.sql';
 
 export const chatPartition = 'chat-v1';
 export const chatTables: ServerSchema['tables'] = [
@@ -198,30 +202,25 @@ export async function drainChatSync(env: { DB: D1Database }, config: SyncServerC
     },
   }).runOnce();
   await purgeChat(env.DB);
-  const { results } = await env.DB.prepare(
-    'SELECT seq,table_name,row_id FROM chat_sync_outbox ORDER BY seq LIMIT 100',
-  ).all<{ seq: number; table_name: string; row_id: string }>();
+  const results = await outbox.run(env.DB);
   for (const event of results) {
-    const table = chatTables.find(
-      (table) =>
-        table.name === (event.table_name === 'chat_rooms' ? 'chat_room_rows' : 'chat_message_rows'),
-    )!;
+    const room = event.table_name === 'chat_rooms';
+    if (!room && event.table_name !== 'chat_messages') throw new Error('Unknown chat outbox table');
     // Read current state rather than a historical snapshot: a delayed pre-delete
     // outbox event cannot resurrect data after a later soft/physical deletion.
-    const row = await env.DB.prepare(`SELECT ${table.columns.map((col) => col.name).join(',')}
-      FROM ${event.table_name} WHERE id=? AND ${event.table_name === 'chat_rooms' ? 'claimed_at IS NULL' : 'deleted_at IS NULL'}`)
-      .bind(event.row_id)
-      .first<Record<string, RowValue>>();
+    const row = room
+      ? await projectRoom.run(env.DB, { id: event.row_id })
+      : await projectMessage.run(env.DB, { id: event.row_id });
     // A stable event ID makes retry after publication/before outbox deletion a no-op.
     const published = await publishChatRow.run(
       { ...internal, partition: chatPartition, actorId: 'chat-publisher' },
       'chat-publisher',
       `projection:${event.seq}`,
-      { table: table.name, rowId: event.row_id, row },
+      { table: room ? 'chat_room_rows' : 'chat_message_rows', rowId: event.row_id, row },
     );
     if (published.kind !== 'command' || published.status === 'rejected')
       throw new Error('Chat projection rejected');
-    await env.DB.prepare('DELETE FROM chat_sync_outbox WHERE seq=?').bind(event.seq).run();
+    await ackEvent.run(env.DB, { seq: event.seq });
   }
   await pruneReactions({ storage, partition: chatPartition, nowMs: Date.now() });
   if (await storage.getPartitionLogEpoch(chatPartition)) {
