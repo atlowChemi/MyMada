@@ -87,6 +87,8 @@ class AdminMessagingService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        // FCM can start the process before MainActivity initializes Firebase and checks the installation marker.
+        AdminFirebase.session(application)
         val pending = getSharedPreferences("admin-session", 0).getString("pendingLogout", null)
         if (!accepts(message.data, FirebaseAuth.getInstance().currentUser?.uid, pending)) return
         incoming.value++
