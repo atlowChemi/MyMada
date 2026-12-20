@@ -1,16 +1,18 @@
 <resources>
-    <string name="dictionary_conflict">This proposal changed or was decided. Your text is kept here. Close and reopen the term before submitting again.</string>
+    <string name="dictionary_conflict">Couldn’t submit “%1$s”. The proposal changed or was reviewed. Reopen the term to check it.</string>
+    <string name="dictionary_rejected">The server couldn’t accept your suggestion for “%1$s”.</string>
     <string name="dictionary_pending_error">Could not load your pending proposal. Tap Save to retry.</string>
     <string name="dictionary_invalid">Use up to 200 characters for the term and 4000 for its definition, without control characters.</string>
     <string name="dictionary_loading">Loading dictionary…</string>
     <string name="dictionary_cached">Showing the on-device dictionary; a server update has not arrived yet.</string>
     <string name="dictionary_read_error">Could not update the dictionary.</string>
     <string name="dictionary_write_error">Submission failed. Your text is kept here; you can retry.</string>
-    <string name="dictionary_pending">Waiting for server confirmation. Submission may be delayed while offline.</string>
+    <string name="dictionary_pending">Checking for a pending edit…</string>
+    <string name="dictionary_saving">Saving suggestion…</string>
     <string name="button_dict">Medical dictionary</string>
     <string name="add_word">Add word to dictionary</string>
-    <string name="successAddWord">Added successfully, sent for our approval!</string>
-    <string name="successEditWord">Edited successfully, sent for our approval!</string>
+    <string name="successAddWord">Term saved. It will be sent for review automatically.</string>
+    <string name="successEditWord">Edit saved. It will be sent for review automatically.</string>
     <string name="wordName">Medical term</string>
     <string name="wordDefinition">Term\'s definition</string>
     <string name="searchDictionary">Search dictionary</string>

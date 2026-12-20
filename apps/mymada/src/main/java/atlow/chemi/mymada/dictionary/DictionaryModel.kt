@@ -12,7 +12,7 @@ internal interface DictionarySource {
     fun pending(key: String, result: (DictionaryProposal?, Exception?) -> Unit) = result(null, null)
     fun submit(key: String, edit: Boolean, fields: Map<String, Any>, proposal: DictionaryProposal?,
                result: (Exception?) -> Unit): () -> Unit
-    fun errors(changed: () -> Unit): () -> Unit = {}
+    fun errors(changed: (DictionaryRejected) -> Unit): () -> Unit = {}
 }
 
 internal class DictionaryModel(private val source: DictionarySource) : ViewModel() {
@@ -22,7 +22,7 @@ internal class DictionaryModel(private val source: DictionarySource) : ViewModel
     var readError by mutableStateOf(false); private set
     var sending by mutableStateOf(false); private set
     var writeError by mutableStateOf(false); private set
-    var writeConflict by mutableStateOf(false); private set
+    var rejected by mutableStateOf<DictionaryRejected?>(null); private set
     var success by mutableStateOf<String?>(null); private set
     var submittedEdit = false; private set
     private var removeListener: (() -> Unit)? = null
@@ -38,7 +38,7 @@ internal class DictionaryModel(private val source: DictionarySource) : ViewModel
         val current = ++generation
         loading = true
         readError = false
-        removeErrors = source.errors { writeError = true }
+        removeErrors = source.errors { rejected = it }
         removeListener = source.listen { words, fromCache, error ->
             if (current == generation) {
                 loading = false
@@ -60,20 +60,18 @@ internal class DictionaryModel(private val source: DictionarySource) : ViewModel
         sending = true
         submittedEdit = original != null
         writeError = false
-        writeConflict = false
         success = null
         val current = ++submission
         cancelSubmission = source.submit(key, original != null, fields, proposal) { error ->
             if (current == submission) {
                 sending = false
                 writeError = error != null
-                writeConflict = error is DictionaryRejected && error.reason == "suggestion_conflict"
                 if (error == null) success = key
             }
         }
     }
     fun cancelEditor() { submission++; cancelSubmission?.invoke(); cancelSubmission = null; sending = false }
     fun consumeSuccess() { success = null }
-    fun clearWriteError() { writeError = false; writeConflict = false }
+    fun clearWriteError() { writeError = false; rejected = null }
     override fun onCleared() { cancelEditor(); stop() }
 }

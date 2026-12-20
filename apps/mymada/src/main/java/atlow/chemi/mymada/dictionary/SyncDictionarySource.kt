@@ -2,6 +2,7 @@ package atlow.chemi.mymada.dictionary
 
 import android.app.Application
 import atlow.chemi.mymada.BuildConfig
+import atlow.chemi.mymada.integrations.InstallationIdentity
 import atlow.chemi.mymada.sync.AppSync
 import com.google.android.gms.tasks.Tasks
 import dev.mymada.syncular.SyncReplica
@@ -14,12 +15,15 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 internal class SyncDictionarySource(private val app: Application) : DictionarySource {
-    companion object { private val publicWorker = Executors.newSingleThreadExecutor() }
+    companion object {
+        private val publicWorker = Executors.newSingleThreadExecutor()
+        private val draftWorker = Executors.newSingleThreadExecutor()
+    }
     private val cache = app.getSharedPreferences("PublishedDictionary", 0)
-    private var onError: (() -> Unit)? = null
+    private var onError: ((DictionaryRejected) -> Unit)? = null
     private val reported = mutableSetOf<String>()
     override fun newKey(): String = UUID.randomUUID().toString()
-    override fun errors(changed: () -> Unit): () -> Unit {
+    override fun errors(changed: (DictionaryRejected) -> Unit): () -> Unit {
         onError = changed
         return { onError = null }
     }
@@ -47,10 +51,7 @@ internal class SyncDictionarySource(private val app: Application) : DictionarySo
                             result(entries, !changed, null)
                         }
                     }
-                    if ((errors - reported).isNotEmpty()) {
-                        reported.addAll(errors)
-                        onError?.invoke()
-                    }
+                    errors.forEach { (id, error) -> if (reported.add(id)) onError?.invoke(error) }
                 }
             }
         }
@@ -79,41 +80,17 @@ internal class SyncDictionarySource(private val app: Application) : DictionarySo
     override fun submit(key: String, edit: Boolean, fields: Map<String, Any>, proposal: DictionaryProposal?,
                         result: (Exception?) -> Unit): () -> Unit {
         var cancelled = false
-        var id: String? = null
-        var observer: java.io.Closeable? = null
-        fun finish(error: Exception?) {
-            if (cancelled) return
-            cancelled = true
-            observer?.close()
-            result(error)
-        }
-        fun read() {
-            val commandId = id ?: return
-            AppSync.local(app, DictionarySync.spec.name) { uid, _ ->
-                val queue = DictionarySync.queue(app, uid)
-                queue.state(commandId) to queue.failure(commandId)
-            }.addOnSuccessListener { (state, reason) ->
-                when (state) {
-                    "accepted" -> finish(null)
-                    "error" -> finish(DictionaryRejected(reason))
-                }
-            }.addOnFailureListener(::finish)
-        }
-        observer = AppSync.observe(DictionarySync.spec.name, ::read)
-        AppSync.local(app, DictionarySync.spec.name) { uid, replica ->
-            val queue = DictionarySync.queue(app, uid)
-            val commandId = queue.submit(key, if (edit) key else null, fields, proposal)
-            // The journal itself is already durable. A failed transport/mutate is retried
-            // by prepare, never reported as server acceptance or used to publish a term.
-            runCatching { queue.drain(uid, replica) }
-            commandId
+        // AppSync.local can be queued behind a network round. Only wait for the journal commit.
+        InstallationIdentity.user(app).continueWith(draftWorker) { task ->
+            val queue = DictionarySync.queue(app, task.result.uid)
+            synchronized(DictionarySync) {
+                queue.submit(key, if (edit) key else null, fields, proposal)
+            }
         }.addOnSuccessListener {
-            id = it
-            if (!cancelled) read()
-            AppSync.refresh(app).addOnCompleteListener { if (!cancelled) read() }
-        }.addOnFailureListener(::finish)
-        // Dismissal only detaches the UI; the durable draft continues through AppSync.
-        return { cancelled = true; observer.close() }
+            if (!cancelled) result(null)
+            AppSync.start(app, DictionarySync.spec.name)
+        }.addOnFailureListener { if (!cancelled) result(it) }
+        return { cancelled = true }
     }
 
     private fun store(entries: List<DictionaryEntry>) {

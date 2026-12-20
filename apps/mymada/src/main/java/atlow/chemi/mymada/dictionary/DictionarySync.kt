@@ -11,7 +11,7 @@ import java.util.UUID
 
 internal object DictionarySync {
     val spec = ReplicaSpec("dictionary", "/dictionary",
-        prepare = { app, uid, replica -> queue(app, uid).drain(uid, replica) },
+        prepare = { app, uid, replica -> synchronized(DictionarySync) { queue(app, uid).drain(uid, replica) } },
         schemaAsset = "dictionary-sync-schema.json") { uid ->
         JSONArray().put(JSONObject().put("owner_id", uid))
             .put(JSONObject().put("public_scope", "published"))
@@ -46,7 +46,7 @@ internal object DictionarySync {
 }
 
 /**
- * Serial-worker journal for full drafts and dependencies between immutable commands.
+ * Local saves and replica preparation share a lock for journal updates, never network I/O.
  * A second offline save waits for the first receipt's actual suggestion ID. Guessing
  * that ID could reopen a decided proposal or overwrite a different pending proposal.
  */
@@ -98,9 +98,9 @@ internal class DictionaryQueue(private val load: () -> String, private val persi
         return DictionaryProposal(row.getString("name"), row.getString("definition"), row.getString("id"))
     }
 
-    fun errors(): Set<String> = records().filter { it.getString("state") == "error" }.map { it.getString("id") }.toSet()
-    fun state(id: String): String = records().first { it.getString("id") == id }.getString("state")
-    fun failure(id: String): String = records().first { it.getString("id") == id }.optString("error", "rejected")
+    fun errors() = records().associateBy { it.getString("key") }.values
+        .filter { it.getString("state") == "error" }
+        .associate { it.getString("id") to DictionaryRejected(it.getString("name"), it.optString("error")) }
 
     fun drain(uid: String, replica: SyncReplica,
               commands: Map<String, JSONObject> = DictionarySync.rows(replica, "dictionary_commands").associateBy { it.getString("id") },

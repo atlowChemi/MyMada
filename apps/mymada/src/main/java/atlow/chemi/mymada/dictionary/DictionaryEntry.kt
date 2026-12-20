@@ -23,7 +23,7 @@ internal fun dictionaryTextValid(name: String, definition: String): Boolean =
 internal data class DictionaryProposal(val name: String, val definition: String,
     val suggestionId: String? = null, val commandId: String? = null, val editorId: String? = null)
 
-internal class DictionaryRejected(val reason: String) : Exception("Dictionary submission: $reason")
+internal data class DictionaryRejected(val name: String, val reason: String)
 
 /** Always submit a whole proposed term, never modify the published row. */
 internal fun dictionarySubmission(key: String, original: DictionaryEntry?, name: String, definition: String): Map<String, Any> {
