@@ -28,6 +28,7 @@ import {
   drainDictionarySync,
 } from './dictionary-sync.ts';
 import { deliverChatNotifications } from './chat-delivery.ts';
+import { scheduledSync } from './sync-maintenance.ts';
 import { chatPartition, chatValidators, chatReactions, drainChatSync } from './chat-sync.ts';
 import { adminRequestPartition, publishAdminRequestRevision } from './admin/request-sync.ts';
 import { adminChatPartition, publishAdminChatRevision } from './admin/chat-sync.ts';
@@ -143,7 +144,11 @@ export class Coordinator {
       );
       return new Response(null, { status: 204 });
     }
-    return this.host.fetch(request);
+    try {
+      return await this.host.fetch(request);
+    } finally {
+      this.wakeReactions();
+    }
   }
   async webSocketMessage(ws: WebSocket, message: ArrayBuffer | string) {
     // Syncular authorizes each round. A host-wide refresh here rechecks every
@@ -152,16 +157,18 @@ export class Coordinator {
     try {
       await this.host.webSocketMessage(ws, message);
     } finally {
-      // Socket commits bypass the Worker's HTTP post-response maintenance.
-      // Wake only after committed reactions, not on every heartbeat or pull.
-      for (const partition of this.pendingDrains) {
-        if (partition === chatPartition) this.state.waitUntil(wakeChatSync(this.env));
-        else if (partition === accessPartition) this.state.waitUntil(wakeAccessSync(this.env));
-        else if (partition === dictionaryPartition)
-          this.state.waitUntil(wakeDictionarySync(this.env));
-      }
-      this.pendingDrains.clear();
+      this.wakeReactions();
     }
+  }
+  private wakeReactions() {
+    // Both HTTP and socket rounds emit reaction.queued only for committed work.
+    for (const partition of this.pendingDrains) {
+      if (partition === chatPartition) this.state.waitUntil(wakeChatSync(this.env));
+      else if (partition === accessPartition) this.state.waitUntil(wakeAccessSync(this.env));
+      else if (partition === dictionaryPartition)
+        this.state.waitUntil(wakeDictionarySync(this.env));
+    }
+    this.pendingDrains.clear();
   }
   webSocketClose(ws: WebSocket) {
     return this.host.webSocketClose(ws);
@@ -324,22 +331,10 @@ app.all('*', (context) => sync(context.req.raw, context.env, context.executionCt
 export default {
   fetch: async (request: Request, env: Env, ctx: ExecutionContext) => {
     const response = await app.fetch(request, env, ctx);
-    if (
-      request.method === 'POST' &&
-      response.ok &&
-      ['/dictionary/', '/api/dictionary/'].some((prefix) =>
-        new URL(request.url).pathname.startsWith(prefix),
-      )
-    )
+    if (request.method === 'POST' && response.ok && getPath(request).startsWith('/api/dictionary/'))
       ctx.waitUntil(wakeDictionarySync(env));
     if (request.method === 'POST' && response.ok && wakesAccessSync(getPath(request)))
       ctx.waitUntil(wakeAccessSync(env));
-    if (
-      request.method === 'POST' &&
-      response.ok &&
-      new URL(request.url).pathname.startsWith('/chat/')
-    )
-      ctx.waitUntil(wakeChatSync(env));
     if (
       request.method === 'POST' &&
       response.ok &&
@@ -349,10 +344,12 @@ export default {
       ctx.waitUntil(wakeChatSync(env));
     return response;
   },
-  scheduled: (_event: ScheduledController, env: Env, ctx: ExecutionContext) => {
+  scheduled: async (event: ScheduledController, env: Env, ctx: ExecutionContext) => {
     ctx.waitUntil(deliverPending(env));
-    ctx.waitUntil(wakeAccessSync(env));
-    ctx.waitUntil(wakeChatSync(env));
-    ctx.waitUntil(wakeDictionarySync(env));
+    const work = await scheduledSync(env.DB, event.scheduledTime);
+    if (work.access) ctx.waitUntil(wakeAccessSync(env));
+    if (work.chat) ctx.waitUntil(wakeChatSync(env));
+    else ctx.waitUntil(deliverChatNotifications(env));
+    if (work.dictionary) ctx.waitUntil(wakeDictionarySync(env));
   },
 };

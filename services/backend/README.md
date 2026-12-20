@@ -160,8 +160,10 @@ endpoint. Private APIs use `/api/requests`, `/api/profile`, `/api/devices` and
 `/api/admin/{session,codes,permissions}`. Access-request mutations atomically enqueue
 sanitized history snapshots through D1 triggers. The partition coordinator publishes
 these snapshots through Syncular; its durable reactions apply queued submissions
-through the same idempotent validation/uniqueness path as HTTP. Maintenance runs
-after successful POSTs and on the minute cron. External clients cannot publish
+through the same idempotent validation/uniqueness path as HTTP. Committed sync
+reactions and successful API writes wake maintenance immediately. The minute
+cron checks the three application outboxes and runs a full recovery sweep every
+five minutes for reactions, revision fanout and pruning. External clients cannot publish
 history, change an existing submission, or supply its server-owned receipt.
 Versioned SQL migrations run before production deployment.
 
@@ -402,7 +404,7 @@ The admin therefore downloads HTTP pages on demand and subscribes through
 Only a singleton `admin_request_revision` is replicated, with no requester PII.
 Live `codes:view` grants govern this scope, including socket scope refresh; clients
 cannot write the signal. SQL migration 0008 increments a durable generation in the
-same transaction as request changes; POST maintenance and the existing minute cron
+same transaction as request changes; write maintenance and the recovery sweep
 publish it. The Android screen reconnects/syncs every 30 seconds while started,
 refreshes its first page on a changed revision or earliest approval expiry, and
 closes its replica on stop. This trades scroll-position retention during mutations

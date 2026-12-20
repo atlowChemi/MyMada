@@ -1,6 +1,4 @@
 import {
-  compileSchema,
-  D1ServerStorage,
   ReactionRunner,
   seedMutations,
   registerRemoteCommand,
@@ -17,6 +15,7 @@ import type { RowValue } from '@syncular/core';
 import { HTTPException } from 'hono/http-exception';
 import { applyDictionaryCommand, dictionaryCommand, type DictionaryCommand } from './dictionary.ts';
 import outbox from './queries/dictionary/outbox.sql';
+import { schemaReady } from './sync-maintenance.ts';
 import projectTerm from './queries/dictionary/project-term.sql';
 import projectSuggestion from './queries/dictionary/project-suggestion.sql';
 import ackEvent from './queries/dictionary/ack-event.sql';
@@ -128,12 +127,8 @@ const publish = registerRemoteCommand(
 );
 
 export async function drainDictionarySync(env: { DB: D1Database }, config: SyncServerConfig) {
-  const { storage, schema } = config;
-  if (
-    storage instanceof D1ServerStorage &&
-    !(await storage.migrateSchema(compileSchema(schema))).complete
-  )
-    return;
+  const { storage } = config;
+  if (!(await schemaReady(config))) return;
   await storage.touchPartition(dictionaryPartition, Date.now(), crypto.randomUUID());
   const internal: SyncServerConfig = {
     ...config,

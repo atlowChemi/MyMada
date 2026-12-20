@@ -22,7 +22,6 @@ export async function testAccessSync(
 ) {
   await t.test('only request changes and access grants wake access maintenance on POST', () => {
     for (const path of [
-      '/access/sync',
       '/api/requests',
       '/api/requests/id/redeem',
       '/api/admin/codes/id/review',
@@ -30,6 +29,7 @@ export async function testAccessSync(
     ])
       assert.ok(wakesAccessSync(path), path);
     for (const path of [
+      '/access/sync',
       '/api/chat/commands',
       '/chat/sync',
       '/admin-chats/sync',
@@ -156,7 +156,12 @@ export async function testAccessSync(
         commitId: 'offline-commit',
       };
       await seed(target, [{ table: 'access_submissions', op: 'upsert', values }]);
-      await drain();
+      // The HTTP commit itself must wake the reaction, without a pull or cron.
+      const deadline = Date.now() + 10_000;
+      const submitted = DB.prepare('SELECT 1 FROM access_requests WHERE id=?').bind(id);
+      while (!(await submitted.first()) && Date.now() < deadline)
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      assert.ok(await submitted.first(), 'HTTP submission did not wake its reaction');
       await seed(target, [{ table: 'access_submissions', op: 'upsert', values }], 'cached');
       await drain();
       assert.equal(
