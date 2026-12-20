@@ -1,4 +1,4 @@
-import { authenticatedRoutes, fail } from '../http.ts';
+import { authenticatedRoutes, fail, object, text } from '../http.ts';
 import { hasGrant, requireGrant } from '../access.ts';
 
 // AUTOINCREMENT survives outbox draining; reuse the existing transactional change sequence.
@@ -11,6 +11,59 @@ export const chats = authenticatedRoutes();
 chats.use('*', async (c, next) => {
   c.header('Cache-Control', 'no-store');
   await next();
+});
+chats.get('/messages', async (c) => {
+  const uid = c.get('uid');
+  const room = text(c.req.query('room'), 200);
+  const before = c.req.query('before');
+  const visible = `EXISTS (SELECT 1 FROM chat_rooms WHERE id=? AND claimed_at IS NULL AND ${hasGrant})`;
+  const [meta, page] = await c.env.DB.batch<Record<string, unknown>>([
+    c.env.DB.prepare(`SELECT name,seen_by_admin,${chatRevisionSql} AS revision,${hasGrant} AS can_reply
+      FROM chat_rooms WHERE id=? AND claimed_at IS NULL AND ${hasGrant}`).bind(
+      uid,
+      'chat:reply',
+      room,
+      uid,
+      'chat:view_all',
+    ),
+    c.env.DB.prepare(`SELECT id,text,sender_kind,sent_at FROM chat_messages
+      WHERE room_id=? AND deleted_at IS NULL AND ${visible}
+      AND (? IS NULL OR (coalesce(sent_at,-1),id)<(
+        SELECT coalesce(sent_at,-1),id FROM chat_messages WHERE room_id=? AND id=?))
+      ORDER BY coalesce(sent_at,-1) DESC,id DESC LIMIT 21`).bind(
+      room,
+      room,
+      uid,
+      'chat:view_all',
+      before ?? null,
+      room,
+      before == null ? null : text(before, 200),
+    ),
+  ]);
+  const header = meta!.results[0];
+  if (!header) fail(403, 'forbidden');
+  const rows = page!.results;
+  return c.json({
+    ...header,
+    messages: rows.slice(0, 20),
+    next: rows.length > 20 ? rows[19]!.id : null,
+  });
+});
+
+// Only acknowledge the snapshot displayed by the admin. A concurrent send wins.
+chats.post('/seen', async (c) => {
+  const uid = c.get('uid');
+  const body = object(await c.req.json(), ['room', 'revision']);
+  const room = text(body.room, 200);
+  if (!Number.isSafeInteger(body.revision) || Number(body.revision) < 0)
+    fail(400, 'invalid_revision');
+  await requireGrant(c.env.DB, uid, 'chat:view_all');
+  const result = await c.env.DB.prepare(`UPDATE chat_rooms SET seen_by_admin=1
+    WHERE id=? AND claimed_at IS NULL AND seen_by_admin IS NOT 1
+    AND ${chatRevisionSql}=? AND ${hasGrant}`)
+    .bind(room, body.revision, uid, 'chat:view_all')
+    .run();
+  return c.json({ updated: result.meta.changes > 0 });
 });
 chats.get('/', async (c) => {
   const uid = c.get('uid');
