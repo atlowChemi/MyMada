@@ -1,6 +1,6 @@
 # On a conflict, keep main's and run reylo migrate dev
 version: 1
-schema: 7f10bfed
+schema: 57c33e2d
 migrations:
   - name: init.sql
     checksum: 4c689f08
@@ -14,3 +14,5 @@ migrations:
     checksum: 5f06f663
   - name: 20261220121332_device_app_routing.sql
     checksum: 6d5c0977
+  - name: 20261220213058_admin_review_devices.sql
+    checksum: 1d386848

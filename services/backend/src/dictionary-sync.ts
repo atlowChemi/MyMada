@@ -16,6 +16,7 @@ import type { RowValue } from '@syncular/core';
 import { HTTPException } from 'hono/http-exception';
 import { applyDictionaryCommand, dictionaryCommand, type DictionaryCommand } from './dictionary.ts';
 import { schemaReady } from './sync-maintenance.ts';
+import { publishReview, type ReviewBindings } from './review-notifications.ts';
 
 export const dictionaryPartition = 'dictionary-v1';
 export const dictionaryTables: ServerSchema['tables'] = [
@@ -123,7 +124,7 @@ const publish = registerRemoteCommand(
   },
 );
 
-export async function drainDictionarySync(env: { DB: D1Database }, config: SyncServerConfig) {
+export async function drainDictionarySync(env: ReviewBindings, config: SyncServerConfig) {
   const { storage } = config;
   if (!(await schemaReady(config))) return;
   await storage.touchPartition(dictionaryPartition, Date.now(), crypto.randomUUID());
@@ -169,6 +170,7 @@ export async function drainDictionarySync(env: { DB: D1Database }, config: SyncS
     },
   }).runOnce();
   const results = await outbox.run(env.DB);
+  const notified = new Set<string>();
   for (const event of results) {
     const term = event.table_name === 'dictionary_terms';
     const table = term ? 'dictionary_term_rows' : 'dictionary_pending_rows';
@@ -184,6 +186,10 @@ export async function drainDictionarySync(env: { DB: D1Database }, config: SyncS
     );
     if (result.kind !== 'command' || result.status === 'rejected')
       throw new Error('Dictionary projection rejected');
+    if (env.NOTIFICATIONS && !term && row && !notified.has(event.row_id)) {
+      notified.add(event.row_id);
+      if (!(await publishReview(env, 'dictionary_submission', event.row_id))) continue;
+    }
     await ackEvent.run(env.DB, { seq: event.seq });
   }
   await pruneReactions({ storage, partition: dictionaryPartition, nowMs: Date.now() });
