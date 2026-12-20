@@ -12,15 +12,18 @@ import atlow.chemi.mymada.BuildConfig
 import atlow.chemi.mymada.integrations.InstallationIdentity
 import atlow.chemi.mymada.integrations.DispatchConfiguration
 import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.TaskCompletionSource
 import com.google.android.gms.tasks.Tasks
 import dev.mymada.syncular.SyncReplica
 import dev.mymada.syncular.SyncWakeScheduler
+import dev.mymada.syncular.SyncRefresh
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.Closeable
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -38,8 +41,9 @@ internal object AppSync {
     private val executor = Executors.newSingleThreadScheduledExecutor()
     // A slow access/dispatch request must not block chat's local SQLite work.
     private val workers = ConcurrentHashMap<String, java.util.concurrent.ScheduledExecutorService>()
+    private val networkWorkers = ConcurrentHashMap<String, java.util.concurrent.ExecutorService>()
     private val wakes = ConcurrentHashMap<String, SyncWakeScheduler>()
-    private val refreshes = mutableMapOf<String, Task<Boolean>>()
+    private val refreshes = ConcurrentHashMap<String, SyncRefresh>()
     private fun worker(name: String) = workers.getOrPut(name) { Executors.newSingleThreadScheduledExecutor() }
     private val main = Handler(Looper.getMainLooper())
     private val specs = mutableMapOf<String, ReplicaSpec>()
@@ -111,6 +115,7 @@ internal object AppSync {
                 val token = Tasks.await(InstallationIdentity.token(app, !question.isNull("rejected")), 30, TimeUnit.SECONDS)
                 JSONObject().put("Authorization", "Bearer $token")
             }, { main.post { observers.filter { it.first == name }.forEach { it.second() } } },
+            owner = worker(name),
             syncRequested = { delay ->
                 wakes.getOrPut(name) {
                     SyncWakeScheduler(worker(name)) { if (foreground) refresh(app, name) }
@@ -147,24 +152,46 @@ internal object AppSync {
             ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     }
 
-    @Synchronized fun refresh(app: Application, name: String): Task<Boolean> {
+    fun refresh(app: Application, name: String): Task<Boolean> {
         if (!online(app)) return Tasks.forResult(false)
-        refreshes[name]?.let { if (!it.isComplete) return it }
-        return Tasks.call(worker(name)) {
-            val started = android.os.SystemClock.elapsedRealtime()
-            try {
-                val (uid, replica) = open(app, name)
-                val spec = synchronized(this) { requireNotNull(specs[name]) }
-                spec.prepare(app, uid, replica)
-                val success = replica.sync(foreground)
-                // Process receipts even when no feature screen is observing this replica.
-                if (spec.prepare(app, uid, replica)) replica.sync(foreground) && success else success
-            } catch (_: Exception) { false }
-            finally {
-                if (BuildConfig.DEBUG) android.util.Log.d("ChatTiming",
-                    "replica=$name sync_ms=${android.os.SystemClock.elapsedRealtime() - started}")
-            }
-        }.also { refreshes[name] = it }
+        val refresh = refreshes.getOrPut(name) {
+            SyncRefresh(worker(name)) { syncRound(app, name) }
+        }
+        val completion = TaskCompletionSource<Boolean>()
+        refresh.request().whenComplete { success, error ->
+            completion.setResult(error == null && success == true)
+        }
+        return completion.task
+    }
+
+    /** Called on the local owner: only the exchange leaves this executor. */
+    private fun syncRound(app: Application, name: String): CompletableFuture<Boolean> {
+        if (!online(app)) return CompletableFuture.completedFuture(false)
+        val started = android.os.SystemClock.elapsedRealtime()
+        val (uid, replica) = open(app, name)
+        val spec = synchronized(this) { requireNotNull(specs[name]) }
+        spec.prepare(app, uid, replica)
+        val network = networkWorkers.getOrPut(name) { Executors.newSingleThreadExecutor() }
+        return replica.syncAsync(worker(name), network, realtime = { foreground }).thenApplyAsync({ result ->
+            // Receipts may enqueue follow-up work. A dirty request gets another round,
+            // rather than being swallowed by the in-flight refresh.
+            val followup = spec.prepare(app, uid, replica)
+            val bootstrapping = result.optBoolean("ok") &&
+                (result.optJSONObject("report")?.optJSONArray("bootstrapping")?.length() ?: 0) > 0
+            if (followup || bootstrapping) refreshes[name]?.request()
+            if (BuildConfig.DEBUG) android.util.Log.d("SyncTiming",
+                "replica=$name round_ms=${android.os.SystemClock.elapsedRealtime() - started} " +
+                    "ok=${result.optBoolean("ok")} code=${result.optString("errorCode")} " +
+                    "cause=${result.optJSONObject("details")?.optString("causeKind").orEmpty()} " +
+                    "transport=${result.optString("hostTransport")} " +
+                    "exchange_ms=${result.optLong("hostExchangeMillis")} " +
+                    "connect_ms=${result.optLong("hostConnectMillis")}")
+            result.optBoolean("ok")
+        }, worker(name)).exceptionally {
+            if (BuildConfig.DEBUG) android.util.Log.d("SyncTiming",
+                "replica=$name round_ms=${android.os.SystemClock.elapsedRealtime() - started} failed=true")
+            false
+        }
     }
 
     @Synchronized fun refresh(app: Application): Task<Boolean> {

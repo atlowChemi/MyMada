@@ -84,10 +84,11 @@ jobs:
     needs: plan
     if: ${{ needs.plan.outputs.android_required == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     outputs:
       matrix: ${{ needs.plan.outputs.matrix }}
       has_lanes: ${{ needs.plan.outputs.has_lanes }}
+      native_candidate: ${{ steps.native.outputs.rebuild }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -112,6 +113,37 @@ jobs:
           dependency-graph: generate-and-upload
           dependency-graph-continue-on-failure: false
           artifact-retention-days: 2
+      - name: Select native inputs
+        id: native
+        run: |
+          ./gradlew :syncular-android:selectNativeBuild --no-daemon
+          cat packages/syncular-android/build/native-selection.properties >> "$GITHUB_OUTPUT"
+      - name: Build a native candidate when the committed pin is stale
+        if: steps.native.outputs.rebuild == 'true'
+        env:
+          CARGO_BUILD_JOBS: '2'
+        run: |
+          sdkmanager 'ndk;30.0.16248370'
+          rustup toolchain install 1.98.0 --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+          rustup default 1.98.0
+          export SYNCULAR_SOURCE="$RUNNER_TEMP/syncular"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
+          git init "$SYNCULAR_SOURCE"
+          git -C "$SYNCULAR_SOURCE" remote add origin https://github.com/syncular/syncular.git
+          git -C "$SYNCULAR_SOURCE" fetch --depth=1 origin 60c0851d20fdd3b8342b859f3d9f9c0a6799d2f8
+          git -C "$SYNCULAR_SOURCE" checkout --detach FETCH_HEAD
+          bash packages/syncular-android/build-native.sh
+          ./gradlew :syncular-android:bundleNativeLibraries -PsyncularNativeSource=local --no-daemon
+          echo 'ORG_GRADLE_PROJECT_syncularNativeLock=build/native-bundle/native-bundle.properties' >> "$GITHUB_ENV"
+          echo 'ORG_GRADLE_PROJECT_syncularNativeArchive=build/native-bundle/syncular-android-native.zip' >> "$GITHUB_ENV"
+      - name: Share the exact native candidate with emulator jobs
+        if: steps.native.outputs.rebuild == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-native-candidate-${{ github.sha }}
+          path: packages/syncular-android/build/native-bundle/
+          if-no-files-found: error
+          retention-days: 2
       - name: Build debug app and instrumentation APKs
         # Public fixtures go into the test APK, never the production application.
         # Downloads finish before any isolated emulator is started.
@@ -253,6 +285,17 @@ jobs:
         with:
           name: ci-fixtures-${{ github.sha }}
           path: apps/mymada/src/androidTest/assets/ci-fixtures/
+      - name: Restore the native candidate from the build job
+        if: needs.build.outputs.native_candidate == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: android-native-candidate-${{ github.sha }}
+          path: packages/syncular-android/build/native-bundle/
+      - name: Select the same native candidate for offline verification
+        if: needs.build.outputs.native_candidate == 'true'
+        run: |
+          echo 'ORG_GRADLE_PROJECT_syncularNativeLock=build/native-bundle/native-bundle.properties' >> "$GITHUB_ENV"
+          echo 'ORG_GRADLE_PROJECT_syncularNativeArchive=build/native-bundle/syncular-android-native.zip' >> "$GITHUB_ENV"
       - name: Prepare emulator tooling and KVM
         run: |
           # No NDK compilation or .NET is used by this Android smoke job.

@@ -24,7 +24,6 @@ class SyncularClient(
     private val headers: (JSONObject) -> JSONObject? = { null },
 ) : Closeable {
     private val lifetime = ReentrantReadWriteLock(true)
-    private val commands = Any()
     private val shutdown = Any()
     private val closing = AtomicBoolean(false)
     private val handle = Native.open(config.toString().toByteArray(Charsets.UTF_8)).also {
@@ -62,20 +61,18 @@ class SyncularClient(
         }
     }
 
-    /** Commands are serialized; upstream structured errors are preserved. */
+    /** Native state operations serialize internally; network exchanges may overlap local commands. */
     fun command(method: String, params: JSONObject = JSONObject()): JSONObject {
         check(Thread.currentThread() !== headerThread) { "Header callback cannot call this client" }
-        return synchronized(commands) {
-            lifetime.read {
-                check(!closing.get()) { "Syncular client is closed" }
-                val request = JSONObject().put("method", method).put("params", params)
-                val response = JSONObject(checkNotNull(Native.command(handle,
-                    request.toString().toByteArray(Charsets.UTF_8))).toString(Charsets.UTF_8))
-                response.optJSONObject("error")?.let {
-                    throw SyncularException(it)
-                }
-                response.getJSONObject("result")
+        return lifetime.read {
+            check(!closing.get()) { "Syncular client is closed" }
+            val request = JSONObject().put("method", method).put("params", params)
+            val response = JSONObject(checkNotNull(Native.command(handle,
+                request.toString().toByteArray(Charsets.UTF_8))).toString(Charsets.UTF_8))
+            response.optJSONObject("error")?.let {
+                throw SyncularException(it)
             }
+            response.getJSONObject("result")
         }
     }
 

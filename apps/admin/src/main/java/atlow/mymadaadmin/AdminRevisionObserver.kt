@@ -6,10 +6,12 @@ import android.os.Looper
 import com.google.android.gms.tasks.Tasks
 import dev.mymada.syncular.SyncReplica
 import dev.mymada.syncular.SyncWakeScheduler
+import dev.mymada.syncular.SyncRefresh
 import org.json.JSONObject
 import java.io.Closeable
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -18,6 +20,7 @@ internal fun observeAdminRevision(app: Application, account: AdminAccount, resou
     table: String, changed: (Long?, Boolean) -> Unit): Closeable {
     val closed = AtomicBoolean(false)
     val executor = Executors.newSingleThreadScheduledExecutor()
+    val network = Executors.newSingleThreadExecutor()
     val main = Handler(Looper.getMainLooper())
     var replica: SyncReplica? = null
     fun notify(revision: Long?, available: Boolean) {
@@ -28,13 +31,10 @@ internal fun observeAdminRevision(app: Application, account: AdminAccount, resou
         notify(if (rows != null && rows.length() > 0)
             rows.getJSONObject(0).getJSONObject("values").getLong("revision") else null, true)
     }
-    val wake = SyncWakeScheduler(executor) {
-        if (!closed.get()) try {
-            if (replica?.sync(true) == true) readRevision() else notify(null, false)
-        } catch (_: Exception) { notify(null, false) }
-    }
-    executor.scheduleWithFixedDelay({
-        if (!closed.get()) try {
+    lateinit var wake: SyncWakeScheduler
+    val refresh = SyncRefresh(executor) {
+        if (closed.get()) CompletableFuture.completedFuture(false)
+        else try {
             if (replica == null) {
                 val identity = java.security.MessageDigest.getInstance("SHA-256").digest(account.uid.toByteArray())
                     .joinToString("") { "%02x".format(it) }
@@ -46,16 +46,30 @@ internal fun observeAdminRevision(app: Application, account: AdminAccount, resou
                         Tasks.await(account.bearer(!question.isNull("rejected")), 30, TimeUnit.SECONDS)) },
                     { if (!closed.get()) runCatching { executor.execute {
                         if (!closed.get()) runCatching { readRevision() }.onFailure { notify(null, false) }
-                    } } }, syncRequested = wake::request)
+                    } } }, syncRequested = wake::request, owner = executor)
                 replica!!.command("subscribe", JSONObject().put("scopes", JSONObject().put("admin_scope", resource)))
             }
-            if (replica!!.sync(true)) readRevision() else notify(null, false)
-        } catch (_: Exception) { notify(null, false) }
-    }, 0, 30, TimeUnit.SECONDS)
+            replica!!.syncAsync(executor, network, realtime = { !closed.get() }).handleAsync({ result, error ->
+                val success = error == null && result.optBoolean("ok")
+                if (!closed.get()) {
+                    if (success) readRevision() else notify(null, false)
+                }
+                success
+            }, executor)
+        } catch (_: Exception) {
+            notify(null, false)
+            CompletableFuture.completedFuture(false)
+        }
+    }
+    wake = SyncWakeScheduler(executor) { refresh.request() }
+    executor.scheduleWithFixedDelay({ if (!closed.get()) refresh.request() }, 0, 30, TimeUnit.SECONDS)
     return Closeable {
         closed.set(true)
         wake.close()
-        executor.execute { replica?.close() }
+        refresh.close()
+        executor.execute {
+            try { replica?.close() } finally { network.shutdown() }
+        }
         executor.shutdown()
     }
 }

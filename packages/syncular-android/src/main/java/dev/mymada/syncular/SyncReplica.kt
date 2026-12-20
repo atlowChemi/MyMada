@@ -4,10 +4,14 @@ import org.json.JSONObject
 import java.io.Closeable
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.Executor
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 /**
  * One persisted replica. Feature code owns its schema, subscriptions and row decoding;
- * this owner handles native lifetime and realtime event draining. All methods block.
+ * this owner handles native lifetime and realtime event draining. Use syncAsync to
+ * keep network exchanges separate from local state commands.
  */
 class SyncReplica(
     path: File,
@@ -17,6 +21,7 @@ class SyncReplica(
     headers: (JSONObject) -> JSONObject?,
     private val changed: () -> Unit,
     private val syncRequested: (delayMillis: Long) -> Unit = {},
+    private val owner: Executor = Executor { it.run() },
 ) : Closeable {
     private val closed = AtomicBoolean(false)
     private val client = SyncularClient(transport, headers)
@@ -32,7 +37,10 @@ class SyncReplica(
                     try {
                         val event = client.pollEvent(500)
                         when (event?.optString("type")) {
-                            "realtime-wake" -> client.command("drainRealtime")
+                            "realtime-wake" -> owner.execute {
+                                if (!closed.get()) runCatching { client.command("drainRealtime") }
+                                    .onFailure { if (!closed.get()) changed() }
+                            }
                             "change", "scopes-changed" -> changed()
                             "sync-intent" -> event.optJSONObject("intent")?.let { intent ->
                                 when (intent.optString("kind")) {
@@ -57,10 +65,94 @@ class SyncReplica(
     fun command(method: String, params: JSONObject = JSONObject()) = client.command(method, params)
 
     fun sync(realtime: Boolean): Boolean {
-        val result = command("sync")
+        var result = command("sync")
+        if (expiredSocket(result)) {
+            disconnect()
+            result = command("sync")
+        }
         if (!result.optBoolean("ok")) return false
         if (realtime) command("connectRealtime")
         return true
+    }
+
+    private fun expiredSocket(result: JSONObject): Boolean =
+        result.optString("errorCode") == "sync.auth_required" &&
+            command("diagnosticsSnapshot").optJSONObject("host")?.optString("realtime") == "connected"
+
+    /**
+     * The owner serializes compound local tasks with prepare/apply. Only exchange runs on
+     * the per-replica I/O executor. Keep both executors alive until completion or close().
+     */
+    fun syncAsync(owner: Executor, network: Executor, realtime: () -> Boolean): CompletableFuture<JSONObject> {
+        fun round(retryAuthentication: Boolean): CompletableFuture<JSONObject> =
+            on(owner) { command("prepareSyncRound") }.thenCompose { prepared ->
+                prepared.optJSONObject("outcome")?.let { CompletableFuture.completedFuture(it) }
+                    ?: exchange(owner, network, Phase.ROUND, prepared).thenApply { applied ->
+                        applied.getJSONObject("outcome")
+                            .put("hostTransport", if (prepared.getBoolean("realtime")) "websocket" else "http")
+                            .put("hostExchangeMillis", applied.getLong("exchangeMillis"))
+                    }
+            }.thenComposeAsync({ result ->
+                if (retryAuthentication && expiredSocket(result)) {
+                    disconnect()
+                    round(retryAuthentication = false)
+                } else if (result.optBoolean("ok") && realtime()) {
+                    val prepared = command("prepareRealtimeConnect")
+                    if (prepared.optBoolean("connected")) CompletableFuture.completedFuture(result)
+                    else exchange(owner, network, Phase.CONNECT, prepared).thenApply { connection ->
+                        result.put("hostConnectMillis", connection.getLong("exchangeMillis"))
+                        if (!connection.optBoolean("connected")) {
+                            result.put("ok", false).put("errorCode", connection.optString("errorCode"))
+                                .put("details", connection.optJSONObject("details")).put("hostFailurePhase", "connect")
+                        }
+                        result
+                    }
+                } else CompletableFuture.completedFuture(result)
+            }, owner)
+        return round(retryAuthentication = true)
+    }
+
+    private enum class Phase(val command: String, val token: String) {
+        ROUND("SyncRound", "round"), CONNECT("RealtimeConnect", "connect")
+    }
+
+    private fun exchange(owner: Executor, network: Executor, phase: Phase,
+                         prepared: JSONObject): CompletableFuture<JSONObject> {
+        val token = JSONObject().put(phase.token, prepared.getString(phase.token))
+        val result = CompletableFuture<JSONObject>()
+        var elapsed = 0L
+        fun finish(value: JSONObject?, error: Throwable?) {
+            // A failed executor/command must not leave a prepared token suppressing later rounds.
+            on(owner) { command("cancel${phase.command}", token) }.whenComplete { _, cleanupError ->
+                val failure = error ?: cleanupError
+                if (failure != null) result.completeExceptionally(failure)
+                else result.complete(requireNotNull(value).put("exchangeMillis", elapsed))
+            }
+        }
+        fun step() {
+            on(network) {
+                val started = System.nanoTime()
+                try { command("exchange${phase.command}", token) }
+                finally { elapsed += TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) }
+            }.thenCompose { on(owner) { command("apply${phase.command}", token) } }
+                .whenComplete { applied, error ->
+                    if (error == null && applied.has(phase.token)) step()
+                    else finish(applied, error)
+                }
+        }
+        step()
+        return result
+    }
+
+    private fun <T> on(executor: Executor, work: () -> T): CompletableFuture<T> {
+        val result = CompletableFuture<T>()
+        try {
+            executor.execute {
+                try { result.complete(work()) }
+                catch (error: Throwable) { result.completeExceptionally(error) }
+            }
+        } catch (error: Exception) { result.completeExceptionally(error) }
+        return result
     }
 
     fun disconnect() { command("disconnectRealtime") }
