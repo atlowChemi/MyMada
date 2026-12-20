@@ -1,6 +1,7 @@
 package atlow.chemi.mymada.tools.vitals
 
 import atlow.chemi.mymada.BuildConfig
+import dev.mymada.common.VitalRange
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject
 import com.google.gson.Strictness
@@ -23,12 +24,12 @@ private fun parse(json: String): Snapshot {
     require(root.keySet() == setOf("revision", "ranges"))
     val revision = root.number("revision")
     require(revision > 0)
-    val ages = listOf("adult", "child", "baby")
+    val ages = VitalRange.ages
     val ranges = root.getAsJsonObject("ranges")
     require(ranges.keySet() == ages.toSet())
     return Snapshot(revision, ages.map { age ->
         val group = ranges.getAsJsonObject(age)
-        require(group.keySet() == setOf("pulse", "breathing", "systolic", "diastolic"))
+        require(group.keySet() == VitalRange.metrics.toSet())
         fun range(key: String): VitalRange {
             val pair = group.getAsJsonObject(key)
             require(pair.keySet() == setOf("low", "high"))

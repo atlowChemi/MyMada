@@ -20,12 +20,14 @@ internal class AdminApi(
         private val chatWrites = Executors.newSingleThreadExecutor()
     }
 
-    fun authorize(): Task<Unit> = call("GET", "/api/admin/session").continueWith { result ->
+    fun authorize(): Task<Set<String>> = call("GET", "/api/admin/session").continueWith { result ->
         if (!result.isSuccessful) throw result.exception ?: IllegalStateException("No authorization")
         val json = result.result
         require(json.getString("uid") == account.uid)
         val grants = json.getJSONArray("grants")
-        require((0 until grants.length()).any { grants.getString(it) in adminPermissionLabels })
+        (0 until grants.length()).map { grants.getString(it) }.toSet().also { permissions ->
+            require(permissions.any { it in adminPermissionLabels })
+        }
     }
 
     fun register(id: String, token: String) = call("PUT", "/api/devices/$id",

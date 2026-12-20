@@ -1,4 +1,20 @@
 <resources>
+    <string name="vitals_adult">Adult</string>
+    <string name="vitals_child">Child</string>
+    <string name="vitals_baby">Infant</string>
+    <string name="vitals_pulse">Pulse (beats/min)</string>
+    <string name="vitals_breathing">Breaths/min</string>
+    <string name="vitals_systolic">Systolic pressure (mmHg)</string>
+    <string name="vitals_diastolic">Diastolic pressure (mmHg)</string>
+    <string name="vitals_min">Minimum</string>
+    <string name="vitals_max">Maximum</string>
+    <string name="vitals_invalid">Enter two nonnegative whole numbers. Minimum cannot exceed maximum.</string>
+    <string name="vitals_publish">Publish ranges</string>
+    <string name="vitals_confirm">Publish these ranges for all MyMada users?</string>
+    <string name="vitals_published">Ranges published.</string>
+    <string name="vitals_conflict">The published ranges changed. Reload to discard your draft and review the latest values.</string>
+    <string name="vitals_failed">Could not confirm the ranges. Please retry.</string>
+    <string name="vitals_denied">You need permission to publish vital sign ranges.</string>
     <string name="chats_waiting">Waiting response</string>
     <string name="chat_search">Search</string>
     <string name="chat_clear">Clear</string>

@@ -1,4 +1,20 @@
 <resources>
+    <string name="vitals_adult">מבוגר</string>
+    <string name="vitals_child">ילד</string>
+    <string name="vitals_baby">תינוק</string>
+    <string name="vitals_pulse">דופק (פעימות בדקה)</string>
+    <string name="vitals_breathing">נשימות בדקה</string>
+    <string name="vitals_systolic">לחץ דם סיסטולי (מ״מ כספית)</string>
+    <string name="vitals_diastolic">לחץ דם דיאסטולי (מ״מ כספית)</string>
+    <string name="vitals_min">מינימום</string>
+    <string name="vitals_max">מקסימום</string>
+    <string name="vitals_invalid">יש להזין שני מספרים שלמים שאינם שליליים. המינימום לא יכול להיות גדול מהמקסימום.</string>
+    <string name="vitals_publish">פרסום הטווחים</string>
+    <string name="vitals_confirm">לפרסם את הטווחים לכל משתמשי האפליקציה?</string>
+    <string name="vitals_published">הטווחים פורסמו.</string>
+    <string name="vitals_conflict">הטווחים שפורסמו השתנו. טעינה מחדש תמחק את הטיוטה ותציג את הערכים העדכניים.</string>
+    <string name="vitals_failed">לא ניתן לאמת את הטווחים. יש לנסות שוב.</string>
+    <string name="vitals_denied">נדרשת הרשאה לפרסום טווחי מדדים חיוניים.</string>
     <string name="chats_waiting">ממתינות לתגובה</string>
     <string name="chat_search">חיפוש</string>
     <string name="chat_clear">ניקוי</string>

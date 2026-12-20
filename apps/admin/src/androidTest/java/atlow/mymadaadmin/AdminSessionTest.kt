@@ -13,6 +13,7 @@ internal class AdminSessionFixture {
     var account: AdminAccount? = AdminAccount("a") { Tasks.forResult("a-bearer") }
     var pending: String? = null
     var authorize: (AdminAccount) -> Task<Unit> = { Tasks.forResult(Unit) }
+    var grants = emptySet<String>()
     var authenticate: (String) -> Task<AdminAccount> = { Tasks.forResult(requireNotNull(account)) }
     var revoke: () -> Task<*> = { Tasks.forResult(null) }
     var redeemInvitation: (AdminAccount, AdminInvitationLink) -> Task<Unit> = { _, _ -> Tasks.forResult(Unit) }
@@ -21,7 +22,7 @@ internal class AdminSessionFixture {
         { _, _ -> })
     fun create() = AdminSession(
         { account }, { authenticate(it) }, { account = null },
-        { authorize(it) },
+        { authorize(it).onSuccessTask { Tasks.forResult(grants) } },
         { owner -> DeviceSession(owner.uid, "device", { uploads += owner.uid; Tasks.forResult(null) }, { revoke() }) },
         registration, { pending }, { pending = it },
         redeemInvitation = { account, link -> redeemInvitation(account, link) },

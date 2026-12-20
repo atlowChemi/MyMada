@@ -15,7 +15,7 @@ internal class AdminSession(
     private val current: () -> AdminAccount?,
     private val authenticate: (String) -> Task<AdminAccount>,
     private val signOut: () -> Unit,
-    private val authorize: (AdminAccount) -> Task<Unit>,
+    private val authorize: (AdminAccount) -> Task<Set<String>>,
     private val device: (AdminAccount) -> DeviceSession,
     private val registration: DeviceRegistration,
     private val pendingLogout: () -> String?,
@@ -59,12 +59,16 @@ internal class AdminSession(
         }
     }
     val navigation = AdminNavigation()
+    var grants by mutableStateOf(emptySet<String>()); private set
     private var loginState by mutableStateOf(LoginState.SignedOut)
     var state: LoginState
         get() = loginState
         private set(value) {
             loginState = value
-            if (value !in listOf(LoginState.Ready, LoginState.Rechecking)) navigation.clear()
+            if (value !in listOf(LoginState.Ready, LoginState.Rechecking)) {
+                navigation.clear()
+                grants = emptySet()
+            }
         }
     var uid by mutableStateOf<String?>(null)
         private set
@@ -117,6 +121,8 @@ internal class AdminSession(
                 else if ((result.exception as? AdminApiException)?.status == 403) LoginState.Denied
                 else LoginState.Unavailable
             if (state == LoginState.Ready) {
+                grants = result.result
+                if ("vitals:write" !in grants) navigation.vitals = null
                 registration.retry(device(account))
                 if (retaining) navigation.users?.let { store -> store.refresh(); store.selected?.let(store::open) }
                 if (retaining) navigation.invitations?.let { store -> store.selected?.let(store::open) }

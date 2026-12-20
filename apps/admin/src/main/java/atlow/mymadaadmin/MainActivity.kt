@@ -50,12 +50,14 @@ internal class AdminNavigation {
     var users by mutableStateOf<AdminUsers?>(null)
     var invitations by mutableStateOf<AdminInvitations?>(null)
     var chats by mutableStateOf<AdminChats?>(null)
+    var vitals by mutableStateOf<AdminVitals?>(null)
     fun navigate(destination: AdminDestination?) {
         route = destination
         requests = null
         users = null
         invitations = null
         chats = null
+        vitals = null
     }
     fun clear() = navigate(null)
 }
@@ -112,6 +114,9 @@ class MainActivity : ComponentActivity() {
                     }, authorized = session.state == LoginState.Ready, users = usersOverride ?: {
                         AdminUsersApi(AdminApi(requireNotNull(session.account())))
                     }, navigation = session.navigation, currentUid = session.uid,
+                        vitals = if ("vitals:write" in session.grants) ({
+                            AdminVitals(AdminApi(requireNotNull(session.account()))::call)
+                        }) else null,
                         invitations = invitationsOverride ?: {
                             AdminInvitationsApi(AdminApi(requireNotNull(session.account())))
                         }, chats = chatsOverride ?: if (sessionOverride != null) null else ({
@@ -193,9 +198,13 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     requests: (() -> ActivationRequestsBackend)? = null, authorized: Boolean = true,
     users: (() -> AdminUsersBackend)? = null,
     navigation: AdminNavigation = remember { AdminNavigation() }, currentUid: String? = null,
+    vitals: (() -> AdminVitals)? = null,
     invitations: (() -> AdminInvitationsBackend)? = null,
     chats: (() -> AdminChatsBackend)? = null) {
     val route = navigation.route
+    if (authorized && route == AdminDestination.VitalsAdmin && navigation.vitals == null) {
+        navigation.vitals = vitals?.invoke()
+    }
     var requestStore by navigation::requests
     var userStore by navigation::users
     if (authorized && route == AdminDestination.AdminUsers && users != null && userStore == null) {
@@ -322,6 +331,8 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             if (navigation.invitations?.let { it.composing || it.selected != null } == true) {
                 AdminInvitationsScreen(requireNotNull(navigation.invitations),
                     Modifier.padding(padding).consumeWindowInsets(padding), authorized)
+            } else if (route == AdminDestination.VitalsAdmin) {
+                AdminVitalsScreen(navigation.vitals, Modifier.padding(padding).consumeWindowInsets(padding), authorized)
             } else if (requestStore != null) {
                 ActivationRequestsScreen(requireNotNull(requestStore), Modifier.padding(padding), authorized = authorized)
             } else if (userStore != null) {

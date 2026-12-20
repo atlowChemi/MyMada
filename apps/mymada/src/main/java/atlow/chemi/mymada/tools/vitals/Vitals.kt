@@ -1,11 +1,8 @@
 package atlow.chemi.mymada.tools.vitals
 
+import dev.mymada.common.VitalRange
+
 /** Maintainer-approved native app rules; not independent clinical validation. */
-internal data class VitalRange(val low: Int, val high: Int) {
-    fun contains(input: String): Boolean? = input.takeIf { it.isNotEmpty() }?.let {
-        it.toIntOrNull()?.let { value -> value in low..high } ?: false
-    }
-}
 internal data class VitalRanges(val pulse: VitalRange, val breath: VitalRange,
     val systolic: VitalRange, val diastolic: VitalRange)
 internal val nativeVitals = listOf(
