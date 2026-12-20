@@ -3,8 +3,10 @@
 Run `pnpm --filter @mymada/notifications check` and `pnpm --filter @mymada/notifications test`
 from the repository root. The test invokes the built Worker locally without publishing a message.
 
-The queue and dead-letter queue are separate per environment. To provision a new
-environment from this directory, select the intended Cloudflare account and run:
+The production workflow on `master` creates missing queues and deploys the
+consumer using the `backend-production` environment. Its Cloudflare API token
+needs Queues read/write and Workers Scripts edit access. For staging, select
+the intended Cloudflare account and run from this directory:
 
 ```sh
 mode=staging

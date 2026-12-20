@@ -4,8 +4,9 @@
   "type": "module",
   "scripts": {
     "check": "oxfmt --check --config ../backend/.oxfmtrc.json src test *.ts package.json && oxlint --type-aware --type-check src test *.ts",
-    "build": "cf build --mode development",
-    "test": "pnpm build && node --test test/*.test.ts"
+    "build": "cf build --mode production",
+    "test": "pnpm build && node --test test/*.test.ts",
+    "deploy:production": "node provision.ts && cf deploy --mode production"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.1",

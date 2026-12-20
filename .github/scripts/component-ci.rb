@@ -33,6 +33,10 @@ def component_paths_required?(component, paths)
   paths.any? do |path|
     shared = path == '.github/scripts/component-ci.rb'
     case component
+    when 'notifications'
+      shared || path.start_with?('services/notifications/') ||
+        %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc services/backend/.oxfmtrc.json
+           .github/workflows/notifications.yml].include?(path)
     when 'backend'
       shared || path.start_with?('services/backend/') ||
         %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml].include?(path)
@@ -95,6 +99,7 @@ def component_ci_self_test
     git.call('init', '-q')
     baseline = commit.call('.github/scripts/component-ci.rb')
     backend = commit.call('services/backend/src/index.ts')
+    commit.call('services/notifications/src/index.ts')
     syncular = commit.call('packages/syncular-android/build.gradle')
     head = commit.call('docs/example.md')
     completed = {'event' => 'push', 'head_branch' => 'master', 'status' => 'completed',
@@ -105,7 +110,7 @@ def component_ci_self_test
       verified_component_base(sha, directory, workflow: workflow,
         fetch_page: ->(_) { [completed.merge('head_sha' => syncular, 'conclusion' => 'failure'), completed] })
     end
-    %w[backend syncular-android].each do |component|
+    %w[backend notifications syncular-android].each do |component|
       report = component_plan(component, 'push', head, dir, resolver: resolver)
       check.call(report[:required] && report[:base] == baseline,
         "#{component}: failed release must carry work across a docs-only push")
@@ -138,20 +143,20 @@ def component_ci_self_test
       raise if error.message == 'Stale release accepted'
     end
   end
-  %w[backend syncular-android].each do |component|
+  %w[backend notifications syncular-android].each do |component|
     config = YAML.load_file(".github/workflows/#{component}.yml")
     triggers = config.fetch('on', config[true])
     check.call(!triggers.fetch('push').key?('paths'), 'Every master push must plan unfinished work')
     jobs = config.fetch('jobs')
-    build = component == 'backend' ? 'check' : 'build'
-    release = component == 'backend' ? 'deploy' : 'publish'
+    build = component == 'syncular-android' ? 'build' : 'check'
+    release = component == 'syncular-android' ? 'publish' : 'deploy'
     check.call(jobs.dig(build, 'needs') == 'plan' &&
       jobs.dig(build, 'if') == "needs.plan.outputs.required == 'true'", 'Build must obey plan')
     check.call(jobs.dig(release, 'concurrency', 'cancel-in-progress') == false,
       'Release lock must not cancel side effects')
     steps = jobs.fetch(release).fetch('steps')
     guard = steps.index { |s| s['run'] == 'ruby .github/scripts/component-ci.rb --require-current' }
-    effect = steps.index { |s| s['name'] == (component == 'backend' ? 'Deploy production Worker' : 'Publish tested content-addressed bundle') }
+    effect = steps.index { |s| s['name'] == (release == 'deploy' ? 'Deploy production Worker' : 'Publish tested content-addressed bundle') }
     check.call(guard && effect && guard < effect, 'Stale guard must precede release side effects')
     check.call(component_paths_required?(component, ['.github/scripts/component-ci.rb']),
       'Shared planner changes must verify every component')
@@ -197,7 +202,7 @@ if $PROGRAM_NAME == __FILE__
     exit
   end
   component = ARGV.fetch(0)
-  abort 'Expected backend or syncular-android' unless %w[backend syncular-android].include?(component)
+  abort 'Unknown component' unless %w[backend notifications syncular-android].include?(component)
   report = component_plan(component, ENV.fetch('GITHUB_EVENT_NAME'), ENV.fetch('GITHUB_SHA'))
   json = JSON.pretty_generate(report)
   puts json

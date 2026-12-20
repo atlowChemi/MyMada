@@ -2,6 +2,22 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { URL } from 'node:url';
+import { provision } from '../provision.ts';
+
+await test('provisioning resumes after partial setup and does not publish', async () => {
+  const queues = [{ queue_name: 'mymada-notifications-production-dlq' }];
+  const request: typeof fetch = async (url, options) => {
+    if (!options?.method) return Response.json({ success: true, result: queues });
+    assert.equal(options.method, 'POST');
+    assert.equal(url, 'https://api.cloudflare.com/client/v4/accounts/test/queues');
+    assert.ok(typeof options.body === 'string');
+    queues.push(JSON.parse(options.body));
+    return Response.json({ success: true });
+  };
+  await provision('test', 'mock', request);
+  await provision('test', 'mock', request);
+  assert.deepEqual(queues.slice(1), [{ queue_name: 'mymada-notifications-production' }]);
+});
 
 await test('the built consumer isolates unexpected work without acknowledging delivery', async () => {
   const output = '../.cloudflare/output/v1/workers/default';
@@ -13,7 +29,7 @@ await test('the built consumer isolates unexpected work without acknowledging de
   assert.equal(config.triggers.length, 1);
   const [trigger] = config.triggers;
   assert.equal(trigger.type, 'queue');
-  assert.equal(trigger.name, 'mymada-notifications-development');
+  assert.equal(trigger.name, 'mymada-notifications-production');
   assert.equal(trigger.deadLetterQueue, `${trigger.name}-dlq`);
   assert.equal(trigger.maxBatchTimeout, 0);
   assert.ok(trigger.maxRetries > 0 && trigger.retryDelay > 0);
