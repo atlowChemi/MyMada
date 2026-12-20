@@ -1,5 +1,5 @@
 import { seedMutations, type ServerSchema, type SyncServerConfig } from '@syncular/server';
-import { chatRevisionSql } from './chats.ts';
+import chatRevision from '../queries/admin-chats/revision.sql';
 
 export const adminChatPartition = 'admin-chats-v1';
 export const adminChatTable: ServerSchema['tables'][number] = {
@@ -14,9 +14,7 @@ export const adminChatTable: ServerSchema['tables'][number] = {
 };
 
 export async function publishAdminChatRevision(db: D1Database, config: SyncServerConfig) {
-  const revision = await db
-    .prepare(`SELECT ${chatRevisionSql} AS revision`)
-    .first<number>('revision');
+  const { revision } = await chatRevision.run(db);
   await seedMutations(
     {
       ...config,

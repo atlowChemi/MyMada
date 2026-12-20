@@ -226,6 +226,8 @@ export async function testAdminChats(
       const latest = await thread();
       assert.equal(latest.messages.length, 20);
       assert.equal(latest.can_reply, 0);
+      await db.prepare("INSERT INTO user_permissions VALUES ('list-admin','chat:reply')").run();
+      assert.equal((await thread()).can_reply, 1);
       assert.equal(latest.messages[0]!.id, 'thread-120');
       assert.ok(!('sender_uid' in latest.messages[0]!));
       assert.deepEqual(
