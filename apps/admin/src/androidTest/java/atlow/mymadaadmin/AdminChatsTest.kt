@@ -2,6 +2,7 @@ package atlow.mymadaadmin
 
 import android.content.res.Configuration
 import androidx.activity.compose.setContent
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
@@ -332,11 +333,13 @@ class AdminChatsTest {
                 backend.fetch = { _, _ -> Tasks.forResult(ChatPage(
                     listOf(AdminChat("visible", "שם ארוך / Long name", "Latest message / הודעה אחרונה",
                         1700000000000, "installation", false)), null, 1)) }
-                val context = compose.activity.createConfigurationContext(
+                val activity = compose.activity
+                val context = activity.createConfigurationContext(
                     Configuration(compose.activity.resources.configuration).apply { setLocale(Locale(language)); fontScale = 2f })
                 val store = AdminChats(backend)
-                compose.activity.setContent {
+                activity.setContent {
                     CompositionLocalProvider(LocalContext provides context,
+                        LocalActivityResultRegistryOwner provides activity,
                         LocalDensity provides Density(context.resources.displayMetrics.density, 2f),
                         LocalLayoutDirection provides if (language == "he") LayoutDirection.Rtl else LayoutDirection.Ltr) {
                         MaterialTheme(typography = AppTypography) { AdminChatsScreen(store) }
