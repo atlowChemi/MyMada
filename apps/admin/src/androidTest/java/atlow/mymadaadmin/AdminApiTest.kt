@@ -140,7 +140,7 @@ class AdminApiTest {
         runCatching { Tasks.await(denied, 5, TimeUnit.SECONDS) }
         assertEquals(403, (denied.exception as AdminApiException).status)
     }
-    private class Response(url: URL, val status: Int, val body: String) : HttpURLConnection(url) {
+    private open class Response(url: URL, val status: Int, val body: String) : HttpURLConnection(url) {
         val written = ByteArrayOutputStream()
         override fun connect() {}
         override fun disconnect() {}
@@ -181,7 +181,7 @@ class AdminApiTest {
         Tasks.await(api.revoke(id), 5, TimeUnit.SECONDS)
         assertEquals(listOf("PUT", "DELETE"), requests.map { it.requestMethod })
         assertTrue(requests.all { it.url.path == "/api/devices/$id" })
-        assertEquals("""{"token":"fcm-token","admin_chat":true}""", requests.first().written.toString("UTF-8"))
+        assertEquals("""{"token":"fcm-token","app":"admin"}""", requests.first().written.toString("UTF-8"))
         assertEquals(0, requests.last().written.size())
     }
 
@@ -191,16 +191,24 @@ class AdminApiTest {
         val app = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
             .targetContext.applicationContext as android.app.Application
         val backend = AdminChatsApi(app, account, AdminApi(account) { url ->
-            Response(url, 200, when (url.path) {
+            object : Response(url, 200, when (url.path) {
                 "/api/admin/chats" -> """{"rooms":[],"next":null,"revision":12}"""
                 "/api/chat/commands" -> """{"id":"op","room_id":"room","result":"accepted"}"""
                 else -> error("Unexpected endpoint")
-            }).also(requests::add)
+            }) {
+                override fun setRequestMethod(value: String) {
+                    if (value == "QUERY" && requests.size == 2) throw java.net.ProtocolException()
+                    method = value
+                }
+            }.also(requests::add)
         })
         Tasks.await(backend.page(ChatFilter.Unread, null, "private"), 5, TimeUnit.SECONDS)
         assertEquals("filter=unread", requests.first().url.query)
-        assertEquals("POST", requests.first().requestMethod)
+        assertEquals("QUERY", requests.first().requestMethod)
         assertEquals("""{"search":"private"}""", requests.first().written.toString("UTF-8"))
+        Tasks.await(backend.page(ChatFilter.Unread, null, "private"), 5, TimeUnit.SECONDS)
+        assertEquals("POST", requests.last().requestMethod)
+        assertEquals(requests.first().written.toString("UTF-8"), requests.last().written.toString("UTF-8"))
         assertEquals("accepted", Tasks.await(backend.delete("room", "op"), 5, TimeUnit.SECONDS))
         val body = org.json.JSONObject(requests.last().written.toString("UTF-8"))
         assertEquals("delete", body.getString("kind"))

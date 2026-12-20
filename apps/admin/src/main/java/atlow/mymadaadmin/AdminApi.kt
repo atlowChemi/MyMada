@@ -29,7 +29,7 @@ internal class AdminApi(
     }
 
     fun register(id: String, token: String) = call("PUT", "/api/devices/$id",
-        JSONObject().put("token", token).put("admin_chat", true))
+        JSONObject().put("token", token).put("app", "admin"))
     fun revoke(id: String) = call("DELETE", "/api/devices/$id")
 
     private fun worker(path: String) = if (path == "/api/chat/commands") chatWrites else executor
@@ -40,7 +40,13 @@ internal class AdminApi(
             val bearer = Tasks.await(account.bearer(refresh), 30, TimeUnit.SECONDS)
             val connection = connect(URL(BuildConfig.BACKEND_URL + path))
             try {
-                connection.requestMethod = method
+                try {
+                    connection.requestMethod = method
+                } catch (unsupported: java.net.ProtocolException) {
+                    // Some Android HttpURLConnection versions restrict methods before connecting.
+                    if (method != "QUERY") throw unsupported
+                    connection.requestMethod = "POST"
+                }
                 connection.instanceFollowRedirects = false
                 connection.connectTimeout = 15_000
                 connection.readTimeout = 15_000
