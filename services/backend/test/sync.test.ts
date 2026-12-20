@@ -23,6 +23,7 @@ import { testDelivery } from './delivery.ts';
 import { testAccessSync } from './access-sync.ts';
 import { testChat } from './chat.ts';
 import { testDictionary } from './dictionary.ts';
+import { testVitals } from './vitals.ts';
 import { testAdminRequests } from './admin-requests.ts';
 import { testAdminChats } from './admin-chats.ts';
 import { execFile } from 'node:child_process';
@@ -243,6 +244,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     await testDispatch(t, mf, token);
     await testChat(t, mf, token, serviceAccount);
     await testDictionary(t, mf, token);
+    await t.test('public Vitals and atomic admin publication', () => testVitals(mf, token));
     if (process.env.NATIVE_SYNC_SERIAL)
       await t.test('native Android binding reconnects through the built Worker', async () => {
         const adb = process.env.ADB ?? 'adb';

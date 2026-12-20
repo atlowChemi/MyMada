@@ -42,6 +42,61 @@ await test('checked-in migration numbers are unique', async () => {
   );
 });
 
+await test('Vitals grants only existing five-scope admins and respects later revocation', async () => {
+  const db = new DatabaseSync(':memory:');
+  const scopes = [
+    'codes:view',
+    'codes:approve',
+    'admin_permissions:view',
+    'admin_permissions:add',
+    'admin_permissions:delete',
+  ];
+  const add = (uid: string, grants: string[]) => {
+    db.prepare("INSERT INTO users(firebase_uid,permissions_revision) VALUES(?,'before')").run(uid);
+    for (const grant of grants)
+      db.prepare('INSERT INTO user_permissions VALUES(?,?)').run(uid, grant);
+  };
+  try {
+    const files = migrationFiles();
+    const index = files.findIndex((file) => file.endsWith('/20261220112815_vitals.sql'));
+    assert.ok(index > 0);
+    for (const file of files.slice(0, index)) db.exec(await readFile(file, 'utf8'));
+    add('admin', [...scopes, 'dispatch:read']);
+    add('partial', scopes.slice(0, -1));
+    add('ordinary', []);
+    const sql = await readFile(files[index], 'utf8');
+    db.exec(sql);
+    const publishers = db.prepare(
+      "SELECT user_uid FROM user_permissions WHERE permission='vitals:write'",
+    );
+    assert.deepEqual(
+      publishers.all().map((row) => row.user_uid),
+      ['admin'],
+    );
+    const audit = db
+      .prepare(`SELECT previous_permissions,permissions FROM permission_audit
+      JOIN users ON target_uid=firebase_uid AND revision=permissions_revision
+      WHERE actor_uid='migration:20261220112815-vitals' AND target_uid='admin'`)
+      .get()!;
+    const before = ['chat:view', 'dispatch:read', ...scopes];
+    assert.deepEqual(JSON.parse(String(audit.previous_permissions)).sort(), before.toSorted());
+    assert.deepEqual(
+      JSON.parse(String(audit.permissions)).sort(),
+      [...before, 'vitals:write'].sort(),
+    );
+    assert.equal(
+      db.prepare("SELECT COUNT(*) AS n FROM users WHERE permissions_revision='before'").get()!.n,
+      2,
+    );
+    db.exec("DELETE FROM user_permissions WHERE user_uid='admin' AND permission='vitals:write'");
+    db.exec(sql.slice(sql.indexOf('CREATE TABLE vitals_admin_bootstrap')));
+    add('future', scopes);
+    assert.deepEqual(publishers.all(), []);
+  } finally {
+    db.close();
+  }
+});
+
 await test('Reylo baseline and generated migrations preserve D1 history and rows', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'mymada-migrations-'));
   const migrations = join(directory, 'migrations');
