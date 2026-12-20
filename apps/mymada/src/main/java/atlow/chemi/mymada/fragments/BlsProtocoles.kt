@@ -16,10 +16,15 @@ import atlow.chemi.mymada.documents.DocumentsScreen
 /** Keep the existing drawer routes and restored Fragment identity. */
 class BlsProtocoles : Fragment() {
     private var current by mutableIntStateOf(0)
+    internal val document get() = DocumentKind.entries[current]
+    internal var onDocumentChanged: ((DocumentKind) -> Unit)? = null
 
     fun setCurrentPage(type: Int) {
         require(type in DocumentKind.entries.indices)
+        if (type == current) return
         current = type
+        // The drawer reuses this fragment between documents without another resume.
+        onDocumentChanged?.invoke(document)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,5 +39,5 @@ class BlsProtocoles : Fragment() {
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View =
-        fragmentContent(R.id.compose_documents) { key(current) { DocumentsScreen(DocumentKind.entries[current]) } }
+        fragmentContent(R.id.compose_documents) { key(current) { DocumentsScreen(document) } }
 }
