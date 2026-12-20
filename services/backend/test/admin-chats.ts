@@ -239,12 +239,21 @@ export async function testAdminChats(
             .bind(`thread-${100 + i}`),
         ),
       );
+      await db.prepare("UPDATE users SET name='Viewer' WHERE firebase_uid='list-admin'").run();
+      await db.prepare("UPDATE users SET name='Private' WHERE firebase_uid='list-user'").run();
+      await db.prepare("INSERT INTO users(firebase_uid,name) VALUES ('responder','Dana')").run();
+      await db
+        .prepare(
+          "UPDATE chat_messages SET sender_kind='admin',sender_uid='responder' WHERE id='thread-119'",
+        )
+        .run();
       const thread = async (suffix = '') => {
         const response = await call('list-admin', messages + suffix);
         assert.equal(response.status, 200);
         assert.equal(response.headers.get('cache-control'), 'no-store');
         return (await response.json()) as {
-          messages: { id: string }[];
+          viewer_name: string;
+          messages: { id: string; sender_name: string | null }[];
           next: string | null;
           revision: number;
           seen_by_admin: number;
@@ -253,6 +262,10 @@ export async function testAdminChats(
       };
       const latest = await thread();
       assert.equal(latest.messages.length, 20);
+      assert.equal(latest.viewer_name, 'Viewer');
+      assert.equal(latest.messages[0]!.sender_name, null);
+      assert.equal(latest.messages[1]!.sender_name, 'Dana');
+      assert.ok(!('sender_uid' in latest.messages[1]!));
       assert.equal(latest.can_reply, 0);
       await db.prepare("INSERT INTO user_permissions VALUES ('list-admin','chat:reply')").run();
       assert.equal((await thread()).can_reply, 1);

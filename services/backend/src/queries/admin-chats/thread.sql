@@ -1,4 +1,5 @@
 SELECT name,seen_by_admin,
+  (SELECT name FROM users WHERE firebase_uid=:uid) AS viewer_name,
   coalesce((SELECT seq FROM sqlite_sequence WHERE name='chat_sync_outbox'),0) AS revision,
   EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=:uid AND permission='chat:reply') AS can_reply,
   EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=:uid AND permission='chat:delete') AS can_delete

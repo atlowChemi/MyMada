@@ -1,4 +1,6 @@
-SELECT id,text,sender_kind,sent_at FROM chat_messages
+SELECT id,text,sender_kind,sent_at,
+  (SELECT name FROM users WHERE sender_kind='admin' AND firebase_uid=sender_uid) AS sender_name
+FROM chat_messages
 WHERE room_id=:room AND deleted_at IS NULL AND EXISTS (
   SELECT 1 FROM chat_rooms WHERE id=:room AND claimed_at IS NULL AND EXISTS (
     SELECT 1 FROM user_permissions
