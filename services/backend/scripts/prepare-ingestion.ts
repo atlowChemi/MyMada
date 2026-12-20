@@ -10,6 +10,13 @@ import { planStatement } from './plan-statement.ts';
 import importAdmin from '../src/queries/users/import-admin.sql';
 import importGrant from '../src/queries/permissions/import-grant.sql';
 import importRejected from '../src/queries/requests/import-rejected.sql';
+import getProfile from '../src/queries/users/get-profile.sql';
+import listGrants from '../src/queries/permissions/list-grants.sql';
+import getImported from '../src/queries/requests/get-imported.sql';
+import countCredentials from '../src/queries/activation/count-credentials.sql';
+import countEmails from '../src/queries/activation/count-emails.sql';
+import countRequests from '../src/queries/requests/count.sql';
+import countDevices from '../src/queries/devices/count.sql';
 
 type RecordMap = Record<string, Record<string, unknown>>;
 type Statement = ReturnType<typeof planStatement>;
@@ -140,22 +147,20 @@ export function prepareIngestion(
 
 export function reconcile(db: DatabaseSync, plan: ReturnType<typeof prepareIngestion>) {
   for (const admin of plan.admins) {
-    const user = db.prepare('SELECT name,email FROM users WHERE firebase_uid=?').get(admin.uid);
+    const user = getProfile.runSync(db, { uid: admin.uid });
     assert.ok(
       user && user.name === admin.name && user.email === admin.email,
       'Admin profile mismatch',
     );
-    const actual = db
-      .prepare('SELECT permission FROM user_permissions WHERE user_uid=? ORDER BY permission')
-      .all(admin.uid);
+    const actual = listGrants.runSync(db, { uid: admin.uid });
     assert.deepEqual(
-      actual.map((row) => row.permission),
+      actual.map((row) => row.permission).sort(),
       [...new Set(['chat:view', ...plan.selectedScopes])].sort(),
       'Admin grants mismatch',
     );
   }
   for (const row of plan.legacy) {
-    const actual = db.prepare('SELECT * FROM access_requests WHERE legacy_key=?').get(row.key);
+    const actual = getImported.runSync(db, { key: row.key });
     assert.ok(
       actual &&
         actual.id === row.id &&
@@ -169,15 +174,8 @@ export function reconcile(db: DatabaseSync, plan: ReturnType<typeof prepareInges
         actual.activated_at === null,
       'Legacy row mismatch',
     );
-    assert.equal(
-      db.prepare('SELECT count(*) AS n FROM activation_credentials WHERE request_id=?').get(row.id)
-        ?.n,
-      0,
-    );
-    assert.equal(
-      db.prepare('SELECT count(*) AS n FROM activation_emails WHERE request_id=?').get(row.id)?.n,
-      0,
-    );
+    assert.equal(countCredentials.runSync(db, { id: row.id }).n, 0);
+    assert.equal(countEmails.runSync(db, { id: row.id }).n, 0);
   }
 }
 
@@ -248,11 +246,8 @@ if (import.meta.main) {
         before,
         'Rerun was not a no-op',
       );
-      assert.equal(
-        db.prepare('SELECT count(*) AS n FROM access_requests').get()!.n,
-        plan.legacy.length,
-      );
-      assert.equal(db.prepare('SELECT count(*) AS n FROM user_devices').get()!.n, 0);
+      assert.equal(countRequests.runSync(db).n, plan.legacy.length);
+      assert.equal(countDevices.runSync(db).n, 0);
     } finally {
       db.close();
     }
