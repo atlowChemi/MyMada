@@ -183,7 +183,17 @@ settings:
 
 importers:
 
-  .: {}
+  .:
+    devDependencies:
+      oxfmt:
+        specifier: 0.82.0
+        version: 0.82.0
+      oxlint:
+        specifier: 1.97.0
+        version: 1.97.0
+      tsrs:
+        specifier: 7.1.0
+        version: 7.1.0
 
   services/backend:
     dependencies:
@@ -233,15 +243,6 @@ importers:
       miniflare:
         specifier: 5.20261207.1
         version: 5.20261207.1(@types/node@26.6.11)
-      oxfmt:
-        specifier: 0.82.0
-        version: 0.82.0
-      oxlint:
-        specifier: 1.97.0
-        version: 1.97.0
-      tsrs:
-        specifier: 7.1.0
-        version: 7.1.0
       vite:
         specifier: 8.4.2
         version: 8.4.2(@types/node@26.6.11)
@@ -263,15 +264,6 @@ importers:
       cf:
         specifier: 1.0.0
         version: 1.0.0(@types/node@26.6.11)
-      oxfmt:
-        specifier: 0.82.0
-        version: 0.82.0
-      oxlint:
-        specifier: 1.97.0
-        version: 1.97.0
-      tsrs:
-        specifier: 7.1.0
-        version: 7.1.0
       vite:
         specifier: 8.4.2
         version: 8.4.2(@types/node@26.6.11)

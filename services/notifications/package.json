@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "oxfmt --check --config ../backend/.oxfmtrc.json src test *.ts package.json && oxlint --type-aware --type-check src test *.ts",
+    "check": "pnpm -w format --check services/notifications && pnpm -w lint services/notifications",
     "build": "cf build --mode production",
     "test": "pnpm build && node --test test/*.test.ts",
     "deploy:production": "node provision.ts && cf deploy --mode production"
@@ -13,9 +13,6 @@
     "@cloudflare/workers-types": "5.20261208.1",
     "@types/node": "26.6.11",
     "cf": "1.0.0",
-    "oxfmt": "0.82.0",
-    "oxlint": "1.97.0",
-    "tsrs": "7.1.0",
     "vite": "8.4.2"
   }
 }

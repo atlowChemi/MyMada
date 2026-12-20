@@ -32,14 +32,13 @@ end
 def component_paths_required?(component, paths)
   paths.any? do |path|
     shared = path == '.github/scripts/component-ci.rb'
+    tooling = %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .oxfmtrc.json .oxlintrc.json
+                 scripts/lint-rules.mjs].include?(path)
     case component
     when 'notifications'
-      shared || path.start_with?('services/notifications/') ||
-        %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc services/backend/.oxfmtrc.json
-           .github/workflows/notifications.yml].include?(path)
+      shared || tooling || path.start_with?('services/notifications/') || path == '.github/workflows/notifications.yml'
     when 'backend'
-      shared || path.start_with?('services/backend/') ||
-        %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml].include?(path)
+      shared || tooling || path.start_with?('services/backend/') || path == '.github/workflows/backend.yml'
     when 'syncular-android'
       shared || path.start_with?('packages/syncular-android/', 'gradle/') ||
         %w[build.gradle settings.gradle gradle.properties gradlew gradlew.bat
@@ -146,6 +145,12 @@ def component_ci_self_test
   %w[backend notifications syncular-android].each do |component|
     config = YAML.load_file(".github/workflows/#{component}.yml")
     triggers = config.fetch('on', config[true])
+    if component != 'syncular-android'
+      %w[.oxfmtrc.json .oxlintrc.json scripts/lint-rules.mjs].each do |path|
+        check.call(triggers.dig('pull_request', 'paths').include?(path) && component_paths_required?(component, [path]),
+          "#{path} must check #{component} on PR and push")
+      end
+    end
     check.call(!triggers.fetch('push').key?('paths'), 'Every master push must plan unfinished work')
     jobs = config.fetch('jobs')
     build = component == 'syncular-android' ? 'build' : 'check'

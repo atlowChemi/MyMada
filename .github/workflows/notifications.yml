@@ -3,7 +3,9 @@ on:
   pull_request:
     paths:
       - 'services/notifications/**'
-      - 'services/backend/.oxfmtrc.json'
+      - '.oxfmtrc.json'
+      - '.oxlintrc.json'
+      - 'scripts/lint-rules.mjs'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - 'package.json'

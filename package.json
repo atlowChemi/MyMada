@@ -1,10 +1,17 @@
 {
   "name": "mymada",
   "private": true,
-  "packageManager": "pnpm@12.28.0",
   "scripts": {
+    "lint": "oxlint --type-aware --type-check scripts/lint-rules.mjs",
+    "format": "oxfmt package.json .oxfmtrc.json .oxlintrc.json scripts/lint-rules.mjs",
     "backend:check": "pnpm --filter @mymada/backend check",
     "backend:test": "pnpm --filter @mymada/backend test",
     "backend:build": "pnpm --filter @mymada/backend build"
-  }
+  },
+  "devDependencies": {
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "tsrs": "7.1.0"
+  },
+  "packageManager": "pnpm@12.28.0"
 }

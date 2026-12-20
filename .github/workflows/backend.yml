@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - 'services/backend/**'
+      - '.oxfmtrc.json'
+      - '.oxlintrc.json'
+      - 'scripts/lint-rules.mjs'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'

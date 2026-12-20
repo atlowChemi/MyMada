@@ -134,7 +134,7 @@ def domain(path)
   return 'sync' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/ChatMessage.kt'
   return 'ui-tests' if path.start_with?('packages/ui-android/src/androidTest/')
   return 'backend' if path.start_with?('services/backend/', 'services/notifications/') ||
-    %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml
+    %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .oxfmtrc.json .oxlintrc.json scripts/lint-rules.mjs .github/workflows/backend.yml
        .github/workflows/notifications.yml].include?(path)
   return 'sync' if path.start_with?('packages/syncular-android/', 'apps/mymada/src/main/java/atlow/chemi/mymada/sync/') ||
     path == '.github/workflows/syncular-android.yml'
@@ -642,7 +642,7 @@ def self_test(lanes)
   check.call(select_lanes(lanes, ['packages/unknown/library.kt']).first == lanes,
     'Unknown packages must retain full fallback')
   backend = %w[services/backend/src/index.ts services/notifications/src/index.ts .github/workflows/notifications.yml
-    package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml]
+    package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .oxfmtrc.json .oxlintrc.json scripts/lint-rules.mjs .github/workflows/backend.yml]
   check.call(select_lanes(lanes, backend).first.empty? && !android_required?(backend + ['README.md']),
     'Backend-only changes must skip every Android job')
   check.call(select_lanes(lanes, backend + [main + 'oxygen/OxygenScreen.kt']).first == oxygen &&
