@@ -13,7 +13,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use ssp2::model::{Frame, Message, MsgKind, OpResult, PushStatus};
+use ssp2::model::{
+    Change, Frame, LiveStatus, Message, MsgKind, Op, OpResult, PushStatus, SubStatus,
+};
 use syncular::{
     syncular_client_begin_close, syncular_client_close, syncular_client_command,
     syncular_client_new, syncular_client_poll_event, syncular_client_poll_headers,
@@ -27,6 +29,8 @@ enum Answer {
     Ok,
     /// An in-band ERROR frame with this code.
     Refuse(&'static str),
+    /// This response.
+    Reply(Vec<u8>),
     /// Socket only: send a wake-up, then wait for the next answer.
     Wake,
     /// Never answer; hold the connection open.
@@ -45,6 +49,15 @@ struct Server {
     seen: mpsc::Receiver<Seen>,
     answers: mpsc::Sender<Answer>,
     upgrades: mpsc::Sender<Answer>,
+    deltas: mpsc::Sender<Vec<u8>>,
+}
+
+/// What the test queued for the server's connections.
+#[derive(Clone)]
+struct Script {
+    answers: Answers,
+    upgrades: Answers,
+    deltas: Arc<Mutex<mpsc::Receiver<Vec<u8>>>>,
 }
 
 impl Server {
@@ -53,15 +66,18 @@ impl Server {
         let address = listener.local_addr().unwrap();
         let (seen_tx, seen) = mpsc::channel();
         let (answers, answers_rx) = mpsc::channel();
-        let answers_rx = Arc::new(Mutex::new(answers_rx));
         let (upgrades, upgrades_rx) = mpsc::channel();
-        let upgrades_rx = Arc::new(Mutex::new(upgrades_rx));
+        let (deltas, deltas_rx) = mpsc::channel();
+        let script = Script {
+            answers: Arc::new(Mutex::new(answers_rx)),
+            upgrades: Arc::new(Mutex::new(upgrades_rx)),
+            deltas: Arc::new(Mutex::new(deltas_rx)),
+        };
         std::thread::spawn(move || {
             for socket in listener.incoming() {
                 let Ok(socket) = socket else { return };
-                let (seen, answers) = (seen_tx.clone(), answers_rx.clone());
-                let upgrades = upgrades_rx.clone();
-                std::thread::spawn(move || serve(socket, seen, answers, upgrades));
+                let (seen, script) = (seen_tx.clone(), script.clone());
+                std::thread::spawn(move || serve(socket, seen, script));
             }
         });
         Server {
@@ -69,6 +85,7 @@ impl Server {
             seen,
             answers,
             upgrades,
+            deltas,
         }
     }
 
@@ -80,6 +97,11 @@ impl Server {
     /// Answer the next handshake.
     fn upgrade(&self, answer: Answer) {
         self.upgrades.send(answer).unwrap();
+    }
+
+    /// Send this delta on the idle socket.
+    fn push(&self, delta: Vec<u8>) {
+        self.deltas.send(delta).unwrap();
     }
 
     /// The next request, which the server now holds until it is answered.
@@ -160,7 +182,12 @@ fn hold(mut socket: impl Read) {
     while socket.read(&mut [0u8; 64]).is_ok_and(|read| read > 0) {}
 }
 
-fn serve(mut socket: TcpStream, seen: mpsc::Sender<Seen>, answers: Answers, upgrades: Answers) {
+fn serve(mut socket: TcpStream, seen: mpsc::Sender<Seen>, script: Script) {
+    let Script {
+        answers,
+        upgrades,
+        deltas,
+    } = script;
     let mut first = [0u8; 4];
     if socket.peek(&mut first).is_err() {
         return;
@@ -180,10 +207,27 @@ fn serve(mut socket: TcpStream, seen: mpsc::Sender<Seen>, answers: Answers, upgr
         let Ok(mut ws) = tungstenite::accept(socket) else {
             return;
         };
+        // A short read wait lets the idle socket send the queued deltas.
+        let _ = ws
+            .get_ref()
+            .set_read_timeout(Some(Duration::from_millis(20)));
         let mut scanner = ssp2::MessageStreamScanner::new();
         loop {
             let frame = match ws.read() {
                 Ok(tungstenite::Message::Binary(frame)) => frame,
+                Err(tungstenite::Error::Io(error))
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    while let Ok(delta) = deltas.lock().unwrap().try_recv() {
+                        let mut tagged = vec![syncular_client::REALTIME_TAG_DELTA];
+                        tagged.extend(delta);
+                        let _ = ws.send(tungstenite::Message::Binary(tagged.into()));
+                    }
+                    continue;
+                }
                 Ok(tungstenite::Message::Close(_)) | Err(_) => return,
                 Ok(_) => continue,
             };
@@ -194,9 +238,10 @@ fn serve(mut socket: TcpStream, seen: mpsc::Sender<Seen>, answers: Answers, upgr
             let commits = commits(&done.message);
             let _ = seen.send(Seen("ws", commits.clone()));
             loop {
-                let refusal = match answer(&answers) {
-                    Some(Answer::Ok) => None,
-                    Some(Answer::Refuse(code)) => Some(code),
+                let reply = match answer(&answers) {
+                    Some(Answer::Ok) => response(&commits, None),
+                    Some(Answer::Refuse(code)) => response(&commits, Some(code)),
+                    Some(Answer::Reply(reply)) => reply,
                     Some(Answer::Wake) => {
                         let wake = json!({"event": "sync", "data": {"cursor": 1,
                             "requiresPull": true, "reason": "catchup-required", "timestamp": 1}});
@@ -207,7 +252,7 @@ fn serve(mut socket: TcpStream, seen: mpsc::Sender<Seen>, answers: Answers, upgr
                     _ => return,
                 };
                 let mut tagged = vec![syncular_client::REALTIME_TAG_ROUND];
-                tagged.extend(response(&commits, refusal));
+                tagged.extend(reply);
                 let _ = ws.send(tungstenite::Message::Binary(tagged.into()));
                 break;
             }
@@ -239,6 +284,7 @@ fn serve(mut socket: TcpStream, seen: mpsc::Sender<Seen>, answers: Answers, upgr
     let body = match answer(&answers) {
         Some(Answer::Ok) => response(&commits, None),
         Some(Answer::Refuse(code)) => response(&commits, Some(code)),
+        Some(Answer::Reply(reply)) => reply,
         _ => return hold(socket),
     };
     let _ = write!(
@@ -247,6 +293,19 @@ fn serve(mut socket: TcpStream, seen: mpsc::Sender<Seen>, answers: Answers, upgr
         body.len()
     );
     let _ = socket.write_all(&body);
+}
+
+fn schema() -> Value {
+    json!({"version": 1, "tables": [{
+        "name": "todo", "primaryKey": "id",
+        "columns": [
+            {"name": "id", "type": "string", "nullable": false},
+            {"name": "list_id", "type": "string", "nullable": false},
+            {"name": "title", "type": "string", "nullable": false},
+            {"name": "done", "type": "boolean", "nullable": false}
+        ],
+        "scopes": [{"pattern": "list:{list_id}"}]
+    }]})
 }
 
 /// One command through the C ABI: the whole `{"result"|"error"}` reply.
@@ -311,19 +370,7 @@ impl Client {
             headers: Some(headers),
             asked,
         };
-        client.ok(
-            "create",
-            json!({"clientId": "split", "schema": {"version": 1, "tables": [{
-                "name": "todo", "primaryKey": "id",
-                "columns": [
-                    {"name": "id", "type": "string", "nullable": false},
-                    {"name": "list_id", "type": "string", "nullable": false},
-                    {"name": "title", "type": "string", "nullable": false},
-                    {"name": "done", "type": "boolean", "nullable": false}
-                ],
-                "scopes": [{"pattern": "list:{list_id}"}]
-            }]}}),
-        );
+        client.ok("create", json!({"clientId": "split", "schema": schema()}));
         client.ok("subscribe", json!({"scopes": {"list_id": "l1"}}));
         client
     }
@@ -405,6 +452,26 @@ impl Client {
                 None => kind.to_owned(),
             });
         }
+    }
+
+    /// Wait for an event of this type without issuing a command.
+    fn await_event(&self, kind: &str) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            let event = syncular_client_poll_event(self.handle as *mut Handle, 100);
+            if event.is_null() {
+                continue;
+            }
+            let text = unsafe { CStr::from_ptr(event) }
+                .to_str()
+                .unwrap()
+                .to_owned();
+            syncular_free_string(event);
+            if serde_json::from_str::<Value>(&text).unwrap()["type"] == kind {
+                return;
+            }
+        }
+        panic!("no {kind} event arrived");
     }
 
     fn prepare(&self) -> Value {
@@ -959,4 +1026,165 @@ fn a_silent_socket_round_recovers_over_http_and_reconnects() {
     let next = client.mutate("t2");
     assert_eq!(client.round(&server)["report"]["pushed"], 1);
     assert_eq!(server.next(), Seen("ws", vec![next]));
+}
+
+/// A response with these frames after its header.
+fn sections(reset_required: bool, frames: Vec<Frame>) -> Vec<u8> {
+    let mut all = vec![Frame::RespHeader {
+        required_schema_version: None,
+        latest_schema_version: None,
+        log_epoch: "epoch-1".into(),
+        reset_required,
+    }];
+    all.extend(frames);
+    ssp2::encode_message(&Message {
+        wire_version: ssp2::decode::WIRE_VERSION,
+        msg_kind: MsgKind::Response,
+        frames: all,
+    })
+}
+
+fn live(through_seq: i64, commits: Vec<Frame>) -> Vec<Frame> {
+    let mut frames = vec![Frame::LiveStart {
+        status: LiveStatus::Active,
+        reason_code: String::new(),
+    }];
+    frames.extend(commits);
+    frames.push(Frame::LiveEnd {
+        through_seq,
+        echo_digest: Some([7; 32]),
+    });
+    frames
+}
+
+/// The round reply that makes the subscribed unit live at cursor 0.
+fn bootstrap() -> Vec<u8> {
+    let schema = syncular_client::parse_schema_json(&schema()).unwrap();
+    let mut frames = vec![
+        Frame::SubStart {
+            id: ssp2::registration::unit_id(&[("list_id".to_owned(), "l1".to_owned())]),
+            status: SubStatus::Active,
+            reason_code: String::new(),
+            bootstrap: true,
+            fenced: vec![],
+        },
+        Frame::SegmentInline {
+            payload: ssp2::segment::encode_rows_segment(&ssp2::segment::RowsSegment {
+                table: "todo".to_owned(),
+                schema_version: 1,
+                columns: schema.table("todo").unwrap().wire_columns.clone(),
+                blocks: Vec::new(),
+            }),
+        },
+        Frame::SubEnd {
+            next_cursor: 0,
+            bootstrap_state: None,
+        },
+    ];
+    frames.extend(live(0, vec![]));
+    sections(false, frames)
+}
+
+/// The delta of server commit `seq`, which inserts row `id`.
+fn delta(seq: i64, id: &str) -> Vec<u8> {
+    let schema = syncular_client::parse_schema_json(&schema()).unwrap();
+    let row = syncular_client::values::encode_row_json(
+        schema.table("todo").unwrap(),
+        id,
+        &serde_json::Map::from_iter([
+            ("id".to_owned(), json!(id)),
+            ("list_id".to_owned(), json!("l1")),
+            ("title".to_owned(), json!("from a delta")),
+            ("done".to_owned(), json!(false)),
+        ]),
+        &Default::default(),
+    )
+    .unwrap();
+    sections(
+        false,
+        live(
+            seq,
+            vec![Frame::Commit {
+                commit_seq: seq,
+                actor_id: "writer".to_owned(),
+                created_at_ms: 1,
+                tables: vec!["todo".to_owned()],
+                changes: vec![Change {
+                    table_index: 0,
+                    row_id: id.to_owned(),
+                    op: Op::Upsert,
+                    row_version: seq,
+                    scopes: vec![("list_id".to_owned(), "l1".to_owned())],
+                    row: Some(row),
+                }],
+            }],
+        ),
+    )
+}
+
+/// A delta buffered before the owner's local work is not applied between
+/// that work's commands: a host that drives its rounds receives it only
+/// from the commands that apply server state.
+#[test]
+fn buffered_realtime_traffic_waits_for_the_owner() {
+    let server = Server::start();
+    let client = Client::open(&server, 5000, 8000);
+    client.connect(&server);
+    // The first round adopts the log epoch; the second makes the unit live.
+    for reply in [sections(true, vec![]), bootstrap()] {
+        let token = json!({"round": client.prepare()["round"]});
+        server.answer(Answer::Reply(reply));
+        client.ok("exchangeSyncRound", token.clone());
+        let outcome = client.ok("applySyncRound", token)["outcome"].take();
+        assert_eq!(outcome["ok"], true, "{outcome}");
+        assert_eq!(server.next().0, "ws");
+    }
+    client.events();
+
+    server.push(delta(1, "t1"));
+    client.await_event("realtime-wake");
+    // The owner's unit of local work: nothing lands between its commands.
+    assert_eq!(client.rows(), 0);
+    let commit = client.mutate("t2");
+    assert_eq!(client.rows(), 1, "the buffered delta is not applied yet");
+    assert_eq!(client.pending(), std::slice::from_ref(&commit));
+    client.ok("diagnosticsSnapshot", json!({}));
+    client.ok("statusSnapshot", json!({}));
+    assert_eq!(client.rows(), 1);
+    // The pump's drain, run by the owner between units of work, applies it.
+    client.ok("drainRealtime", json!({}));
+    assert_eq!(client.rows(), 2);
+
+    // Preparing a round applies nothing; ending it without a reply does.
+    server.push(delta(2, "t3"));
+    client.await_event("realtime-wake");
+    let token = json!({"round": client.prepare()["round"]});
+    assert_eq!(client.rows(), 2);
+    assert_eq!(
+        client.ok("cancelSyncRound", token),
+        json!({"cancelled": true})
+    );
+    assert_eq!(client.rows(), 3);
+}
+
+/// A host that never prepares a step keeps the pinned behaviour: every
+/// command applies the traffic buffered before it returned.
+#[test]
+fn a_blocking_host_still_drains_after_every_command() {
+    let server = Server::start();
+    let client = Client::open(&server, 5000, 8000);
+    server.upgrade(Answer::Ok);
+    client.ok("connectRealtime", json!({}));
+    assert_eq!(server.next().0, "handshake");
+    for reply in [sections(true, vec![]), bootstrap()] {
+        server.answer(Answer::Reply(reply));
+        assert_eq!(client.ok("sync", json!({}))["ok"], true);
+        assert_eq!(server.next().0, "ws");
+    }
+    client.events();
+
+    server.push(delta(1, "t1"));
+    client.await_event("realtime-wake");
+    assert_eq!(client.rows(), 0, "the read precedes its own drain");
+    assert_eq!(client.rows(), 1, "which applied the delta");
 }

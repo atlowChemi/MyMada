@@ -1,6 +1,6 @@
 --- a/rust/crates/ffi/src/lib.rs
 +++ b/rust/crates/ffi/src/lib.rs
-@@ -71,19 +71,304 @@
+@@ -71,19 +71,313 @@
  //! the client, so pump threads may block in `poll_event` and `poll_headers`
  //! while another thread issues commands.
  //! Commands are not concurrent: the host serializes them.
@@ -25,6 +25,15 @@
 +//! applied only once no token is retained, so a round's reply precedes the
 +//! deltas received during it. `disconnectRealtime`, `shutdown`, `create`,
 +//! `recreateWithSchema` and `resetClientId` release every token.
++//!
++//! The first prepare command also ends the drain after every command, for
++//! the life of the handle: such a host runs several commands as one unit
++//! of local work, and traffic applied between two of them would change the
++//! rows the unit just read. From then on buffered traffic is applied by
++//! `drainRealtime`, by the apply and cancel commands, by `sync`,
++//! `syncUntilIdle`, `proveCurrentBase` and `connectRealtime`, and by the
++//! commands that release every token. The `realtime-wake` event still
++//! announces it, and stays outstanding until one of them drains.
  
  use std::collections::VecDeque;
  use std::ffi::{c_char, CStr, CString};
@@ -308,7 +317,7 @@
  /// One client-observable event (§8 realtime signals + §6 conflicts + §1.6
  /// schema floor + §7.3 lease). JSON-able; delivered by `poll_event`.
  #[derive(Debug, Clone)]
-@@ -99,6 +384,8 @@
+@@ -99,6 +393,8 @@
      queue: Arc<EventQueue>,
      questions: Arc<HeaderQuestions>,
      asked: Arc<AskedHeaders>,
@@ -317,16 +326,19 @@
      core: Mutex<Core>,
  }
  
-@@ -140,6 +427,8 @@
+@@ -140,6 +436,11 @@
      queue: Arc<EventQueue>,
      progress_subscription: Option<syncular_client::ProgressSubscription>,
      last_diagnostics_snapshot: Option<ClientDiagnosticsSnapshot>,
 +    rounds: Arc<RoundTickets>,
 +    connects: Arc<ConnectTickets>,
++    /// The host drives its network steps: only the commands that apply
++    /// server state drain buffered realtime traffic.
++    host_driven: bool,
  }
  
  /// The blocking event queue: `poll_event` waits up to `timeout_ms` for the
-@@ -302,6 +591,8 @@
+@@ -302,6 +603,8 @@
              queue: core.queue.clone(),
              questions,
              asked,
@@ -335,7 +347,7 @@
              core: Mutex::new(core),
          })
      }
-@@ -320,14 +611,50 @@
+@@ -320,14 +623,50 @@
              .closed = true;
          self.asked.changed.notify_all();
          self.questions.close();
@@ -390,12 +402,13 @@
  }
  
  impl Core {
-@@ -345,21 +672,201 @@
+@@ -345,21 +684,205 @@
              queue,
              progress_subscription: None,
              last_diagnostics_snapshot: None,
 +            rounds: Arc::new(Tickets::new()),
 +            connects: Arc::new(Tickets::new()),
++            host_driven: false,
          })
 +    }
 +
@@ -418,9 +431,10 @@
 +        self.client
 +            .as_mut()
 +            .ok_or_else(|| CommandError::new("client.failed", "no client instance created"))
-+    }
-+
+     }
+ 
 +    fn prepare_round(&mut self) -> Result<Value, CommandError> {
++        self.host_driven = true;
 +        let url_capable = self.transport.supports_url_fetch();
 +        let client = self.ready_client("sync")?;
 +        match client.prepare_sync_round(url_capable) {
@@ -475,6 +489,7 @@
 +    }
 +
 +    fn prepare_connect(&mut self) -> Result<Value, CommandError> {
++        self.host_driven = true;
 +        let client = self.ready_client("connectRealtime")?;
 +        if client.realtime_state() == RealtimeState::Connected {
 +            return Ok(json!({ "connected": true }));
@@ -541,8 +556,8 @@
 +                Ok(refused)
 +            }
 +        }
-     }
- 
++    }
++
 +    fn cancel_connect(&mut self, token: Option<&str>) -> bool {
 +        match self.connects.release(token) {
 +            Some(Phase::Exchanged((_, mut transport))) => {
@@ -581,24 +596,53 @@
 +        };
 +        // These end the round or replace the client or its identity: a
 +        // retained token names work that no longer applies.
-+        if matches!(
++        let releases = matches!(
              method,
 -            params,
--        );
 +            "create"
 +                | "shutdown"
 +                | "recreateWithSchema"
 +                | "disconnectRealtime"
 +                | "resetClientId"
 +                | "reset_client_id"
-+        ) {
+         );
++        if releases {
 +            self.cancel_round(None);
 +            self.cancel_connect(None);
 +        }
          if method == "create" && result.is_ok() {
              let queue = self.queue.clone();
              self.progress_subscription = self.client.as_ref().map(|client| {
-@@ -400,6 +907,11 @@
+@@ -390,8 +913,26 @@
+             }
+         }
+         // Deliver any realtime traffic the owned transport buffered, then
+-        // forward the core's committed observation output.
+-        self.drain_realtime();
++        // forward the core's committed observation output. A host that drives
++        // its network steps receives it only from the commands that apply server
++        // state, never between two commands of its local work.
++        if !self.host_driven
++            || releases
++            || matches!(
++                method,
++                "drainRealtime"
++                    | "applySyncRound"
++                    | "cancelSyncRound"
++                    | "applyRealtimeConnect"
++                    | "cancelRealtimeConnect"
++                    | "sync"
++                    | "syncUntilIdle"
++                    | "proveCurrentBase"
++                    | "connectRealtime"
++            )
++        {
++            self.drain_realtime();
++        }
+         self.drain_core_outputs();
+         self.emit_diagnostics_if_changed();
+         reply(result)
+@@ -400,6 +941,11 @@
      /// Feed buffered inbound WS frames to the client (which may send acks back
      /// through the same transport). A no-op without a native socket.
      fn drain_realtime(&mut self) {
@@ -610,7 +654,7 @@
          let Some(client) = self.client.as_mut() else {
              return;
          };
-@@ -804,7 +1316,14 @@
+@@ -804,7 +1350,14 @@
                      .unwrap_or_else(PoisonError::into_inner),
              );
              // Wait for a running command to finish with the core before reclaiming it.
