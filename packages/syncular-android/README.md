@@ -115,8 +115,9 @@ Call commands and close off the Android main thread. Do not open the same databa
 concurrently from separate clients.
 
 For responsive local work, give `SyncReplica` a single-thread `owner` executor
-and call `syncAsync(owner, network, realtime)` with a separate, single-thread I/O
-executor per replica. Run compound local tasks on that same owner. Prepare/apply,
+and call `syncAsync(network, realtime)` with a separate, single-thread I/O
+executor per replica. Handshakes use a separate, coalesced connection executor and
+do not delay the round result or the next outgoing round. Run compound local tasks on that same owner. Prepare/apply,
 realtime draining and local read/write tasks share the owner; round/segment I/O,
 credential waits and WebSocket upgrades do not. Keep the executors alive until
 pending futures settle or the replica closes. `close()` may wait for an outstanding

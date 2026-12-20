@@ -32,13 +32,14 @@ internal fun observeAdminRevision(app: Application, account: AdminAccount, resou
             rows.getJSONObject(0).getJSONObject("values").getLong("revision") else null, true)
     }
     lateinit var wake: SyncWakeScheduler
-    val refresh = SyncRefresh(executor) {
+    lateinit var refresh: SyncRefresh
+    refresh = SyncRefresh(executor) {
         if (closed.get()) CompletableFuture.completedFuture(false)
         else try {
             if (replica == null) {
                 val identity = java.security.MessageDigest.getInstance("SHA-256").digest(account.uid.toByteArray())
                     .joinToString("") { "%02x".format(it) }
-                replica = SyncReplica(File(app.noBackupFilesDir, "admin-$resource/$identity.db"),
+                val created = SyncReplica(File(app.noBackupFilesDir, "admin-$resource/$identity.db"),
                     JSONObject(app.assets.open("sync-schema.json").bufferedReader().use { it.readText() }),
                     "admin-$resource-$identity", JSONObject().put("baseUrl", BuildConfig.BACKEND_URL + "/admin-$resource")
                         .put("requestTimeoutMs", 10000).put("roundDeadlineMs", 15000),
@@ -47,12 +48,24 @@ internal fun observeAdminRevision(app: Application, account: AdminAccount, resou
                     { if (!closed.get()) runCatching { executor.execute {
                         if (!closed.get()) runCatching { readRevision() }.onFailure { notify(null, false) }
                     } } }, syncRequested = wake::request, owner = executor)
-                replica!!.command("subscribe", JSONObject().put("scopes", JSONObject().put("admin_scope", resource)))
+                try {
+                    created.command("subscribe", JSONObject().put("scopes", JSONObject().put("admin_scope", resource)))
+                    replica = created
+                } catch (error: Throwable) {
+                    created.close()
+                    throw error
+                }
             }
-            replica!!.syncAsync(executor, network, realtime = { !closed.get() }).handleAsync({ result, error ->
+            replica!!.syncAsync(network, realtime = { !closed.get() },
+                captured = refresh::captured).handleAsync({ result, error ->
                 val success = error == null && result.optBoolean("ok")
                 if (!closed.get()) {
-                    if (success) readRevision() else notify(null, false)
+                    if (success) {
+                        try { readRevision() } catch (_: Exception) {
+                            notify(null, false)
+                            return@handleAsync false
+                        }
+                    } else notify(null, false)
                 }
                 success
             }, executor)

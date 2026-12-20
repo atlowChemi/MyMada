@@ -11,6 +11,9 @@ class SyncRefresh(private val owner: Executor, private val work: () -> Completio
     private var again = false
     private var closed = false
 
+    @Synchronized fun active(): CompletableFuture<Boolean>? = pending
+    @Synchronized fun captured() { again = false }
+
     @Synchronized fun request(): CompletableFuture<Boolean> {
         if (closed) return CompletableFuture.completedFuture(false)
         pending?.let { again = true; return it }
@@ -26,7 +29,7 @@ class SyncRefresh(private val owner: Executor, private val work: () -> Completio
                 synchronized(this) { if (closed || pending !== result) return@execute }
                 try {
                     work().whenComplete { ok, error -> finish(result, success && error == null && ok == true) }
-                } catch (_: Exception) { finish(result, success = false) }
+                } catch (_: Throwable) { finish(result, success = false) }
             }
         } catch (_: Exception) { finish(result, success = false, retry = false) }
     }

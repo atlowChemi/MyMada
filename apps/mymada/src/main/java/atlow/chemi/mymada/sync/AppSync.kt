@@ -172,20 +172,24 @@ internal object AppSync {
         val spec = synchronized(this) { requireNotNull(specs[name]) }
         spec.prepare(app, uid, replica)
         val network = networkWorkers.getOrPut(name) { Executors.newSingleThreadExecutor() }
-        return replica.syncAsync(worker(name), network, realtime = { foreground }).thenApplyAsync({ result ->
+        return replica.syncAsync(network, realtime = { foreground },
+            captured = { refreshes[name]?.captured() }).handleAsync({ outcome, error ->
+            if (replicas[name]?.second !== replica) return@handleAsync false
+            val result = outcome ?: JSONObject().put("ok", false)
             // Receipts may enqueue follow-up work. A dirty request gets another round,
             // rather than being swallowed by the in-flight refresh.
             val followup = spec.prepare(app, uid, replica)
-            val bootstrapping = result.optBoolean("ok") &&
-                (result.optJSONObject("report")?.optJSONArray("bootstrapping")?.length() ?: 0) > 0
+            val report = result.optJSONObject("report")
+            val bootstrapping = error == null && result.optBoolean("ok") &&
+                (report?.optJSONArray("bootstrapping")?.length() ?: 0) > 0 &&
+                (report!!.optLong("segmentRowsApplied") > 0 || report.optLong("commitsApplied") > 0)
             if (followup || bootstrapping) refreshes[name]?.request()
             if (BuildConfig.DEBUG) android.util.Log.d("SyncTiming",
                 "replica=$name round_ms=${android.os.SystemClock.elapsedRealtime() - started} " +
                     "ok=${result.optBoolean("ok")} code=${result.optString("errorCode")} " +
                     "cause=${result.optJSONObject("details")?.optString("causeKind").orEmpty()} " +
                     "transport=${result.optString("hostTransport")} " +
-                    "exchange_ms=${result.optLong("hostExchangeMillis")} " +
-                    "connect_ms=${result.optLong("hostConnectMillis")}")
+                    "exchange_ms=${result.optLong("hostExchangeMillis")}")
             result.optBoolean("ok")
         }, worker(name)).exceptionally {
             if (BuildConfig.DEBUG) android.util.Log.d("SyncTiming",
@@ -212,7 +216,16 @@ internal object AppSync {
             refresh(app)
         }
         else replicas.keys.forEach { name ->
-            worker(name).execute { runCatching { replicas[name]?.second?.disconnect() } }
+            fun disconnectWhenIdle() {
+                worker(name).execute {
+                    if (!foreground) {
+                        val pending = refreshes[name]?.active()
+                        if (pending != null) pending.whenComplete { _, _ -> disconnectWhenIdle() }
+                        else runCatching { replicas[name]?.second?.disconnect() }
+                    }
+                }
+            }
+            disconnectWhenIdle()
         }
     }
 

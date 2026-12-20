@@ -7,6 +7,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.Executor
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executors
 
 /**
  * One persisted replica. Feature code owns its schema, subscriptions and row decoding;
@@ -26,6 +27,8 @@ class SyncReplica(
     private val closed = AtomicBoolean(false)
     private val client = SyncularClient(transport, headers)
     private val events: Thread
+    private val connections = Executors.newSingleThreadExecutor()
+    private var connecting: CompletableFuture<JSONObject>? = null
 
     init {
         try {
@@ -77,15 +80,17 @@ class SyncReplica(
 
     private fun expiredSocket(result: JSONObject): Boolean =
         result.optString("errorCode") == "sync.auth_required" &&
+            result.optJSONObject("details")?.optString("causeKind") != "header_source" &&
             command("diagnosticsSnapshot").optJSONObject("host")?.optString("realtime") == "connected"
 
     /**
      * The owner serializes compound local tasks with prepare/apply. Only exchange runs on
      * the per-replica I/O executor. Keep both executors alive until completion or close().
      */
-    fun syncAsync(owner: Executor, network: Executor, realtime: () -> Boolean): CompletableFuture<JSONObject> {
+    fun syncAsync(network: Executor, realtime: () -> Boolean,
+                  captured: () -> Unit = {}): CompletableFuture<JSONObject> {
         fun round(retryAuthentication: Boolean): CompletableFuture<JSONObject> =
-            on(owner) { command("prepareSyncRound") }.thenCompose { prepared ->
+            on(owner) { command("prepareSyncRound").also { if (it.has("round")) captured() } }.thenCompose { prepared ->
                 prepared.optJSONObject("outcome")?.let { CompletableFuture.completedFuture(it) }
                     ?: exchange(owner, network, Phase.ROUND, prepared).thenApply { applied ->
                         applied.getJSONObject("outcome")
@@ -97,16 +102,16 @@ class SyncReplica(
                     disconnect()
                     round(retryAuthentication = false)
                 } else if (result.optBoolean("ok") && realtime()) {
-                    val prepared = command("prepareRealtimeConnect")
-                    if (prepared.optBoolean("connected")) CompletableFuture.completedFuture(result)
-                    else exchange(owner, network, Phase.CONNECT, prepared).thenApply { connection ->
-                        result.put("hostConnectMillis", connection.getLong("exchangeMillis"))
-                        if (!connection.optBoolean("connected")) {
-                            result.put("ok", false).put("errorCode", connection.optString("errorCode"))
-                                .put("details", connection.optJSONObject("details")).put("hostFailurePhase", "connect")
+                    if (connecting?.isDone != false) {
+                        connecting = on(owner) {
+                            if (realtime()) command("prepareRealtimeConnect")
+                            else JSONObject().put("connected", false)
+                        }.thenCompose { prepared ->
+                            if (!prepared.has("connect")) CompletableFuture.completedFuture(prepared)
+                            else exchange(owner, connections, Phase.CONNECT, prepared, realtime)
                         }
-                        result
                     }
+                    CompletableFuture.completedFuture(result)
                 } else CompletableFuture.completedFuture(result)
             }, owner)
         return round(retryAuthentication = true)
@@ -117,7 +122,7 @@ class SyncReplica(
     }
 
     private fun exchange(owner: Executor, network: Executor, phase: Phase,
-                         prepared: JSONObject): CompletableFuture<JSONObject> {
+                         prepared: JSONObject, applyAllowed: () -> Boolean = { true }): CompletableFuture<JSONObject> {
         val token = JSONObject().put(phase.token, prepared.getString(phase.token))
         val result = CompletableFuture<JSONObject>()
         var elapsed = 0L
@@ -134,7 +139,13 @@ class SyncReplica(
                 val started = System.nanoTime()
                 try { command("exchange${phase.command}", token) }
                 finally { elapsed += TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) }
-            }.thenCompose { on(owner) { command("apply${phase.command}", token) } }
+            }.thenCompose { on(owner) {
+                if (applyAllowed()) command("apply${phase.command}", token)
+                else {
+                    command("cancel${phase.command}", token)
+                    JSONObject().put("connected", false)
+                }
+            } }
                 .whenComplete { applied, error ->
                     if (error == null && applied.has(phase.token)) step()
                     else finish(applied, error)
@@ -159,7 +170,7 @@ class SyncReplica(
 
     override fun close() {
         if (closed.compareAndSet(false, true)) {
-            client.close()
+            try { client.close() } finally { connections.shutdown() }
             if (Thread.currentThread() !== events) events.join()
         }
     }

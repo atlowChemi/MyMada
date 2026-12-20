@@ -29,7 +29,7 @@ class SyncularClientTest {
         try {
             owner.submit { replica.command("subscribe", JSONObject("""{"scopes":{"list_id":"shared"}}""")) }
                 .get(5, TimeUnit.SECONDS)
-            val sync = replica.syncAsync(owner, network, realtime = { false })
+            val sync = replica.syncAsync(network, realtime = { false })
             assertTrue(entered.await(5, TimeUnit.SECONDS))
             val local = owner.submit<String> {
                 replica.command("mutate", JSONObject("""{"mutations":[{"op":"upsert","table":"note",
@@ -42,7 +42,7 @@ class SyncularClientTest {
             release.countDown()
             assertFalse(sync.get(5, TimeUnit.SECONDS).getBoolean("ok"))
             assertEquals(1, replica.command("pendingCommitIds").getJSONArray("ids").length())
-            assertFalse(replica.syncAsync(owner, network, realtime = { false })
+            assertFalse(replica.syncAsync(network, realtime = { false })
                 .get(5, TimeUnit.SECONDS).getBoolean("ok"))
         } finally {
             release.countDown()
