@@ -129,6 +129,12 @@ The split commands are prepare/exchange/apply/cancel for `SyncRound` and
 Kotlin wrapper, which handles continuations, cleanup and one expired-socket
 reauthentication retry.
 
+The first split prepare opts the handle into owner-driven realtime draining.
+Ordinary local commands and prepare no longer apply buffered deltas; the event
+pump must dispatch `drainRealtime` on the owner. Apply/cancel, legacy blocking
+network commands and context-reset commands remain drain points. Handles that
+never use split prepare retain the upstream automatic drain behaviour.
+
 The dedicated header thread receives each transport header question, including
 `rejected` headers after HTTP401. Supply current credentials, refresh on rejection,
 or return null to refuse. Provider exceptions fail that request closed. Never
