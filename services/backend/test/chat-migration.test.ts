@@ -74,7 +74,9 @@ await test('sender migration preserves history, receipts, constraints and trigge
       d: { sender: 'admin', msg: 'purged history', time: 789 },
     },
   };
-  const plan = prepareChatIngestion(input, 1000);
+  const plan: ReturnType<typeof prepareChatIngestion> = JSON.parse(
+    JSON.stringify(prepareChatIngestion(input, 1000)),
+  );
   const apply = () => {
     for (const { sql, params } of plan.statements) db.prepare(sql).run(...params);
   };
@@ -132,6 +134,10 @@ await test('sender migration preserves history, receipts, constraints and trigge
     db.exec("DELETE FROM chat_messages WHERE id='unexpected'");
     const before = messages();
     const receipts = db.prepare('SELECT * FROM chat_import_records ORDER BY id').all();
+    // Room and message receipts written by the original positional import planner.
+    const hashes = new Set(receipts.map((row) => row.source_hash));
+    assert.ok(hashes.has('a170b9b84922a2384d00c9ad43f51725d00fc742482c1c5fb03870e97f384f5a'));
+    assert.ok(hashes.has('32cb77795678dc629063dd3019345db7e18f7862df5306808a59c33a6c0fff5f'));
     db.exec('DELETE FROM chat_sync_outbox');
     migrate();
     assert.deepEqual(

@@ -115,7 +115,9 @@ await test('ingestion preserves rejected history, verifies admin identities and 
     for (const file of migrationFiles()) {
       db.exec(readFileSync(file, 'utf8'));
     }
-    const statements = [...plan.adminStatements, ...plan.codeStatements];
+    const statements = JSON.parse(
+      JSON.stringify([...plan.adminStatements, ...plan.codeStatements]),
+    );
     applyLocal(db, statements);
     reconcile(db, plan);
     const before = db.prepare('SELECT total_changes() AS n').get()!.n;
