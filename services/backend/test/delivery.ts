@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import type { Miniflare } from 'miniflare';
 import { activationKeys, credentials, decrypt, encrypt } from '../src/activation.ts';
-import { deliverEmail, notifyActivation } from '../src/delivery.ts';
+import { deliverEmail, deliverReviewNotifications, notifyActivation } from '../src/delivery.ts';
 import type { ApiBindings } from '../src/http.ts';
 
 export async function testDelivery(
@@ -77,6 +77,91 @@ export async function testDelivery(
       .bind(id)
       .first('outcome');
   let staleId = '';
+
+  await t.test(
+    'review alerts isolate apps and grants, retry and suppress resolved or revoked work',
+    async () => {
+      await db.batch([
+        db.prepare(
+          "INSERT INTO users(firebase_uid) VALUES ('review-codes'),('review-dict'),('review-author')",
+        ),
+        db.prepare(
+          "INSERT INTO user_permissions VALUES ('review-codes','codes:view'),('review-dict','dictionary:view')",
+        ),
+        ...[
+          ['review-codes', 'admin', 'codes-device'],
+          ['review-dict', 'admin', 'dict-device'],
+          ['review-codes', 'mymada', 'wrong-app'],
+        ].map(([uid, app, token]) =>
+          db
+            .prepare(
+              'INSERT INTO user_devices(user_uid,installation_id,app,fcm_token,updated_at) VALUES (?,?,?,?,1)',
+            )
+            .bind(uid, crypto.randomUUID(), app, token),
+        ),
+      ]);
+      const request = (id: string) =>
+        db
+          .prepare(`INSERT INTO access_requests(id,installation_uid,name,email,reason,status,created_at)
+      VALUES (?,?,'Private','private@example.test','Private','pending',1)`)
+          .bind(id, id)
+          .run();
+      const suggest = (id: string) =>
+        db
+          .prepare(`INSERT INTO dictionary_suggestions(id,owner_id,name,definition,version,updated_at)
+      VALUES (?,'review-author','Private','Private','v1',1)`)
+          .bind(id)
+          .run();
+      await request('review-one');
+      await suggest('suggest-one');
+      const sent: unknown[] = [];
+      const fcm: typeof fetch = async (url, options) => {
+        if (
+          (url instanceof Request ? url.url : url.toString()) ===
+          'https://oauth2.googleapis.com/token'
+        )
+          return Response.json({ access_token: 'mock', expires_in: 3600 });
+        const { token, data } = JSON.parse(options!.body as string).message;
+        sent.push({ token, data });
+        return sent.length === 1
+          ? Response.json({}, { status: 503 })
+          : Response.json({ name: 'ok' });
+      };
+      const codes = () => deliverReviewNotifications(env, 'admin_activation', fcm);
+      const dictionary = () => deliverReviewNotifications(env, 'admin_dictionary', fcm);
+      await Promise.all([codes(), codes()]);
+      assert.equal(sent.length, 1);
+      await db
+        .prepare("UPDATE review_notifications SET next_attempt_at=0 WHERE source_id='review-one'")
+        .run();
+      await codes();
+      await dictionary();
+      const activation = { token: 'codes-device', data: { event: 'admin_activation' } };
+      assert.deepEqual(sent, [
+        activation,
+        activation,
+        { token: 'dict-device', data: { event: 'admin_dictionary' } },
+      ]);
+      await request('review-two');
+      await suggest('suggest-two');
+      await db.prepare("DELETE FROM user_permissions WHERE user_uid='review-dict'").run();
+      await db
+        .prepare(
+          "UPDATE access_requests SET status='rejected',reviewed_by='review-codes',reviewed_at=2 WHERE id='review-two'",
+        )
+        .run();
+      await codes();
+      await dictionary();
+      assert.equal(sent.length, 3);
+      assert.equal(
+        await db.prepare('SELECT count(*) AS n FROM review_notifications').first('n'),
+        0,
+      );
+      await db
+        .prepare("DELETE FROM user_devices WHERE user_uid IN ('review-codes','review-dict')")
+        .run();
+    },
+  );
 
   arr[arr.length] = t.test(
     'redemption requires the owner and POST; concurrent code/link redemption consumes once',

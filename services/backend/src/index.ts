@@ -16,7 +16,7 @@ import { profile } from './profile.ts';
 import { devices } from './devices.ts';
 import { dispatch } from './dispatch.ts';
 import { activation } from './activation.ts';
-import { deliverPending } from './delivery.ts';
+import { deliverPending, deliverReviewNotifications } from './delivery.ts';
 import type { ApiBindings } from './http.ts';
 import { chat } from './chat.ts';
 import { dictionary } from './dictionary.ts';
@@ -206,6 +206,7 @@ const wakeDictionarySync = async (env: Env) => {
     'https://coordinator/_internal/dictionary-drain',
   );
   if (!result.ok) throw new Error('Dictionary sync maintenance failed');
+  await deliverReviewNotifications(env, 'admin_dictionary');
 };
 const wakeChatSync = async (env: Env) => {
   const result = await env.COORDINATOR.get(env.COORDINATOR.idFromName(chatPartition)).fetch(
@@ -229,6 +230,7 @@ const wakeAccessSync = async (env: Env) => {
     env.COORDINATOR.idFromName(adminRequestPartition),
   ).fetch('https://coordinator/_internal/admin-request-drain');
   if (!adminResult.ok) throw new Error('Admin request sync maintenance failed');
+  await deliverReviewNotifications(env, 'admin_activation');
 };
 
 const app = new Hono<{ Bindings: Env }>();

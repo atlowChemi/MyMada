@@ -411,6 +411,14 @@ Volunteer `access-v1` subscriptions remain owner-only.
 The server retains schema versions 2 (access) and 3 (chat) in its supported schema
 window so existing installations continue to sync when version 4 adds the admin signal.
 
+New pending activation requests and dictionary suggestions queue `admin_activation`
+and `admin_dictionary` hints respectively. Only active Admin installations with
+`codes:view` or `dictionary:view` for the corresponding queue qualify. Delivery
+rechecks the installation, grant and pending status. The hint contains only the
+event name; no applicant, term, or record ID. Updates to existing suggestions do
+not enqueue another alert. Sync wakes and the scheduled drain retry transient
+failures up to ten attempts.
+
 `PUT /api/devices/:id` accepts `{token, app}`. `app` is `mymada` (the default for
 existing registrations and older clients) or `admin`. It selects a notification
 destination, never grants permissions. The endpoint supports multiple installations per UID and rejects ownership

@@ -21,6 +21,10 @@ import notificationDevice from './queries/delivery/notification-device.sql';
 import queueNotifications from './queries/delivery/queue-notifications.sql';
 import saveNotification from './queries/delivery/save-notification.sql';
 import removeStaleToken from './queries/devices/remove-stale-token.sql';
+import claimReview from './queries/review-notifications/claim.sql';
+import reviewTarget from './queries/review-notifications/target.sql';
+import finishReview from './queries/review-notifications/finish.sql';
+import retryReview from './queries/review-notifications/retry.sql';
 
 const retryWindow = 23 * 60 * 60 * 1000;
 const leaseTime = 60_000;
@@ -60,6 +64,61 @@ export async function sendFcmHint(
       redirect: 'manual',
     },
   );
+}
+
+export async function deliverDeviceHint(
+  env: ApiBindings,
+  owner: { uid: string; installation: string },
+  token: string,
+  data: Record<string, string>,
+  fetcher: typeof fetch,
+) {
+  try {
+    const response = await sendFcmHint(env, token, data, fetcher);
+    const body = (await response.json()) as {
+      name?: string;
+      error?: { details?: { '@type'?: string; errorCode?: string }[] };
+    };
+    if (response.ok && typeof body.name === 'string') return 'accepted';
+    if (
+      response.status === 404 &&
+      body.error?.details?.some(
+        (detail) =>
+          detail['@type'] === 'type.googleapis.com/google.firebase.fcm.v1.FcmError' &&
+          detail.errorCode === 'UNREGISTERED',
+      )
+    ) {
+      const removed = await removeStaleToken.run(env.DB, { ...owner, token });
+      return removed ? 'unregistered_removed' : 'unregistered_preserved';
+    }
+  } catch {
+    // An interrupted hint remains retryable under its queue lease.
+  }
+  return 'retryable_failure';
+}
+
+export async function deliverReviewNotifications(
+  env: ApiBindings,
+  event: 'admin_activation' | 'admin_dictionary',
+  fetcher: typeof fetch = fetch,
+) {
+  for (let i = 0; i < 10; i++) {
+    const now = Date.now();
+    const lease = crypto.randomUUID();
+    const job = await claimReview.run(env.DB, { event, lease, now, until: now + leaseTime });
+    if (!job) return;
+    const key = { id: job.id, lease };
+    const device = await reviewTarget.run(env.DB, key);
+    if (device && job.attempts <= 10) {
+      const owner = { uid: job.owner_uid, installation: job.installation_id };
+      const outcome = await deliverDeviceHint(env, owner, device.fcm_token, { event }, fetcher);
+      if (outcome === 'retryable_failure' && job.attempts < 10) {
+        await retryReview.run(env.DB, { ...key, next: Date.now() + backoff(job.attempts) });
+        continue;
+      }
+    }
+    await finishReview.run(env.DB, key);
+  }
 }
 
 export async function deliverEmail(
