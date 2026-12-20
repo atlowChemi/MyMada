@@ -77,6 +77,33 @@ export async function testAdminChats(
         };
       };
       const first = await page();
+      const search = async (query: string, after = '', method = 'QUERY') =>
+        mf.dispatchFetch(`https://backend/api/admin/chats?after=${encodeURIComponent(after)}`, {
+          method,
+          headers: {
+            authorization: `Bearer ${await token('list-admin')}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ search: query }),
+        });
+      const matching = async (query: string) => {
+        const response = await search(query);
+        assert.equal(response.status, 200);
+        return ((await response.json()) as { rooms: { id: string }[] }).rooms.map((r) => r.id);
+      };
+      assert.deepEqual(await matching('nAmE 110'), ['list-110']);
+      assert.deepEqual(await matching('xxx'), ['list-001', 'list-002']);
+      assert.deepEqual(
+        await (await search('xxx', '', 'POST')).json(),
+        await (await search('xxx')).json(),
+      );
+      assert.deepEqual(await matching('%'), []);
+      assert.equal((await search('xxx', first.next!)).status, 400);
+      const unread = async () =>
+        ((await (await call('list-admin', '/unread')).json()) as { unread: number }).unread;
+      const count = await unread();
+      assert.ok(count >= 56);
+      assert.equal((await call('list-user', '/unread')).status, 403);
       assert.equal(first.rooms.length, 50);
       assert.equal(first.rooms[0]!.id, 'list-001');
       assert.equal(String(first.rooms[0]!.preview).length, 240);
@@ -196,6 +223,7 @@ export async function testAdminChats(
         )
         .run();
       assert.ok(!(await page('waiting')).rooms.some((r) => r.id === 'list-001'));
+      assert.deepEqual(await matching('xxx'), ['list-002']);
       await publish();
       assert.ok(Number((await signalRows())[0]!.values[2]) > revision);
       const messages = '/messages?room=list-000';
@@ -252,6 +280,7 @@ export async function testAdminChats(
       assert.equal(updated.seen_by_admin, 0);
       assert.deepEqual(await (await seen(updated.revision)).json(), { updated: true });
       assert.equal((await thread()).seen_by_admin, 1);
+      assert.equal(await unread(), count - 1);
       await db
         .prepare(
           "DELETE FROM user_permissions WHERE user_uid='list-admin' AND permission='chat:view_all'",

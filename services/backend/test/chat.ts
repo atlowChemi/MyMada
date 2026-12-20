@@ -822,13 +822,82 @@ export async function testChat(
     );
   });
 
+  await t.test('admin alerts are generic and recheck app and grants at delivery', async () => {
+    const admin = 'chat-alert-admin';
+    await grant(admin, ['chat:view_all']);
+    const installation = crypto.randomUUID();
+    const register = async (app: string) =>
+      mf.dispatchFetch(`https://backend/api/devices/${installation}`, {
+        method: 'PUT',
+        headers: {
+          authorization: `Bearer ${await token(admin)}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ token: 'admin-alert-token', app }),
+      });
+    assert.equal((await register('unknown')).status, 400);
+    assert.equal((await register('mymada')).status, 200);
+    assert.equal((await register('admin')).status, 200);
+    await DB.prepare(
+      'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
+    )
+      .bind(admin, crypto.randomUUID(), 'other-client', Date.now())
+      .run();
+    const env = {
+      DB,
+      FIREBASE_PROJECT_ID: 'test-project',
+      FIREBASE_SERVICE_ACCOUNT: serviceAccount,
+    };
+    const sent: unknown[] = [];
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : input.toString();
+      if (url === 'https://oauth2.googleapis.com/token')
+        return Response.json({ access_token: 'mock', expires_in: 3600 });
+      sent.push(JSON.parse(init!.body as string).message);
+      return Response.json({ name: 'ok' });
+    };
+    const send = () =>
+      applyChatCommand(DB, 'chat-alert-owner', {
+        id: crypto.randomUUID(),
+        kind: 'send',
+        text: 'private',
+      });
+    await send();
+    await deliverChatNotifications(env, fetcher);
+    assert.deepEqual(sent, [
+      {
+        token: 'admin-alert-token',
+        data: { event: 'admin_chat' },
+        android: { ttl: '3600s', collapse_key: 'admin_chat' },
+      },
+    ]);
+    await send();
+    assert.equal((await register('mymada')).status, 200);
+    await deliverChatNotifications(env, fetcher);
+    assert.equal(sent.length, 1);
+    assert.equal((await register('admin')).status, 200);
+    await send();
+    await DB.prepare("DELETE FROM user_permissions WHERE user_uid=? AND permission='chat:view_all'")
+      .bind(admin)
+      .run();
+    await deliverChatNotifications(env, fetcher);
+    assert.equal(sent.length, 1);
+    await DB.prepare('DELETE FROM user_devices WHERE user_uid=?').bind(admin).run();
+  });
   await t.test(
     'admin reply queues once; FCM retries and rotation are independent of chat identity',
     async () => {
       await applyChatCommand(DB, 'chat-push', { id: crypto.randomUUID(), kind: 'open' });
       const installation = crypto.randomUUID();
-      await DB.prepare('INSERT INTO user_devices VALUES (?,?,?,?)')
+      await DB.prepare(
+        'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
+      )
         .bind('chat-push', installation, 'before-rotation', Date.now())
+        .run();
+      await DB.prepare(
+        "INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at,app) VALUES (?,?,?,?,'admin')",
+      )
+        .bind('chat-push', crypto.randomUUID(), 'admin-same-owner', Date.now())
         .run();
       const id = crypto.randomUUID();
       await applyChatCommand(DB, 'chat-admin', {

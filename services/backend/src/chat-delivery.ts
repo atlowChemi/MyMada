@@ -2,10 +2,9 @@ import type { ApiBindings } from './http.ts';
 import { sendFcmHint } from './delivery.ts';
 import claim from './queries/chat-notifications/claim.sql';
 import due from './queries/chat-notifications/due.sql';
-import getMessage from './queries/chat-notifications/message.sql';
 import save from './queries/chat-notifications/save.sql';
+import target from './queries/chat-notifications/target.sql';
 import removeStaleToken from './queries/devices/remove-stale-token.sql';
-import getToken from './queries/devices/get-token.sql';
 
 export async function deliverChatNotifications(env: ApiBindings, fetcher: typeof fetch = fetch) {
   const now = Date.now();
@@ -14,23 +13,24 @@ export async function deliverChatNotifications(env: ApiBindings, fetcher: typeof
     const lease = crypto.randomUUID();
     const claimed = await claim.run(env.DB, { ...job, lease, now, until: now + 60_000 });
     if (!claimed) continue;
-    const message = await getMessage.run(env.DB, { id: job.message_id });
     const owner = { uid: claimed.owner_uid, installation: job.installation_id };
-    const device = await getToken.run(env.DB, owner);
-    let completed = !message || !device;
-    let outcome = !message ? 'message_deleted' : !device ? 'device_missing' : 'retryable_failure';
-    if (message && device) {
+    const device = await target.run(env.DB, { ...owner, message: job.message_id });
+    let completed = !device;
+    let outcome = !device ? 'target_unavailable' : 'retryable_failure';
+    if (device) {
       try {
         const response = await sendFcmHint(
           env,
           device.fcm_token,
-          {
-            event: 'chat_message',
-            message_id: job.message_id,
-            room_id: message.room_id,
-            title: 'MyMada',
-            msg: 'You have a new message.',
-          },
+          device.sender_kind === 'installation'
+            ? { event: 'admin_chat' }
+            : {
+                event: 'chat_message',
+                message_id: job.message_id,
+                room_id: device.room_id,
+                title: 'MyMada',
+                msg: 'You have a new message.',
+              },
           fetcher,
         );
         const body = (await response.json()) as {

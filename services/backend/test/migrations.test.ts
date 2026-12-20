@@ -177,6 +177,8 @@ await test('Reylo baseline and generated migrations preserve D1 history and rows
         db.exec(await readFile(join(migrations, file), 'utf8'));
       }
       // Exclusions must leave Syncular's state intact.
+      db.exec(`INSERT INTO users(firebase_uid) VALUES ('existing-device-owner');
+        INSERT INTO user_devices VALUES ('existing-device-owner','00000000-0000-4000-8000-000000000123','existing-token',1)`);
       db.exec("CREATE TABLE sync_probe(id TEXT); INSERT INTO sync_probe VALUES('keep')");
       for (const table of syncSchema.tables) {
         db.exec(`CREATE TABLE "${table.name}" (id TEXT)`);
@@ -194,6 +196,16 @@ await test('Reylo baseline and generated migrations preserve D1 history and rows
     await cp(join(root, 'reylo/schema'), join(directory, 'reylo/schema'), { recursive: true });
     await cp(join(root, 'reylo/reylo.lock'), join(directory, 'reylo/reylo.lock'));
     await reylo('migrate', 'deploy');
+    const migrated = new DatabaseSync(join(directory, 'reylo/development.sqlite'));
+    try {
+      assert.equal(
+        migrated.prepare("SELECT app FROM user_devices WHERE fcm_token='existing-token'").get()
+          ?.app,
+        'mymada',
+      );
+    } finally {
+      migrated.close();
+    }
     const usersSchema = join(directory, 'reylo/schema/users.sql');
     const schema = await readFile(usersSchema, 'utf8');
     assert.ok(schema.includes('CREATE TABLE "users" ('));

@@ -411,7 +411,9 @@ Volunteer `access-v1` subscriptions remain owner-only.
 The server retains schema versions 2 (access) and 3 (chat) in its supported schema
 window so existing installations continue to sync when version 4 adds the admin signal.
 
-`PUT /api/devices/:id` supports multiple installations per UID and rejects ownership
+`PUT /api/devices/:id` accepts `{token, app}`. `app` is `mymada` (the default for
+existing registrations and older clients) or `admin`. It selects a notification
+destination, never grants permissions. The endpoint supports multiple installations per UID and rejects ownership
 or token collisions. Account switching must finish the old owner's
 `DELETE /api/devices/:id` before registering the same installation/token for the
 new owner. An offline client must preserve pending cleanup; rotating an FCM token
@@ -467,6 +469,11 @@ Command receipts clear their text/name/legacy identifier after processing.
 The reviewed Syncular schema window serves versions 4, 3 and 2, so existing access
 replicas continue to work during the backend-first rollout. Regenerate the native
 schema asset when integrating chat/version 3.
+
+`QUERY /api/admin/chats` searches visible conversations by name or message
+using a JSON `{search}` body. Clients that cannot set `QUERY` may use `POST`
+with the same body. Both require `chat:view_all` and return non-cacheable results.
+Use `GET` for the unsearched list.
 
 `POST /api/chat/commands` is the equivalent authenticated admin/HTTP contract:
 `{id: UUID, kind, ...}`. Allowed kinds/fields:
@@ -542,10 +549,13 @@ Physical deletion is asynchronous (typically within 24 hours after expiration,
 sometimes longer), including previously uploaded cache objects; this is not a
 strict 48-hour erasure guarantee.
 
-Replies atomically enqueue one notification per registered device. The cron
+Replies atomically enqueue one notification per registered MyMada device.
+Incoming installation messages enqueue a generic `admin_chat` event only for
+Admin devices of active users with `chat:view_all`. Delivery rechecks the app,
+grant and unread state; the admin hint carries no room or message identifiers. The cron
 and post-command wake use leases and up to ten retry attempts, reading the latest
 token each time. `chat_notifications` records attempts, outcome and completion.
-The FCM hint contains room/message IDs and generic text, never message content.
+The MyMada FCM hint contains room/message IDs and generic text, never message content.
 Clients deduplicate on `message_id` and sync the authoritative conversation.
 FCM has no exactly-once send key: an ambiguous provider response can produce a
 duplicate hint. Explicit `UNREGISTERED` removes only the still-matching token.
