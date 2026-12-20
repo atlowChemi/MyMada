@@ -74,6 +74,9 @@
     <string name="permission_dispatch">קריאת הזנקות</string>
     <string name="permission_codes_view">צפייה בבקשות הפעלה</string>
     <string name="permission_codes_approve">טיפול בבקשות הפעלה</string>
+    <string name="permission_dictionary_view">צפייה בהצעות למילון הרפואי</string>
+    <string name="permission_dictionary_approve">אישור שינויים במילון הרפואי</string>
+    <string name="permission_vitals_write">פרסום טווחי מדדים חיוניים</string>
     <string name="permission_admin_view">צפייה במנהלים</string>
     <string name="permission_admin_add">הוספת הרשאות</string>
     <string name="permission_admin_delete">הסרת הרשאות</string>

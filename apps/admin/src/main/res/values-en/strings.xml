@@ -74,6 +74,9 @@
     <string name="permission_dispatch">Read dispatches</string>
     <string name="permission_codes_view">View activation requests</string>
     <string name="permission_codes_approve">Review activation requests</string>
+    <string name="permission_dictionary_view">View medical dictionary submissions</string>
+    <string name="permission_dictionary_approve">Approve medical dictionary changes</string>
+    <string name="permission_vitals_write">Publish vital sign ranges</string>
     <string name="permission_admin_view">View administrators</string>
     <string name="permission_admin_add">Add permissions</string>
     <string name="permission_admin_delete">Remove permissions</string>

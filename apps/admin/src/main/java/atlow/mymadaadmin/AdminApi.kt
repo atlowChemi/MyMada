@@ -21,10 +21,7 @@ internal class AdminApi(
         val json = result.result
         require(json.getString("uid") == account.uid)
         val grants = json.getJSONArray("grants")
-        require((0 until grants.length()).any {
-            grants.getString(it) in setOf("codes:view", "codes:approve", "admin_permissions:view",
-                "admin_permissions:add", "admin_permissions:delete", "admin_permissions:invite", "chat:view_all", "chat:reply", "chat:delete")
-        })
+        require((0 until grants.length()).any { grants.getString(it) in adminPermissionLabels })
     }
 
     fun register(id: String, token: String) = call("PUT", "/api/devices/$id", JSONObject().put("token", token))
