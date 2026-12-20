@@ -18,8 +18,13 @@ import {
 import { batch } from 'reylo';
 import { publicRequest } from './requests.ts';
 
-export async function credentials(env: ApiBindings, id: string, email: string, expires: number) {
-  if (!env.RESEND_API_KEY || !env.ACTIVATION_LINK_URL) fail(503, 'activation_not_configured');
+export async function credentials(
+  env: Pick<ApiBindings, 'ACTIVATION_KEY' | 'ACTIVATION_LINK_URL'>,
+  id: string,
+  email: string,
+  expires: number,
+) {
+  if (!env.ACTIVATION_LINK_URL) fail(503, 'activation_not_configured');
   const keys = await activationKeys(env.ACTIVATION_KEY);
   const random = new Uint32Array(1);
   do {

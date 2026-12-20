@@ -45,6 +45,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
   const worker: WorkerOptions['config'] = JSON.parse(
     await readFile('.cloudflare/output/v1/workers/default/worker.config.json', 'utf8'),
   );
+  const emails = new Set<string>();
   const mf = new Miniflare({
     workers: [
       {
@@ -58,7 +59,6 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
               type: 'text',
               value: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))),
             },
-            RESEND_API_KEY: { type: 'text', value: 'test-resend' },
             ADMIN_INVITATION_LINK_URL: { type: 'text', value: 'https://backend/admin-invite' },
           },
           manifest: {
@@ -89,15 +89,6 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
           outboundService: {
             type: 'fetcher',
             handler: async (request) => {
-              if (request.url === 'https://api.resend.com/emails') {
-                assert.equal(request.headers.get('authorization'), 'Bearer test-resend');
-                return MiniflareResponse.json({ id: crypto.randomUUID() });
-              }
-              if (
-                request.url === 'https://fcm.googleapis.com/v1/projects/test-project/messages:send'
-              ) {
-                return MiniflareResponse.json({ name: 'projects/test-project/messages/test' });
-              }
               if (
                 request.url ===
                 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
@@ -135,6 +126,46 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
                 },
                 { status: accountStatus },
               );
+            },
+          },
+        },
+      },
+      {
+        config: {
+          name: 'notification-recorder',
+          compatibilityDate: '2026-12-08',
+          triggers: [
+            { type: 'queue', name: 'mymada-notifications-development', maxBatchTimeout: 0 },
+          ],
+          manifest: {
+            mainModule: 'index.js',
+            modules: {
+              'index.js': {
+                type: 'esm',
+                contents: `export default {
+              async queue(batch) {
+                await fetch('https://recorder.invalid', {method:'POST', body:JSON.stringify(batch.messages.map(m=>m.body))});
+              }
+            }`,
+              },
+            },
+          },
+        },
+        dev: {
+          outboundService: {
+            type: 'fetcher',
+            handler: async (request) => {
+              for (const job of (await request.json()) as { event: string; requestId: string }[]) {
+                if (job.event === 'activation') {
+                  assert.deepEqual(job, {
+                    type: 'email',
+                    event: 'activation',
+                    requestId: job.requestId,
+                  });
+                  emails.add(job.requestId);
+                }
+              }
+              return new MiniflareResponse(null);
             },
           },
         },
@@ -280,12 +311,12 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     assert.equal((await mf.dispatchFetch('https://backend/api/unknown')).status, 404);
     await testAccessSync(t, mf, token);
     await testAccessApi(t, mf, token);
-    await testInvitations(t, mf, token, { disabled, revoked, serviceAccount });
+    await testInvitations(t, mf, token, { disabled, revoked });
     await testUsers(t, mf, token);
     await testAdminRequests(t, mf, token);
     await testAdminChats(t, mf, token);
     await testDispatch(t, mf, token);
-    await testChat(t, mf, token, serviceAccount);
+    await testChat(t, mf, token);
     await testDictionary(t, mf, token);
     await t.test('public Vitals and atomic admin publication', () => testVitals(mf, token));
     if (process.env.NATIVE_SYNC_SERIAL)
@@ -334,7 +365,9 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
         }
       });
     await t.test('activation delivery and redemption', { concurrency: true }, (t) =>
-      testDelivery(t, mf, token, serviceAccount),
+      testDelivery(t, mf, token, (id) =>
+        t.waitFor(() => assert.ok(emails.has(id)), { timeout: 5000 }),
+      ),
     );
     const send = async (
       bearer: string,

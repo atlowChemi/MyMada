@@ -372,7 +372,7 @@ Operator setup (separate from code merge):
   review rather than a broad fallback. Replaying the seed cannot restore a later
   revoked grant or overwrite later permission revisions.
 - Configure `ADMIN_INVITATION_LINK_URL=https://<backend-host>/admin-invite`, existing
-  `ACTIVATION_KEY` and `RESEND_API_KEY`, and the verified mail sender.
+  `ACTIVATION_KEY` and the same invitation link on Notifications.
 - Configure `ADMIN_APP_SHA256_CERT_FINGERPRINTS` with comma-separated approved
   SHA-256 signing fingerprints for `atlow.mymadaadmin`. Do not substitute a debug
   signer for the distributed app. The asset-links endpoint retains MyMada's signer.
@@ -646,9 +646,9 @@ Set a real project and the runtime secret in `.dev.vars` to use live Auth locall
 Approvals require `ACTIVATION_KEY` (32 random bytes, base64 encoded), supplied as
 an environment secret at deploy time and a runtime secret locally. Without it,
 approvals return 503. Keep this key stable: it protects queued activation material.
-Approvals also require `RESEND_API_KEY` and an HTTPS `ACTIVATION_LINK_URL`.
+Approvals also require an HTTPS `ACTIVATION_LINK_URL`.
 The latter defaults to `${BACKEND_URL}/activate` (a non-live placeholder locally).
-Use a sending-only Resend key restricted to `mymada.atlow.dev`; disable click/open
+On Notifications use a sending-only Resend key restricted to `mymada.atlow.dev`; disable click/open
 tracking for this domain. The sender is `MyMada <noreply@mymada.atlow.dev>`.
 The compatibility date and entrypoint remain versioned code/runtime choices.
 
@@ -665,7 +665,9 @@ Up to three resends are allowed, at least one minute apart, after provider accep
 or exhaustion of the automatic retry window. Retries of the same UUID do not enqueue
 again. Resends preserve both credential expiry and the failed-attempt counter.
 
-A minute cron drains ten email intents and ten notification intents per invocation.
+A minute cron publishes up to ten due references per job type. Notifications
+claims and sends them. A successful email creates per-device push intents for
+the next sweep.
 Database leases recover interrupted work. Email retries preserve the encrypted
 message bytes and provider idempotency key; automatic retries stop after 23 hours,
 before Resend's 24-hour deduplication window ends. Inspect `activation_emails`
@@ -678,8 +680,8 @@ FCM is queued per registered installation only after Resend accepts the email.
 It carries a status hint, never activation credentials or authorization. Transient
 failures retry up to ten times; an ambiguous FCM response can produce a duplicate
 hint. Only explicit `UNREGISTERED` responses remove tokens, conditionally on the
-token still matching. The runtime service account needs
-`cloudmessaging.messages.create` in addition to `firebaseauth.users.get`.
+token still matching. Notifications requires `cloudmessaging.messages.create`;
+the backend needs `firebaseauth.users.get`.
 
 Inspect `activation_notifications.outcome` to distinguish `accepted` (FCM accepted
 the request, not proof of phone delivery), `device_missing`, `unregistered_removed`,
@@ -731,19 +733,20 @@ the existing feature issues. No legacy data migration is included.
 
 The CLI loads deployment settings from `.env.staging` or process environment variables.
 
-Only staging supports `ENABLE_NOTIFICATION_QUEUE=true`. Provision and verify the
-staging consumer first. With this binding, chat, activation and invitation jobs
-publish references instead of sending directly. The consumer owns the claims;
-the minute sweep recovers failed publishes. Omit the setting to use direct delivery.
+Provision and verify [Notifications](../notifications/README.md) before deploying
+the backend. Each environment publishes references to `mymada-notifications-<mode>`.
+Use the same D1 database and activation key in both Workers.
 
 ```sh
 pnpm --filter @mymada/backend exec cf deploy --mode staging --secrets-file /private/path/staging-secrets.json
 ```
 
+After upgrading an existing staging backend, remove any retained `RESEND_API_KEY`
+from that Worker only. The Notifications Worker still needs its own binding.
+
 The SDK version requires `FIREBASE_SERVICE_ACCOUNT`, a JSON-string secret with
 the service account's `project_id`, `client_email` and `private_key`. Use a
-dedicated account restricted to Firebase Auth user reads (`firebaseauth.users.get`)
-and FCM sends (`cloudmessaging.messages.create`);
+dedicated account for Firebase Auth user reads (`firebaseauth.users.get`);
 the deployed Worker needs no user-create/update/delete privileges. Never commit
 this credential. Google's official `google-auth-library` JWT client obtains
 OAuth tokens through Workers' native `fetch`, supplied through its public
@@ -783,7 +786,6 @@ approval gate. It supplies these settings:
 | Secret   | `CLOUDFLARE_API_TOKEN`     | Account-scoped Workers Scripts, D1 and R2 edit; Account Settings read    |
 | Secret   | `FIREBASE_SERVICE_ACCOUNT` | Dedicated production Auth-reader credential                              |
 | Secret   | `ACTIVATION_KEY`           | Stable base64-encoded 32-byte activation encryption/HMAC key             |
-| Secret   | `RESEND_API_KEY`           | Domain-restricted Resend sending key                                     |
 | Variable | `ACTIVATION_LINK_URL`      | Optional HTTPS activation link override; defaults to backend `/activate` |
 
 The job validates settings, deploys via `cf` with the

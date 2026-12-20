@@ -12,7 +12,8 @@ import {
 } from '@syncular/server';
 import { text, uuid } from './http.ts';
 import { schemaReady } from './sync-maintenance.ts';
-import { publishReview, type ReviewBindings } from './review-notifications.ts';
+import { publishReview } from './review-notifications.ts';
+import type { NotificationBindings } from './notifications.ts';
 import { submitRequest } from './requests.ts';
 import { HTTPException } from 'hono/http-exception';
 
@@ -103,7 +104,7 @@ export const accessReactions: ReactionPlanner = ({ partition, operations }) =>
     : [];
 
 /** D1 triggers durably capture HTTP/admin/redemption changes in the same transaction. */
-export async function drainAccessSync(env: ReviewBindings, config: SyncServerConfig) {
+export async function drainAccessSync(env: NotificationBindings, config: SyncServerConfig) {
   const { storage } = config;
   if (!(await schemaReady(config))) return;
   // Only this server-local configuration may publish authority rows or submission receipts.
@@ -190,7 +191,6 @@ export async function drainAccessSync(env: ReviewBindings, config: SyncServerCon
         throw error;
     }
     if (
-      env.NOTIFICATIONS &&
       JSON.parse(row.data).status === 'pending' &&
       !(await publishReview(env, 'activation_request', row.request_id))
     )

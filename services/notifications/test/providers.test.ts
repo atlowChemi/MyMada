@@ -1,0 +1,507 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { activationKeys, encrypt, decrypt, emailMessage } from '@mymada/common/activation';
+import { email as handleEmail } from '../src/email.ts';
+import { push } from '../src/push.ts';
+import { fixture } from './fixture.ts';
+
+await test('invitation retries preserve bytes and key, resend rotates both, revocation stops sends', async (t) => {
+  const env = await fixture(t);
+  const { DB } = env;
+  const { aes } = await activationKeys(env.ACTIVATION_KEY);
+  const id = crypto.randomUUID();
+  const payload = (message: string) =>
+    encrypt(aes, id, { code: '', token: crypto.randomUUID(), message });
+  await DB.batch([
+    DB.prepare("INSERT INTO users(firebase_uid) VALUES ('inviter')"),
+    DB.prepare(`INSERT INTO admin_invitations(id,email,inviter_uid,inviter_auth_time,permissions,token_verifier,created_at,expires_at,revision)
+      VALUES (?,'invite@example.invalid','inviter',1,'[]',?,1,?,'revision')`).bind(
+      id,
+      'a'.repeat(64),
+      Date.now() + 60000,
+    ),
+    DB.prepare(
+      'INSERT INTO invitation_emails(request_id,encrypted_payload,created_at,queued_at) VALUES (?,?,1,1)',
+    ).bind(id, await payload('original')),
+  ]);
+  const calls: unknown[] = [];
+  const send = () =>
+    handleEmail(env, { type: 'email', event: 'invitation', invitationId: id }, async (_, init) => {
+      calls.push([new Headers(init?.headers).get('idempotency-key'), init?.body]);
+      return Response.json({}, { status: 503 });
+    });
+  await send();
+  await DB.prepare('UPDATE invitation_emails SET next_attempt_at=0').run();
+  await send();
+  await DB.prepare(
+    'UPDATE invitation_emails SET next_attempt_at=0,resend_count=1,encrypted_payload=?',
+  )
+    .bind(await payload('rotated'))
+    .run();
+  await send();
+  await DB.prepare('UPDATE admin_invitations SET revoked_at=1').run();
+  await DB.prepare('UPDATE invitation_emails SET next_attempt_at=0').run();
+  await send();
+  assert.deepEqual(calls, [
+    [`invitation/${id}/0`, 'original'],
+    [`invitation/${id}/0`, 'original'],
+    [`invitation/${id}/1`, 'rotated'],
+  ]);
+});
+
+await test('chat rechecks app and grants, retries transient failures and preserves rotated tokens', async (t) => {
+  const env = await fixture(t);
+  const { DB } = env;
+  const admin = crypto.randomUUID(),
+    phone = crypto.randomUUID();
+  await DB.batch([
+    DB.prepare("INSERT INTO users(firebase_uid) VALUES ('admin'),('owner')"),
+    DB.prepare("INSERT INTO user_permissions VALUES ('admin','chat:view_all')"),
+    DB.prepare(`INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at,app) VALUES
+      ('admin',?,'admin-token',1,'admin'),('owner',?,'phone-token',1,'mymada')`).bind(admin, phone),
+    DB.prepare(
+      "INSERT INTO chat_rooms(id,owner_uid,created_at,seen_by_admin) VALUES ('room','owner',1,0)",
+    ),
+    DB.prepare(`INSERT INTO chat_messages(id,room_id,text,sender_kind,sender_uid,sent_at) VALUES
+      ('one','room','private','installation','owner',1),('two','room','private','installation','owner',2),
+      ('three','room','private','installation','owner',3),('reply','room','private','admin','admin',4)`),
+  ]);
+  const sent: unknown[] = [];
+  const send = (messageId: string, installationId: string) =>
+    push(
+      env,
+      { type: 'fcm', event: 'chat_message', messageId, installationId },
+      async (input, init) => {
+        const url = input instanceof Request ? input.url : input.toString();
+        if (url === 'https://oauth2.googleapis.com/token')
+          return Response.json({ access_token: 'mock', expires_in: 3600 });
+        sent.push(JSON.parse(init!.body as string).message);
+        if (messageId !== 'reply') return Response.json({ name: 'ok' });
+        if (sent.length === 2) return Response.json({}, { status: 503 });
+        await DB.prepare("UPDATE user_devices SET fcm_token='rotated' WHERE installation_id=?")
+          .bind(phone)
+          .run();
+        return Response.json(
+          {
+            error: {
+              details: [
+                {
+                  '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError',
+                  errorCode: 'UNREGISTERED',
+                },
+              ],
+            },
+          },
+          { status: 404 },
+        );
+      },
+    );
+  await send('one', admin);
+  await DB.prepare("UPDATE user_devices SET app='mymada' WHERE installation_id=?")
+    .bind(admin)
+    .run();
+  await send('two', admin);
+  await DB.prepare("UPDATE user_devices SET app='admin' WHERE installation_id=?").bind(admin).run();
+  await DB.prepare("DELETE FROM user_permissions WHERE permission='chat:view_all'").run();
+  await send('three', admin);
+  assert.deepEqual(sent, [
+    {
+      token: 'admin-token',
+      data: { event: 'admin_chat' },
+      android: { ttl: '3600s', collapse_key: 'admin_chat' },
+    },
+  ]);
+  await send('reply', phone);
+  assert.equal(
+    await DB.prepare("SELECT completed_at FROM chat_notifications WHERE message_id='reply'").first(
+      'completed_at',
+    ),
+    null,
+  );
+  await DB.prepare(
+    "UPDATE chat_notifications SET next_attempt_at=0 WHERE message_id='reply'",
+  ).run();
+  await send('reply', phone);
+  assert.equal(sent.length, 3);
+  assert.deepEqual(sent[1], {
+    token: 'phone-token',
+    data: {
+      event: 'chat_message',
+      message_id: 'reply',
+      room_id: 'room',
+      title: 'MyMada',
+      msg: 'You have a new message.',
+    },
+    android: { ttl: '3600s', collapse_key: 'chat_message' },
+  });
+  assert.equal(
+    await DB.prepare("SELECT outcome FROM chat_notifications WHERE message_id='reply'").first(
+      'outcome',
+    ),
+    'unregistered_preserved',
+  );
+  assert.equal(
+    await DB.prepare('SELECT fcm_token FROM user_devices WHERE installation_id=?')
+      .bind(phone)
+      .first('fcm_token'),
+    'rotated',
+  );
+});
+
+await test('activation delivery', async (t) => {
+  const env = await fixture(t);
+  const db = env.DB;
+  const keys = await activationKeys(env.ACTIVATION_KEY);
+  const deliverEmail = (requestId: string, request: typeof fetch) =>
+    handleEmail(env, { type: 'email', event: 'activation', requestId }, request);
+  const notifyActivation = (requestId: string, installationId: string, request: typeof fetch) =>
+    push(env, { type: 'fcm', event: 'activation_approved', requestId, installationId }, request);
+  const seed = async (age = 0) => {
+    const id = crypto.randomUUID();
+    const uid = `delivery-${id}`;
+    const issued = Date.now() - age;
+    const expires = issued + 259200000;
+
+    const code = '0123',
+      token = crypto.randomUUID();
+    const message = emailMessage(
+      env.ACTIVATION_LINK_URL,
+      id,
+      `${id}@example.test`,
+      expires,
+      code,
+      token,
+    );
+    const payload = await encrypt(keys.aes, id, { code, token, message });
+    await db.batch([
+      db.prepare('INSERT INTO users(firebase_uid) VALUES (?)').bind(uid),
+      db
+        .prepare(`INSERT INTO access_requests(id,installation_uid,name,email,reason,status,created_at)
+        VALUES (?,?,'Test',?,'Volunteer','pending',?)`)
+        .bind(id, uid, `${id}@example.test`, issued),
+      db
+        .prepare(`UPDATE access_requests SET status='approved',reviewed_by='admin',reviewed_at=?,
+        issued_at=?,expires_at=? WHERE id=?`)
+        .bind(issued, issued, expires, id),
+      db
+        .prepare(`INSERT INTO activation_emails(request_id,encrypted_payload,created_at,queued_at)
+        VALUES (?,?,?,?)`)
+        .bind(id, payload, issued, issued),
+    ]);
+
+    return { id, uid, code, token };
+  };
+  const email = (id: string) =>
+    db.prepare('SELECT * FROM activation_emails WHERE request_id=?').bind(id).first();
+  const active = (id: string) =>
+    db
+      .prepare('SELECT activated_at FROM access_requests WHERE id=?')
+      .bind(id)
+      .first('activated_at');
+  const outcome = (id: string) =>
+    db
+      .prepare('SELECT outcome FROM activation_notifications WHERE request_id=?')
+      .bind(id)
+      .first('outcome');
+
+  await t.test('expired requests cannot send', async () => {
+    const row = await seed(259200001);
+    let sent = false;
+    await deliverEmail(row.id, async () => {
+      sent = true;
+      return Response.json({ id: 'unexpected' });
+    });
+    assert.equal(sent, false);
+  });
+  await t.test(
+    'ambiguous delivery retries identical bytes/key; leases prevent parallel sends and acceptance queues push',
+    async () => {
+      const row = await seed();
+      const installation = crypto.randomUUID();
+      await db
+        .prepare(
+          'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
+        )
+        .bind(row.uid, installation, `token-${row.id}`, Date.now())
+        .run();
+      await db
+        .prepare(
+          "INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at,app) VALUES (?,?,?,?,'admin')",
+        )
+        .bind(row.uid, crypto.randomUUID(), `admin-${row.id}`, Date.now())
+        .run();
+      const calls: { key: string | null; body: string }[] = [];
+      const send: typeof fetch = async (url, options) => {
+        assert.equal(url, 'https://api.resend.com/emails');
+        assert.equal(options?.redirect, 'manual');
+        assert.equal(new Headers(options?.headers).get('authorization'), 'Bearer test-resend');
+        assert.equal(typeof options?.body, 'string');
+        calls.push({
+          key: new Headers(options?.headers).get('idempotency-key'),
+          body: options?.body as string,
+        });
+        if (calls.length === 1) throw new Error('Provider accepted but response was lost');
+        return Response.json({ id: 'email-accepted' });
+      };
+      await Promise.all([deliverEmail(row.id, send), deliverEmail(row.id, send)]);
+      assert.equal(calls.length, 1);
+      assert.equal((await email(row.id))!.sent_at, null);
+      assert.equal(
+        await db
+          .prepare('SELECT count(*) n FROM activation_notifications WHERE request_id=?')
+          .bind(row.id)
+          .first('n'),
+        0,
+      );
+      await db
+        .prepare('UPDATE activation_emails SET next_attempt_at=0 WHERE request_id=?')
+        .bind(row.id)
+        .run();
+      await deliverEmail(row.id, send);
+      assert.deepEqual(calls[0], calls[1]);
+      assert.ok((await email(row.id))!.sent_at);
+      const message = JSON.parse(calls[0]!.body);
+      assert.equal(message.from, 'MyMada <noreply@mymada.atlow.dev>');
+      assert.ok(message.text.includes(row.code));
+      assert.ok(message.text.includes(`#id=${row.id}&token=${row.token}`));
+      assert.equal(message.html, undefined);
+      assert.equal(
+        await db
+          .prepare('SELECT count(*) n FROM activation_notifications WHERE request_id=?')
+          .bind(row.id)
+          .first('n'),
+        1,
+      );
+      await deliverEmail(row.id, send);
+      assert.equal(calls.length, 2);
+      for (let count = 1; count <= 3; count++) {
+        await db
+          .prepare('UPDATE activation_emails SET sent_at=NULL,resend_count=? WHERE request_id=?')
+          .bind(count, row.id)
+          .run();
+        await deliverEmail(row.id, send);
+        assert.equal(calls.at(-1)?.key, `activation/${row.id}/${count}`);
+      }
+    },
+  );
+
+  await t.test(
+    'stale leases recover, provider limits back off, and retries stop before the idempotency window expires',
+    async () => {
+      const row = await seed();
+
+      await db
+        .prepare(
+          'UPDATE activation_emails SET lease_id=?,lease_until=?,first_attempt_at=? WHERE request_id=?',
+        )
+        .bind('crashed-worker', Date.now() - 1, Date.now() - 100_000, row.id)
+        .run();
+      await deliverEmail(
+        row.id,
+        async () => new Response(null, { status: 429, headers: { 'retry-after': '600' } }),
+      );
+      assert.ok(Number((await email(row.id))!.next_attempt_at) >= Date.now() + 590_000);
+      assert.equal((await email(row.id))!.last_error, 'resend_http_429');
+      await db
+        .prepare(
+          'UPDATE activation_emails SET next_attempt_at=0,first_attempt_at=? WHERE request_id=?',
+        )
+        .bind(Date.now() - 24 * 60 * 60_000, row.id)
+        .run();
+      await deliverEmail(row.id, async () => {
+        assert.fail('Unsafe retry outside provider window');
+      });
+      assert.equal((await email(row.id))!.sent_at, null);
+    },
+  );
+
+  await t.test(
+    'previous-version encrypted intents acquire a frozen message and corrupted ciphertext never sends',
+    async () => {
+      const row = await seed();
+      await db
+        .prepare('UPDATE activation_emails SET encrypted_payload=? WHERE request_id=?')
+        .bind(await encrypt(keys.aes, row.id, { code: row.code, token: row.token }), row.id)
+        .run();
+      await deliverEmail(row.id, async (_url, options) => {
+        assert.equal(typeof options?.body, 'string');
+        const body = options?.body as string;
+        assert.ok(body.includes(row.code));
+        return Response.json({ id: 'old-intent' });
+      });
+      assert.ok(
+        (await decrypt(keys.aes, row.id, String((await email(row.id))!.encrypted_payload))).message,
+      );
+      const corrupt = await seed();
+      await db
+        .prepare('UPDATE activation_emails SET encrypted_payload=? WHERE request_id=?')
+        .bind('{}', corrupt.id)
+        .run();
+      await deliverEmail(corrupt.id, async () => {
+        assert.fail('Corrupt credentials sent');
+      });
+      assert.equal((await email(corrupt.id))!.sent_at, null);
+      assert.equal((await email(corrupt.id))!.last_error, 'delivery_failed');
+    },
+  );
+
+  await t.test(
+    'FCM follows provider acceptance, contains no credentials, and invalid-token cleanup preserves rotations',
+    async () => {
+      const row = await seed();
+      const installation = crypto.randomUUID();
+      const oldToken = `old-${row.id}`;
+      await db
+        .prepare(
+          'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
+        )
+        .bind(row.uid, installation, oldToken, Date.now())
+        .run();
+      await notifyActivation(row.id, installation, async () => {
+        assert.fail('Push before email');
+      });
+      await deliverEmail(row.id, async () => Response.json({ id: 'push-email' }));
+      let sends = 0;
+      const fcm: typeof fetch = async (url, options) => {
+        const address = url instanceof Request ? url.url : url.toString();
+        if (address === 'https://oauth2.googleapis.com/token') {
+          return Response.json({
+            access_token: 'push-access',
+            expires_in: 3600,
+            token_type: 'Bearer',
+          });
+        }
+        assert.equal(address, 'https://fcm.googleapis.com/v1/projects/test-project/messages:send');
+        assert.equal(typeof options?.body, 'string');
+        const body = options?.body as string;
+        const { message } = JSON.parse(body);
+        assert.equal(message.token, oldToken);
+        assert.equal(message.data.code, '');
+        assert.equal(message.data.token, undefined);
+        assert.equal(message.data.request_id, row.id);
+        assert.ok(!body.includes(row.token));
+        sends++;
+        await db
+          .prepare('UPDATE user_devices SET fcm_token=? WHERE installation_id=?')
+          .bind(`new-${row.id}`, installation)
+          .run();
+        return Response.json(
+          {
+            error: {
+              details: [
+                {
+                  '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError',
+                  errorCode: 'UNREGISTERED',
+                },
+              ],
+            },
+          },
+          { status: 404 },
+        );
+      };
+      await notifyActivation(row.id, installation, fcm);
+      assert.equal(sends, 1);
+      assert.equal(await outcome(row.id), 'unregistered_preserved');
+      assert.equal(
+        await db
+          .prepare('SELECT fcm_token FROM user_devices WHERE installation_id=?')
+          .bind(installation)
+          .first('fcm_token'),
+        `new-${row.id}`,
+      );
+      await notifyActivation(row.id, installation, fcm);
+      assert.equal(sends, 1);
+      assert.equal(await active(row.id), null);
+    },
+  );
+  await t.test(
+    'FCM failures retry without affecting email, stop at the cap, and delete only explicitly unregistered tokens',
+    async () => {
+      const row = await seed();
+      const installation = crypto.randomUUID();
+      await db
+        .prepare(
+          'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
+        )
+        .bind(row.uid, installation, `dead-${row.id}`, Date.now())
+        .run();
+      await deliverEmail(row.id, async () => Response.json({ id: 'fcm-retry-email' }));
+      let status = 503;
+      let sends = 0;
+      const fcm: typeof fetch = async (url) => {
+        const address = url instanceof Request ? url.url : url.toString();
+        if (address === 'https://oauth2.googleapis.com/token')
+          return Response.json({
+            access_token: 'push-access',
+            expires_in: 3600,
+            token_type: 'Bearer',
+          });
+        sends++;
+        return Response.json(
+          {
+            error: {
+              details: [
+                {
+                  '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError',
+                  errorCode: status === 404 ? 'UNREGISTERED' : 'UNAVAILABLE',
+                },
+              ],
+            },
+          },
+          { status },
+        );
+      };
+      await notifyActivation(row.id, installation, fcm);
+      assert.equal(sends, 1);
+      await notifyActivation(row.id, installation, fcm);
+      assert.equal(sends, 1);
+      assert.equal(await outcome(row.id), 'retryable_failure');
+      assert.ok((await email(row.id))!.sent_at);
+      await db
+        .prepare(
+          'UPDATE activation_notifications SET attempts=10,next_attempt_at=0 WHERE request_id=?',
+        )
+        .bind(row.id)
+        .run();
+      await notifyActivation(row.id, installation, fcm);
+      assert.equal(sends, 1);
+      await db
+        .prepare('UPDATE activation_notifications SET attempts=1 WHERE request_id=?')
+        .bind(row.id)
+        .run();
+      status = 404;
+      await notifyActivation(row.id, installation, fcm);
+      assert.equal(sends, 2);
+      assert.equal(await outcome(row.id), 'unregistered_removed');
+      assert.equal(
+        await db
+          .prepare('SELECT count(*) n FROM user_devices WHERE installation_id=?')
+          .bind(installation)
+          .first('n'),
+        0,
+      );
+    },
+  );
+  await t.test('missing device is terminal but is not reported as FCM acceptance', async () => {
+    const row = await seed();
+    const installation = crypto.randomUUID();
+    await db
+      .prepare(
+        'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
+      )
+      .bind(row.uid, installation, `missing-${row.id}`, Date.now())
+      .run();
+    await deliverEmail(row.id, async () => Response.json({ id: 'missing-device-email' }));
+    await db.prepare('DELETE FROM user_devices WHERE installation_id=?').bind(installation).run();
+    await notifyActivation(row.id, installation, async () => {
+      assert.fail('No FCM request should be made without a device');
+    });
+    assert.equal(await outcome(row.id), 'device_missing');
+    assert.ok(
+      await db
+        .prepare('SELECT completed_at FROM activation_notifications WHERE request_id=?')
+        .bind(row.id)
+        .first('completed_at'),
+    );
+  });
+});

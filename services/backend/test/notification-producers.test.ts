@@ -1,21 +1,11 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { Miniflare } from 'miniflare';
 import { migrationStatements } from '@mymada/db/migrations';
-import { publishReview, type ReviewBindings } from '../src/review-notifications.ts';
-import { due } from '@mymada/db/chat-notifications';
-import {
-  dueActivations,
-  dueInvitations,
-  dueNotifications,
-  expireActivations,
-  expireInvitations,
-} from '@mymada/db/delivery';
-import { deliverPending } from '../src/delivery.ts';
-import { deliverChatNotifications } from '../src/chat-delivery.ts';
-import type { ApiBindings } from '../src/http.ts';
+import { publishReview } from '../src/review-notifications.ts';
+import { publishPending, publishChat, type NotificationBindings } from '../src/notifications.ts';
 
-await test('review fanout pages only current Admin installations with the matching grant', async (t) => {
+async function database(t: TestContext) {
   const mf = new Miniflare({
     workers: [
       {
@@ -34,6 +24,11 @@ await test('review fanout pages only current Admin installations with the matchi
   t.after(() => mf.dispose());
   const DB = await mf.getD1Database('DB');
   for (const sql of migrationStatements()) await DB.prepare(sql).run();
+  return DB;
+}
+
+await test('review fanout pages only current Admin installations with the matching grant', async (t) => {
+  const DB = await database(t);
   const phone = crypto.randomUUID();
   await DB.batch([
     DB.prepare("INSERT INTO users(firebase_uid) VALUES ('codes'),('editor'),('owner')"),
@@ -55,7 +50,7 @@ await test('review fanout pages only current Admin installations with the matchi
       SELECT 'codes',printf('%036d',i),'token-'||i,1,'admin' FROM ids`),
   ]);
   const batches: unknown[][] = [];
-  const env: ReviewBindings = {
+  const env: NotificationBindings = {
     DB,
     NOTIFICATIONS: {
       async sendBatch(messages) {
@@ -110,18 +105,40 @@ await test('review fanout pages only current Admin installations with the matchi
 });
 
 await test('failed publishes leave claims to the consumer and retry only record references', async (t) => {
-  t.mock.method(expireActivations, 'run', async () => {});
-  t.mock.method(expireInvitations, 'run', async () => {});
-  const row = { request_id: 'request', installation_id: 'phone', fcm_token: 'private' };
-  t.mock.method(dueInvitations, 'run', async () => [{ request_id: 'invite', email: 'private' }]);
-  t.mock.method(dueActivations, 'run', async () => [row]);
-  t.mock.method(dueNotifications, 'run', async () => [row]);
-  t.mock.method(due, 'run', async () => [{ ...row, message_id: 'message' }]);
+  const DB = await database(t);
+  const now = Date.now();
+  const invites = Array.from({ length: 12 }, () => crypto.randomUUID());
+  await DB.batch([
+    DB.prepare("INSERT INTO users(firebase_uid) VALUES ('admin')"),
+    ...invites.flatMap((id, i) => [
+      DB.prepare(`INSERT INTO admin_invitations(id,email,inviter_uid,inviter_auth_time,permissions,token_verifier,created_at,expires_at,revision)
+        VALUES (?,?,'admin',1,'[]',?,1,?,'revision')`).bind(
+        id,
+        `${i}@example.invalid`,
+        'a'.repeat(64),
+        now + 60000,
+      ),
+      DB.prepare(`INSERT INTO invitation_emails(request_id,encrypted_payload,created_at,queued_at,first_attempt_at)
+        VALUES (?,'private',?,1,?)`).bind(id, i, i === 0 ? now - 86400000 : null),
+    ]),
+    DB.prepare(`INSERT INTO access_requests(id,installation_uid,name,email,reason,status,created_at)
+      VALUES ('request','owner','Name','user@example.invalid','Reason','pending',1)`),
+    DB.prepare(
+      `UPDATE access_requests SET status='approved',reviewed_by='admin',reviewed_at=2,issued_at=?,expires_at=?`,
+    ).bind(now, now + 259200000),
+    DB.prepare(
+      "INSERT INTO activation_emails(request_id,encrypted_payload,created_at) VALUES ('request','private',1)",
+    ),
+    DB.prepare(
+      "INSERT INTO activation_notifications(request_id,installation_id) VALUES ('request','phone')",
+    ),
+    DB.prepare(
+      "INSERT INTO chat_notifications(message_id,installation_id,owner_uid) VALUES ('message','phone','owner')",
+    ),
+  ]);
   const batches: unknown[] = [];
-  const env: ApiBindings = {
-    DB: {} as D1Database,
-    FIREBASE_PROJECT_ID: 'demo',
-    FIREBASE_SERVICE_ACCOUNT: '',
+  const env: NotificationBindings = {
+    DB,
     NOTIFICATIONS: {
       async sendBatch(messages) {
         batches.push(Array.from(messages));
@@ -130,11 +147,21 @@ await test('failed publishes leave claims to the consumer and retry only record 
       },
     },
   };
-  await assert.rejects(deliverPending(env), /Queue unavailable/);
-  await deliverPending(env);
-  await deliverChatNotifications(env, async () => assert.fail('Unexpected direct delivery'));
+  await assert.rejects(publishPending(env), /Queue unavailable/);
+  assert.equal(
+    await DB.prepare('SELECT last_error FROM invitation_emails WHERE request_id=?')
+      .bind(invites[0])
+      .first('last_error'),
+    'retry_window_elapsed',
+  );
+  await DB.prepare(`CREATE TRIGGER prevent_rewrite BEFORE UPDATE ON invitation_emails
+    WHEN OLD.last_error='retry_window_elapsed' BEGIN SELECT RAISE(ABORT,'duplicate expiry'); END`).run();
+  await publishPending(env);
+  await publishChat(env);
   const scheduled = [
-    { body: { type: 'email', event: 'invitation', invitationId: 'invite' } },
+    ...invites
+      .slice(1, 11)
+      .map((invitationId) => ({ body: { type: 'email', event: 'invitation', invitationId } })),
     { body: { type: 'email', event: 'activation', requestId: 'request' } },
     {
       body: {

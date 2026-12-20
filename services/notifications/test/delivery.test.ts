@@ -1,45 +1,13 @@
+import { fixture } from './fixture.ts';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync } from 'node:crypto';
 import { test } from 'node:test';
-import { Miniflare } from 'miniflare';
-import { migrationStatements } from '@mymada/db/migrations';
 import { activationKeys, encrypt } from '@mymada/common/activation';
 import type { Notification } from '@mymada/notification-types';
 import { consume } from '../src/consume.ts';
 
 await test('mixed delivery isolates retries and rechecks current recipients', async (t) => {
-  const mf = new Miniflare({
-    workers: [
-      {
-        config: {
-          name: 'delivery',
-          compatibilityDate: '2026-12-08',
-          env: { DB: { type: 'd1', name: 'delivery' } },
-          manifest: {
-            mainModule: 'index.js',
-            modules: { 'index.js': { type: 'esm', contents: 'export default {}' } },
-          },
-        },
-      },
-    ],
-  });
-  t.after(() => mf.dispose());
-  const DB = await mf.getD1Database('DB');
-  for (const sql of migrationStatements()) await DB.prepare(sql).run();
-  const env = {
-    DB,
-    ACTIVATION_KEY: btoa('a'.repeat(32)),
-    ACTIVATION_LINK_URL: 'https://example.invalid/activate',
-    RESEND_API_KEY: 'mock',
-    FIREBASE_PROJECT_ID: 'test',
-    FIREBASE_SERVICE_ACCOUNT: JSON.stringify({
-      client_email: 'mock@example.invalid',
-      private_key: generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({
-        format: 'pem',
-        type: 'pkcs8',
-      }),
-    }),
-  };
+  const env = await fixture(t);
+  const { DB } = env;
   const installationId = crypto.randomUUID();
   const phone = crypto.randomUUID();
   const requestId = crypto.randomUUID();

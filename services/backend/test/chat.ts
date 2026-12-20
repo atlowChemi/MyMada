@@ -19,13 +19,11 @@ import { chatPartition } from '../src/chat-sync.ts';
 import { adminChatPartition } from '../src/admin/chat-sync.ts';
 import { applyChatCommand, chatHash, ownRoom, purgeChat } from '../src/chat.ts';
 import { prepareChatIngestion } from '../scripts/prepare-chat-ingestion.ts';
-import { deliverChatNotifications } from '../src/chat-delivery.ts';
 
 export async function testChat(
   t: TestContext,
   mf: Miniflare,
   token: (uid: string) => Promise<string>,
-  serviceAccount: string,
 ) {
   const DB = await mf.getD1Database('DB');
   const storage = new D1ServerStorage(DB);
@@ -822,7 +820,7 @@ export async function testChat(
     );
   });
 
-  await t.test('admin alerts are generic and recheck app and grants at delivery', async () => {
+  await t.test('admin alerts target only registered Admin installations', async () => {
     const admin = 'chat-alert-admin';
     await grant(admin, ['chat:view_all']);
     const installation = crypto.randomUUID();
@@ -843,145 +841,53 @@ export async function testChat(
     )
       .bind(admin, crypto.randomUUID(), 'other-client', Date.now())
       .run();
-    const env = {
-      DB,
-      FIREBASE_PROJECT_ID: 'test-project',
-      FIREBASE_SERVICE_ACCOUNT: serviceAccount,
-    };
-    const sent: unknown[] = [];
-    const fetcher: typeof fetch = async (input, init) => {
-      const url = input instanceof Request ? input.url : input.toString();
-      if (url === 'https://oauth2.googleapis.com/token')
-        return Response.json({ access_token: 'mock', expires_in: 3600 });
-      sent.push(JSON.parse(init!.body as string).message);
-      return Response.json({ name: 'ok' });
-    };
-    const send = () =>
-      applyChatCommand(DB, 'chat-alert-owner', {
-        id: crypto.randomUUID(),
-        kind: 'send',
-        text: 'private',
-      });
-    await send();
-    await deliverChatNotifications(env, fetcher);
-    assert.deepEqual(sent, [
-      {
-        token: 'admin-alert-token',
-        data: { event: 'admin_chat' },
-        android: { ttl: '3600s', collapse_key: 'admin_chat' },
-      },
-    ]);
-    await send();
-    assert.equal((await register('mymada')).status, 200);
-    await deliverChatNotifications(env, fetcher);
-    assert.equal(sent.length, 1);
-    assert.equal((await register('admin')).status, 200);
-    await send();
-    await DB.prepare("DELETE FROM user_permissions WHERE user_uid=? AND permission='chat:view_all'")
-      .bind(admin)
-      .run();
-    await deliverChatNotifications(env, fetcher);
-    assert.equal(sent.length, 1);
+
+    const id = crypto.randomUUID();
+    await applyChatCommand(DB, 'chat-alert-owner', { id, kind: 'send', text: 'private' });
+    assert.deepEqual(
+      (
+        await DB.prepare(
+          'SELECT installation_id FROM chat_notifications WHERE message_id=? AND owner_uid=?',
+        )
+          .bind(id, admin)
+          .all()
+      ).results,
+      [{ installation_id: installation }],
+    );
     await DB.prepare('DELETE FROM user_devices WHERE user_uid=?').bind(admin).run();
   });
-  await t.test(
-    'admin reply queues once; FCM retries and rotation are independent of chat identity',
-    async () => {
-      await applyChatCommand(DB, 'chat-push', { id: crypto.randomUUID(), kind: 'open' });
-      const installation = crypto.randomUUID();
-      await DB.prepare(
-        'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
-      )
-        .bind('chat-push', installation, 'before-rotation', Date.now())
-        .run();
-      await DB.prepare(
-        "INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at,app) VALUES (?,?,?,?,'admin')",
-      )
-        .bind('chat-push', crypto.randomUUID(), 'admin-same-owner', Date.now())
-        .run();
-      const id = crypto.randomUUID();
-      await applyChatCommand(DB, 'chat-admin', {
-        id,
-        kind: 'reply',
-        room_id: ownRoom('chat-push'),
-        text: 'private body',
-      });
-      await applyChatCommand(DB, 'chat-admin', {
-        id,
-        kind: 'reply',
-        room_id: ownRoom('chat-push'),
-        text: 'private body',
-      });
-      assert.equal(
-        (await DB.prepare('SELECT count(*) n FROM chat_notifications WHERE message_id=?')
-          .bind(id)
-          .first())!.n,
-        1,
-      );
-      // Use the same local mock seam as activation delivery; never call real OAuth/FCM.
-      await DB.prepare(
-        'UPDATE chat_notifications SET completed_at=NULL,attempts=0,lease_until=0,next_attempt_at=0 WHERE message_id=?',
-      )
+  await t.test('admin reply queues once per MyMada installation', async () => {
+    await applyChatCommand(DB, 'chat-push', { id: crypto.randomUUID(), kind: 'open' });
+    const installation = crypto.randomUUID();
+    await DB.prepare(
+      'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
+    )
+      .bind('chat-push', installation, 'before-rotation', Date.now())
+      .run();
+    await DB.prepare(
+      "INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at,app) VALUES (?,?,?,?,'admin')",
+    )
+      .bind('chat-push', crypto.randomUUID(), 'admin-same-owner', Date.now())
+      .run();
+    const id = crypto.randomUUID();
+    await applyChatCommand(DB, 'chat-admin', {
+      id,
+      kind: 'reply',
+      room_id: ownRoom('chat-push'),
+      text: 'private body',
+    });
+    await applyChatCommand(DB, 'chat-admin', {
+      id,
+      kind: 'reply',
+      room_id: ownRoom('chat-push'),
+      text: 'private body',
+    });
+    assert.equal(
+      (await DB.prepare('SELECT count(*) n FROM chat_notifications WHERE message_id=?')
         .bind(id)
-        .run();
-      let sends = 0;
-      const fetcher: typeof fetch = async (input, init) => {
-        const url = input instanceof Request ? input.url : input.toString();
-        if (url === 'https://oauth2.googleapis.com/token')
-          return Response.json({ access_token: 'mock', expires_in: 3600 });
-        assert.match(url, /^https:\/\/fcm.googleapis.com\//);
-        assert.equal(typeof init!.body, 'string');
-        const body = JSON.parse(init!.body as string);
-        assert.equal(body.message.data.message_id, id);
-        assert.ok(!JSON.stringify(body).includes('private body'));
-        sends++;
-        if (sends === 1) return Response.json({}, { status: 503 });
-        await DB.prepare('UPDATE user_devices SET fcm_token=? WHERE installation_id=?')
-          .bind('rotated', installation)
-          .run();
-        return Response.json(
-          {
-            error: {
-              details: [
-                {
-                  '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError',
-                  errorCode: 'UNREGISTERED',
-                },
-              ],
-            },
-          },
-          { status: 404 },
-        );
-      };
-      const env = {
-        DB,
-        FIREBASE_PROJECT_ID: 'test-project',
-        FIREBASE_SERVICE_ACCOUNT: serviceAccount,
-      };
-      await deliverChatNotifications(env, fetcher);
-      assert.equal(
-        (await DB.prepare('SELECT completed_at FROM chat_notifications WHERE message_id=?')
-          .bind(id)
-          .first())!.completed_at,
-        null,
-      );
-      await DB.prepare('UPDATE chat_notifications SET next_attempt_at=0 WHERE message_id=?')
-        .bind(id)
-        .run();
-      await deliverChatNotifications(env, fetcher);
-      assert.equal(
-        (await DB.prepare('SELECT outcome FROM chat_notifications WHERE message_id=?')
-          .bind(id)
-          .first())!.outcome,
-        'unregistered_preserved',
-      );
-      assert.equal(
-        (await DB.prepare('SELECT fcm_token FROM user_devices WHERE installation_id=?')
-          .bind(installation)
-          .first())!.fcm_token,
-        'rotated',
-      );
-      assert.equal((await command('chat-push', { kind: 'open' })).room_id, ownRoom('chat-push'));
-    },
-  );
+        .first())!.n,
+      1,
+    );
+    assert.equal((await command('chat-push', { kind: 'open' })).room_id, ownRoom('chat-push'));
+  });
 }

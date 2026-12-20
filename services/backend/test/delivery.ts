@@ -2,23 +2,17 @@ import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import type { Miniflare } from 'miniflare';
 import { credentials } from '../src/activation.ts';
-import { activationKeys, decrypt, encrypt } from '@mymada/common/activation';
-import { deliverEmail, notifyActivation } from '../src/delivery.ts';
-import type { ApiBindings } from '../src/http.ts';
+import { activationKeys, decrypt } from '@mymada/common/activation';
 
 export async function testDelivery(
   t: TestContext,
   mf: Miniflare,
   token: (uid: string) => Promise<string>,
-  serviceAccount: string,
+  waitForEmail: (id: string) => Promise<void>,
 ) {
   const db = await mf.getD1Database('DB');
-  const env: ApiBindings = {
-    DB: db,
-    FIREBASE_PROJECT_ID: 'test-project',
-    FIREBASE_SERVICE_ACCOUNT: serviceAccount,
+  const env = {
     ACTIVATION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))),
-    RESEND_API_KEY: 'test-resend',
     ACTIVATION_LINK_URL: 'https://activation.invalid/activate',
   };
   const keys = await activationKeys(env.ACTIVATION_KEY);
@@ -72,13 +66,6 @@ export async function testDelivery(
       .bind(id)
       .first('activated_at');
   const arr: Promise<void>[] = [];
-  const outcome = (id: string) =>
-    db
-      .prepare('SELECT outcome FROM activation_notifications WHERE request_id=?')
-      .bind(id)
-      .first('outcome');
-  let staleId = '';
-
   arr[arr.length] = t.test(
     'redemption requires the owner and POST; concurrent code/link redemption consumes once',
     async () => {
@@ -141,7 +128,7 @@ export async function testDelivery(
   );
 
   arr[arr.length] = t.test(
-    'expired requests cannot deliver, resend or redeem and do not activate',
+    'expired requests cannot resend or redeem and do not activate',
     async () => {
       const row = await seed(259200001);
       assert.equal((await call(row.uid, row.id, 'redeem', { token: row.token })).status, 409);
@@ -149,9 +136,6 @@ export async function testDelivery(
         (await call(row.uid, row.id, 'resend', { id: crypto.randomUUID() })).status,
         409,
       );
-      await deliverEmail(env, row.id, async () => {
-        assert.fail('Expired email sent');
-      });
       assert.equal(await active(row.id), null);
     },
   );
@@ -177,70 +161,6 @@ export async function testDelivery(
   );
 
   arr[arr.length] = t.test(
-    'ambiguous delivery retries identical bytes/key; leases prevent parallel sends and acceptance queues push',
-    async () => {
-      const row = await seed();
-      const installation = crypto.randomUUID();
-      await db
-        .prepare(
-          'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
-        )
-        .bind(row.uid, installation, `token-${row.id}`, Date.now())
-        .run();
-      await db
-        .prepare(
-          "INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at,app) VALUES (?,?,?,?,'admin')",
-        )
-        .bind(row.uid, crypto.randomUUID(), `admin-${row.id}`, Date.now())
-        .run();
-      const calls: { key: string | null; body: string }[] = [];
-      const send: typeof fetch = async (url, options) => {
-        assert.equal(url, 'https://api.resend.com/emails');
-        assert.equal(options?.redirect, 'manual');
-        assert.equal(new Headers(options?.headers).get('authorization'), 'Bearer test-resend');
-        assert.equal(typeof options?.body, 'string');
-        calls.push({
-          key: new Headers(options?.headers).get('idempotency-key'),
-          body: options?.body as string,
-        });
-        if (calls.length === 1) throw new Error('Provider accepted but response was lost');
-        return Response.json({ id: 'email-accepted' });
-      };
-      await Promise.all([deliverEmail(env, row.id, send), deliverEmail(env, row.id, send)]);
-      assert.equal(calls.length, 1);
-      assert.equal((await email(row.id))!.sent_at, null);
-      assert.equal(
-        await db
-          .prepare('SELECT count(*) n FROM activation_notifications WHERE request_id=?')
-          .bind(row.id)
-          .first('n'),
-        0,
-      );
-      await db
-        .prepare('UPDATE activation_emails SET next_attempt_at=0 WHERE request_id=?')
-        .bind(row.id)
-        .run();
-      await deliverEmail(env, row.id, send);
-      assert.deepEqual(calls[0], calls[1]);
-      assert.ok((await email(row.id))!.sent_at);
-      const message = JSON.parse(calls[0]!.body);
-      assert.equal(message.from, 'MyMada <noreply@mymada.atlow.dev>');
-      assert.ok(message.text.includes(row.code));
-      assert.ok(message.text.includes(`#id=${row.id}&token=${row.token}`));
-      assert.equal(message.html, undefined);
-      assert.equal(
-        await db
-          .prepare('SELECT count(*) n FROM activation_notifications WHERE request_id=?')
-          .bind(row.id)
-          .first('n'),
-        1,
-      );
-      await deliverEmail(env, row.id, send);
-      assert.equal(calls.length, 2);
-    },
-  );
-
-  arr[arr.length] = t.test(
     'resends are owner-only, idempotent, capped, preserve expiry and never reset code attempts',
     async () => {
       const row = await seed(120_000);
@@ -248,12 +168,11 @@ export async function testDelivery(
         .prepare('UPDATE activation_credentials SET failed_attempts=4 WHERE request_id=?')
         .bind(row.id)
         .run();
-      const sends: string[] = [];
-      const send: typeof fetch = async (_url, options) => {
-        sends.push(new Headers(options?.headers).get('idempotency-key')!);
-        return Response.json({ id: `accepted-${sends.length}` });
-      };
-      await deliverEmail(env, row.id, send);
+
+      await db
+        .prepare('UPDATE activation_emails SET sent_at=1 WHERE request_id=?')
+        .bind(row.id)
+        .run();
       const retry = { id: crypto.randomUUID() };
       assert.equal((await call('resend-attacker', row.id, 'resend', retry)).status, 404);
       const responses = await Promise.all([
@@ -270,9 +189,9 @@ export async function testDelivery(
         409,
       );
       for (let count = 1; count <= 3; count++) {
-        await deliverEmail(env, row.id, send);
+        assert.equal((await email(row.id))!.resend_count, count);
         await db
-          .prepare('UPDATE activation_emails SET queued_at=0 WHERE request_id=?')
+          .prepare('UPDATE activation_emails SET queued_at=0,sent_at=1 WHERE request_id=?')
           .bind(row.id)
           .run();
         assert.equal(
@@ -280,7 +199,6 @@ export async function testDelivery(
           count < 3 ? 202 : 409,
         );
       }
-      assert.equal(new Set(sends).size, 4);
       assert.equal((await call(row.uid, row.id, 'resend', retry)).status, 202);
       assert.equal(
         await db
@@ -299,235 +217,12 @@ export async function testDelivery(
     },
   );
 
-  arr[arr.length] = t.test(
-    'stale leases recover, provider limits back off, and retries stop before the idempotency window expires',
-    async () => {
-      const row = await seed();
-      staleId = row.id;
-      await db
-        .prepare(
-          'UPDATE activation_emails SET lease_id=?,lease_until=?,first_attempt_at=? WHERE request_id=?',
-        )
-        .bind('crashed-worker', Date.now() - 1, Date.now() - 100_000, row.id)
-        .run();
-      await deliverEmail(
-        env,
-        row.id,
-        async () => new Response(null, { status: 429, headers: { 'retry-after': '600' } }),
-      );
-      assert.ok(Number((await email(row.id))!.next_attempt_at) >= Date.now() + 590_000);
-      assert.equal((await email(row.id))!.last_error, 'resend_http_429');
-      await db
-        .prepare(
-          'UPDATE activation_emails SET next_attempt_at=0,first_attempt_at=? WHERE request_id=?',
-        )
-        .bind(Date.now() - 24 * 60 * 60_000, row.id)
-        .run();
-      await deliverEmail(env, row.id, async () => {
-        assert.fail('Unsafe retry outside provider window');
-      });
-      assert.equal((await email(row.id))!.sent_at, null);
-    },
-  );
-
-  arr[arr.length] = t.test(
-    'previous-version encrypted intents acquire a frozen message and corrupted ciphertext never sends',
-    async () => {
-      const row = await seed();
-      await db
-        .prepare('UPDATE activation_emails SET encrypted_payload=? WHERE request_id=?')
-        .bind(await encrypt(keys.aes, row.id, { code: row.code, token: row.token }), row.id)
-        .run();
-      await deliverEmail(env, row.id, async (_url, options) => {
-        assert.equal(typeof options?.body, 'string');
-        const body = options?.body as string;
-        assert.ok(body.includes(row.code));
-        return Response.json({ id: 'old-intent' });
-      });
-      assert.ok(
-        (await decrypt(keys.aes, row.id, String((await email(row.id))!.encrypted_payload))).message,
-      );
-      const corrupt = await seed();
-      await db
-        .prepare('UPDATE activation_emails SET encrypted_payload=? WHERE request_id=?')
-        .bind('{}', corrupt.id)
-        .run();
-      await deliverEmail(env, corrupt.id, async () => {
-        assert.fail('Corrupt credentials sent');
-      });
-      assert.equal((await email(corrupt.id))!.sent_at, null);
-      assert.equal((await email(corrupt.id))!.last_error, 'delivery_failed');
-    },
-  );
-
-  arr[arr.length] = t.test(
-    'FCM follows provider acceptance, contains no credentials, and invalid-token cleanup preserves rotations',
-    async () => {
-      const row = await seed();
-      const installation = crypto.randomUUID();
-      const oldToken = `old-${row.id}`;
-      await db
-        .prepare(
-          'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
-        )
-        .bind(row.uid, installation, oldToken, Date.now())
-        .run();
-      await notifyActivation(env, row.id, installation, async () => {
-        assert.fail('Push before email');
-      });
-      await deliverEmail(env, row.id, async () => Response.json({ id: 'push-email' }));
-      let sends = 0;
-      const fcm: typeof fetch = async (url, options) => {
-        const address = url instanceof Request ? url.url : url.toString();
-        if (address === 'https://oauth2.googleapis.com/token') {
-          return Response.json({
-            access_token: 'push-access',
-            expires_in: 3600,
-            token_type: 'Bearer',
-          });
-        }
-        assert.equal(address, 'https://fcm.googleapis.com/v1/projects/test-project/messages:send');
-        assert.equal(typeof options?.body, 'string');
-        const body = options?.body as string;
-        const { message } = JSON.parse(body);
-        assert.equal(message.token, oldToken);
-        assert.equal(message.data.code, '');
-        assert.equal(message.data.token, undefined);
-        assert.equal(message.data.request_id, row.id);
-        assert.ok(!body.includes(row.token));
-        sends++;
-        await db
-          .prepare('UPDATE user_devices SET fcm_token=? WHERE installation_id=?')
-          .bind(`new-${row.id}`, installation)
-          .run();
-        return Response.json(
-          {
-            error: {
-              details: [
-                {
-                  '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError',
-                  errorCode: 'UNREGISTERED',
-                },
-              ],
-            },
-          },
-          { status: 404 },
-        );
-      };
-      await notifyActivation(env, row.id, installation, fcm);
-      assert.equal(sends, 1);
-      assert.equal(await outcome(row.id), 'unregistered_preserved');
-      assert.equal(
-        await db
-          .prepare('SELECT fcm_token FROM user_devices WHERE installation_id=?')
-          .bind(installation)
-          .first('fcm_token'),
-        `new-${row.id}`,
-      );
-      await notifyActivation(env, row.id, installation, fcm);
-      assert.equal(sends, 1);
-      assert.equal(await active(row.id), null);
-    },
-  );
-  arr[arr.length] = t.test(
-    'FCM failures retry without affecting email, stop at the cap, and delete only explicitly unregistered tokens',
-    async () => {
-      const row = await seed();
-      const installation = crypto.randomUUID();
-      await db
-        .prepare(
-          'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
-        )
-        .bind(row.uid, installation, `dead-${row.id}`, Date.now())
-        .run();
-      await deliverEmail(env, row.id, async () => Response.json({ id: 'fcm-retry-email' }));
-      let status = 503;
-      let sends = 0;
-      const fcm: typeof fetch = async (url) => {
-        const address = url instanceof Request ? url.url : url.toString();
-        if (address === 'https://oauth2.googleapis.com/token')
-          return Response.json({
-            access_token: 'push-access',
-            expires_in: 3600,
-            token_type: 'Bearer',
-          });
-        sends++;
-        return Response.json(
-          {
-            error: {
-              details: [
-                {
-                  '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError',
-                  errorCode: status === 404 ? 'UNREGISTERED' : 'UNAVAILABLE',
-                },
-              ],
-            },
-          },
-          { status },
-        );
-      };
-      await notifyActivation(env, row.id, installation, fcm);
-      assert.equal(sends, 1);
-      await notifyActivation(env, row.id, installation, fcm);
-      assert.equal(sends, 1);
-      assert.equal(await outcome(row.id), 'retryable_failure');
-      assert.ok((await email(row.id))!.sent_at);
-      await db
-        .prepare(
-          'UPDATE activation_notifications SET attempts=10,next_attempt_at=0 WHERE request_id=?',
-        )
-        .bind(row.id)
-        .run();
-      await notifyActivation(env, row.id, installation, fcm);
-      assert.equal(sends, 1);
-      await db
-        .prepare('UPDATE activation_notifications SET attempts=1 WHERE request_id=?')
-        .bind(row.id)
-        .run();
-      status = 404;
-      await notifyActivation(env, row.id, installation, fcm);
-      assert.equal(sends, 2);
-      assert.equal(await outcome(row.id), 'unregistered_removed');
-      assert.equal(
-        await db
-          .prepare('SELECT count(*) n FROM user_devices WHERE installation_id=?')
-          .bind(installation)
-          .first('n'),
-        0,
-      );
-    },
-  );
-  arr[arr.length] = t.test(
-    'missing device is terminal but is not reported as FCM acceptance',
-    async () => {
-      const row = await seed();
-      const installation = crypto.randomUUID();
-      await db
-        .prepare(
-          'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
-        )
-        .bind(row.uid, installation, `missing-${row.id}`, Date.now())
-        .run();
-      await deliverEmail(env, row.id, async () => Response.json({ id: 'missing-device-email' }));
-      await db.prepare('DELETE FROM user_devices WHERE installation_id=?').bind(installation).run();
-      await notifyActivation(env, row.id, installation, async () => {
-        assert.fail('No FCM request should be made without a device');
-      });
-      assert.equal(await outcome(row.id), 'device_missing');
-      assert.ok(
-        await db
-          .prepare('SELECT completed_at FROM activation_notifications WHERE request_id=?')
-          .bind(row.id)
-          .first('completed_at'),
-      );
-    },
-  );
   arr[arr.length] = t.test('missing keys and unsafe link configuration fail closed', async () => {
     const id = crypto.randomUUID();
     for (const changes of [
       { ACTIVATION_KEY: '' },
       { ACTIVATION_KEY: 'invalid' },
-      { RESEND_API_KEY: '' },
+      { ACTIVATION_LINK_URL: '' },
       { ACTIVATION_LINK_URL: 'http://unsafe.example/activate' },
     ]) {
       await assert.rejects(
@@ -537,35 +232,20 @@ export async function testDelivery(
     }
   });
   await Promise.all(arr);
-  await t.test(
-    'built Worker scheduled handler drains durable intents and stops aged retries',
-    async () => {
-      const row = await seed(120_000);
-      const installation = crypto.randomUUID();
-      await db
-        .prepare(
-          'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
-        )
-        .bind(row.uid, installation, `scheduled-${row.id}`, Date.now())
-        .run();
-      const result = await (await mf.getWorker()).scheduled();
-      assert.equal(result.outcome, 'ok');
-      assert.equal((await email(staleId))!.last_error, 'retry_window_elapsed');
-      const delivered = await email(row.id);
-      assert.equal(delivered!.last_error, null);
-      assert.ok(
-        delivered!.sent_at,
-        'Worker must reach provider acceptance, not just finish the cron',
-      );
-      const notification = await db
-        .prepare(
-          'SELECT completed_at,last_error,outcome FROM activation_notifications WHERE request_id=? AND installation_id=?',
-        )
-        .bind(row.id, installation)
-        .first();
-      assert.equal(notification?.last_error, null);
-      assert.ok(notification?.completed_at, 'Worker must complete the FCM notification');
-      assert.equal(notification?.outcome, 'accepted');
-    },
-  );
+
+  await t.test('built scheduler publishes without claiming and stops aged retries', async () => {
+    const stale = await seed();
+    await db
+      .prepare('UPDATE activation_emails SET first_attempt_at=? WHERE request_id=?')
+      .bind(Date.now() - 86400000, stale.id)
+      .run();
+    const row = await seed();
+    const result = await (await mf.getWorker()).scheduled();
+    assert.equal(result.outcome, 'ok');
+    assert.equal((await email(stale.id))!.last_error, 'retry_window_elapsed');
+    await waitForEmail(row.id);
+    const queued = await email(row.id);
+    assert.equal(queued!.sent_at, null);
+    assert.equal(queued!.attempts, 0);
+  });
 }
