@@ -338,7 +338,8 @@ export default {
     if (
       request.method === 'POST' &&
       response.ok &&
-      new URL(request.url).pathname.startsWith('/api/chat/')
+      (new URL(request.url).pathname.startsWith('/api/chat/') ||
+        new URL(request.url).pathname === '/api/admin/chats/seen')
     )
       ctx.waitUntil(wakeChatSync(env));
     return response;

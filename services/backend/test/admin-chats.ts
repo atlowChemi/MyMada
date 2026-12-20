@@ -198,12 +198,68 @@ export async function testAdminChats(
       assert.ok(!(await page('waiting')).rooms.some((r) => r.id === 'list-001'));
       await publish();
       assert.ok(Number((await signalRows())[0]!.values[2]) > revision);
+      const messages = '/messages?room=list-000';
+      assert.equal((await call('list-user', messages)).status, 403);
+      assert.equal((await call('list-admin', '/messages?room=list-111')).status, 403);
+      await db.batch(
+        Array.from({ length: 21 }, (_, i) =>
+          db
+            .prepare(
+              `INSERT INTO chat_messages(id,room_id,text,sender_kind,sender_uid,sent_at)
+         VALUES (?,'list-000','hello','installation','list-user',500)`,
+            )
+            .bind(`thread-${100 + i}`),
+        ),
+      );
+      const thread = async (suffix = '') => {
+        const response = await call('list-admin', messages + suffix);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        return (await response.json()) as {
+          messages: { id: string }[];
+          next: string | null;
+          revision: number;
+          seen_by_admin: number;
+          can_reply: number;
+        };
+      };
+      const latest = await thread();
+      assert.equal(latest.messages.length, 20);
+      assert.equal(latest.can_reply, 0);
+      await db.prepare("INSERT INTO user_permissions VALUES ('list-admin','chat:reply')").run();
+      assert.equal((await thread()).can_reply, 1);
+      assert.equal(latest.messages[0]!.id, 'thread-120');
+      assert.ok(!('sender_uid' in latest.messages[0]!));
+      assert.deepEqual(
+        (await thread(`&before=${latest.next}`)).messages.map((m) => m.id),
+        ['thread-100'],
+      );
+      const seen = async (snapshot: number) =>
+        mf.dispatchFetch('https://backend/api/admin/chats/seen', {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${await token('list-admin')}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ room: 'list-000', revision: snapshot }),
+        });
+      await db
+        .prepare(`INSERT INTO chat_messages(id,room_id,text,sender_kind,sender_uid,sent_at)
+        VALUES ('thread-new','list-000','new','installation','list-user',501)`)
+        .run();
+      assert.deepEqual(await (await seen(latest.revision)).json(), { updated: false });
+      const updated = await thread();
+      assert.equal(updated.seen_by_admin, 0);
+      assert.deepEqual(await (await seen(updated.revision)).json(), { updated: true });
+      assert.equal((await thread()).seen_by_admin, 1);
       await db
         .prepare(
           "DELETE FROM user_permissions WHERE user_uid='list-admin' AND permission='chat:view_all'",
         )
         .run();
       for (const uid of ['list-admin', 'list-user']) {
+        assert.equal((await call(uid, messages)).status, 403);
+        assert.equal((await seen(updated.revision)).status, 403);
         assert.equal((await call(uid)).status, 403);
         const frames = await wire(uid);
         assert.ok(frames.some((f) => f.type === 'SUB_START' && f.status === 'revoked'));
