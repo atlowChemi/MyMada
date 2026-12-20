@@ -12,6 +12,9 @@ import {
 } from '@syncular/server';
 import { text, uuid } from './http.ts';
 import { submitRequest } from './requests.ts';
+import ensureUser from './queries/users/ensure-user.sql';
+import outbox from './queries/requests/outbox.sql';
+import ackEvent from './queries/requests/ack-event.sql';
 import { HTTPException } from 'hono/http-exception';
 
 export const accessPartition = 'access-v1';
@@ -133,9 +136,7 @@ export async function drainAccessSync(env: { DB: D1Database }, config: SyncServe
     handlers: {
       'access.submit': async ({ payload, idempotencyKey }) => {
         const { owner_id, ...input } = payload;
-        await env.DB.prepare('INSERT INTO users(firebase_uid) VALUES (?) ON CONFLICT DO NOTHING')
-          .bind(owner_id)
-          .run();
+        await ensureUser.run(env.DB, { uid: owner_id });
         let receipt: string;
         try {
           const result = await submitRequest(env.DB, owner_id, input);
@@ -166,14 +167,7 @@ export async function drainAccessSync(env: { DB: D1Database }, config: SyncServe
       },
     },
   }).runOnce();
-  const { results } = await env.DB.prepare(
-    'SELECT seq, request_id, owner_id, data FROM access_sync_outbox ORDER BY seq LIMIT 20',
-  ).all<{
-    seq: number;
-    request_id: string;
-    owner_id: string;
-    data: string;
-  }>();
+  const results = await outbox.run(env.DB);
   for (const row of results) {
     try {
       await seedMutations(
@@ -201,6 +195,6 @@ export async function drainAccessSync(env: { DB: D1Database }, config: SyncServe
       if (!(error instanceof SeedMutationError) || error.code !== 'access.stale_projection')
         throw error;
     }
-    await env.DB.prepare('DELETE FROM access_sync_outbox WHERE seq=?').bind(row.seq).run();
+    await ackEvent.run(env.DB, { seq: row.seq });
   }
 }

@@ -84,7 +84,7 @@ Syncular-owned table.
 
 ### Typed application queries
 
-New dictionary queries live in `src/queries/dictionary/*.sql`, imported directly
+New application queries live in `src/queries/<feature>/*.sql`, imported directly
 through Reylo. Use named parameters; nullable comparison parameters need
 `::nullable(text)` at each occurrence. Application query migration is incremental.
 
@@ -93,8 +93,9 @@ database. Check/build/dev/deploy scripts run it before SQL analysis; it does not
 apply D1 migrations. After changing branches, use `migrations:dev` to reconcile
 that disposable database if its history differs.
 
-Vite loads SQL through `reylo/vite`; Node scripts/tests that import the server
-schema use `node --import reylo/register` (already included in package scripts).
+Vite loads SQL through `reylo/vite`; Node scripts/tests that import queries directly
+or transitively (including `scripts/prepare-ingestion.ts` and the chat importer)
+use `node --import reylo/register` (already included in package scripts).
 For focused backend tests, prepare/build first, then use:
 
 ```sh
@@ -532,7 +533,7 @@ FCM acceptance is not phone delivery.
 
 ### Offline legacy chat preparation
 
-`node scripts/prepare-chat-ingestion.ts --input /private/chats.json --out /private/plan.json`
+`node --import reylo/register scripts/prepare-chat-ingestion.ts --input /private/chats.json --out /private/plan.json`
 prepares a private parameterized SQL plan; it has no network or remote-apply path.
 Input is the exported `chats` object, not a full Firebase root. Execute all plan
 statements in one transaction only after separately authorized source review and

@@ -148,10 +148,11 @@ export async function testAccessApi(
           .status,
         413,
       );
-      const submitted = await Promise.all([
-        call('request-owner', '/requests', 'POST', data),
-        call('request-owner', '/requests', 'POST', data),
-      ]);
+      const submit = async () => {
+        const response = await call('request-owner', '/requests', 'POST', data);
+        return { status: response.status, body: await response.json() };
+      };
+      const submitted = await Promise.all([submit(), submit()]);
       assert.deepEqual(
         submitted.map((r) => r.status).sort((a, b) => a - b),
         [200, 201],
@@ -166,12 +167,17 @@ export async function testAccessApi(
         requests: [],
         next: null,
       });
-      assert.equal((await call('request-owner', '/requests', 'POST', request())).status, 409);
+      const conflict = await call('request-owner', '/requests', 'POST', request());
+      assert.equal(conflict.status, 409);
+      const conflictBody = await conflict.json();
       const own = (await (await call('request-owner', `/requests/${data.id}`)).json()) as Record<
         string,
         unknown
       >;
       assert.equal(own.state, 'pending');
+      assert.equal(own.installation_uid, undefined);
+      for (const response of submitted) assert.deepEqual(response.body, own);
+      assert.deepEqual(conflictBody, { error: 'active_request_exists', request: own });
       assert.equal(own.reason, data.reason);
       const history = (await (await call('request-owner', '/requests')).json()) as {
         requests: { reason: string }[];

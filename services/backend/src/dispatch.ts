@@ -1,6 +1,9 @@
 import { authenticatedRoutes, fail, object } from './http.ts';
 import { validateDispatchConfig } from './dispatch-config.ts';
 import { requireGrant } from './access.ts';
+import { batch } from 'reylo';
+import grantAccess from './queries/dispatch/grant-access.sql';
+import updateRevision from './queries/dispatch/update-revision.sql';
 
 export const dispatch = authenticatedRoutes();
 
@@ -9,13 +12,10 @@ export const dispatch = authenticatedRoutes();
 dispatch.post('/access', async (c) => {
   const body = object(await c.req.json(), ['volunteer']);
   if (body.volunteer !== true) fail(400, 'invalid_payload');
-  await c.env.DB.batch([
-    c.env.DB.prepare(
-      "INSERT INTO user_permissions(user_uid, permission) VALUES (?, 'dispatch:read') ON CONFLICT DO NOTHING",
-    ).bind(c.get('uid')),
-    c.env.DB.prepare(
-      'UPDATE users SET permissions_revision=? WHERE firebase_uid=? AND changes()=1',
-    ).bind(crypto.randomUUID(), c.get('uid')),
+  const uid = c.get('uid');
+  await batch(c.env.DB, [
+    grantAccess.bindParams({ uid }),
+    updateRevision.bindParams({ uid, revision: crypto.randomUUID() }),
   ]);
   c.header('Cache-Control', 'no-store');
   return c.body(null, 204);
