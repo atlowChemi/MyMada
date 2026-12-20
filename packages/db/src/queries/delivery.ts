@@ -15,5 +15,6 @@ export { default as invitationRecipient } from './delivery/invitation-recipient.
 export { default as invitationSent } from './delivery/invitation-sent.sql';
 export { default as notificationDevice } from './delivery/notification-device.sql';
 export { default as queueNotifications } from './delivery/queue-notifications.sql';
+export { default as reviewDevices } from './delivery/review-devices.sql';
 export { default as reviewTarget } from './delivery/review-target.sql';
 export { default as saveNotification } from './delivery/save-notification.sql';

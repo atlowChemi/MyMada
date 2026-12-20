@@ -49,6 +49,8 @@ CREATE TABLE "user_permissions" (
   PRIMARY KEY(user_uid,permission)
 ) STRICT;
 
+CREATE INDEX admin_review_devices ON user_devices(app,installation_id,user_uid) WHERE app='admin';
+
 create unique index pending_user_email ON users(invited_email) WHERE state='pending';
 
 CREATE INDEX user_identity_audit_target ON user_identity_audit(target_id);
