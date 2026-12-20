@@ -124,10 +124,10 @@ class AdminChatsTest {
 
     @Test fun genericHintRefreshesHomeAndIgnoresSignedOutOrRevokingSessions() {
         val data = mapOf("event" to "admin_chat")
-        assertFalse(AdminMessagingService.accepts(data, null, null))
-        assertFalse(AdminMessagingService.accepts(data, "admin", "admin"))
-        assertFalse(AdminMessagingService.accepts(mapOf("event" to "other"), "admin", null))
-        assertTrue(AdminMessagingService.accepts(data, "admin", null))
+        assertNull(AdminAlert.resolve(data, null, null))
+        assertNull(AdminAlert.resolve(data, "admin", "admin"))
+        assertNull(AdminAlert.resolve(mapOf("event" to "other"), "admin", null))
+        assertEquals(AdminAlert.Chat, AdminAlert.resolve(data, "admin", null))
         compose.onNodeWithTag("home-grid").performScrollToIndex(2)
         compose.runOnIdle {
             backend.unreadCount = 53
