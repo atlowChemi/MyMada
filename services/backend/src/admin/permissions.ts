@@ -1,6 +1,15 @@
+import { batch } from 'reylo';
 import { authenticatedRoutes, fail, object, text } from '../http.ts';
-import { hasGrant, requireGrant, validatePermissions, type Permission } from '../access.ts';
-import { adminPermissions } from './session.ts';
+import { requireGrant, validatePermissions, type Permission } from '../access.ts';
+import { admins } from './session.ts';
+import listUsers from '../queries/admin-permissions/list-users.sql';
+import getUser from '../queries/admin-permissions/get-user.sql';
+import listGrants from '../queries/permissions/list-grants.sql';
+import snapshot from '../queries/admin-permissions/snapshot.sql';
+import claimRevision from '../queries/admin-permissions/claim-revision.sql';
+import removeGrant from '../queries/admin-permissions/remove-grant.sql';
+import addGrant from '../queries/admin-permissions/add-grant.sql';
+import audit from '../queries/admin-permissions/audit.sql';
 
 export const permissionRoutes = authenticatedRoutes();
 
@@ -14,53 +23,20 @@ permissionRoutes.get('/', async (c) => {
   await requireGrant(c.env.DB, actor, 'admin_permissions:view');
   const after = c.req.query('after');
   if (after !== undefined && (!after.length || after.length > 128)) fail(400, 'invalid_cursor');
-  const { results } = await c.env.DB.prepare(
-    `SELECT firebase_uid AS uid, name, email, permissions_revision AS revision,
-      (SELECT json_group_array(permission) FROM user_permissions WHERE user_uid=users.firebase_uid) AS permissions
-     FROM users WHERE firebase_uid > ? AND ${hasGrant}
-       AND EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=users.firebase_uid
-         AND permission IN (${adminPermissions.map(() => '?').join(',')}))
-     ORDER BY firebase_uid LIMIT 51`,
-  )
-    .bind(after ?? '', actor, 'admin_permissions:view', ...adminPermissions)
-    .all<{
-      uid: string;
-      name: string | null;
-      email: string | null;
-      revision: string;
-      permissions: string;
-    }>();
-  const rows = results
-    .slice(0, 50)
-    .map((row) => ({ ...row, permissions: JSON.parse(row.permissions) as Permission[] }));
+  const results = await listUsers.run(c.env.DB, { actor, after: after ?? '', admins });
+  const rows = results.slice(0, 50);
   return c.json({ users: rows, next: results.length > 50 ? rows.at(-1)!.uid : null });
 });
 
 permissionRoutes.get('/:uid', async (c) => {
-  await requireGrant(c.env.DB, c.get('uid'), 'admin_permissions:view');
-  const row = await c.env.DB.prepare(
-    `SELECT firebase_uid AS uid, name, email, permissions_revision AS revision,
-      (SELECT json_group_array(permission) FROM user_permissions WHERE user_uid=users.firebase_uid) AS permissions
-     FROM users WHERE firebase_uid=? AND ${hasGrant}`,
-  )
-    .bind(c.req.param('uid'), c.get('uid'), 'admin_permissions:view')
-    .first<{
-      uid: string;
-      name: string | null;
-      email: string | null;
-      revision: string;
-      permissions: string;
-    }>();
+  const actor = c.get('uid');
+  await requireGrant(c.env.DB, actor, 'admin_permissions:view');
+  const row = await getUser.run(c.env.DB, { actor, target: c.req.param('uid') });
   if (!row) fail(404, 'user_not_found');
-  const { results } = await c.env.DB.prepare(
-    'SELECT permission FROM user_permissions WHERE user_uid=?',
-  )
-    .bind(c.get('uid'))
-    .all<{ permission: Permission }>();
+  const results = await listGrants.run(c.env.DB, { uid: actor });
   return c.json({
     ...row,
-    permissions: JSON.parse(row.permissions) as Permission[],
-    actor_uid: c.get('uid'),
+    actor_uid: actor,
     actor_permissions: results.map((grant) => grant.permission),
   });
 });
@@ -77,15 +53,11 @@ permissionRoutes.put('/:uid', async (c) => {
   )
     fail(400, 'invalid_revision');
   const grants = validatePermissions(body.permissions);
-  const old = await c.env.DB.prepare(`SELECT permissions_revision,
-    (SELECT json_group_array(permission) FROM user_permissions WHERE user_uid=users.firebase_uid) AS grants
-    FROM users WHERE firebase_uid=?`)
-    .bind(target)
-    .first<{ grants: string; permissions_revision: string }>();
+  const old = await snapshot.run(c.env.DB, { target });
   if (!old) fail(404, 'user_not_found');
   if (body.revision !== undefined && body.revision !== old.permissions_revision)
     fail(409, 'permissions_changed_retry');
-  const previous: Permission[] = JSON.parse(old.grants);
+  const previous = old.grants as Permission[];
   const added = grants.filter((p) => !previous.includes(p));
   const removed = previous.filter((p) => !grants.includes(p));
   const required: [Permission, ...Permission[]] = ['admin_permissions:view', ...added];
@@ -93,70 +65,30 @@ permissionRoutes.put('/:uid', async (c) => {
   if (removed.length) required.push('admin_permissions:delete');
   await requireGrant(c.env.DB, actor, ...required);
   const revision = crypto.randomUUID();
-  // The revision guards every statement in the batch. A failed authorization or
-  // stale snapshot cannot delete/insert any grants, even when a DELETE affects zero rows.
-  const statements = [
-    c.env.DB.prepare(`UPDATE users SET permissions_revision=?
-    WHERE firebase_uid=? AND permissions_revision=? AND firebase_uid <> ? AND ${hasGrant}
-      AND (?=0 OR ${hasGrant}) AND (?=0 OR ${hasGrant})
-      AND NOT EXISTS (SELECT 1 FROM json_each(?) AS requested WHERE NOT EXISTS
-        (SELECT 1 FROM user_permissions WHERE user_uid=? AND permission=requested.value))`).bind(
-      revision,
-      target,
-      old.permissions_revision,
-      actor,
-      actor,
-      'admin_permissions:view',
-      added.length,
-      actor,
-      'admin_permissions:add',
-      removed.length,
-      actor,
-      'admin_permissions:delete',
-      JSON.stringify(added),
-      actor,
-    ),
-  ];
-  // Remove dependents before prerequisites; insert prerequisites before dependents.
+  // Every write depends on claiming this revision with the full grant set still live.
   const priority = (p: Permission) => (p.endsWith(':view') ? 0 : 1);
-  for (const grant of removed.sort((a, b) => priority(b) - priority(a))) {
-    statements.push(
-      c.env.DB.prepare(`DELETE FROM user_permissions WHERE user_uid=? AND permission=?
-      AND EXISTS (SELECT 1 FROM users WHERE firebase_uid=? AND permissions_revision=?)`).bind(
-        target,
-        grant,
-        target,
-        revision,
-      ),
-    );
-  }
-  for (const grant of added.sort((a, b) => priority(a) - priority(b))) {
-    statements.push(
-      c.env.DB.prepare(`INSERT INTO user_permissions(user_uid,permission)
-      SELECT ?,? WHERE EXISTS (SELECT 1 FROM users WHERE firebase_uid=? AND permissions_revision=?)`).bind(
-        target,
-        grant,
-        target,
-        revision,
-      ),
-    );
-  }
-  statements.push(
-    c.env.DB.prepare(
-      `INSERT INTO permission_audit(revision, actor_uid, target_uid, previous_permissions, permissions, changed_at)
-     SELECT ?,?,?,?,?,unixepoch()*1000 WHERE EXISTS
-       (SELECT 1 FROM users WHERE firebase_uid=? AND permissions_revision=?)`,
-    ).bind(
+  const [claimed] = await batch(c.env.DB, [
+    claimRevision.bindParams({
+      actor,
+      target,
+      revision,
+      previous: old.permissions_revision,
+      required: JSON.stringify(required),
+    }),
+    ...removed
+      .sort((a, b) => priority(b) - priority(a))
+      .map((grant) => removeGrant.bindParams({ target, revision, grant })),
+    ...added
+      .sort((a, b) => priority(a) - priority(b))
+      .map((grant) => addGrant.bindParams({ target, revision, grant })),
+    audit.bindParams({
       revision,
       actor,
       target,
-      JSON.stringify(previous),
-      JSON.stringify(grants),
-      target,
-      revision,
-    ),
-  );
-  const results = await c.env.DB.batch(statements);
-  if (results[0]!.meta.changes !== 1) fail(409, 'permissions_changed_retry');
+      previous: JSON.stringify(previous),
+      permissions: JSON.stringify(grants),
+    }),
+  ]);
+  if (!claimed) fail(409, 'permissions_changed_retry');
   return c.json({ uid: target, permissions: [...grants].sort(), revision });
 });

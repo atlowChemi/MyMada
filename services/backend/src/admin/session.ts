@@ -1,5 +1,7 @@
 import { authenticatedRoutes } from '../http.ts';
 import type { Permission } from '../access.ts';
+import sessionGrants from '../queries/admin-users/session.sql';
+import setInitialName from '../queries/admin-users/set-initial-name.sql';
 
 export const session = authenticatedRoutes();
 export const adminPermissions = [
@@ -15,23 +17,14 @@ export const adminPermissions = [
   'chat:reply',
   'chat:delete',
 ] satisfies Permission[];
+export const admins = JSON.stringify(adminPermissions);
 session.get('/', async (c) => {
-  const { results } = await c.env.DB.prepare(
-    `SELECT permission FROM user_permissions JOIN users ON users.firebase_uid=user_uid AND users.state='active'
-       WHERE user_uid=? AND permission IN (${adminPermissions.map(() => '?').join(',')}) ORDER BY permission`,
-  )
-    .bind(c.get('uid'), ...adminPermissions)
-    .all<{ permission: string }>();
+  const uid = c.get('uid');
+  const results = await sessionGrants.run(c.env.DB, { uid, admins });
   const grants = results.map((row) => row.permission);
   c.header('Cache-Control', 'no-store');
   if (!grants.length) return c.json({ error: 'forbidden' }, 403);
-  if (c.get('displayName'))
-    await c.env.DB.prepare(
-      `UPDATE users SET name=? WHERE firebase_uid=? AND name IS NULL
-     AND EXISTS (SELECT 1 FROM user_permissions WHERE user_uid=users.firebase_uid
-       AND permission IN (${adminPermissions.map(() => '?').join(',')}))`,
-    )
-      .bind(c.get('displayName'), c.get('uid'), ...adminPermissions)
-      .run();
-  return c.json({ uid: c.get('uid'), grants });
+  const name = c.get('displayName');
+  if (name) await setInitialName.run(c.env.DB, { uid, admins, name });
+  return c.json({ uid, grants });
 });
