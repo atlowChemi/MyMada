@@ -15,6 +15,8 @@
     <string name="vitals_conflict">הטווחים שפורסמו השתנו. טעינה מחדש תמחק את הטיוטה ותציג את הערכים העדכניים.</string>
     <string name="vitals_failed">לא ניתן לאמת את הטווחים. יש לנסות שוב.</string>
     <string name="vitals_denied">נדרשת הרשאה לפרסום טווחי מדדים חיוניים.</string>
+    <string name="activation_notification">בקשת הפעלה חדשה ממתינה לבדיקה</string>
+    <string name="dictionary_notification">הצעה חדשה למילון ממתינה לבדיקה</string>
     <string name="chats_waiting">ממתינות לתגובה</string>
     <string name="chat_search">חיפוש</string>
     <string name="chat_clear">ניקוי</string>

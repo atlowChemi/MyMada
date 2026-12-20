@@ -51,7 +51,8 @@ internal object AdminFirebase {
                 }
             },
             signOut = {
-                app.getSystemService(NotificationManager::class.java).cancel(AdminMessagingService.ALERT)
+                val manager = app.getSystemService(NotificationManager::class.java)
+                AdminAlert.entries.forEach { manager.cancel(it.id) }
                 auth.signOut()
             },
             authorize = { AdminApi(it).authorize() },
@@ -76,35 +77,45 @@ internal object AdminFirebase {
     }
 }
 
-/** App-specific receipt: notification channels and message navigation remain app-owned. */
+internal enum class AdminAlert(val event: String, val id: Int, val channel: String, val title: Int,
+    val text: Int, val action: String, val destination: AdminDestination?) {
+    Chat("admin_chat", 100, "admin-chat", R.string.chat_admin, R.string.chat_notification,
+        "atlow.mymadaadmin.OPEN_CHATS", AdminDestination.ChatAdmin),
+    Activation("admin_activation", 101, "admin-activation", R.string.admin_codes, R.string.activation_notification,
+        "atlow.mymadaadmin.OPEN_REQUESTS", AdminDestination.AdminCodes),
+    // Open home until the dictionary review screen is available.
+    Dictionary("admin_dictionary", 102, "admin-dictionary", R.string.dictionary_admin, R.string.dictionary_notification,
+        "atlow.mymadaadmin.OPEN_DICTIONARY", null);
+
+    companion object {
+        fun resolve(data: Map<String, String>, uid: String?, pendingLogout: String?) =
+            if (uid == null || pendingLogout != null) null else entries.find { it.event == data["event"] }
+    }
+}
+
 class AdminMessagingService : FirebaseMessagingService() {
     companion object {
-        const val ALERT = 100
-        const val OPEN_CHATS = "atlow.mymadaadmin.OPEN_CHATS"
         val incoming = MutableStateFlow(0L)
-        internal fun accepts(data: Map<String, String>, uid: String?, pendingLogout: String?) =
-            data["event"] == "admin_chat" && uid != null && pendingLogout == null
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
         // FCM can start the process before MainActivity initializes Firebase and checks the installation marker.
         AdminFirebase.session(application)
         val pending = getSharedPreferences("admin-session", 0).getString("pendingLogout", null)
-        if (!accepts(message.data, FirebaseAuth.getInstance().currentUser?.uid, pending)) return
-        incoming.value++
+        val alert = AdminAlert.resolve(message.data, FirebaseAuth.getInstance().currentUser?.uid, pending) ?: return
+        if (alert == AdminAlert.Chat) incoming.value++
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED) return
         val manager = getSystemService(NotificationManager::class.java)
-        val channel = "admin-chat"
-        manager.createNotificationChannel(NotificationChannel(channel, getString(R.string.chat_admin),
+        manager.createNotificationChannel(NotificationChannel(alert.channel, getString(alert.title),
             NotificationManager.IMPORTANCE_DEFAULT))
-        val open = PendingIntent.getActivity(this, ALERT, Intent(this, MainActivity::class.java)
-            .setAction(OPEN_CHATS).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        val open = PendingIntent.getActivity(this, alert.id, Intent(this, MainActivity::class.java)
+            .setAction(alert.action).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        manager.notify(ALERT, Notification.Builder(this, channel)
-            .setSmallIcon(R.drawable.chat_admin)
+        manager.notify(alert.id, Notification.Builder(this, alert.channel)
+            .setSmallIcon(alert.destination?.image ?: R.drawable.dictionary_admin)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(getString(R.string.chat_notification))
+            .setContentText(getString(alert.text))
             .setContentIntent(open).setAutoCancel(true).build())
     }
 

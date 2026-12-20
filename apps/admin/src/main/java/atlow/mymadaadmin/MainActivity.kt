@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
     private var retainedSession = false
     private var leftForeground = false
     private var invalidInvitation by mutableStateOf(false)
-    private var openChats by mutableStateOf(false)
+    private var pendingAlert by mutableStateOf<AdminAlert?>(null)
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
     private val googleResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val token = runCatching { GoogleSignIn.getSignedInAccountFromIntent(result.data).result.idToken }.getOrNull()
@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         session = sessionOverride ?: AdminFirebase.session(application)
-        receiveInvitation(intent)
+        receiveIntent(intent)
         retainedSession = lastCustomNonConfigurationInstance === session
         val log: (String, Bundle) -> Unit = traceOverride ?: if (BuildConfig.DEBUG) {
             { event, parameters -> Log.d("AdminAnalytics", "$event $parameters") }
@@ -102,11 +102,12 @@ class MainActivity : ComponentActivity() {
                 if (session.invitation != null) {
                     InvitationAcceptanceScreen(session, login)
                 } else if (session.state == LoginState.Ready || session.state == LoginState.Rechecking) key(session.uid) {
-                    LaunchedEffect(openChats, session.state) {
-                        if (openChats && session.state == LoginState.Ready) {
-                            openChats = false
-                            if (session.navigation.route != AdminDestination.ChatAdmin)
-                                session.navigation.navigate(AdminDestination.ChatAdmin)
+                    LaunchedEffect(pendingAlert, session.state) {
+                        val alert = pendingAlert ?: return@LaunchedEffect
+                        if (session.state == LoginState.Ready) {
+                            pendingAlert = null
+                            if (session.navigation.route != alert.destination || alert == AdminAlert.Activation)
+                                session.navigation.navigate(alert.destination)
                         }
                     }
                     AdminHome(log, { session.logout() }, requestsOverride ?: {
@@ -142,9 +143,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun receiveInvitation(intent: android.content.Intent) {
-        if (intent.action == AdminMessagingService.OPEN_CHATS) {
-            openChats = true
+    private fun receiveIntent(intent: android.content.Intent) {
+        AdminAlert.entries.find { it.action == intent.action }?.let {
+            pendingAlert = it
             intent.action = android.content.Intent.ACTION_MAIN
             return
         }
@@ -159,7 +160,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        receiveInvitation(intent)
+        receiveIntent(intent)
     }
 
     override fun onStart() {

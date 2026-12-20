@@ -55,6 +55,29 @@ class AdminHomeTest {
     }
     @get:Rule val rules: RuleChain = RuleChain.outerRule(trace).around(compose)
 
+    @Test fun reviewAlertsOpenPendingRequestsAndHomeUsingDistinctActions() {
+        compose.onNodeWithTag("home-grid").assertExists()
+        fun tap(event: String, destination: AdminDestination?) {
+            val data = mapOf("event" to event)
+            assertNull(AdminAlert.resolve(data, null, null))
+            assertNull(AdminAlert.resolve(data, "a", "a"))
+            val alert = requireNotNull(AdminAlert.resolve(data, "a", null))
+            compose.runOnUiThread {
+                compose.activity.startActivity(android.content.Intent(compose.activity, MainActivity::class.java)
+                    .setAction(alert.action).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            }
+            compose.waitUntil(5_000) {
+                auth.session.navigation.route == destination && compose.activity.hasWindowFocus()
+            }
+        }
+        tap("admin_activation", AdminDestination.AdminCodes)
+        compose.onNodeWithTag("filter-pending").assertIsSelected()
+        tap("admin_dictionary", null)
+        compose.onNodeWithTag("home-grid").assertIsDisplayed()
+        tap("admin_chat", AdminDestination.ChatAdmin)
+        compose.onNodeWithTag("chats-screen").assertIsDisplayed()
+    }
+
     @Test fun revokedAuthorizationHidesHomeAndLogoutReturnsToLogin() {
         compose.onNodeWithTag("home-grid").assertExists()
         compose.runOnIdle {

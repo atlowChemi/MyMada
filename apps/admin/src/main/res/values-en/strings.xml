@@ -15,6 +15,8 @@
     <string name="vitals_conflict">The published ranges changed. Reload to discard your draft and review the latest values.</string>
     <string name="vitals_failed">Could not confirm the ranges. Please retry.</string>
     <string name="vitals_denied">You need permission to publish vital sign ranges.</string>
+    <string name="activation_notification">New activation request awaiting review</string>
+    <string name="dictionary_notification">New dictionary submission awaiting review</string>
     <string name="chats_waiting">Waiting response</string>
     <string name="chat_search">Search</string>
     <string name="chat_clear">Clear</string>
