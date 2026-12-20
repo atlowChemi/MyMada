@@ -33,10 +33,6 @@ class SdkIntegrationTest {
                 assertEquals(name, events.last().second.getString(FirebaseAnalytics.Param.SCREEN_CLASS))
             }
         }
-        val rate = SdkAnalytics.rateParameters(5L, 1700000000000L)
-        assertEquals(setOf("launchCount", "firstLaunchDate"), rate.keySet())
-        assertEquals(5L, rate.getLong("launchCount"))
-        assertEquals(1700000000000L, rate.getLong("firstLaunchDate"))
         assertNotNull(FirebasePerformance.getInstance())
     }
 }

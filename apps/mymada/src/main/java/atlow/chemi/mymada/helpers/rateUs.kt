@@ -3,17 +3,13 @@ package atlow.chemi.mymada.helpers
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
 import android.net.Uri
-import android.util.Log
 import android.os.Bundle
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.material3.Text
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import atlow.chemi.mymada.ui.*
 import atlow.chemi.mymada.R
@@ -24,6 +20,9 @@ open class rateUs {
         private const val APP_PACKAGE_NAME = "atlow.chemi.mymada"
         private const val DAYS_UNTIL_PROMPT = 3
         private const val LAUNCH_UNTIL_PROMPT = 5
+
+        internal fun eligible(launchCount: Long, firstLaunch: Long, now: Long) =
+            launchCount >= LAUNCH_UNTIL_PROMPT && now >= firstLaunch + DAYS_UNTIL_PROMPT * 86_400_000L
 
         @JvmStatic fun app_launched(context: Context) {
             val prefs = context.getSharedPreferences("rate_app", 0)
@@ -36,13 +35,9 @@ open class rateUs {
                 firstLaunch = System.currentTimeMillis()
                 editor.putLong("date_first_launch", firstLaunch)
             }
-            if (launchCount >= LAUNCH_UNTIL_PROMPT) {
-                SdkAnalytics.ratePrompt(context, launchCount, firstLaunch)
-                Log.e("Launch:", "number: $launchCount")
-                if (System.currentTimeMillis() >= firstLaunch + DAYS_UNTIL_PROMPT * 24 * 60 * 60 * 1000) {
-                    val manager = (context as FragmentActivity).supportFragmentManager
-                    if (manager.findFragmentByTag("rate-app") == null) RatingDialog().show(manager, "rate-app")
-                }
+            if (eligible(launchCount, firstLaunch, System.currentTimeMillis())) {
+                val manager = (context as FragmentActivity).supportFragmentManager
+                if (manager.findFragmentByTag("rate-app") == null) RatingDialog().show(manager, "rate-app")
             }
             editor.apply()
         }
@@ -50,26 +45,49 @@ open class rateUs {
     }
 
     class RatingDialog : DialogFragment() {
+        private var shown = false
+        internal var openStore: (Intent) -> Unit = { requireContext().startActivity(it) }
+
         override fun onCreate(state: Bundle?) {
             super.onCreate(state)
             isCancelable = false
+            shown = state?.getBoolean("rating_shown") == true
         }
+
+        override fun onStart() {
+            super.onStart()
+            if (!shown && dialog?.isShowing == true) {
+                shown = true
+                SdkAnalytics.ratingPrompt(requireContext())
+            }
+        }
+
+        override fun onSaveInstanceState(outState: Bundle) {
+            super.onSaveInstanceState(outState)
+            outState.putBoolean("rating_shown", shown)
+        }
+
         override fun onCreateDialog(state: Bundle?): android.app.Dialog {
             val context = requireContext()
             val title = getString(R.string.app_name)
             fun optOut() { context.getSharedPreferences("rate_app", 0).edit().putBoolean("dontshowagain", true).commit() }
+            fun finish(action: String) {
+                SdkAnalytics.ratingPrompt(context, action)
+                dismiss()
+            }
             return composeDialog {
                 AppDialogContent(getString(R.string.rate_title, title), buttons = {
-                    AppDialogButton(R.string.dialog_no, "dialog-neutral") { dismiss() }
-                    AppDialogButton(R.string.dialog_never, "dialog-negative") { optOut(); dismiss() }
+                    AppDialogButton(R.string.dialog_no, "dialog-neutral") { finish("later") }
+                    AppDialogButton(R.string.dialog_never, "dialog-negative") { optOut(); finish("never") }
                     AppDialogButton(R.string.dialog_rate_yes, "dialog-positive") {
-                    optOut()
-                    try {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$APP_PACKAGE_NAME")))
-                    } catch (_: ActivityNotFoundException) {
-                        // Preserve the installed behavior when no market handler is available.
-                    }
-                    dismiss()
+                        optOut()
+                        val outcome = try {
+                            openStore(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$APP_PACKAGE_NAME")))
+                            "store_opened"
+                        } catch (_: ActivityNotFoundException) {
+                            "store_unavailable"
+                        }
+                        finish(outcome)
                     }
                 }) {
                     androidx.compose.ui.viewinterop.AndroidView(factory = {

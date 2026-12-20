@@ -39,6 +39,8 @@ import atlow.chemi.mymada.PrivacyActivity
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.SettingsPage
 import atlow.chemi.mymada.UtillitiesAndTools
+import atlow.chemi.mymada.helpers.rateUs
+import atlow.chemi.mymada.integrations.SdkAnalytics
 import atlow.chemi.mymada.lockPage
 import atlow.chemi.mymada.waitForShellDrawer
 import atlow.chemi.mymada.waitForShellCondition
@@ -56,29 +58,63 @@ class HomeScreenTest {
 
     @Test fun ratingActionsRestoreAndPreserveOptOutPolicy() {
         val prefs = context.getSharedPreferences("rate_app", 0)
-        val original = prefs.getBoolean("dontshowagain", false)
-        val existed = prefs.contains("dontshowagain")
+        val original = prefs.all
+        val originalLog = SdkAnalytics.logRating
+        val events = mutableListOf<Pair<String, String?>>()
         val monitor = instrumentation.addMonitor(
             android.content.IntentFilter(android.content.Intent.ACTION_VIEW).apply { addDataScheme("market") },
             android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED, null), true)
         try {
+            SdkAnalytics.logRating = { _, name, params ->
+                val action = params.getString("action")
+                assertEquals(if (action == null) emptySet<String>() else setOf("action"), params.keySet())
+                events += name to action
+                error("Simulate analytics failure after recording")
+            }
             ActivityScenario.launch(InfoActivityKt::class.java).use { scenario ->
-                for (action in listOf("dialog-neutral", "dialog-negative", "dialog-positive")) {
-                    prefs.edit().putBoolean("dontshowagain", false).commit()
+                prefs.edit().putBoolean("dontshowagain", false).putLong("launch_count", 4)
+                    .putLong("date_first_launch", System.currentTimeMillis()).commit()
+                scenario.onActivity {
+                    rateUs.app_launched(it)
+                    it.supportFragmentManager.executePendingTransactions()
+                    assertNull(it.supportFragmentManager.findFragmentByTag("rate-app"))
+                }
+                assertTrue(events.isEmpty())
+                for ((action, outcome) in listOf("dialog-neutral" to "later", "dialog-negative" to "never",
+                    "dialog-positive" to "store_opened", "dialog-positive" to "store_unavailable")) {
+                    prefs.edit().putBoolean("dontshowagain", false).putLong("date_first_launch", 1L).commit()
                     scenario.onActivity {
-                        atlow.chemi.mymada.helpers.rateUs.RatingDialog().show(it.supportFragmentManager, "rate-app")
+                        rateUs.app_launched(it)
                         it.supportFragmentManager.executePendingTransactions()
                     }
+                    assertEquals(listOf("rating_prompt_shown" to null), events)
                     scenario.recreate()
+                    scenario.onActivity {
+                        val dialog = it.supportFragmentManager.findFragmentByTag("rate-app") as rateUs.RatingDialog
+                        if (outcome == "store_unavailable") {
+                            dialog.openStore = { throw android.content.ActivityNotFoundException() }
+                        }
+                    }
                     atlow.chemi.mymada.awaitDialogAction(action)
                     instrumentation.waitForIdleSync()
+                    assertEquals(listOf("rating_prompt_shown" to null, "rating_prompt_action" to outcome), events)
+                    events.clear()
                     assertEquals(action != "dialog-neutral", prefs.getBoolean("dontshowagain", false))
                 }
                 assertEquals("Only Rate opens the market", 1, monitor.hits)
             }
         } finally {
+            SdkAnalytics.logRating = originalLog
             instrumentation.removeMonitor(monitor)
-            prefs.edit().apply { if (existed) putBoolean("dontshowagain", original) else remove("dontshowagain") }.commit()
+            prefs.edit().apply {
+                for (key in listOf("dontshowagain", "launch_count", "date_first_launch")) {
+                    when (val value = original[key]) {
+                        is Boolean -> putBoolean(key, value)
+                        is Long -> putLong(key, value)
+                        else -> remove(key)
+                    }
+                }
+            }.commit()
         }
     }
 
