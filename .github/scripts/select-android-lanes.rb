@@ -556,6 +556,9 @@ def self_test(lanes)
     check.call(calls.any? { |lane| lane['case'] == name }, "Call variant lost: #{name}")
   end
   vitals, = select_lanes(lanes, [main + 'tools/vitals/VitalsScreen.kt'])
+  %w[tools/vitals/Vitals.kt tools/vitals/VitalsStore.kt fragments/VitalsChecker.kt].each do |path|
+    check.call(select_lanes(lanes, [main + path]).first == vitals, "Vitals cache consumer lost: #{path}")
+  end
   %w[vitals-alone legacy-ui].each do |name|
     check.call(vitals.any? { |lane| lane['case'] == name }, "Image variant lost: #{name}")
   end

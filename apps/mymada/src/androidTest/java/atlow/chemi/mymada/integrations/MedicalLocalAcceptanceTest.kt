@@ -18,10 +18,12 @@ import atlow.chemi.mymada.tools.vitals.*
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /** Local client contracts only: no Firebase reads/writes or server acknowledgements. */
 class MedicalLocalAcceptanceTest {
     @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val temporary = TemporaryFolder()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
     @Test fun parsedRemoteRangesRebindExistingInputAndAge() {
@@ -30,6 +32,14 @@ class MedicalLocalAcceptanceTest {
             .putStringSet("Tools", emptySet()).commit()
         instrumentation.runOnMainSync { LocalHelper.setLocale(context, "en") }
         val ranges = mutableStateOf(nativeVitals)
+        fun cached(childPulse: Int): List<VitalRanges> {
+            fun age(pulse: Int, breathing: IntRange) = """{"pulse":{"low":$pulse,"high":91},
+                "breathing":{"low":${breathing.first},"high":${breathing.last}},
+                "systolic":{"low":90,"high":140},"diastolic":{"low":60,"high":90}}"""
+            temporary.root.resolve("vitals.json").writeText("""{"revision":1,"ranges":{
+                "adult":${age(71, 12..20)},"child":${age(childPulse, 18..30)},"baby":${age(71, 22..60)}}}""")
+            return VitalsStore(temporary.root).cached()
+        }
         // Empty activation host supplies the app theme without starting the live Vitals Fragment.
         ActivityScenario.launch(codeC::class.java).use { scenario ->
             scenario.onActivity { activity ->
@@ -45,19 +55,12 @@ class MedicalLocalAcceptanceTest {
                 }
             }
             assertPulse(Color.rgb(70, 178, 58))
-            scenario.onActivity {
-                ranges.value = nativeVitals.map { fallback ->
-                    fallback.copy(pulse = remoteVitalRange(71L, 91.0, fallback.pulse),
-                        breath = remoteVitalRange("bad", 100L, fallback.breath))
-                }
-            }
+            val initial = cached(71)
+            scenario.onActivity { ranges.value = initial }
             assertPulse(Color.rgb(191, 21, 22))
             assertEquals(nativeVitals.map { it.breath }, ranges.value.map { it.breath })
-            scenario.onActivity {
-                ranges.value = ranges.value.mapIndexed { index, range ->
-                    if (index == 1) range.copy(pulse = remoteVitalRange(59L, 61L, range.pulse)) else range
-                }
-            }
+            val revised = cached(59)
+            scenario.onActivity { ranges.value = revised }
             onView(withId(R.id.kid)).perform(click())
             assertPulse(Color.rgb(70, 178, 58))
             onView(withId(R.id.old)).perform(click())
