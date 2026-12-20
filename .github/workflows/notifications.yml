@@ -3,6 +3,12 @@ on:
   pull_request:
     paths:
       - 'services/notifications/**'
+      - 'services/backend/src/**'
+      - 'services/backend/reylo/**'
+      - 'services/backend/migrations/**'
+      - 'services/backend/scripts/migrations.ts'
+      - 'services/backend/.reylo.yaml'
+      - 'services/backend/package.json'
       - '.oxfmtrc.json'
       - '.oxlintrc.json'
       - 'scripts/lint-rules.mjs'
