@@ -32,6 +32,86 @@ class ChatIntegrationTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private fun main(block: () -> Unit) { instrumentation.runOnMainSync(block); instrumentation.waitForIdleSync() }
+    @Test fun onlineSendConfirmsWithoutTheSyncQueueAndAmbiguousFailureWaitsForDurableRetry() {
+        val id = java.util.UUID.randomUUID().toString()
+        val held = TaskCompletionSource<Void>()
+        val api = FirebaseActivationBackend(context.applicationContext as Application,
+            credentials = { com.google.android.gms.tasks.Tasks.forResult("offline-fixture") },
+            openConnection = { url ->
+                assertEquals("/api/chat/commands", url.path)
+                object : java.net.HttpURLConnection(url) {
+                    val body = java.io.ByteArrayOutputStream()
+                    override fun connect() {}
+                    override fun disconnect() {}
+                    override fun usingProxy() = false
+                    override fun getOutputStream() = body
+                    override fun getResponseCode(): Int {
+                        assertEquals("POST", requestMethod)
+                        val command = org.json.JSONObject(body.toString("UTF-8"))
+                        assertEquals(id, command.getString("id"))
+                        assertEquals("send", command.getString("kind"))
+                        assertEquals("Online message", command.getString("text"))
+                        return 200
+                    }
+                    override fun getInputStream() = java.io.ByteArrayInputStream(
+                        """{"id":"$id","result":"accepted"}""".toByteArray())
+                }
+            })
+        val confirmed = deliverChat(id, online = { api.sendChat(id, "Online message") },
+            queue = { error("Successful online delivery must not touch the blocked sync queue") })
+        assertEquals(ChatDelivery.CONFIRMED, com.google.android.gms.tasks.Tasks.await(
+            confirmed, 5, java.util.concurrent.TimeUnit.SECONDS))
+        var queued = false
+        val fallback = deliverChat(id, online = {
+            com.google.android.gms.tasks.Tasks.forException(java.io.IOException("Lost response"))
+        }, queue = {
+            assertEquals(id, ChatSync.command("fixture", "send", "Online message", id).getString("id"))
+            queued = true
+            held.task
+        })
+        main { }
+        assertTrue(queued)
+        assertFalse("Do not report queued until the durable write completes", fallback.isComplete)
+        held.setResult(null)
+        assertEquals(ChatDelivery.QUEUED, com.google.android.gms.tasks.Tasks.await(
+            fallback, 5, java.util.concurrent.TimeUnit.SECONDS))
+        val denied = deliverChat(id, online = {
+            com.google.android.gms.tasks.Tasks.forException(AccessApiException(403, "forbidden"))
+        }, queue = { error("A terminal denial must not become a silent queued retry") })
+        try {
+            com.google.android.gms.tasks.Tasks.await(denied, 5, java.util.concurrent.TimeUnit.SECONDS)
+            fail("Expected permission denial")
+        } catch (error: java.util.concurrent.ExecutionException) {
+            assertTrue(error.cause is AccessApiException)
+        }
+    }
+
+    @Test fun cachedHistoryDoesNotWaitForTheReplicaWorkerAndNeverCrossesIdentities() {
+        val file = File.createTempFile("chat-cache-", ".db", context.cacheDir).apply { delete() }
+        val schema = org.json.JSONObject(context.assets.open("sync-schema.json").bufferedReader().use { it.readText() })
+        val prior = ChatSync.cached
+        val uid = "cached-fixture"
+        val held = TaskCompletionSource<ChatSync.Snapshot>()
+        try {
+            dev.mymada.syncular.SyncReplica(file, schema, "cached-chat",
+                org.json.JSONObject().put("baseUrl", "http://127.0.0.1:9"), { null }, {}).use { replica ->
+                ChatSync.enqueue(replica, listOf(ChatSync.command(uid, "send", "Cached history")))
+                val captured = ChatSync.capture(uid, replica)
+                val initial = ChatSync.initial(uid) { error("A busy replica must not block cached history") }
+                assertTrue(initial.isSuccessful)
+                assertSame(captured, initial.result)
+                assertEquals("Cached history", initial.result.messages.single().text)
+                assertSame(held.task, ChatSync.initial("another-installation") { held.task })
+                assertFalse(held.task.isComplete)
+                ChatSync.cached = null // A fresh process reads SQLite instead of inventing empty history.
+                assertSame(held.task, ChatSync.initial(uid) { held.task })
+            }
+        } finally {
+            ChatSync.cached = prior
+            file.delete(); File(file.path + "-wal").delete(); File(file.path + "-shm").delete()
+        }
+    }
+
     @Test fun startupPreparationQueuesClaimBeforeChatAndRetainsItAcrossReopen() {
         val app = context.applicationContext as Application
         val uid = "startup-fixture-${java.util.UUID.randomUUID()}"
@@ -186,6 +266,7 @@ class ChatIntegrationTest {
         }
     }
     private class Backend : ChatBackend {
+        var delivery = ChatDelivery.QUEUED
         var snapshotReady = true
         var token = TaskCompletionSource<String>()
         var write = TaskCompletionSource<Void>()
@@ -195,6 +276,7 @@ class ChatIntegrationTest {
         var sends = 0
         var renames = 0
         var identity: String? = null
+        var lastSendId: String? = null
         lateinit var changed: (String, Any?) -> Unit
         lateinit var failed: () -> Unit
         override fun identity() = token.task
@@ -203,7 +285,9 @@ class ChatIntegrationTest {
             changed("Loading", !snapshotReady)
             return { removals++ }
         }
-        override fun send(identity: String, name: String, text: String) = write.task.also { assertEquals(this.identity, identity); sends++ }
+        override fun send(identity: String, id: String, name: String, text: String) = write.task.also {
+            assertEquals(this.identity, identity); lastSendId = id; sends++
+        }.onSuccessTask { com.google.android.gms.tasks.Tasks.forResult(delivery) }
         override fun name(identity: String, name: String) = rename.task.also { assertEquals(this.identity, identity); renames++ }
     }
     @Test fun initialHistoryHasLoadingFeedbackUntilTheSnapshotArrives() {
@@ -401,17 +485,49 @@ class ChatIntegrationTest {
             assertEquals("Replacement", model.name)
             model.send("fixture"); model.send("duplicate")
             assertEquals(1, backend.sends)
+            assertEquals("fixture", model.state.value!!.messages.last().text)
+            assertEquals(backend.lastSendId, model.state.value!!.sending)
+            assertTrue(model.state.value!!.messages.last().pending)
+            assertNull(model.state.value!!.messages.last().time)
             backend.write.setException(IllegalStateException("fixture rejection"))
         }
         main {
             assertEquals(0L, model.state.value!!.sent)
             assertTrue(model.state.value!!.error)
+            assertTrue(model.state.value!!.messages.last().failed)
+            assertEquals("fixture", model.state.value!!.messages.last().text)
             backend.write = TaskCompletionSource()
             model.send("retry"); backend.write.setResult(null)
         }
         main {
             assertEquals(1L, model.state.value!!.sent)
-            backend.changed("-a", null); assertTrue(model.state.value!!.messages.isEmpty())
+            val id = backend.lastSendId!!
+            assertNull(model.state.value!!.sending)
+            assertTrue(model.state.value!!.messages.single { it.key == id }.pending)
+            assertFalse(model.state.value!!.messages.single { it.key == id }.confirmed)
+            backend.changed(id, null)
+            backend.changed("Accepted", id)
+            assertEquals("retry", model.state.value!!.messages.single { it.key == id }.text)
+            assertTrue(model.state.value!!.messages.single { it.key == id }.confirmed)
+            assertNull(model.state.value!!.messages.single { it.key == id }.time)
+            backend.changed(id, mapOf("sender" to "historical-token", "msg" to "retry", "time" to 456L))
+            assertEquals(1, model.state.value!!.messages.count { it.key == id })
+            assertFalse(model.state.value!!.messages.single { it.key == id }.pending)
+            assertEquals(456L, model.state.value!!.messages.single { it.key == id }.time)
+            backend.changed(id, null)
+            assertTrue(model.state.value!!.messages.none { it.key == id })
+            backend.changed("-a", null)
+            assertEquals(listOf("fixture"), model.state.value!!.messages.map { it.text })
+            backend.write = TaskCompletionSource()
+            backend.delivery = ChatDelivery.CONFIRMED
+            model.send("direct")
+            backend.write.setResult(null)
+        }
+        main {
+            val direct = model.state.value!!.messages.single { it.key == backend.lastSendId }
+            assertTrue(direct.confirmed)
+            assertFalse(direct.failed)
+            assertNull(direct.time)
             backend.failed(); assertFalse(model.state.value!!.ready)
             model.connect()
         }
@@ -454,6 +570,8 @@ class ChatIntegrationTest {
                 }
                 compose.onNodeWithTag("chat-draft").performTextReplacement("Pending fixture")
                 compose.onNodeWithTag("chat-send").performClick()
+                compose.onNodeWithTag("chat-message-${backend.lastSendId}").assertExists()
+                compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.chat_sending)).assertExists()
                 scenario.recreate()
                 compose.onNodeWithTag("chat-draft").assertTextContains("Pending fixture")
                 scenario.onActivity {
@@ -461,6 +579,7 @@ class ChatIntegrationTest {
                     assertEquals(1, backend.sends); assertEquals(1, backend.listens)
                 }
                 main { backend.write.setResult(null); backend.changed("SeenByAdmin", true) }
+                compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.chat_waiting_confirmation)).assertExists()
                 compose.onNodeWithTag("chat-draft").assert(SemanticsMatcher.expectValue(
                     androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
                 compose.onNodeWithTag("chat-seen").assertTextEquals(LocalHelper.onAttach(context).getString(R.string.msgSeen))

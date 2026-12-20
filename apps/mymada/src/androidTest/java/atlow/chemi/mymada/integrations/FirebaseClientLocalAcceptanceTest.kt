@@ -118,12 +118,12 @@ class FirebaseClientLocalAcceptanceTest {
                 changed = update
                 return { removals++ }
             }
-            override fun send(identity: String, name: String, text: String) = write.task.also {
+            override fun send(identity: String, id: String, name: String, text: String) = write.task.also {
                 assertEquals("historical:identity", identity)
                 assertEquals("Fixture Name", name)
                 assertEquals("Retry draft שלום", text)
                 sends++
-            }
+            }.onSuccessTask { com.google.android.gms.tasks.Tasks.forResult(ChatDelivery.QUEUED) }
             override fun name(identity: String, name: String) = error("Unexpected rename")
         }
         preferences.edit().putString("UserName", "Fixture Name").putBoolean("Mapp", false).commit()

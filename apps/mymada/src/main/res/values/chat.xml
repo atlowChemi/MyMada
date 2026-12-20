@@ -1,4 +1,8 @@
 <resources>
+    <string name="chat_sending">שולח…</string>
+    <string name="chat_waiting_confirmation">ממתין לאישור השרת…</string>
+    <string name="chat_sent">נשלח</string>
+    <string name="chat_send_failed">השליחה נכשלה</string>
     <string name="title_activity_contact">יצירת קשר</string>
     <string name="writeName">רשום את שמך</string>
     <string name="mailBT">כתוב הודעתך פה</string>

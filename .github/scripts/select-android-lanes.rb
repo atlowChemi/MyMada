@@ -76,6 +76,7 @@ SOURCE_HOSTS = {
   'contactChatActivity.kt' => %w[contactChatActivity],
   'integrations/ChatScreen.kt' => %w[contactChatActivity],
   'integrations/ChatModel.kt' => %w[contactChatActivity],
+  'integrations/ChatDelivery.kt' => %w[contactChatActivity],
   'integrations/AccessSync.kt' => %w[codeRequest],
   'codeRequest.kt' => %w[codeRequest],
   'settings/DetectionMenuActivity.kt' => %w[HomePage InfoActivityKt PrivacyActivity contactChatActivity codeRequest],
@@ -107,6 +108,7 @@ def domain(path)
     apps/mymada/src/main/java/atlow/chemi/mymada/helpers/MyFirebaseMessagingService.kt
     apps/mymada/src/main/java/atlow/chemi/mymada/integrations/ChatSync.kt
     apps/mymada/src/main/java/atlow/chemi/mymada/integrations/ChatContract.kt
+    apps/mymada/src/main/java/atlow/chemi/mymada/integrations/AccessRequestBackend.kt
     apps/mymada/src/main/java/atlow/chemi/mymada/sync/AppSync.kt
   ].include?(path)
   return 'back-icon' if %w[
@@ -577,20 +579,26 @@ def self_test(lanes)
     check.call(access_lanes.include?(lane), 'Access subscription changes must retain native offline/wire checks')
   end
   check.call((access_lanes - sync_lanes).empty?, 'Shared runtime must retain every access subscription consumer')
-  %w[Applicatio.kt helpers/MyFirebaseMessagingService.kt integrations/ChatSync.kt integrations/ChatContract.kt sync/AppSync.kt].each do |source|
+  %w[Applicatio.kt helpers/MyFirebaseMessagingService.kt integrations/ChatSync.kt integrations/ChatContract.kt integrations/AccessRequestBackend.kt sync/AppSync.kt].each do |source|
     chosen, = select_lanes(lanes, [main + source])
     check.call(chosen == lanes.reject { |lane| %w[admin ui-android].include?(lane['module']) },
       'Application/FCM identity preservation must exercise every volunteer process')
     check.call(select_lanes(lanes, [main + source, 'unknown.kt']).first == lanes,
       'Startup mappings must preserve unknown-path fallback')
   end
-  %w[integrations/ChatSync.kt integrations/ChatModel.kt integrations/ChatContract.kt integrations/ChatScreen.kt].each do |source|
+  %w[integrations/ChatSync.kt integrations/ChatModel.kt integrations/ChatContract.kt integrations/ChatScreen.kt integrations/ChatDelivery.kt].each do |source|
     chosen, = select_lanes(lanes, [main + source])
     HOST_LANES.fetch('contactChatActivity').each do |name|
       check.call(chosen.select { |lane| lane['case'] == name } == lanes.select { |lane| lane['case'] == name },
         "Chat adapter lost consumer #{name}")
     end
     check.call((chosen - sync_lanes).empty?, 'Shared Syncular runtime must cover every chat adapter consumer')
+  end
+  %w[values values-en values-iw].each do |locale|
+    chosen, = select_lanes(lanes, ["apps/mymada/src/main/res/#{locale}/chat.xml"])
+    HOST_LANES.fetch('contactChatActivity').each do |name|
+      check.call(chosen.any? { |lane| lane['case'] == name }, "Chat delivery labels lost consumer #{name}")
+    end
   end
   check.call(%w[integrations-platform home-and-integrations].all? { |name| sync_lanes.any? { |lane| lane['case'] == name } },
     'Native bridge must exercise its MyMada consumers')

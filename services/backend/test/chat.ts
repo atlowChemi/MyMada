@@ -246,6 +246,27 @@ export async function testChat(
   });
 
   await t.test(
+    'lost HTTP send response can retry through Syncular with the same command ID',
+    async () => {
+      const uid = 'chat-cross-transport';
+      await grant(uid, ['chat:view']);
+      const id = crypto.randomUUID();
+      const text = 'One message despite a lost acknowledgement';
+      assert.equal((await command(uid, { id, kind: 'send', text })).result, 'accepted');
+      await wire(uid, [push('chat_commands', { id, owner_id: uid, kind: 'send', text })]);
+      await drain();
+      assert.equal(
+        await DB.prepare('SELECT count(*) AS count FROM chat_messages WHERE id=?')
+          .bind(id)
+          .first<number>('count'),
+        1,
+      );
+      const receipts = rows(await pull(uid, { owner_id: uid }));
+      assert.ok(receipts.some((row) => row[0] === id && row[7] === 'accepted'));
+    },
+  );
+
+  await t.test(
     'chat identity, permissions, server authorship, validation and retry receipts',
     async () => {
       assert.equal((await mf.dispatchFetch('https://backend/api/chat/room')).status, 401);

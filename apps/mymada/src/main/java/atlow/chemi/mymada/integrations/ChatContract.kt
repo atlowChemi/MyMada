@@ -21,7 +21,8 @@ object ChatContract {
         return trimmed
     }
     data class Message(val key: String, val sender: String, val text: String, val time: Long?,
-                       val pending: Boolean = false, val localOrder: Long = 0)
+                       val pending: Boolean = false, val localOrder: Long = 0, val failed: Boolean = false,
+                       val confirmed: Boolean = false)
     fun identity(value: String?): String? = value?.takeIf {
         it.isNotBlank() && it != "empty" && it.toByteArray(Charsets.UTF_8).size <= 768 &&
             it.none { c -> c in ".#$[]/" || c.code < 32 || c.code == 127 }
