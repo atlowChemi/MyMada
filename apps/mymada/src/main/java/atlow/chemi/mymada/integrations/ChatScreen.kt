@@ -9,8 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.paint
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
@@ -38,9 +36,7 @@ fun ChatScreen(state: ChatModel.State, name: String, changeName: () -> Unit, sen
         if (state.messages.size > count) list.animateScrollToItem(state.messages.size)
         count = state.messages.size
     }
-    Column(Modifier.fillMaxSize().testTag("chat-content")
-        .paint(painterResource(R.drawable.ic_bgg), sizeToIntrinsics = false, contentScale = ContentScale.FillBounds)
-        .padding(8.dp)) {
+    Column(Modifier.fillMaxSize().testTag("chat-content").padding(8.dp)) {
         if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().testTag("chat-loading"))
         LazyColumn(state = list, modifier = Modifier.weight(1f).testTag("chat-messages"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item(key = "change-name") {
