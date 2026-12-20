@@ -240,8 +240,6 @@ internal fun dictionaryFields(context: android.content.Context) =
     android.widget.LinearLayout(context).apply {
         orientation = android.widget.LinearLayout.VERTICAL
         layoutDirection = android.view.View.LAYOUT_DIRECTION_LTR
-        val inset = (30 * resources.displayMetrics.density).toInt()
-        setPadding(inset, inset, inset, inset)
         for ((layoutId, editId, hint) in listOf(
             Triple(R.id.nameTil, R.id.wordName, R.string.wordName),
             Triple(R.id.definitionTil, R.id.wordDefinition, R.string.wordDefinition))) {

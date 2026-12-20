@@ -232,6 +232,7 @@ class DictionaryScreenTest {
         for (id in listOf(R.id.nameTil, R.id.definitionTil)) onView(withId(id)).inRoot(isDialog()).check { view, error ->
             if (error != null) throw error
             val edit = (view as com.google.android.material.textfield.TextInputLayout).editText!!
+            assertEquals("Field spans the dialog content width", (view.parent as android.view.View).width, view.width)
             if (android.os.Build.VERSION.SDK_INT >= 35) {
                 assertFalse("Native editor minimum metrics", edit.isLocalePreferredLineHeightForMinimumUsed)
                 if (edit.text.isEmpty() && view.resources.configuration.fontScale == 1f &&
