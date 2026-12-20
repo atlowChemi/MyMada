@@ -19,7 +19,6 @@
     <string name="dictionary_notification">New dictionary submission awaiting review</string>
     <string name="chats_waiting">Waiting response</string>
     <string name="chat_search">Search</string>
-    <string name="chat_clear">Clear</string>
     <string name="chat_query">Name or message</string>
     <string name="chat_delete">Delete history</string>
     <string name="chat_delete_warning">Delete all messages in this conversation for both sides? This cannot be undone. The conversation will remain open for new messages.</string>

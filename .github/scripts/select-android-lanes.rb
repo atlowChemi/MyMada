@@ -130,6 +130,13 @@ def domain(path)
   ].include?(path)
   return 'admin' if path.start_with?('apps/admin/')
   return 'dictionary' if path == 'apps/mymada/src/main/assets/dictionary-sync-schema.json'
+  return 'dictionary' if path == 'apps/mymada/src/main/res/menu/search_menu.xml'
+  return 'shared-search' if %w[
+    packages/ui-android/src/main/java/dev/mymada/ui/SearchTopBar.kt
+    packages/ui-android/src/main/res/drawable/ic_search_close.xml
+    packages/ui-android/src/main/res/values/strings.xml
+    packages/ui-android/src/main/res/values-en/strings.xml
+  ].include?(path)
   return 'home-ui' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
   return 'sync' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/ChatMessage.kt'
   return 'ui-tests' if path.start_with?('packages/ui-android/src/androidTest/')
@@ -197,6 +204,10 @@ def select_lanes(lanes, paths, full_reason: nil)
       cases = HOST_LANES.fetch('HomePage') + %w[shared-home-ui admin-home integrations-hebrew home-and-integrations navigation-and-compatibility]
       selected.concat(lanes.select { |lane| cases.include?(lane.fetch('case')) })
       consumers.concat(%w[HomePage lockPage admin shared-ui])
+    elsif domain(path) == 'shared-search'
+      cases = HOST_LANES.fetch('UtillitiesAndTools') + ['admin-home']
+      selected.concat(lanes.select { |lane| cases.include?(lane.fetch('case')) })
+      consumers.concat(%w[DictionaryAdmin AdminChatsScreen])
     elsif domain(path) == 'back-icon'
       # Compose Moked/ToolsWindow plus its native menus; admin owns its own Back callback.
       cases = %w[MokedPage UtillitiesAndTools SettingsPage].flat_map { |host| HOST_LANES.fetch(host) } + ['admin-home']
@@ -319,6 +330,14 @@ def self_test(lanes)
   check.call(select_lanes(lanes, ['packages/common-android/build.gradle']).first == lanes,
     'Common module configuration retains full fallback')
   shared_chat = select_lanes(lanes, ['packages/ui-android/src/main/java/dev/mymada/ui/ChatMessage.kt']).first
+  search_consumers = select_lanes(lanes, [main + 'UtillitiesAndTools.kt',
+    'apps/admin/src/main/java/atlow/mymadaadmin/AdminChatsScreen.kt']).first
+  %w[java/dev/mymada/ui/SearchTopBar.kt res/drawable/ic_search_close.xml res/values/strings.xml res/values-en/strings.xml].each do |file|
+    check.call(select_lanes(lanes, ["packages/ui-android/src/main/#{file}"]).first == search_consumers,
+      "Shared search must cover dictionary and admin chat: #{file}")
+  end
+  check.call(select_lanes(lanes, ['apps/mymada/src/main/res/menu/search_menu.xml']).first ==
+    select_lanes(lanes, [main + 'fragments/DictionaryAdmin.kt']).first, 'Search menu must cover dictionary')
   %w[apps/admin/src/main/java/atlow/mymadaadmin/AdminConversationScreen.kt apps/mymada/src/main/java/atlow/chemi/mymada/integrations/ChatScreen.kt].each do |path|
     check.call((select_lanes(lanes, [path]).first - shared_chat).empty?, "Shared message must cover #{path}")
   end
