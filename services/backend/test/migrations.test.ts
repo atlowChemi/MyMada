@@ -260,6 +260,20 @@ await test('Reylo baseline and generated migrations preserve D1 history and rows
     });
     try {
       assert.equal(checked.prepare('SELECT id FROM sync_probe').get()!.id, 'keep');
+      for (const [queryName, index] of [
+        ['chat-notifications/due', 'chat_notifications_due'],
+        ['delivery/due-notifications', 'activation_notifications_due'],
+        ['delivery/expire-invitations', 'invitation_email_expiry'],
+      ] as const) {
+        const sql = await readFile(join(root, 'src/queries', `${queryName}.sql`), 'utf8');
+        const plan = checked.prepare(`EXPLAIN QUERY PLAN ${sql}`).all();
+        assert.ok(
+          plan.some(
+            ({ detail }) => String(detail).startsWith('SEARCH ') && String(detail).includes(index),
+          ),
+          queryName,
+        );
+      }
       // Reylo only sees foreign-key checks exercised by the standalone queries.
       const keys = checked
         .prepare(

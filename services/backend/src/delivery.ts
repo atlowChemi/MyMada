@@ -1,6 +1,26 @@
 import { JWT } from 'google-auth-library';
 import { activationKeys, decrypt, emailMessage, encrypt } from './activation.ts';
 import type { ApiBindings } from './http.ts';
+import { batch } from 'reylo';
+import activationFailed from './queries/delivery/activation-failed.sql';
+import activationRecipient from './queries/delivery/activation-recipient.sql';
+import activationSent from './queries/delivery/activation-sent.sql';
+import claimActivation from './queries/delivery/claim-activation.sql';
+import claimInvitation from './queries/delivery/claim-invitation.sql';
+import claimNotification from './queries/delivery/claim-notification.sql';
+import dueActivations from './queries/delivery/due-activations.sql';
+import dueInvitations from './queries/delivery/due-invitations.sql';
+import dueNotifications from './queries/delivery/due-notifications.sql';
+import expireActivations from './queries/delivery/expire-activations.sql';
+import expireInvitations from './queries/delivery/expire-invitations.sql';
+import freezeActivation from './queries/delivery/freeze-activation.sql';
+import invitationFailed from './queries/delivery/invitation-failed.sql';
+import invitationRecipient from './queries/delivery/invitation-recipient.sql';
+import invitationSent from './queries/delivery/invitation-sent.sql';
+import notificationDevice from './queries/delivery/notification-device.sql';
+import queueNotifications from './queries/delivery/queue-notifications.sql';
+import saveNotification from './queries/delivery/save-notification.sql';
+import removeStaleToken from './queries/devices/remove-stale-token.sql';
 
 const retryWindow = 23 * 60 * 60 * 1000;
 const leaseTime = 60_000;
@@ -54,26 +74,19 @@ export async function deliverEmail(
     !(invitation ? env.ADMIN_INVITATION_LINK_URL : env.ACTIVATION_LINK_URL)
   )
     return;
-  const table = invitation ? 'invitation_emails' : 'activation_emails';
-  const owner = invitation ? 'admin_invitations' : 'access_requests';
-  const pending = invitation
-    ? 'accepted_at IS NULL AND revoked_at IS NULL'
-    : "status='approved' AND activated_at IS NULL";
+
   const now = Date.now();
   const lease = crypto.randomUUID();
-  const claimed = await env.DB.prepare(`UPDATE ${table} SET
-    lease_id=?, lease_until=?, attempts=attempts+1, first_attempt_at=coalesce(first_attempt_at,?)
-    WHERE request_id=? AND sent_at IS NULL AND next_attempt_at<=? AND lease_until<=?
-    AND (first_attempt_at IS NULL OR first_attempt_at>?)
-    AND EXISTS (SELECT 1 FROM ${owner} WHERE id=request_id AND ${pending}
-      AND expires_at>unixepoch('subsec')*1000)
-    RETURNING encrypted_payload,resend_count,attempts`)
-    .bind(lease, now + leaseTime, now, id, now, now, now - retryWindow)
-    .first<{ encrypted_payload: string; resend_count: number; attempts: number }>();
+  const claimed = await (invitation ? claimInvitation : claimActivation).run(env.DB, {
+    id,
+    lease,
+    now,
+    until: now + leaseTime,
+    cutoff: now - retryWindow,
+  });
   if (!claimed) return;
-  const row = await env.DB.prepare(`SELECT email,expires_at FROM ${owner} WHERE id=?`)
-    .bind(id)
-    .first<{ email: string; expires_at: number }>();
+  const row = await (invitation ? invitationRecipient : activationRecipient).run(env.DB, { id });
+  if (row?.expires_at == null) return;
   let error = 'delivery_failed';
   let next = now + backoff(claimed.attempts);
   try {
@@ -85,15 +98,16 @@ export async function deliverEmail(
       payload.message = emailMessage(
         env.ACTIVATION_LINK_URL!,
         id,
-        row!.email,
-        row!.expires_at,
+        row.email,
+        row.expires_at,
         payload.code,
         payload.token,
       );
-      await env.DB.prepare(`UPDATE activation_emails SET encrypted_payload=?
-        WHERE request_id=? AND lease_id=?`)
-        .bind(await encrypt(keys.aes, id, payload), id, lease)
-        .run();
+      await freezeActivation.run(env.DB, {
+        id,
+        lease,
+        payload: await encrypt(keys.aes, id, payload),
+      });
     }
     const response = await fetcher('https://api.resend.com/emails', {
       method: 'POST',
@@ -109,39 +123,25 @@ export async function deliverEmail(
     if (response.ok) {
       const accepted = (await response.json()) as { id?: unknown };
       if (typeof accepted.id !== 'string' || !accepted.id) throw new Error('Invalid acceptance');
-      await env.DB.batch([
-        env.DB.prepare(`UPDATE ${table} SET sent_at=?,provider_id=?,last_error=NULL,
-          lease_until=0 WHERE request_id=? AND lease_id=?`).bind(
-          Date.now(),
-          accepted.id,
-          id,
-          lease,
-        ),
-        ...(!invitation
-          ? [
-              env.DB.prepare(`INSERT INTO activation_notifications(request_id,installation_id)
-          SELECT ?,installation_id FROM user_devices WHERE user_uid=(
-            SELECT installation_uid FROM access_requests WHERE id=?)
-          AND EXISTS (SELECT 1 FROM activation_emails WHERE request_id=? AND lease_id=? AND sent_at IS NOT NULL)
-          ON CONFLICT DO NOTHING`).bind(id, id, id, lease),
-            ]
-          : []),
-      ]);
+      const sent = { id, lease, sent: Date.now(), provider: accepted.id };
+      if (invitation) await invitationSent.run(env.DB, sent);
+      else
+        await batch(env.DB, [
+          activationSent.bindParams(sent),
+          queueNotifications.bindParams({ id, lease }),
+        ]);
       return;
     }
     error = `resend_http_${response.status}`;
     // Provider response bodies may contain recipient addresses; never persist/log them.
     const delay = Number(response.headers.get('retry-after'));
     if (Number.isFinite(delay) && delay > 0) next = Math.max(next, now + delay * 1000);
-    if (response.status === 400 || response.status === 422) next = row!.expires_at;
+    if (response.status === 400 || response.status === 422) next = row.expires_at;
     await response.body?.cancel();
   } catch {
     // Includes ambiguous provider acceptance and database failures: same key, same bytes.
   }
-  await env.DB.prepare(`UPDATE ${table} SET lease_until=0,last_error=?,next_attempt_at=?
-    WHERE request_id=? AND lease_id=? AND sent_at IS NULL`)
-    .bind(error, next, id, lease)
-    .run();
+  await (invitation ? invitationFailed : activationFailed).run(env.DB, { id, lease, error, next });
 }
 
 export async function notifyActivation(
@@ -152,20 +152,15 @@ export async function notifyActivation(
 ) {
   const now = Date.now();
   const lease = crypto.randomUUID();
-  const job = await env.DB.prepare(`UPDATE activation_notifications SET
-    lease_id=?,lease_until=?,attempts=attempts+1
-    WHERE request_id=? AND installation_id=? AND completed_at IS NULL
-      AND attempts<10 AND next_attempt_at<=? AND lease_until<=?
-      AND EXISTS (SELECT 1 FROM activation_emails WHERE request_id=? AND sent_at IS NOT NULL)
-      AND EXISTS (SELECT 1 FROM access_requests WHERE id=? AND activated_at IS NULL AND expires_at>?)
-    RETURNING attempts`)
-    .bind(lease, now + leaseTime, id, installation, now, now, id, id, now)
-    .first<{ attempts: number }>();
+  const job = await claimNotification.run(env.DB, {
+    id,
+    installation,
+    lease,
+    now,
+    until: now + leaseTime,
+  });
   if (!job) return;
-  const device = await env.DB.prepare(`SELECT user_uid,fcm_token FROM user_devices
-    WHERE installation_id=? AND user_uid=(SELECT installation_uid FROM access_requests WHERE id=?)`)
-    .bind(installation, id)
-    .first<{ user_uid: string; fcm_token: string }>();
+  const device = await notificationDevice.run(env.DB, { installation, id });
   let completed = !device;
   let error: string | null = null;
   let outcome = device ? 'retryable_failure' : 'device_missing';
@@ -198,11 +193,12 @@ export async function notifyActivation(
       );
       if (response.status === 404 && unregistered) {
         // A concurrent rotation must not delete the replacement token.
-        const removed = await env.DB.prepare(`DELETE FROM user_devices
-          WHERE user_uid=? AND installation_id=? AND fcm_token=?`)
-          .bind(device.user_uid, installation, device.fcm_token)
-          .run();
-        outcome = removed.meta.changes === 1 ? 'unregistered_removed' : 'unregistered_preserved';
+        const removed = await removeStaleToken.run(env.DB, {
+          uid: device.user_uid,
+          installation,
+          token: device.fcm_token,
+        });
+        outcome = removed ? 'unregistered_removed' : 'unregistered_preserved';
         completed = true;
       }
       if (!completed) error = `fcm_http_${response.status}`;
@@ -210,20 +206,16 @@ export async function notifyActivation(
       error = 'notification_failed';
     }
   }
-  const saved =
-    await env.DB.prepare(`UPDATE activation_notifications SET completed_at=?,last_error=?,outcome=?,
-    lease_until=0,next_attempt_at=? WHERE request_id=? AND installation_id=? AND lease_id=?`)
-      .bind(
-        completed ? Date.now() : null,
-        error,
-        outcome,
-        now + backoff(job.attempts),
-        id,
-        installation,
-        lease,
-      )
-      .run();
-  if (saved.meta.changes === 1) {
+  const saved = await saveNotification.run(env.DB, {
+    id,
+    installation,
+    lease,
+    completed: completed ? Date.now() : null,
+    error,
+    outcome,
+    next: now + backoff(job.attempts),
+  });
+  if (saved) {
     // Allowlisted metadata only: never log provider bodies, tokens or activation material.
     console.info(
       JSON.stringify({
@@ -241,41 +233,17 @@ export async function notifyActivation(
 
 export async function deliverPending(env: ApiBindings) {
   const now = Date.now();
-  await env.DB.prepare(`UPDATE invitation_emails SET last_error='retry_window_elapsed'
-    WHERE sent_at IS NULL AND first_attempt_at<=? AND lease_until<=?`)
-    .bind(now - retryWindow, now)
-    .run();
-  const invitations = await env.DB.prepare(`SELECT e.request_id FROM invitation_emails e
-    JOIN admin_invitations i ON i.id=e.request_id WHERE e.sent_at IS NULL
-    AND e.next_attempt_at<=? AND e.lease_until<=?
-    AND (e.first_attempt_at IS NULL OR e.first_attempt_at>?)
-    AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>?
-    ORDER BY e.next_attempt_at,e.created_at LIMIT 10`)
-    .bind(now, now, now - retryWindow, now)
-    .all<{ request_id: string }>();
-  for (const row of invitations.results)
+  const window = { now, cutoff: now - retryWindow };
+  await expireInvitations.run(env.DB, window);
+  const invitations = await dueInvitations.run(env.DB, window);
+  for (const row of invitations)
     await deliverEmail(env, row.request_id, fetch, { invitation: true });
   // Resend retains idempotency keys for 24h. Never automatically resend an
   // ambiguous send outside that window; an explicit bounded resend gets a new key.
-  await env.DB.prepare(`UPDATE activation_emails SET last_error='retry_window_elapsed'
-    WHERE sent_at IS NULL AND first_attempt_at<=? AND lease_until<=?
-      AND last_error IS NOT 'retry_window_elapsed'`)
-    .bind(now - retryWindow, now)
-    .run();
-  const { results: emails } = await env.DB.prepare(`SELECT e.request_id FROM activation_emails e
-    JOIN access_requests r ON r.id=e.request_id WHERE e.sent_at IS NULL
-      AND e.next_attempt_at<=? AND e.lease_until<=?
-      AND (e.first_attempt_at IS NULL OR e.first_attempt_at>?)
-      AND r.activated_at IS NULL AND r.expires_at>? ORDER BY e.next_attempt_at,e.created_at LIMIT 10`)
-    .bind(now, now, now - retryWindow, now)
-    .all<{ request_id: string }>();
+  await expireActivations.run(env.DB, window);
+  const emails = await dueActivations.run(env.DB, window);
   // ponytail: bounded sequential batches; use a queue if ten jobs/minute becomes insufficient.
   for (const row of emails) await deliverEmail(env, row.request_id);
-  const { results: notifications } = await env.DB.prepare(`SELECT n.request_id,n.installation_id
-    FROM activation_notifications n JOIN access_requests r ON r.id=n.request_id
-    WHERE n.completed_at IS NULL AND n.attempts<10 AND n.next_attempt_at<=? AND n.lease_until<=?
-      AND r.activated_at IS NULL AND r.expires_at>? ORDER BY n.next_attempt_at LIMIT 10`)
-    .bind(now, now, now)
-    .all<{ request_id: string; installation_id: string }>();
+  const notifications = await dueNotifications.run(env.DB, { now });
   for (const row of notifications) await notifyActivation(env, row.request_id, row.installation_id);
 }

@@ -69,7 +69,7 @@ CREATE INDEX chat_messages_deleted ON chat_messages(deleted_at) WHERE deleted_at
 
 create index chat_messages_room_time ON chat_messages(room_id,sent_at,id);
 
-create index chat_notifications_due ON chat_notifications(next_attempt_at)
+CREATE INDEX chat_notifications_due ON chat_notifications(completed_at,next_attempt_at,lease_until)
 WHERE completed_at IS NULL AND attempts<10;
 
 create index chat_operations_rate ON chat_operations(actor_uid,created_at);
