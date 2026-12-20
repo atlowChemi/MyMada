@@ -1,6 +1,40 @@
 export default {
   meta: { name: 'mymada' },
   rules: {
+    'no-raw-d1': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: {
+          raw: 'Use a Reylo query from src/queries/<feature>/ with .run() or batch() instead of raw D1.',
+        },
+      },
+      create(context) {
+        function check(key, computed, receiver) {
+          const name =
+            !computed && key.type === 'Identifier'
+              ? key.name
+              : key.type === 'Literal'
+                ? key.value
+                : key.type === 'TemplateLiteral' && !key.expressions.length
+                  ? key.quasis[0].value.cooked
+                  : null;
+          if (name !== 'prepare' && name !== 'batch' && name !== 'exec') return;
+          if (name === 'exec' && receiver?.regex) return;
+          context.report({ node: key, messageId: 'raw' });
+        }
+        return {
+          MemberExpression(node) {
+            check(node.property, node.computed, node.object);
+          },
+          ObjectPattern(node) {
+            for (const property of node.properties) {
+              if (property.type === 'Property') check(property.key, property.computed);
+            }
+          },
+        };
+      },
+    },
     'no-positional-boolean-defaults': {
       meta: {
         type: 'suggestion',

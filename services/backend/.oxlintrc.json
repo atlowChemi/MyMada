@@ -9,5 +9,11 @@
     "typescript/no-misused-promises": "error",
     "typescript/await-thenable": "error"
   },
+  "overrides": [
+    {
+      "files": ["src/**/*.ts"],
+      "rules": { "mymada/no-raw-d1": "error" }
+    }
+  ],
   "ignorePatterns": [".cloudflare/**", "node_modules/**", "dist/**"]
 }

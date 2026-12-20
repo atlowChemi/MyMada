@@ -1,10 +1,56 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+
+const cli = join(dirname(fileURLToPath(import.meta.resolve('oxlint/package.json'))), 'bin/oxlint');
+
+await test('raw D1 lint applies only to application sources', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'mymada-d1-'));
+  try {
+    for (const path of ['src/admin', 'test', 'scripts']) {
+      await mkdir(join(directory, path), { recursive: true });
+    }
+    for (const path of ['.oxlintrc.json', 'scripts/lint-rules.mjs']) {
+      await copyFile(path, join(directory, path));
+    }
+    for (const path of ['src', 'src/admin', 'test', 'scripts']) {
+      await writeFile(
+        join(directory, path, 'fixture.ts'),
+        `
+        import { batch } from 'reylo';
+        db.prepare(sql);
+        env.DB['exec'](sql);
+        session?.batch(items);
+        const { prepare: make } = db;
+        export const run = () => make(sql);
+        /Bearer/.exec(header);
+        query.run(db, params);
+        batch(db, [query.bindParams(params)]);
+      `,
+      );
+    }
+    const result = spawnSync(process.execPath, [cli, '--format', 'json', '.'], {
+      cwd: directory,
+      encoding: 'utf8',
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    const { diagnostics } = JSON.parse(result.stdout) as {
+      diagnostics: { filename: string; code: string }[];
+    };
+    assert.equal(diagnostics.length, 8, result.stdout);
+    for (const entry of diagnostics) {
+      assert.match(entry.code, /no-raw-d1/);
+      assert.match(entry.filename, /^src\//);
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 await test('named boolean options lint enforcement', { concurrency: true }, async (t) => {
   const cases: Promise<void>[] = [];
@@ -42,10 +88,6 @@ export const settings = { enabled: false };
       try {
         const fixture = join(directory, 'fixture.ts');
         await writeFile(fixture, source);
-        const cli = join(
-          dirname(fileURLToPath(import.meta.resolve('oxlint/package.json'))),
-          'bin/oxlint',
-        );
         const result = spawnSync(
           process.execPath,
           [
