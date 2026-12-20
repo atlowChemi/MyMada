@@ -3,8 +3,11 @@ import { createHash } from 'node:crypto';
 import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import type { SQLInputValue } from 'node:sqlite';
 import { legacyIdentity } from '../src/chat.ts';
+import { planStatement } from './plan-statement.ts';
+import importRoom from '../src/queries/chat/import-room.sql';
+import importMessage from '../src/queries/chat/import-message.sql';
+import importReceipt from '../src/queries/chat/import-receipt.sql';
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 function record(value: unknown): Record<string, unknown> {
@@ -27,17 +30,14 @@ function optionalText(value: unknown) {
 
 /** Offline-only plan. Import receipts also protect against reimport after purge. */
 export function prepareChatIngestion(input: unknown, now = Date.now()) {
-  const statements: { sql: string; params: SQLInputValue[] }[] = [];
+  const statements: ReturnType<typeof planStatement>[] = [];
   let rooms = 0,
     messages = 0,
     missingTimes = 0;
-  const remember = (id: string, values: SQLInputValue[]) =>
-    statements.push({
-      sql: `INSERT INTO chat_import_records(id,source_hash) VALUES (?,?)
-      ON CONFLICT(id) DO UPDATE SET source_hash=excluded.source_hash
-      WHERE source_hash<>excluded.source_hash`,
-      params: [id, hash(JSON.stringify(values))],
-    });
+  const remember = (id: string, values: (string | number | null)[]) =>
+    statements.push(
+      planStatement(importReceipt.bindParams({ id, hash: hash(JSON.stringify(values)) })),
+    );
   for (const [identity, value] of Object.entries(record(input))) {
     legacyIdentity(identity);
     const source = record(value);
@@ -47,24 +47,14 @@ export function prepareChatIngestion(input: unknown, now = Date.now()) {
       source.SeenByAdmin == null || typeof source.SeenByAdmin === 'boolean',
       'Unknown legacy seen flag',
     );
-    const roomValues: SQLInputValue[] = [
-      roomId,
-      optionalText(source.Name),
-      now,
-      timestamp(source.LastSent),
-      source.SeenByAdmin == null ? null : source.SeenByAdmin ? 1 : 0,
-      legacyHash,
-    ];
-    statements.push({
-      sql: `INSERT INTO chat_rooms(id,name,created_at,last_sent_at,seen_by_admin,legacy_hash)
-        SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM chat_import_records WHERE id=?)`,
-      params: [...roomValues, roomId],
-    });
-    // Import wall clock is not historical evidence and must not invalidate a rerun.
-    remember(
-      roomId,
-      roomValues.filter((_, index) => index !== 2),
+    const name = optionalText(source.Name);
+    const lastSent = timestamp(source.LastSent);
+    const seen = source.SeenByAdmin == null ? null : source.SeenByAdmin ? 1 : 0;
+    statements.push(
+      planStatement(importRoom.bindParams({ id: roomId, name, now, lastSent, seen, legacyHash })),
     );
+    // Preserve the original receipt order; the import wall clock is not source data.
+    remember(roomId, [roomId, name, lastSent, seen, legacyHash]);
     rooms++;
     for (const [key, raw] of Object.entries(source)) {
       if (['Name', 'LastSent', 'SeenByAdmin'].includes(key)) continue;
@@ -90,13 +80,20 @@ export function prepareChatIngestion(input: unknown, now = Date.now()) {
       const kind = message.sender === identity ? 'installation' : 'admin';
       if (time === null) missingTimes++;
       const id = `legacy:${hash(JSON.stringify([identity, key]))}`;
-      const values: SQLInputValue[] = [id, roomId, message.msg, kind, time, message.sender, key];
-      statements.push({
-        sql: `INSERT INTO chat_messages(id,room_id,text,sender_kind,sent_at,legacy_sender,legacy_key)
-          SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM chat_import_records WHERE id=?)`,
-        params: [...values, id],
-      });
-      remember(id, values);
+      statements.push(
+        planStatement(
+          importMessage.bindParams({
+            id,
+            roomId,
+            text: message.msg,
+            kind,
+            time,
+            sender: message.sender,
+            key,
+          }),
+        ),
+      );
+      remember(id, [id, roomId, message.msg, kind, time, message.sender, key]);
       messages++;
     }
   }

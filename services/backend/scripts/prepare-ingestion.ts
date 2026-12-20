@@ -2,13 +2,17 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { isAbsolute, relative, resolve } from 'node:path';
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 import { permissions, type Permission } from '../src/access.ts';
 import { migrationFiles } from './migrations.ts';
+import { planStatement } from './plan-statement.ts';
+import importAdmin from '../src/queries/users/import-admin.sql';
+import importGrant from '../src/queries/permissions/import-grant.sql';
+import importRejected from '../src/queries/requests/import-rejected.sql';
 
 type RecordMap = Record<string, Record<string, unknown>>;
-type Statement = { sql: string; params: SQLInputValue[] };
+type Statement = ReturnType<typeof planStatement>;
 
 function records(input: unknown): RecordMap {
   assert.ok(input && typeof input === 'object' && !Array.isArray(input), 'Expected keyed records');
@@ -121,32 +125,16 @@ export function prepareIngestion(
   for (const admin of admins) {
     // Bootstrap never overwrites an existing profile; preflight/reconciliation
     // must reject conflicting destination data before production execution.
-    adminStatements.push({
-      sql: 'INSERT INTO users(firebase_uid,name,email) VALUES (?,?,?) ON CONFLICT(firebase_uid) DO NOTHING',
-      params: [admin.uid, admin.name, admin.email],
-    });
+    adminStatements.push(planStatement(importAdmin.bindParams(admin)));
     for (const permission of [...selectedScopes].sort(
       (a, b) => Number(!a.endsWith(':view')) - Number(!b.endsWith(':view')),
     )) {
-      adminStatements.push({
-        sql: `INSERT INTO user_permissions(user_uid,permission)
-          SELECT ?,? WHERE EXISTS (SELECT 1 FROM users WHERE firebase_uid=? AND name=? AND email=?)
-          ON CONFLICT(user_uid,permission) DO NOTHING`,
-        params: [admin.uid, permission, admin.uid, admin.name, admin.email],
-      });
+      adminStatements.push(planStatement(importGrant.bindParams({ ...admin, permission })));
     }
   }
-  const codeStatements: Statement[] = legacy.map((row) => ({
-    sql: `INSERT INTO access_requests
-      (id,name,email,reason,status,created_at,legacy_key,legacy_record,imported_at)
-      VALUES (?,?,?,?,'rejected',?,?,?,?)
-      ON CONFLICT(legacy_key) DO UPDATE SET legacy_record=excluded.legacy_record
-      WHERE access_requests.id IS NOT excluded.id
-        OR access_requests.name IS NOT excluded.name OR access_requests.email IS NOT excluded.email
-        OR access_requests.reason IS NOT excluded.reason OR access_requests.created_at IS NOT excluded.created_at
-        OR access_requests.legacy_record IS NOT excluded.legacy_record`,
-    params: [row.id, row.name, row.email, row.reason, row.createdAt, row.key, row.original, now],
-  }));
+  const codeStatements = legacy.map((row) =>
+    planStatement(importRejected.bindParams({ ...row, now })),
+  );
   return { admins, legacy, adminStatements, codeStatements, selectedScopes };
 }
 
