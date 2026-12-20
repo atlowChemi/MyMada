@@ -101,6 +101,9 @@ create index access_requests_queue ON access_requests(status, created_at);
 
 create index activation_email_due ON activation_emails(sent_at,next_attempt_at);
 
+CREATE INDEX activation_notifications_due ON activation_notifications(completed_at,next_attempt_at,lease_until)
+WHERE completed_at IS NULL AND attempts<10;
+
 CREATE TRIGGER access_requests_initial_state
 BEFORE INSERT ON access_requests
 WHEN NEW.legacy_key IS NULL AND NEW.status <> 'pending'
