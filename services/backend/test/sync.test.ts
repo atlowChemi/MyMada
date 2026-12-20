@@ -15,6 +15,7 @@ import {
 } from '@syncular/core';
 import { compileSchema, D1ServerStorage } from '@syncular/server';
 import { schema } from '../src/schema.ts';
+import { scheduledSync, schemaReady } from '../src/sync-maintenance.ts';
 import { testAccessApi } from './access.ts';
 import { testInvitations } from './invitations.ts';
 import { testUsers } from './users.ts';
@@ -169,6 +170,48 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     const compiled = compileSchema(schema);
     assert.equal((await storage.migrateSchema(compiled, { maxStatements: 1000 })).complete, true);
     assert.equal((await storage.migrateSchema(compiled)).complete, true);
+    await t.test('warm schema readiness uses one fenced batch without catalog scans', async () => {
+      let reads = 0;
+      const statements: string[] = [];
+      const warm = new D1ServerStorage({
+        prepare(sql: string) {
+          statements.push(sql);
+          return db.prepare(sql);
+        },
+        async batch<T>(queries: D1PreparedStatement[]) {
+          const results = await db.batch<T>(queries);
+          for (const result of results) reads += result.meta.rows_read;
+          return results;
+        },
+      } as D1Database);
+      assert.ok(await schemaReady({ storage: warm, schema }));
+      assert.ok(statements.some((sql) => sql.includes('sqlite_master')));
+      statements.length = 0;
+      reads = 0;
+      assert.ok(await schemaReady({ storage: warm, schema }));
+      assert.equal(statements.length, 1);
+      assert.match(statements[0]!, /sync_schema_migration/);
+      assert.ok(reads <= 5, `warm schema check read ${reads} rows`);
+    });
+    await t.test(
+      'idle minutes skip sync hosts, pending work and missed wakes recover',
+      async () => {
+        const idle = { access: false, chat: false, dictionary: false };
+        assert.deepEqual(await scheduledSync(db, 60_000), idle);
+        await db
+          .prepare(
+            "INSERT INTO dictionary_sync_outbox(table_name,row_id) VALUES ('dictionary_terms','budget-test')",
+          )
+          .run();
+        assert.deepEqual(await scheduledSync(db, 120_000), { ...idle, dictionary: true });
+        await db.prepare("DELETE FROM dictionary_sync_outbox WHERE row_id='budget-test'").run();
+        assert.deepEqual(await scheduledSync(db, 300_000), {
+          access: true,
+          chat: true,
+          dictionary: true,
+        });
+      },
+    );
     await storage.touchPartition('synthetic-v1', 0, 'test-epoch');
     const token = (
       sub: string,

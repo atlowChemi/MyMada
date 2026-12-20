@@ -1,6 +1,4 @@
 import {
-  compileSchema,
-  D1ServerStorage,
   ReactionRunner,
   seedMutations,
   SeedMutationError,
@@ -11,6 +9,7 @@ import {
   type SyncServerConfig,
 } from '@syncular/server';
 import { text, uuid } from './http.ts';
+import { schemaReady } from './sync-maintenance.ts';
 import { submitRequest } from './requests.ts';
 import ensureUser from './queries/users/ensure-user.sql';
 import outbox from './queries/requests/outbox.sql';
@@ -22,7 +21,6 @@ export const accessPartition = 'access-v1';
 // Access submissions, request history changes and newly granted admin request scopes.
 export function wakesAccessSync(path: string) {
   return (
-    path.startsWith('/access/') ||
     path === '/api/requests' ||
     /^\/api\/requests\/[^/]+\/redeem$/.test(path) ||
     /^\/api\/admin\/codes\/[^/]+\/review$/.test(path) ||
@@ -106,12 +104,8 @@ export const accessReactions: ReactionPlanner = ({ partition, operations }) =>
 
 /** D1 triggers durably capture HTTP/admin/redemption changes in the same transaction. */
 export async function drainAccessSync(env: { DB: D1Database }, config: SyncServerConfig) {
-  const { storage, schema } = config;
-  if (
-    storage instanceof D1ServerStorage &&
-    !(await storage.migrateSchema(compileSchema(schema))).complete
-  )
-    return;
+  const { storage } = config;
+  if (!(await schemaReady(config))) return;
   // Only this server-local configuration may publish authority rows or submission receipts.
   const internal = {
     ...config,

@@ -1,6 +1,4 @@
 import {
-  compileSchema,
-  D1ServerStorage,
   ReactionRunner,
   seedMutations,
   registerRemoteCommand,
@@ -18,6 +16,7 @@ import type { RowValue } from '@syncular/core';
 import { HTTPException } from 'hono/http-exception';
 import { applyChatCommand, chatCommand, purgeChat, type ChatCommand } from './chat.ts';
 import outbox from './queries/chat/outbox.sql';
+import { schemaReady } from './sync-maintenance.ts';
 import projectRoom from './queries/chat/project-room.sql';
 import projectMessage from './queries/chat/project-message.sql';
 import ackEvent from './queries/chat/ack-event.sql';
@@ -149,12 +148,8 @@ const publishChatRow = registerRemoteCommand(
 );
 
 export async function drainChatSync(env: { DB: D1Database }, config: SyncServerConfig) {
-  const { storage, schema } = config;
-  if (
-    storage instanceof D1ServerStorage &&
-    !(await storage.migrateSchema(compileSchema(schema))).complete
-  )
-    return;
+  const { storage } = config;
+  if (!(await schemaReady(config))) return;
   // In-process commands do not perform the wire handshake that seeds used to do.
   await storage.touchPartition(chatPartition, Date.now(), crypto.randomUUID());
   const internal: SyncServerConfig = {
