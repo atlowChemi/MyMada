@@ -88,7 +88,6 @@ jobs:
       ADMIN_INVITATION_LINK_URL: ${{ vars.ADMIN_INVITATION_LINK_URL || format('{0}/admin-invite', vars.BACKEND_URL) }}
       ADMIN_APP_SHA256_CERT_FINGERPRINTS: ${{ vars.ADMIN_APP_SHA256_CERT_FINGERPRINTS }}
       ACTIVATION_KEY: ${{ secrets.ACTIVATION_KEY }}
-      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -108,7 +107,7 @@ jobs:
           node --input-type=module <<'JS'
           for (const name of ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN',
             'FIREBASE_PROJECT_ID', 'BACKEND_D1_ID', 'BACKEND_URL', 'FIREBASE_SERVICE_ACCOUNT',
-            'ACTIVATION_KEY', 'RESEND_API_KEY', 'ADMIN_INVITATION_LINK_URL']) {
+            'ACTIVATION_KEY', 'ADMIN_INVITATION_LINK_URL']) {
             if (!process.env[name]) throw new Error(`Missing production setting: ${name}`);
           }
           if (Buffer.from(process.env.ACTIVATION_KEY, 'base64').length !== 32) {
@@ -141,11 +140,19 @@ jobs:
             JSON.stringify({
               FIREBASE_SERVICE_ACCOUNT: process.env.FIREBASE_SERVICE_ACCOUNT,
               ACTIVATION_KEY: process.env.ACTIVATION_KEY,
-              RESEND_API_KEY: process.env.RESEND_API_KEY,
             }),
             { mode: 0o600 });
           JS
           pnpm --filter @mymada/backend deploy:production --secrets-file "$RUNNER_TEMP/backend-secrets.json"
+      - name: Remove the legacy backend Resend binding if retained by Cloudflare
+        run: |
+          set -euo pipefail
+          url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/mymada-backend-production/secrets"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          names=$(curl -fsS -H "$auth" "$url" | jq -er 'select(.success) | [.result[].name] | join("\n")')
+          if grep -Fxq RESEND_API_KEY <<< "$names"; then
+            curl -fsS -X DELETE -H "$auth" "$url/RESEND_API_KEY" | jq -e '.success == true'
+          fi
       - name: Verify production requires authentication
         run: |
           node --input-type=module <<'JS'

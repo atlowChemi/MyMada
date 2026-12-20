@@ -16,7 +16,7 @@ import { profile } from './profile.ts';
 import { devices } from './devices.ts';
 import { dispatch } from './dispatch.ts';
 import { activation } from './activation.ts';
-import { deliverPending } from './delivery.ts';
+import { publishPending, publishChat } from './notifications.ts';
 import type { ApiBindings } from './http.ts';
 import { chat } from './chat.ts';
 import { dictionary } from './dictionary.ts';
@@ -27,7 +27,6 @@ import {
   dictionaryReactions,
   drainDictionarySync,
 } from './dictionary-sync.ts';
-import { deliverChatNotifications } from './chat-delivery.ts';
 import { scheduledSync } from './sync-maintenance.ts';
 import { chatPartition, chatValidators, chatReactions, drainChatSync } from './chat-sync.ts';
 import { adminRequestPartition, publishAdminRequestRevision } from './admin/request-sync.ts';
@@ -223,7 +222,7 @@ const wakeChatSync = async (env: Env) => {
     env.COORDINATOR.idFromName(adminChatPartition),
   ).fetch('https://coordinator/_internal/admin-chat-drain');
   if (!adminResult.ok) throw new Error('Admin chat sync maintenance failed');
-  await deliverChatNotifications(env);
+  await publishChat(env);
 };
 const adminRequestSync = syncHandler(adminRequestPartition);
 const adminChatSync = syncHandler(adminChatPartition);
@@ -345,11 +344,11 @@ export default {
     return response;
   },
   scheduled: async (event: ScheduledController, env: Env, ctx: ExecutionContext) => {
-    ctx.waitUntil(deliverPending(env));
+    ctx.waitUntil(publishPending(env));
     const work = await scheduledSync(env.DB, event.scheduledTime);
     if (work.access) ctx.waitUntil(wakeAccessSync(env));
     if (work.chat) ctx.waitUntil(wakeChatSync(env));
-    else ctx.waitUntil(deliverChatNotifications(env));
+    else ctx.waitUntil(publishChat(env));
     if (work.dictionary) ctx.waitUntil(wakeDictionarySync(env));
   },
 };

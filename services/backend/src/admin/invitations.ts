@@ -62,8 +62,7 @@ const requestId = (value: unknown) => {
 };
 
 async function credentials(env: ApiBindings, id: string, email: string, expires: number) {
-  if (!env.RESEND_API_KEY || !env.ADMIN_INVITATION_LINK_URL)
-    fail(503, 'invitations_not_configured');
+  if (!env.ADMIN_INVITATION_LINK_URL) fail(503, 'invitations_not_configured');
   const keys = await activationKeys(env.ACTIVATION_KEY);
   const link = new URL(env.ADMIN_INVITATION_LINK_URL);
   if (

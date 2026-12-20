@@ -1,16 +1,13 @@
 import { reviewDevices } from '@mymada/db/delivery';
-import type { ApiBindings } from './http.ts';
-
-export type ReviewBindings = Pick<ApiBindings, 'DB' | 'NOTIFICATIONS'>;
+import type { NotificationBindings } from './notifications.ts';
 
 // Publish before acknowledging the sync outbox row. The consumer checks the
 // owner, grant and pending status again before resolving a token.
 export async function publishReview(
-  { DB, NOTIFICATIONS }: ReviewBindings,
+  { DB, NOTIFICATIONS }: NotificationBindings,
   event: 'activation_request' | 'dictionary_submission',
   id: string,
 ) {
-  if (!NOTIFICATIONS) return true;
   try {
     let after = '';
     for (;;) {

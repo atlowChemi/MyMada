@@ -27,7 +27,8 @@ await test('deployment environments use supplied settings and separate resources
       assert.equal(result.worker.env.DB.id, settings.BACKEND_D1_ID);
       assert.equal(result.worker.env.FIREBASE_PROJECT_ID.value, settings.FIREBASE_PROJECT_ID);
       assert.deepEqual(result.worker.env.ACTIVATION_KEY, { type: 'secret' });
-      assert.deepEqual(result.worker.env.RESEND_API_KEY, { type: 'secret' });
+      assert.equal('RESEND_API_KEY' in result.worker.env, false);
+      assert.equal(result.worker.env.NOTIFICATIONS.name, `mymada-notifications-${mode}`);
       assert.equal(result.worker.env.ACTIVATION_LINK_URL.value, `${settings.BACKEND_URL}/activate`);
       assert.deepEqual(result.worker.triggers, [{ type: 'scheduled', schedule: '* * * * *' }]);
       assert.equal(result.worker.env.SEGMENTS.name, `mymada-backend-${mode}-segments`);

@@ -8,11 +8,10 @@ import { authenticate, type AuthConfig } from './auth.ts';
 
 export interface ApiBindings extends AuthConfig {
   DB: D1Database;
-  NOTIFICATIONS?: Pick<Queue<Notification>, 'sendBatch'>;
+  NOTIFICATIONS: Pick<Queue<Notification>, 'sendBatch'>;
   DISPATCH_CONFIG?: R2Bucket;
   // 32 random bytes, base64 encoded. Required for approvals; never returned.
   ACTIVATION_KEY?: string;
-  RESEND_API_KEY?: string;
   ACTIVATION_LINK_URL?: string;
   ADMIN_INVITATION_LINK_URL?: string;
   ADMIN_APP_SHA256_CERT_FINGERPRINTS?: string;

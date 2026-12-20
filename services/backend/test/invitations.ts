@@ -2,15 +2,13 @@ import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import type { Miniflare } from 'miniflare';
 import { activationKeys, decrypt } from '@mymada/common/activation';
-import { deliverEmail } from '../src/delivery.ts';
 import { invitationEmail } from '../src/admin/invitations.ts';
-import type { ApiBindings } from '../src/http.ts';
 
 export async function testInvitations(
   t: TestContext,
   mf: Miniflare,
   token: (uid: string, time?: number, overrides?: Record<string, unknown>) => Promise<string>,
-  accounts: { disabled: Set<string>; revoked: Map<string, number>; serviceAccount: string },
+  accounts: { disabled: Set<string>; revoked: Map<string, number> },
 ) {
   const db = await mf.getD1Database('DB');
   const manager = 'invite-manager';
@@ -28,15 +26,7 @@ export async function testInvitations(
       db.prepare('INSERT INTO user_permissions(user_uid,permission) VALUES (?,?)').bind(manager, g),
     ),
   ]);
-  const env: ApiBindings = {
-    DB: db,
-    FIREBASE_PROJECT_ID: 'test-project',
-    FIREBASE_SERVICE_ACCOUNT: accounts.serviceAccount,
-    ACTIVATION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))),
-    RESEND_API_KEY: 'test-resend',
-    ADMIN_INVITATION_LINK_URL: 'https://backend/admin-invite',
-  };
-  const keys = await activationKeys(env.ACTIVATION_KEY);
+  const keys = await activationKeys(btoa(String.fromCharCode(...new Uint8Array(32).fill(7))));
   const call = async (
     uid: string | null,
     suffix = '',
@@ -414,56 +404,29 @@ export async function testInvitations(
       }
     },
   );
-  await t.test(
-    'resend rotates secrets once, provider retry freezes bytes and explicit resend changes idempotency key',
-    async () => {
-      const row = await create();
-      const deliveries: { key: string; body: string }[] = [];
-      const fetcher: typeof fetch = async (_url, init) => {
-        deliveries.push({
-          key: new Headers(init?.headers).get('idempotency-key')!,
-          body: init?.body as string,
-        });
-        return Response.json({ error: 'not logged' }, { status: 503 });
-      };
-      await deliverEmail(env, row.id, fetcher, { invitation: true });
-      await db
-        .prepare('UPDATE invitation_emails SET next_attempt_at=0 WHERE request_id=?')
-        .bind(row.id)
-        .run();
-      await deliverEmail(env, row.id, fetcher, { invitation: true });
-      assert.deepEqual(deliveries[0], deliveries[1]);
-      const op = { id: crypto.randomUUID() };
-      assert.equal((await call(manager, `/${row.id}/resend`, op)).status, 409);
-      await db
-        .prepare('UPDATE invitation_emails SET queued_at=0 WHERE request_id=?')
-        .bind(row.id)
-        .run();
-      assert.equal((await call(manager, `/${row.id}/resend`, op)).status, 202);
-      const next = await secret(row.id);
-      assert.notEqual(next.token, row.token);
-      assert.equal((await call(manager, `/${row.id}/resend`, op)).status, 202);
-      assert.equal((await secret(row.id)).token, next.token);
-      assert.equal(
-        (await call(row.recipient, `/${row.id}/accept`, { token: row.token })).status,
-        409,
-      );
-      await deliverEmail(env, row.id, fetcher, { invitation: true });
-      assert.notEqual(deliveries[0]!.key, deliveries[2]!.key);
-      assert.notEqual(deliveries[0]!.body, deliveries[2]!.body);
-      assert.equal((await call(manager, `/${row.id}/revoke`, {})).status, 200);
-      await db
-        .prepare('UPDATE invitation_emails SET next_attempt_at=0 WHERE request_id=?')
-        .bind(row.id)
-        .run();
-      await deliverEmail(env, row.id, fetcher, { invitation: true });
-      assert.equal(deliveries.length, 3);
-      assert.equal(
-        (await call(row.recipient, `/${row.id}/accept`, { token: next.token })).status,
-        409,
-      );
-    },
-  );
+  await t.test('resend rotates secrets once and revocation prevents acceptance', async () => {
+    const row = await create();
+    const op = { id: crypto.randomUUID() };
+    assert.equal((await call(manager, `/${row.id}/resend`, op)).status, 409);
+    await db
+      .prepare('UPDATE invitation_emails SET queued_at=0 WHERE request_id=?')
+      .bind(row.id)
+      .run();
+    assert.equal((await call(manager, `/${row.id}/resend`, op)).status, 202);
+    const next = await secret(row.id);
+    assert.notEqual(next.token, row.token);
+    assert.equal((await call(manager, `/${row.id}/resend`, op)).status, 202);
+    assert.equal((await secret(row.id)).token, next.token);
+    assert.equal(
+      (await call(row.recipient, `/${row.id}/accept`, { token: row.token })).status,
+      409,
+    );
+    assert.equal((await call(manager, `/${row.id}/revoke`, {})).status, 200);
+    assert.equal(
+      (await call(row.recipient, `/${row.id}/accept`, { token: next.token })).status,
+      409,
+    );
+  });
   await t.test('audit failure rolls back acceptance and all grants', async () => {
     const row = await create();
     await db

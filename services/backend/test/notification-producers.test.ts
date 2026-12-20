@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Miniflare } from 'miniflare';
 import { migrationStatements } from '@mymada/db/migrations';
-import { publishReview, type ReviewBindings } from '../src/review-notifications.ts';
+import { publishReview } from '../src/review-notifications.ts';
 import { due } from '@mymada/db/chat-notifications';
 import {
   dueActivations,
@@ -11,9 +11,7 @@ import {
   expireActivations,
   expireInvitations,
 } from '@mymada/db/delivery';
-import { deliverPending } from '../src/delivery.ts';
-import { deliverChatNotifications } from '../src/chat-delivery.ts';
-import type { ApiBindings } from '../src/http.ts';
+import { publishPending, publishChat, type NotificationBindings } from '../src/notifications.ts';
 
 await test('review fanout pages only current Admin installations with the matching grant', async (t) => {
   const mf = new Miniflare({
@@ -55,7 +53,7 @@ await test('review fanout pages only current Admin installations with the matchi
       SELECT 'codes',printf('%036d',i),'token-'||i,1,'admin' FROM ids`),
   ]);
   const batches: unknown[][] = [];
-  const env: ReviewBindings = {
+  const env: NotificationBindings = {
     DB,
     NOTIFICATIONS: {
       async sendBatch(messages) {
@@ -118,10 +116,8 @@ await test('failed publishes leave claims to the consumer and retry only record 
   t.mock.method(dueNotifications, 'run', async () => [row]);
   t.mock.method(due, 'run', async () => [{ ...row, message_id: 'message' }]);
   const batches: unknown[] = [];
-  const env: ApiBindings = {
+  const env: NotificationBindings = {
     DB: {} as D1Database,
-    FIREBASE_PROJECT_ID: 'demo',
-    FIREBASE_SERVICE_ACCOUNT: '',
     NOTIFICATIONS: {
       async sendBatch(messages) {
         batches.push(Array.from(messages));
@@ -130,9 +126,9 @@ await test('failed publishes leave claims to the consumer and retry only record 
       },
     },
   };
-  await assert.rejects(deliverPending(env), /Queue unavailable/);
-  await deliverPending(env);
-  await deliverChatNotifications(env, async () => assert.fail('Unexpected direct delivery'));
+  await assert.rejects(publishPending(env), /Queue unavailable/);
+  await publishPending(env);
+  await publishChat(env);
   const scheduled = [
     { body: { type: 'email', event: 'invitation', invitationId: 'invite' } },
     { body: { type: 'email', event: 'activation', requestId: 'request' } },

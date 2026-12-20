@@ -21,7 +21,7 @@ pnpm prepare-db
 pnpm exec cf deploy --mode "$mode" --secrets-file "$SECRETS_FILE"
 ```
 
-Keep producers disconnected until deployment and delivery are verified.
+Deploy the consumer before the backend producer for each environment.
 Queue failures retry independently, then move to the dead-letter queue after
 three retries. Dead letters expire under queue retention.
 

@@ -29,13 +29,9 @@ export default defineConfig(({ mode }) => {
         issues: { enabled: true },
       },
       env: {
-        ...(environment === 'staging' && env.ENABLE_NOTIFICATION_QUEUE === 'true'
-          ? {
-              NOTIFICATIONS: bindings.queue<Notification>({
-                name: `mymada-notifications-${environment}`,
-              }),
-            }
-          : {}),
+        NOTIFICATIONS: bindings.queue<Notification>({
+          name: `mymada-notifications-${environment}`,
+        }),
         DB: bindings.d1({
           name: `${name}-sync`,
           ...(!local ? { id: env.BACKEND_D1_ID } : {}),
@@ -46,7 +42,6 @@ export default defineConfig(({ mode }) => {
         FIREBASE_PROJECT_ID: bindings.text(projectId),
         FIREBASE_SERVICE_ACCOUNT: bindings.secret(),
         ...(env.ACTIVATION_KEY ? { ACTIVATION_KEY: bindings.secret() } : {}),
-        ...(env.RESEND_API_KEY ? { RESEND_API_KEY: bindings.secret() } : {}),
         ACTIVATION_LINK_URL: bindings.text(
           env.ACTIVATION_LINK_URL || `${env.BACKEND_URL || 'https://activation.invalid'}/activate`,
         ),
