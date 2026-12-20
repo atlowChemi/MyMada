@@ -59,7 +59,9 @@ HOST_LANES = {
     sound-settings home-and-integrations document-policy-fixtures platform-alone platform-after-metronome],
   'MokedPage' => %w[integrations-hebrew home-and-integrations navigation-and-compatibility call-regressions],
   'contactChatActivity' => %w[integrations-legacy-input integrations-platform integrations-hebrew navigation-and-compatibility home-and-integrations chat-theme-alone],
-  'codeRequest' => %w[integrations-platform integrations-hebrew home-and-integrations navigation-and-compatibility]
+  'codeRequest' => %w[integrations-platform integrations-hebrew home-and-integrations navigation-and-compatibility],
+  'codeC' => %w[integrations-platform integrations-hebrew home-and-integrations navigation-and-compatibility],
+  'lockPage' => %w[integrations-platform integrations-hebrew home-and-integrations navigation-and-compatibility]
 }.freeze
 SOURCE_HOSTS = {
   'HomePage.kt' => %w[HomePage],
@@ -79,10 +81,11 @@ SOURCE_HOSTS = {
   'integrations/ChatDelivery.kt' => %w[contactChatActivity],
   'integrations/AccessSync.kt' => %w[codeRequest],
   'codeRequest.kt' => %w[codeRequest],
+  'ui/ActivityContent.kt' => %w[contactChatActivity codeRequest codeC lockPage],
   'settings/DetectionMenuActivity.kt' => %w[HomePage InfoActivityKt PrivacyActivity contactChatActivity codeRequest],
   'privacy/PrivacyDetectionActivity.kt' => %w[PrivacyActivity],
   # Include the native-menu observers and shared actions introduced by #224/#225.
-  'settings/DetectionStateEffect.kt' => HOST_LANES.keys,
+  'settings/DetectionStateEffect.kt' => HOST_LANES.keys - %w[codeC lockPage],
   'ui/ScreenToolbar.kt' => %w[HomePage InfoActivityKt PrivacyActivity UtillitiesAndTools SettingsPage MokedPage]
 }.freeze
 HELPER_TESTS = {
@@ -274,6 +277,12 @@ def self_test(lanes)
     check.call(!owners.empty? && (owners - scores).empty?, "Score consumer lost: #{test}")
   end
   check.call(select_lanes(lanes, [main + 'tools/UnknownControls.kt']).first == lanes, 'Unknown shared controls must retain full fallback')
+  activity_hosts = %w[contactChatActivity codeRequest codeC lockPage]
+  check.call(SOURCE_HOSTS.fetch('ui/ActivityContent.kt') == activity_hosts &&
+    select_lanes(lanes, [main + 'ui/ActivityContent.kt']).first ==
+      lanes.select { |lane| (lane['api'] == 37 && BASELINE.include?(lane['case'])) ||
+        activity_hosts.any? { |host| HOST_LANES.fetch(host).include?(lane['case']) } },
+    'Shared activity background must cover chat, activation, request and volunteer screens')
   %w[integrations/ChatScreen.kt].each do |path|
     chosen, why = select_lanes(lanes, [main + path])
     check.call(chosen == select_lanes(lanes, [main + 'contactChatActivity.kt']).first &&
@@ -483,6 +492,8 @@ def self_test(lanes)
     'Missing helper owners must retain full fallback')
 
   # Keep the verified mapping honest as callers and instrumentation evolve.
+  check.call(Dir.glob("#{main}**/*.kt").select { |file| File.read(file).match?(/^\s*activityContent\b/) }
+    .map { |file| File.basename(file, '.kt') }.sort == activity_hosts.sort, 'Unmapped activityContent caller')
   HOST_LANES.each do |host, cases|
     Dir.glob("#{android_test}**/*Test.kt").each do |file|
       next unless File.read(file).match?(/\b#{Regexp.escape(host)}\b/)

@@ -14,14 +14,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import atlow.chemi.mymada.R
 
 @Composable
 internal fun VolunteerScreen(officialApp: () -> Unit, enterCode: () -> Unit, requestCode: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
-        AndroidView(factory = { android.view.View(it).apply { setBackgroundResource(R.drawable.ic_bgg) } },
-            modifier = Modifier.fillMaxSize())
         dev.mymada.ui.HomeBackdrop(primaryColor = colorResource(R.color.ColorPrimary),
             startColor = androidx.compose.ui.graphics.Color(0xff1f425f))
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 22.dp, bottom = 16.dp),

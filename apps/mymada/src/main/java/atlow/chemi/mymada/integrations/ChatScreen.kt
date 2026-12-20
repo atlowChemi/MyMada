@@ -36,7 +36,7 @@ fun ChatScreen(state: ChatModel.State, name: String, changeName: () -> Unit, sen
         if (state.messages.size > count) list.animateScrollToItem(state.messages.size)
         count = state.messages.size
     }
-    Column(Modifier.fillMaxSize().padding(8.dp)) {
+    Column(Modifier.fillMaxSize().testTag("chat-content").padding(8.dp)) {
         if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().testTag("chat-loading"))
         LazyColumn(state = list, modifier = Modifier.weight(1f).testTag("chat-messages"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item(key = "change-name") {
