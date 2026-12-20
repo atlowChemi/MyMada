@@ -1,5 +1,26 @@
+import { batch } from 'reylo';
 import { authenticatedRoutes, fail, object, text, uuid } from './http.ts';
-import { hasGrant, requireGrant } from './access.ts';
+import { requireGrant } from './access.ts';
+import ensureUser from './queries/users/ensure-user.sql';
+import receipt from './queries/chat/receipt.sql';
+import startOperation from './queries/chat/start-operation.sql';
+import openRoom from './queries/chat/open-room.sql';
+import send from './queries/chat/send.sql';
+import updateActivity from './queries/chat/update-activity.sql';
+import rename from './queries/chat/rename.sql';
+import markSeen from './queries/chat/mark-seen.sql';
+import deleteMessages from './queries/chat/delete-messages.sql';
+import claim from './queries/chat/claim.sql';
+import mergeRoom from './queries/chat/merge-room.sql';
+import moveMessages from './queries/chat/move-messages.sql';
+import retireRoom from './queries/chat/retire-room.sql';
+import completeOperation from './queries/chat/complete-operation.sql';
+import purgeNotifications from './queries/chat/purge-notifications.sql';
+import purgeMessages from './queries/chat/purge-messages.sql';
+import getOwnRoom from './queries/chat/own-room.sql';
+import listRooms from './queries/chat/list-rooms.sql';
+import visibleRoom from './queries/chat/visible-room.sql';
+import messages from './queries/chat/messages.sql';
 
 export type ChatCommand = {
   id: string;
@@ -65,7 +86,7 @@ export async function applyChatCommand(db: D1Database, uid: string, input: unkno
   const hash = await chatHash(JSON.stringify(command));
   const { id, kind } = command;
   const room = command.room_id ?? ownRoom(uid);
-  const legacyHash = command.legacy_id ? await chatHash(command.legacy_id) : null;
+  const legacy = command.legacy_id ? await chatHash(command.legacy_id) : null;
   const permission =
     kind === 'reply'
       ? 'chat:reply'
@@ -75,140 +96,66 @@ export async function applyChatCommand(db: D1Database, uid: string, input: unkno
           ? 'chat:view_all'
           : 'chat:view';
   const now = Date.now();
-  await db
-    .prepare('INSERT INTO users(firebase_uid) VALUES (?) ON CONFLICT DO NOTHING')
-    .bind(uid)
-    .run();
-  const previous = await db
-    .prepare('SELECT actor_uid,input_hash,result FROM chat_operations WHERE id=?')
-    .bind(id)
-    .first<{ actor_uid: string; input_hash: string; result: string }>();
-  if (previous) {
-    if (previous.actor_uid !== uid || previous.input_hash !== hash) fail(409, 'operation_conflict');
-    return { id, result: previous.result, room_id: room };
-  }
-  const live = `EXISTS (SELECT 1 FROM chat_operations WHERE id=? AND actor_uid=? AND input_hash=? AND result='pending')`;
-  const statements = [
-    db
-      .prepare(`INSERT INTO chat_operations(id,actor_uid,input_hash,result,created_at)
-      VALUES (?,?,?,CASE
-        WHEN NOT ${hasGrant} THEN 'forbidden'
-        WHEN (SELECT count(*) FROM chat_operations WHERE actor_uid=? AND created_at>?)>=30 THEN 'rate_limited'
-        WHEN ? IN ('reply','delete','seen') AND NOT EXISTS (SELECT 1 FROM chat_rooms WHERE id=? AND claimed_at IS NULL) THEN 'room_not_found'
-        WHEN ?='claim' AND (EXISTS (SELECT 1 FROM chat_claims WHERE owner_uid=? OR legacy_hash=?)
-          OR NOT EXISTS (SELECT 1 FROM chat_rooms WHERE legacy_hash=? AND claimed_at IS NULL AND owner_uid IS NULL)) THEN 'claim_unavailable'
-        ELSE 'pending' END,?) ON CONFLICT DO NOTHING`)
-      .bind(
-        id,
-        uid,
-        hash,
-        uid,
-        permission,
-        uid,
-        now - 60_000,
-        kind,
-        room,
-        kind,
-        uid,
-        legacyHash,
-        legacyHash,
-        now,
-      ),
+  await ensureUser.run(db, { uid });
+  const readReceipt = async () => {
+    const row = await receipt.run(db, { id });
+    if (!row) return null;
+    if (row.actor_uid !== uid || row.input_hash !== hash) fail(409, 'operation_conflict');
+    return { id, result: row.result, room_id: room };
+  };
+  const previous = await readReceipt();
+  if (previous) return previous;
+  const identity = { id, uid, hash };
+  const statements: Parameters<typeof batch>[1][number][] = [
+    startOperation.bindParams({
+      ...identity,
+      permission,
+      cutoff: now - 60_000,
+      kind,
+      room,
+      legacy,
+      now,
+    }),
   ];
-  if (['open', 'send', 'name', 'claim'].includes(kind)) {
-    statements.push(
-      db
-        .prepare(`INSERT INTO chat_rooms(id,owner_uid,created_at)
-      SELECT ?,?,? WHERE ${live} ON CONFLICT DO NOTHING`)
-        .bind(ownRoom(uid), uid, now, id, uid, hash),
-    );
-  }
+  if (['open', 'send', 'name', 'claim'].includes(kind))
+    statements.push(openRoom.bindParams({ ...identity, room, now }));
   if (kind === 'send' || kind === 'reply') {
     statements.push(
-      db
-        .prepare(`INSERT INTO chat_messages(id,room_id,text,sender_kind,sender_uid,sent_at)
-        SELECT ?,?,?,?,?,? WHERE ${live} ON CONFLICT DO NOTHING`)
-        .bind(
-          id,
-          room,
-          command.text,
-          kind === 'send' ? 'installation' : 'admin',
-          uid,
-          now,
-          id,
-          uid,
-          hash,
-        ),
-      db
-        .prepare(`UPDATE chat_rooms SET last_sent_at=?,seen_by_admin=? WHERE id=? AND ${live}`)
-        .bind(now, kind === 'reply' ? 1 : 0, room, id, uid, hash),
+      send.bindParams({
+        ...identity,
+        room,
+        text: command.text!,
+        sender: kind === 'send' ? 'installation' : 'admin',
+        now,
+      }),
+      updateActivity.bindParams({ ...identity, room, now, seen: kind === 'reply' ? 1 : 0 }),
     );
   }
   if (kind === 'name')
+    statements.push(rename.bindParams({ ...identity, room, name: command.name }));
+  if (kind === 'seen') statements.push(markSeen.bindParams({ ...identity, room }));
+  if (kind === 'delete') statements.push(deleteMessages.bindParams({ ...identity, room, now }));
+  if (kind === 'claim') {
+    const source = { ...identity, legacy: legacy! };
     statements.push(
-      db
-        .prepare(`UPDATE chat_rooms SET name=? WHERE id=? AND ${live}`)
-        .bind(command.name, room, id, uid, hash),
+      claim.bindParams({ ...source, now }),
+      mergeRoom.bindParams({ ...source, room }),
+      moveMessages.bindParams({ ...source, room }),
+      retireRoom.bindParams({ ...source, now }),
     );
-  if (kind === 'seen')
-    statements.push(
-      db
-        .prepare(`UPDATE chat_rooms SET seen_by_admin=1 WHERE id=? AND ${live}`)
-        .bind(room, id, uid, hash),
-    );
-  if (kind === 'delete')
-    statements.push(
-      db
-        .prepare(
-          `UPDATE chat_messages SET deleted_at=?,deleted_by=? WHERE room_id=? AND deleted_at IS NULL AND ${live}`,
-        )
-        .bind(now, uid, room, id, uid, hash),
-    );
-  if (kind === 'claim')
-    statements.push(
-      db
-        .prepare(
-          `INSERT INTO chat_claims(owner_uid,legacy_hash,claimed_at) SELECT ?,?,? WHERE ${live}`,
-        )
-        .bind(uid, legacyHash, now, id, uid, hash),
-      db
-        .prepare(`UPDATE chat_rooms SET name=coalesce(name,(SELECT name FROM chat_rooms WHERE legacy_hash=?)),
-       last_sent_at=nullif(max(coalesce(last_sent_at,-1),coalesce((SELECT last_sent_at FROM chat_rooms WHERE legacy_hash=?),-1)),-1),
-      seen_by_admin=coalesce(seen_by_admin,(SELECT seen_by_admin FROM chat_rooms WHERE legacy_hash=?))
-      WHERE id=? AND ${live}`)
-        .bind(legacyHash, legacyHash, legacyHash, room, id, uid, hash),
-      db
-        .prepare(
-          `UPDATE chat_messages SET room_id=? WHERE room_id=(SELECT id FROM chat_rooms WHERE legacy_hash=?) AND ${live}`,
-        )
-        .bind(room, legacyHash, id, uid, hash),
-      db
-        .prepare(`UPDATE chat_rooms SET claimed_at=? WHERE legacy_hash=? AND ${live}`)
-        .bind(now, legacyHash, id, uid, hash),
-    );
-  statements.push(
-    db
-      .prepare(`UPDATE chat_operations SET result='accepted' WHERE id=? AND ${live}`)
-      .bind(id, id, uid, hash),
-  );
-  await db.batch(statements);
-  const receipt = await db
-    .prepare('SELECT actor_uid,input_hash,result FROM chat_operations WHERE id=?')
-    .bind(id)
-    .first<{ actor_uid: string; input_hash: string; result: string }>();
-  if (receipt!.actor_uid !== uid || receipt!.input_hash !== hash) fail(409, 'operation_conflict');
-  return { id, result: receipt!.result, room_id: room };
+  }
+  statements.push(completeOperation.bindParams(identity));
+  await batch(db, statements);
+  return (await readReceipt())!;
 }
 
 export async function purgeChat(db: D1Database) {
   // Outbox DELETE events are committed with physical removal. Projection publishing
   // always reads current authority, never an older queued message snapshot.
-  await db.batch([
-    db
-      .prepare(`DELETE FROM chat_notifications WHERE message_id IN (
-      SELECT id FROM chat_messages WHERE deleted_at<=?)`)
-      .bind(Date.now() - 30 * 86400_000),
-    db.prepare('DELETE FROM chat_messages WHERE deleted_at<=?').bind(Date.now() - 30 * 86400_000),
+  const cutoff = Date.now() - 30 * 86400_000;
+  await batch(db, [
+    purgeNotifications.bindParams({ cutoff }),
+    purgeMessages.bindParams({ cutoff }),
   ]);
 }
 
@@ -217,21 +164,15 @@ chat.post('/commands', async (c) =>
   c.json(await applyChatCommand(c.env.DB, c.get('uid'), await c.req.json())),
 );
 chat.get('/room', async (c) => {
-  await requireGrant(c.env.DB, c.get('uid'), 'chat:view');
-  return c.json(
-    await c.env.DB.prepare(`SELECT id,name,created_at,last_sent_at,seen_by_admin
-    FROM chat_rooms WHERE owner_uid=? AND ${hasGrant}`)
-      .bind(c.get('uid'), c.get('uid'), 'chat:view')
-      .first(),
-  );
+  const uid = c.get('uid');
+  await requireGrant(c.env.DB, uid, 'chat:view');
+  return c.json(await getOwnRoom.run(c.env.DB, { uid }));
 });
 chat.get('/rooms', async (c) => {
-  await requireGrant(c.env.DB, c.get('uid'), 'chat:view_all');
+  const uid = c.get('uid');
+  await requireGrant(c.env.DB, uid, 'chat:view_all');
   const after = c.req.query('after') ?? '';
-  const { results } = await c.env.DB.prepare(`SELECT id,name,created_at,last_sent_at,seen_by_admin
-    FROM chat_rooms WHERE id>? AND claimed_at IS NULL AND ${hasGrant} ORDER BY id LIMIT 51`)
-    .bind(after, c.get('uid'), 'chat:view_all')
-    .all<{ id: string }>();
+  const results = await listRooms.run(c.env.DB, { uid, after });
   return c.json({
     rooms: results.slice(0, 50),
     next: results.length > 50 ? results[49]!.id : null,
@@ -249,22 +190,9 @@ chat.get('/rooms/:id/messages', async (c) => {
     time = Number(cursor.sent_at);
     id = text(cursor.id, 200);
   }
-  const visible = `EXISTS (SELECT 1 FROM chat_rooms WHERE id=? AND claimed_at IS NULL
-    AND ((${hasGrant} AND owner_uid=?) OR ${hasGrant}))`;
-  const bindings = [room, c.get('uid'), 'chat:view', c.get('uid'), c.get('uid'), 'chat:view_all'];
-  if (
-    !(await c.env.DB.prepare(`SELECT 1 WHERE ${visible}`)
-      .bind(...bindings)
-      .first())
-  )
-    fail(403, 'forbidden');
-  const { results } =
-    await c.env.DB.prepare(`SELECT id,room_id,text,sender_kind,sender_uid,sent_at,legacy_sender
-    FROM chat_messages WHERE room_id=? AND deleted_at IS NULL
-    AND (coalesce(sent_at,-1),id)>(?,?) AND ${visible}
-    ORDER BY coalesce(sent_at,-1),id LIMIT 51`)
-      .bind(room, time, id, ...bindings)
-      .all<{ id: string; sent_at: number | null }>();
+  const uid = c.get('uid');
+  if (!(await visibleRoom.run(c.env.DB, { room, uid }))) fail(403, 'forbidden');
+  const results = await messages.run(c.env.DB, { room, uid, time, after: id });
   const last = results[49];
   return c.json({
     messages: results.slice(0, 50),
