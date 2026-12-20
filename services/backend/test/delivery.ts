@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import type { Miniflare } from 'miniflare';
-import { activationKeys, credentials, decrypt, encrypt } from '@mymada/delivery/activation';
-import { deliverEmail, notifyActivation } from '@mymada/delivery';
+import { credentials } from '../src/activation.ts';
+import { activationKeys, decrypt, encrypt } from '@mymada/common/activation';
+import { deliverEmail, notifyActivation } from '../src/delivery.ts';
 import type { ApiBindings } from '../src/http.ts';
 
 export async function testDelivery(

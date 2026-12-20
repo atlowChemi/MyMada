@@ -7,10 +7,39 @@ import {
   recordResend,
   getResend,
 } from '@mymada/db/activation';
-import { authenticatedRoutes, fail, object, text, uuid } from './http.ts';
-import { activationKeys, codeVerifier, linkVerifier } from '@mymada/delivery/activation';
+import { authenticatedRoutes, fail, object, text, uuid, type ApiBindings } from './http.ts';
+import {
+  activationKeys,
+  codeVerifier,
+  linkVerifier,
+  encrypt,
+  emailMessage,
+} from '@mymada/common/activation';
 import { batch } from 'reylo';
 import { publicRequest } from './requests.ts';
+
+export async function credentials(env: ApiBindings, id: string, email: string, expires: number) {
+  if (!env.RESEND_API_KEY || !env.ACTIVATION_LINK_URL) fail(503, 'activation_not_configured');
+  const keys = await activationKeys(env.ACTIVATION_KEY);
+  const random = new Uint32Array(1);
+  do {
+    crypto.getRandomValues(random);
+  } while (random[0]! >= 4_294_960_000);
+  const code = String(random[0]! % 10_000).padStart(4, '0');
+  const token = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replaceAll('=', '');
+  return {
+    codeVerifier: await codeVerifier(keys.hmac, id, code),
+    linkVerifier: await linkVerifier(token),
+    payload: await encrypt(keys.aes, id, {
+      code,
+      token,
+      message: emailMessage(env.ACTIVATION_LINK_URL, id, email, expires, code, token),
+    }),
+  };
+}
 
 export const activation = authenticatedRoutes();
 

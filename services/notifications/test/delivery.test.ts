@@ -3,8 +3,8 @@ import { generateKeyPairSync } from 'node:crypto';
 import { test } from 'node:test';
 import { Miniflare } from 'miniflare';
 import { migrationStatements } from '@mymada/db/migrations';
-import { credentials } from '@mymada/delivery/activation';
-import type { Notification } from '@mymada/delivery/types';
+import { activationKeys, encrypt } from '@mymada/common/activation';
+import type { Notification } from '@mymada/notification-types';
 import { consume } from '../src/consume.ts';
 
 await test('mixed delivery isolates retries and rechecks current recipients', async (t) => {
@@ -41,12 +41,17 @@ await test('mixed delivery isolates retries and rechecks current recipients', as
     }),
   };
   const installationId = crypto.randomUUID();
+  const phone = crypto.randomUUID();
   const requestId = crypto.randomUUID();
   const issued = Date.now();
   const expires = issued + 259200000;
-  const secret = await credentials(env, requestId, 'test@example.invalid', expires);
+  const { aes } = await activationKeys(env.ACTIVATION_KEY);
+  const payload = await encrypt(aes, requestId, { code: '1234', token: 'test-token' });
   await DB.batch([
     DB.prepare("INSERT INTO users(firebase_uid) VALUES ('admin'),('owner')"),
+    DB.prepare(
+      "INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at,app) VALUES ('owner',?,'owner-token',1,'mymada')",
+    ).bind(phone),
     DB.prepare(
       "INSERT INTO user_permissions VALUES ('admin','codes:view'),('admin','dictionary:view')",
     ),
@@ -62,7 +67,7 @@ await test('mixed delivery isolates retries and rechecks current recipients', as
     ).bind(issued, expires, requestId),
     DB.prepare(
       'INSERT INTO activation_emails(request_id,encrypted_payload,created_at,queued_at) VALUES (?,?,1,1)',
-    ).bind(requestId, secret.payload),
+    ).bind(requestId, payload),
     DB.prepare(`INSERT INTO dictionary_suggestions(id,owner_id,name,definition,version,updated_at)
       VALUES ('suggestion','owner','Private','Private','v1',1)`),
   ]);
@@ -77,7 +82,7 @@ await test('mixed delivery isolates retries and rechecks current recipients', as
     }
     const { token, data } = JSON.parse(init?.body as string).message;
     sends.push({ token, data });
-    return data.event === 'admin_activation'
+    return data.event === 'admin_activation' || data.event === 'activation_email_sent'
       ? Response.json({}, { status: 503 })
       : Response.json({ name: 'ok' });
   };
@@ -120,4 +125,20 @@ await test('mixed delivery isolates retries and rechecks current recipients', as
     ['ack', 'ack', 'ack'],
   );
   assert.equal(sends.length, 3);
+  const approved = {
+    type: 'fcm',
+    event: 'activation_approved',
+    installationId: phone,
+    requestId,
+  } as const;
+  assert.deepEqual(await run(approved, approved), ['ack', 'ack']);
+  assert.equal(sends.length, 4);
+  assert.deepEqual(
+    await DB.prepare(
+      'SELECT attempts,last_error,completed_at FROM activation_notifications WHERE request_id=? AND installation_id=?',
+    )
+      .bind(requestId, phone)
+      .first(),
+    { attempts: 1, last_error: 'fcm_http_503', completed_at: null },
+  );
 });

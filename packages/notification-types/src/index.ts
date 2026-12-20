@@ -1,13 +1,3 @@
-export interface DeliveryBindings {
-  DB: D1Database;
-  FIREBASE_PROJECT_ID: string;
-  FIREBASE_SERVICE_ACCOUNT: string;
-  ACTIVATION_KEY?: string;
-  RESEND_API_KEY?: string;
-  ACTIVATION_LINK_URL?: string;
-  ADMIN_INVITATION_LINK_URL?: string;
-}
-
 export type Email =
   | { type: 'email'; event: 'activation'; requestId: string }
   | { type: 'email'; event: 'invitation'; invitationId: string };

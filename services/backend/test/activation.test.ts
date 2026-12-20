@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { Miniflare } from 'miniflare';
-import { emailMessage } from '@mymada/delivery/activation';
+import { emailMessage } from '@mymada/common/activation';
 
 await test('email expiry separates language labels and isolates the timestamp after Hebrew', () => {
   const message = JSON.parse(

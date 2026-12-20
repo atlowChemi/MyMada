@@ -1,4 +1,5 @@
-import type { DeliveryBindings, Notification } from '@mymada/delivery/types';
+import type { DeliveryBindings } from './bindings.ts';
+import type { Notification } from '@mymada/notification-types';
 import { consume } from './consume.ts';
 
 export default {

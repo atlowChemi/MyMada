@@ -1,6 +1,7 @@
 packages:
   - packages/db
-  - packages/delivery
+  - packages/common
+  - packages/notification-types
   - services/backend
   - services/notifications
 allowBuilds:

@@ -1,5 +1,6 @@
-import type { DeliveryBindings, Email } from '@mymada/delivery/types';
-import { deliverEmail } from '@mymada/delivery';
+import type { DeliveryBindings } from './bindings.ts';
+import type { Email } from '@mymada/notification-types';
+import { deliverEmail } from './resend.ts';
 import { reference } from './reference.ts';
 
 export async function email(env: DeliveryBindings, job: Email, request: typeof fetch) {
@@ -12,6 +13,7 @@ export async function email(env: DeliveryBindings, job: Email, request: typeof f
     throw new Error('Email unavailable');
   if (job.event === 'invitation')
     return deliverEmail(env, reference(job.invitationId), request, { invitation });
-  if (job.event === 'activation') return deliverEmail(env, reference(job.requestId), request);
+  if (job.event === 'activation')
+    return deliverEmail(env, reference(job.requestId), request, { invitation });
   throw new Error('Unknown email');
 }

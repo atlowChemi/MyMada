@@ -4,7 +4,7 @@ import { authenticatedRoutes, fail, object, text } from '../http.ts';
 import { batch } from 'reylo';
 import { requireGrant } from '../access.ts';
 import { publicRequest } from '../requests.ts';
-import { credentials } from '@mymada/delivery/activation';
+import { credentials } from '../activation.ts';
 
 const ttl = 72 * 60 * 60 * 1000;
 const filters = ['all', 'pending', 'approved', 'rejected', 'expired', 'activated'];

@@ -5,7 +5,7 @@ on:
     paths:
       - 'services/backend/**'
       - 'packages/db/**'
-      - 'packages/delivery/**'
+      - 'packages/common/**'
       - '.oxfmtrc.json'
       - '.oxlintrc.json'
       - 'scripts/lint-rules.mjs'

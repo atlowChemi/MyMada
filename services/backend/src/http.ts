@@ -2,12 +2,17 @@ import { ensureUser, activeUser } from '@mymada/db/users';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
-import { ActivationConfigurationError } from '@mymada/delivery/activation';
-import type { DeliveryBindings } from '@mymada/delivery/types';
+import { ActivationConfigurationError } from '@mymada/common/activation';
 import { authenticate, type AuthConfig } from './auth.ts';
 
-export interface ApiBindings extends AuthConfig, DeliveryBindings {
+export interface ApiBindings extends AuthConfig {
+  DB: D1Database;
   DISPATCH_CONFIG?: R2Bucket;
+  // 32 random bytes, base64 encoded. Required for approvals; never returned.
+  ACTIVATION_KEY?: string;
+  RESEND_API_KEY?: string;
+  ACTIVATION_LINK_URL?: string;
+  ADMIN_INVITATION_LINK_URL?: string;
   ADMIN_APP_SHA256_CERT_FINGERPRINTS?: string;
 }
 export type ApiEnv = {

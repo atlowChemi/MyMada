@@ -19,8 +19,9 @@
   its durable instructions change, not to narrate the implementation.
 - Do not add Python tooling to this repository. Prefer Android/Kotlin tests and
   standard Android SDK/NDK tools. Do not introduce new Java application code.
-- Keep Workers independent. Share delivery code via `@mymada/delivery` and typed
-  queries via `@mymada/db/<feature>` (`packages/db/src/queries/<feature>/*.sql`).
+- Keep Workers independent. Use `@mymada/notification-types` for queue contracts,
+  `@mymada/common` for domain logic and `@mymada/db/<feature>` for typed queries
+  (`packages/db/src/queries/<feature>/*.sql`). Providers belong in `services/notifications`.
   Use Reylo `.run()` or `batch()` with `.bindParams()` for atomic D1 operations.
 - Avoid positional boolean mode flags. Prefer named options where supported:
   TypeScript `{ multiline = false }: { multiline?: boolean } = {}` and calls

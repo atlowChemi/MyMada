@@ -20,8 +20,8 @@ import {
 } from '@mymada/db/delivery';
 import { removeStaleToken } from '@mymada/db/devices';
 import { JWT } from 'google-auth-library';
-import { activationKeys, decrypt, emailMessage, encrypt } from './activation.ts';
-import type { DeliveryBindings } from './types.ts';
+import { activationKeys, decrypt, emailMessage, encrypt } from '@mymada/common/activation';
+import type { ApiBindings } from './http.ts';
 import { batch } from 'reylo';
 
 const retryWindow = 23 * 60 * 60 * 1000;
@@ -29,7 +29,7 @@ const leaseTime = 60_000;
 const backoff = (attempt: number) => Math.min(60 * 60_000, 60_000 * 2 ** Math.min(attempt, 6));
 
 export async function sendFcmHint(
-  env: DeliveryBindings,
+  env: ApiBindings,
   deviceToken: string,
   data: Record<string, string>,
   fetcher: typeof fetch = fetch,
@@ -65,7 +65,7 @@ export async function sendFcmHint(
 }
 
 export async function deliverEmail(
-  env: DeliveryBindings,
+  env: ApiBindings,
   id: string,
   fetcher: typeof fetch = fetch,
   { invitation = false }: { invitation?: boolean } = {},
@@ -147,7 +147,7 @@ export async function deliverEmail(
 }
 
 export async function notifyActivation(
-  env: DeliveryBindings,
+  env: ApiBindings,
   id: string,
   installation: string,
   fetcher: typeof fetch = fetch,
@@ -233,7 +233,7 @@ export async function notifyActivation(
   }
 }
 
-export async function deliverPending(env: DeliveryBindings) {
+export async function deliverPending(env: ApiBindings) {
   const now = Date.now();
   const window = { now, cutoff: now - retryWindow };
   await expireInvitations.run(env.DB, window);

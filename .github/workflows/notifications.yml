@@ -4,7 +4,8 @@ on:
     paths:
       - 'services/notifications/**'
       - 'packages/db/**'
-      - 'packages/delivery/**'
+      - 'packages/common/**'
+      - 'packages/notification-types/**'
       - '.oxfmtrc.json'
       - '.oxlintrc.json'
       - 'scripts/lint-rules.mjs'

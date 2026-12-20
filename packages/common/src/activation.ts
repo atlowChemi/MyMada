@@ -1,4 +1,3 @@
-import type { DeliveryBindings } from './types.ts';
 export class ActivationConfigurationError extends Error {
   readonly status = 503;
 }
@@ -102,33 +101,4 @@ Open the link above on the same installation that submitted the request, or ente
 Expires: ${expiry}
 If you did not request this, ignore this email.`,
   });
-}
-
-export async function credentials(
-  env: Pick<DeliveryBindings, 'RESEND_API_KEY' | 'ACTIVATION_LINK_URL' | 'ACTIVATION_KEY'>,
-  id: string,
-  email: string,
-  expires: number,
-) {
-  if (!env.RESEND_API_KEY || !env.ACTIVATION_LINK_URL)
-    throw new ActivationConfigurationError('activation_not_configured');
-  const keys = await activationKeys(env.ACTIVATION_KEY);
-  const random = new Uint32Array(1);
-  do {
-    crypto.getRandomValues(random);
-  } while (random[0]! >= 4_294_960_000);
-  const code = String(random[0]! % 10_000).padStart(4, '0');
-  const token = base64(crypto.getRandomValues(new Uint8Array(32)))
-    .replaceAll('+', '-')
-    .replaceAll('/', '_')
-    .replaceAll('=', '');
-  return {
-    codeVerifier: await codeVerifier(keys.hmac, id, code),
-    linkVerifier: await linkVerifier(token),
-    payload: await encrypt(keys.aes, id, {
-      code,
-      token,
-      message: emailMessage(env.ACTIVATION_LINK_URL, id, email, expires, code, token),
-    }),
-  };
 }

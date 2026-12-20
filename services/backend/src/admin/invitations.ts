@@ -27,7 +27,7 @@ import { batch } from 'reylo';
 import { authenticatedRoutes, fail, object, text, uuid, type ApiBindings } from '../http.ts';
 import { requireGrant, validatePermissions, type Permission } from '../access.ts';
 import { adminPermissions } from './session.ts';
-import { activationKeys, encrypt, linkVerifier } from '@mymada/delivery/activation';
+import { activationKeys, encrypt, linkVerifier } from '@mymada/common/activation';
 import { firebaseAuth } from '../auth.ts';
 
 const lifetime = 72 * 60 * 60_000;

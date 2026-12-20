@@ -11,7 +11,7 @@
   },
   "overrides": [
     {
-      "files": ["services/**/*.ts", "packages/{db,delivery}/**/*.ts"],
+      "files": ["services/**/*.ts", "packages/{db,common,notification-types}/**/*.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",

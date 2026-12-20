@@ -19,7 +19,7 @@ import { chatPartition } from '../src/chat-sync.ts';
 import { adminChatPartition } from '../src/admin/chat-sync.ts';
 import { applyChatCommand, chatHash, ownRoom, purgeChat } from '../src/chat.ts';
 import { prepareChatIngestion } from '../scripts/prepare-chat-ingestion.ts';
-import { deliverChatNotifications } from '@mymada/delivery/chat';
+import { deliverChatNotifications } from '../src/chat-delivery.ts';
 
 export async function testChat(
   t: TestContext,
