@@ -14,7 +14,11 @@ internal class AdminApi(
     private val account: AdminAccount,
     private val connect: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
 ) {
-    companion object { private val executor = Executors.newFixedThreadPool(2) }
+    companion object {
+        private val executor = Executors.newFixedThreadPool(2)
+        // Keep chat writes ordered and independent of history, read receipts and other HTTP work.
+        private val chatWrites = Executors.newSingleThreadExecutor()
+    }
 
     fun authorize(): Task<Unit> = call("GET", "/api/admin/session").continueWith { result ->
         if (!result.isSuccessful) throw result.exception ?: IllegalStateException("No authorization")
@@ -30,7 +34,9 @@ internal class AdminApi(
     fun register(id: String, token: String) = call("PUT", "/api/devices/$id", JSONObject().put("token", token))
     fun revoke(id: String) = call("DELETE", "/api/devices/$id")
 
-    internal fun call(method: String, path: String, body: JSONObject? = null): Task<JSONObject> = Tasks.call(executor) {
+    private fun worker(path: String) = if (path == "/api/chat/commands") chatWrites else executor
+
+    internal fun call(method: String, path: String, body: JSONObject? = null): Task<JSONObject> = Tasks.call(worker(path)) {
         for (refresh in listOf(false, true)) {
             // account is captured, including forced refresh; never use FirebaseAuth.currentUser here.
             val bearer = Tasks.await(account.bearer(refresh), 30, TimeUnit.SECONDS)

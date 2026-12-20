@@ -15,6 +15,7 @@ internal class AdminConversation(private val room: String, private val backend: 
     var error by mutableStateOf<Int?>(null); private set
     var draft by mutableStateOf(""); private set
     var sending by mutableStateOf(false); private set
+    var outgoing by mutableStateOf<ThreadMessage?>(null); private set
     var sendError by mutableStateOf<Int?>(null); private set
     private var pendingId: String? = null
     private var reading: Long? = null
@@ -32,7 +33,7 @@ internal class AdminConversation(private val room: String, private val backend: 
 
     fun older() {
         val current = page ?: return
-        if (!loading && current.next != null) fetch(current.next, current.messages, 0, current.revision)
+        if (!loading && error == null && current.next != null) fetch(current.next, current.messages, 0, current.revision)
     }
 
     private fun fetch(before: String?, prefix: List<ThreadMessage>, target: Int, snapshot: Long? = null) {
@@ -51,12 +52,13 @@ internal class AdminConversation(private val room: String, private val backend: 
                     return@addOnCompleteListener
                 }
                 val rows = (prefix + data.messages).distinctBy { it.id }
-                if (rows.size < target && data.next != null && data.next != before) {
-                    fetch(data.next, rows, target, data.revision)
+                val next = data.next.takeUnless { it == before || rows.size == prefix.size }
+                if (rows.size < target && next != null) {
+                    fetch(next, rows, target, data.revision)
                     return@addOnCompleteListener
                 }
                 if (!list.canScrollBackward || rows.any { it.id == pendingId }) list.requestScrollToItem(0)
-                page = data.copy(messages = rows)
+                page = data.copy(messages = rows, next = next)
                 if (pendingId != null && rows.any { it.id == pendingId }) confirmed()
             } else failed(result.exception)
             loading = false
@@ -70,6 +72,7 @@ internal class AdminConversation(private val room: String, private val backend: 
             loading = false
             reload = false
             page = null
+            outgoing = null
             draft = ""
             pendingId = null
             sending = false
@@ -105,29 +108,42 @@ internal class AdminConversation(private val room: String, private val backend: 
         val id = pendingId ?: UUID.randomUUID().toString()
         pendingId = id
         sending = true
+        val reply = ThreadMessage(id, draft.trim(), "admin", null)
+        outgoing = reply
+        draft = ""
+        list.requestScrollToItem(0)
         sendError = null
-        backend.reply(room, id, draft.trim()).addOnCompleteListener { result ->
+        val started = android.os.SystemClock.elapsedRealtime()
+        backend.reply(room, id, reply.text).addOnCompleteListener { result ->
+            if (BuildConfig.DEBUG) android.util.Log.d("ChatTiming",
+                "admin_reply_ms=${android.os.SystemClock.elapsedRealtime() - started} " +
+                    "accepted=${result.isSuccessful && result.result == "accepted"}")
             if (pendingId != id) return@addOnCompleteListener
             sending = false
+            outgoing = null
             if (!result.isSuccessful) {
+                draft = reply.text
                 // A lost response may already have committed. Retry unchanged text with the same ID.
                 if ((result.exception as? AdminApiException)?.status in listOf(401, 403)) failed(result.exception)
                 else sendError = R.string.chat_reply_failed
+            } else if (result.result == "accepted") {
+                // Show the receipt immediately. A fresh head fetch supersedes any older page request.
+                page = page?.let { it.copy(messages = listOf(reply) + it.messages, seen = true) }
+                reload = false
+                confirmed()
+                list.requestScrollToItem(0)
+                fetch(null, emptyList(), 0)
             } else {
-                if (result.result == "accepted") {
-                    confirmed()
-                    list.requestScrollToItem(0)
-                }
-                else {
-                    pendingId = null
-                    sendError = if (result.result == "forbidden") R.string.requests_denied else R.string.chat_reply_failed
-                }
+                draft = reply.text
+                pendingId = null
+                sendError = if (result.result == "forbidden") R.string.requests_denied else R.string.chat_reply_failed
                 refresh()
             }
         }
     }
 
     private fun confirmed() {
+        outgoing = null
         pendingId = null
         sending = false
         draft = ""

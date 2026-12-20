@@ -10,6 +10,30 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 
 class AdminApiTest {
+    @Test fun chatReplyBypassesSaturatedReadWorkers() {
+        val blocked = java.util.concurrent.CountDownLatch(2)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val account = AdminAccount("a") { Tasks.forResult("bearer") }
+        val app = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as android.app.Application
+        val api = AdminApi(account) { url ->
+            if (url.path == "/api/chat/commands")
+                Response(url, 200, """{"id":"op","room_id":"room","result":"accepted"}""")
+            else {
+                blocked.countDown()
+                check(release.await(10, TimeUnit.SECONDS))
+                Response(url, 200, "{}")
+            }
+        }
+        val reads = List(2) { api.call("GET", "/api/admin/chats/messages") }
+        try {
+            assertTrue(blocked.await(5, TimeUnit.SECONDS))
+            val reply = AdminChatsApi(app, account, api).reply("room", "op", "test")
+            assertEquals("accepted", Tasks.await(reply, 3, TimeUnit.SECONDS))
+            assertTrue(reads.none { it.isComplete })
+        } finally { release.countDown() }
+    }
+
     @Test fun conversationUsesScopedHistoryAndChecksReplyReceipt() {
         val account = AdminAccount("a") { Tasks.forResult("bearer") }
         val app = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()

@@ -26,6 +26,20 @@ internal fun AdminConversationScreen(thread: AdminConversation, modifier: Modifi
     val latest = page?.messages?.firstOrNull()?.id
     val name = page?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.chats_unnamed)
     val atBottom by remember(thread) { derivedStateOf { thread.list.firstVisibleItemIndex == 0 } }
+    LaunchedEffect(thread, lifecycle, authorized) {
+        if (authorized) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            snapshotFlow {
+                val current = thread.page
+                val layout = thread.list.layoutInfo
+                val oldest = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
+                current?.next?.takeIf {
+                    !thread.loading && thread.error == null && oldest >= 0 &&
+                        layout.totalItemsCount == current.messages.size + (if (thread.outgoing == null) 0 else 1) &&
+                        oldest >= layout.totalItemsCount - 4
+                }
+            }.collect { cursor -> if (cursor != null) thread.older() }
+        }
+    }
     LaunchedEffect(thread, lifecycle, authorized, page?.revision, latest) {
         if (authorized && page != null && latest != null && !page.seen) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -48,18 +62,20 @@ internal fun AdminConversationScreen(thread: AdminConversation, modifier: Modifi
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("conversation-messages"),
             state = thread.list, reverseLayout = true, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (page != null) {
-                if (page.messages.isEmpty()) item { Text(stringResource(R.string.chats_no_messages)) }
+                thread.outgoing?.let { reply ->
+                    item(key = reply.id) {
+                        ChatMessage(stringResource(R.string.chat_team), reply.text, stringResource(R.string.chat_sending),
+                            MaterialTheme.colorScheme.primaryContainer, Modifier.testTag("message-${reply.id}"))
+                    }
+                }
+                if (page.messages.isEmpty() && thread.outgoing == null) item { Text(stringResource(R.string.chats_no_messages)) }
                 items(page.messages, key = { it.id }) { message ->
                     val admin = message.sender == "admin"
                     ChatMessage(if (admin) stringResource(R.string.chat_team) else name, message.text,
                         message.time?.let { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                            .format(Date(it)) }.orEmpty(),
+                            .format(Date(it)) } ?: if (admin) stringResource(R.string.chat_sent) else "",
                         if (admin) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                         Modifier.testTag("message-${message.id}"))
-                }
-                if (page.next != null) item {
-                    TextButton(onClick = thread::older, enabled = authorized && !thread.loading,
-                        modifier = Modifier.testTag("conversation-older")) { Text(stringResource(R.string.chat_older)) }
                 }
             }
         }

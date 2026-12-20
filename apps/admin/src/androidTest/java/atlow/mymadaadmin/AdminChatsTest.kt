@@ -95,7 +95,6 @@ class AdminChatsTest {
         compose.onNodeWithText("Hello").assertIsDisplayed()
         compose.waitUntil { backend.reads.isNotEmpty() }
         compose.runOnIdle { assertEquals(listOf("0" to 1L), backend.reads) }
-        compose.onNodeWithTag("conversation-older").performClick()
         compose.onNodeWithText("Earlier").assertIsDisplayed()
         compose.runOnIdle {
             backend.thread = backend.thread.copy(revision = 2, seen = false,
@@ -119,6 +118,51 @@ class AdminChatsTest {
         compose.onNodeWithText("Reply").assertDoesNotExist()
         compose.onNodeWithTag("back").performClick()
         compose.onNodeWithTag("chat-filter-unread").assertIsSelected()
+    }
+
+    @Test fun scrollingLoadsHistoryAndHeldReadsNeverGateAnOutgoingReply() {
+        val older = TaskCompletionSource<ThreadPage>()
+        val receipt = TaskCompletionSource<String>()
+        val reads = mutableListOf<String?>()
+        val first = backend.thread.copy(messages = (1..20).map {
+            ThreadMessage("m$it", "Message $it", "installation", 123)
+        }, next = "m20", seen = true)
+        val refresh = TaskCompletionSource<ThreadPage>()
+        backend.read = { cursor ->
+            reads += cursor
+            when {
+                cursor != null -> older.task
+                reads.size == 1 -> Tasks.forResult(first)
+                else -> refresh.task
+            }
+        }
+        backend.respond = { receipt.task }
+        open()
+        compose.onNodeWithTag("chat-0").performClick()
+        compose.onNodeWithText("Message 1").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf<String?>(null), reads) }
+        compose.onNodeWithTag("conversation-messages").performScrollToIndex(19)
+        compose.waitUntil { reads.contains("m20") }
+        compose.onNodeWithTag("conversation-draft").performTextInput("Fast reply")
+        compose.onNodeWithTag("conversation-send").performClick()
+        val id = compose.runOnIdle {
+            assertEquals(listOf(null, "m20"), reads)
+            backend.replies.single().second
+        }
+        compose.onNodeWithTag("message-$id").assertIsDisplayed()
+        compose.runOnIdle { receipt.setResult("accepted") }
+        compose.waitUntil { reads.size == 3 }
+        compose.runOnIdle {
+            older.setResult(first.copy(messages = listOf(ThreadMessage("old", "Stale", "admin", null)), next = null))
+        }
+        compose.onNodeWithTag("message-$id").assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.chat_sent)).assertIsDisplayed()
+        compose.runOnIdle {
+            refresh.setResult(first.copy(revision = 2, messages =
+                listOf(ThreadMessage(id, "Fast reply", "admin", 124)) + first.messages))
+        }
+        compose.onAllNodesWithText("Fast reply").assertCountEquals(1)
+        compose.onNodeWithText("Stale").assertDoesNotExist()
     }
 
     @Test fun readerCannotReplyAndRevocationClearsHistory() {
