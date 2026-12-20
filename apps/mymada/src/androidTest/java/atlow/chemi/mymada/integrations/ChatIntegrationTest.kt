@@ -256,10 +256,12 @@ class ChatIntegrationTest {
             MyFirebaseMessagingService.preserveLegacyIdentity(context)
             MyFirebaseMessagingService.saveToken(context, "first-delivery")
             MyFirebaseMessagingService.saveToken(context, "rotated-delivery")
+            assertEquals("rotated-delivery", preferences.getString("fcm", null))
             assertNull(ChatContract.identity(MyFirebaseMessagingService.chatIdentity(context)))
             preferences.edit().remove("chatIdentity").putString("fcm", "historical").commit()
             MyFirebaseMessagingService.preserveLegacyIdentity(context)
             MyFirebaseMessagingService.saveToken(context, "new-delivery")
+            assertEquals("new-delivery", preferences.getString("fcm", null))
             assertEquals("historical", MyFirebaseMessagingService.chatIdentity(context))
         } finally {
             preferences.edit().putString("chatIdentity", oldIdentity).putString("fcm", oldToken).commit()
