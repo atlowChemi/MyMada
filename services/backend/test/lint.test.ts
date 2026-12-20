@@ -9,63 +9,81 @@ import test from 'node:test';
 const cli = join(dirname(fileURLToPath(import.meta.resolve('oxlint/package.json'))), 'bin/oxlint');
 
 await test('raw D1 lint applies only to application sources', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'mymada-d1-'));
+  // Resolve the installed Workers types from the parent workspace.
+  const directory = await mkdtemp(resolve('mymada-d1-'));
   try {
     for (const path of ['src/admin', 'test', 'scripts']) {
       await mkdir(join(directory, path), { recursive: true });
     }
-    for (const path of ['.oxlintrc.json', 'scripts/lint-rules.mjs']) {
+    for (const path of ['.oxlintrc.json', 'scripts/lint-rules.mjs', 'src/d1.d.ts']) {
       await copyFile(path, join(directory, path));
     }
-    for (const path of ['src', 'src/admin', 'test', 'scripts']) {
-      await writeFile(
-        join(directory, path, 'fixture.ts'),
-        `
-        import { batch } from 'reylo';
+    await writeFile(
+      join(directory, 'tsconfig.json'),
+      JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          types: ['@cloudflare/workers-types'],
+          module: 'ESNext',
+          moduleResolution: 'Bundler',
+          skipLibCheck: true,
+        },
+      }),
+    );
+    const source = `
         import * as reylo from 'reylo';
-        db.prepare(sql);
-        env.DB['exec'](sql);
-        session?.batch(items);
-        const { prepare: make } = db;
-        const method = 'prepare';
+        declare const env: { DB: D1Database };
+        declare const imported: import('@cloudflare/workers-types').D1Database;
+        export function read() { return store.prepare('sql'); } // raw
         const store = env.DB;
-        store[method](sql);
-        const { DB: client } = env;
-        client.exec(sql);
-        export function read(connection: D1Database) { return connection.prepare(sql); }
-        db.withSession().batch(items);
-        export const run = () => make(sql);
-        /Bearer/.exec(header);
-        const re = /Bearer/;
-        re.exec(header);
-        new RegExp(pattern).exec(header);
-        reylo.batch(db, items);
-        export const { batch: size } = config;
+        const method = 'prepare' as const;
+        store[method]('sql'); // raw
+        void env.DB['exec']('sql'); // raw
+        void store.batch([]); // raw
+        void store.withSession().batch([]); // raw
+        imported.withSession().prepare('sql'); // raw
+        export const { DB: { prepare } } = env; // raw
+        export function nullable(c: D1Database | null) { return c?.prepare('sql'); } // raw
+        export class Example {
+          constructor(private db: D1Database) {}
+          run() { return this.db.prepare('sql'); } // raw
+        }
+        [store].map(c => c.prepare('sql')); // raw
+        const session = /Bearer/;
+        session.exec('header');
+        export function match(db: RegExp) { return db.exec('header'); }
+        void reylo.batch(store, []);
         export function example(flag = true) { return flag; }
-        query.run(db, params);
-        batch(db, [query.bindParams(params)]);
-      `,
-      );
+      `;
+    const paths = ['src', 'src/admin', 'test', 'scripts'];
+    for (const path of paths) {
+      await writeFile(join(directory, path, 'fixture.ts'), source);
     }
-    const result = spawnSync(process.execPath, [cli, '--format', 'json', '.'], {
+    const result = spawnSync(process.execPath, [cli, '--type-aware', '--format', 'json', '.'], {
       cwd: directory,
       encoding: 'utf8',
     });
     assert.ifError(result.error);
     assert.equal(result.status, 1, result.stdout + result.stderr);
     const { diagnostics } = JSON.parse(result.stdout) as {
-      diagnostics: { filename: string; code: string }[];
+      diagnostics: { filename: string; code: string; labels: { span: { line: number } }[] }[];
     };
-    for (const path of ['src', 'src/admin', 'test', 'scripts']) {
+    const rawLines = source
+      .split('\n')
+      .flatMap((line, i) => (line.endsWith('// raw') ? [i + 1] : []));
+    for (const path of paths) {
       const errors = diagnostics.filter((entry) => entry.filename === `${path}/fixture.ts`);
       assert.equal(
         errors.filter((e) => e.code.includes('no-positional-boolean-defaults')).length,
         1,
         result.stdout,
       );
-      assert.equal(
-        errors.filter((e) => e.code.includes('no-raw-d1')).length,
-        path.startsWith('src') ? 8 : 0,
+      assert.deepEqual(
+        errors
+          .filter((e) => e.code.includes('no-deprecated'))
+          .map((e) => e.labels[0]!.span.line)
+          .sort((a, b) => a - b),
+        path.startsWith('src') ? rawLines : [],
         result.stdout,
       );
     }
