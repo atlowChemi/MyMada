@@ -1,15 +1,38 @@
 package atlow.chemi.mymada.dictionary
 
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.android.gms.tasks.TaskCompletionSource
+import com.google.android.gms.tasks.Tasks
 import dev.mymada.syncular.SyncReplica
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /** Real pinned JNI/schema/subscriptions/mutations; synthetic receipts test client decisions only. */
 class DictionarySyncTest {
+    @Test fun editorUsesCompleteLocalStateWithinOneSecondEvenWhenRefreshStalls() {
+        val edit = DictionaryProposal("Edited", "Pending definition", "suggestion")
+        val network = TaskCompletionSource<Boolean>()
+        for (proposal in listOf(edit, null)) {
+            val lookup = pendingDictionaryEdit(read = { Tasks.forResult(PendingSnapshot(proposal)) },
+                refresh = { network.task })
+            assertEquals(proposal, Tasks.await(lookup, 1, TimeUnit.SECONDS))
+        }
+        assertFalse(network.task.isComplete)
+
+        var snapshot: PendingSnapshot? = null
+        val cold = pendingDictionaryEdit(read = { Tasks.forResult(snapshot) }, refresh = {
+            snapshot = PendingSnapshot(edit)
+            Tasks.forResult(true)
+        })
+        assertEquals(edit, Tasks.await(cold, 1, TimeUnit.SECONDS))
+        val incomplete = pendingDictionaryEdit(read = { Tasks.forResult(null) }, refresh = { Tasks.forResult(false) })
+        assertThrows(java.util.concurrent.ExecutionException::class.java) { Tasks.await(incomplete, 1, TimeUnit.SECONDS) }
+    }
+
     @Test fun publicPaginationNeverCommitsPartialOrMalformedSnapshots() {
         fun page(id: String, next: String?) = JSONObject().put("terms", org.json.JSONArray().put(
             JSONObject().put("id", id).put("name", "Term $id").put("definition", "Definition $id")))

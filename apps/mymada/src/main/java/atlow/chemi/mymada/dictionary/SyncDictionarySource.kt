@@ -4,6 +4,7 @@ import android.app.Application
 import atlow.chemi.mymada.BuildConfig
 import atlow.chemi.mymada.integrations.InstallationIdentity
 import atlow.chemi.mymada.sync.AppSync
+import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import dev.mymada.syncular.SyncReplica
 import org.json.JSONArray
@@ -68,13 +69,14 @@ internal class SyncDictionarySource(private val app: Application) : DictionarySo
     }
 
     override fun pending(key: String, result: (DictionaryProposal?, Exception?) -> Unit) {
-        AppSync.refresh(app).addOnCompleteListener {
-            AppSync.local(app, DictionarySync.spec.name) { uid, replica ->
-                // Do not confuse an incomplete six-table owner bootstrap with "no proposal".
-                check(complete(replica, "owner_id")) { "Pending proposals not available yet" }
-                DictionarySync.queue(app, uid).pending(key, replica)
-            }.addOnSuccessListener { result(it, null) }.addOnFailureListener { result(null, it) }
-        }
+        val name = DictionarySync.spec.name
+        pendingDictionaryEdit(read = {
+            AppSync.local(app, name) { uid, replica ->
+                if (complete(replica, "owner_id")) PendingSnapshot(DictionarySync.queue(app, uid).pending(key, replica))
+                else null
+            }
+        }, refresh = { AppSync.refresh(app, name) })
+            .addOnSuccessListener { result(it, null) }.addOnFailureListener { result(null, it) }
     }
 
     override fun submit(key: String, edit: Boolean, fields: Map<String, Any>, proposal: DictionaryProposal?,
@@ -135,6 +137,18 @@ internal class SyncDictionarySource(private val app: Application) : DictionarySo
     private fun decode(array: JSONArray) = (0 until array.length()).map { entry(array.getJSONObject(it)) }
     private fun entry(row: JSONObject) = publishedEntry(row)
 }
+
+/** A missing snapshot means owner bootstrap is incomplete, not that there is no edit. */
+internal data class PendingSnapshot(val proposal: DictionaryProposal?)
+
+internal fun pendingDictionaryEdit(read: () -> Task<PendingSnapshot?>, refresh: () -> Task<Boolean>): Task<DictionaryProposal?> =
+    read().onSuccessTask { snapshot ->
+        val update = refresh()
+        if (snapshot != null) Tasks.forResult(snapshot.proposal)
+        else update.onSuccessTask { read() }.onSuccessTask {
+            Tasks.forResult(checkNotNull(it) { "Pending proposals not available yet" }.proposal)
+        }
+    }
 
 private fun publishedEntry(row: JSONObject) = requireNotNull(dictionaryEntry(row.getString("id"),
     mapOf("name" to row.get("name"), "definition" to row.get("definition"))))
