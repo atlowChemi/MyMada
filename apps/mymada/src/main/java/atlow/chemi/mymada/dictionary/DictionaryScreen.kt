@@ -95,9 +95,12 @@ internal fun DictionaryScreen(model: DictionaryModel, query: String, addRequest:
     }
     atlow.chemi.mymada.ui.AppTheme {
         Column(Modifier.fillMaxSize()) {
+            model.rejected?.let {
+                val message = if (it.reason == "suggestion_conflict") R.string.dictionary_conflict else R.string.dictionary_rejected
+                Text(stringResource(message, it.name), Modifier.padding(8.dp), color = Color.Black)
+            }
             val status = when {
                 model.readError -> R.string.dictionary_read_error
-                model.writeError -> if (model.writeConflict) R.string.dictionary_conflict else R.string.dictionary_write_error
                 model.loading -> R.string.dictionary_loading
                 model.cached -> R.string.dictionary_cached
                 else -> null
@@ -133,7 +136,7 @@ internal fun DictionaryScreen(model: DictionaryModel, query: String, addRequest:
         if (mode in listOf("add", "edit", "load-edit", "edit-error")) DictionaryEditor(mode != "add", name, definition,
             editName, editDefinition, model.sending || mode == "load-edit", model.writeError || mode == "edit-error",
             lookupFailed = mode == "edit-error",
-            conflict = model.writeConflict,
+            loading = mode == "load-edit",
             { name = it }, { definition = it }, { model.cancelEditor(); mode = "" }) {
             if (mode == "edit-error") mode = "load-edit"
             else model.submit(key, if (mode == "edit") DictionaryEntry(key, originalName, originalDefinition) else null,
@@ -153,16 +156,15 @@ private fun DictionaryDetails(name: String, definition: String, edit: () -> Unit
 
 @Composable
 private fun DictionaryEditor(edit: Boolean, name: String, definition: String, originalName: String,
-    originalDefinition: String, sending: Boolean, failed: Boolean, lookupFailed: Boolean, conflict: Boolean, onName: (String) -> Unit,
+    originalDefinition: String, sending: Boolean, failed: Boolean, lookupFailed: Boolean, loading: Boolean, onName: (String) -> Unit,
     onDefinition: (String) -> Unit, dismiss: () -> Unit, submit: () -> Unit) {
     var nameError by rememberSaveable { mutableIntStateOf(0) }
     var definitionError by rememberSaveable { mutableIntStateOf(0) }
     val currentName by rememberUpdatedState(onName)
     val currentDefinition by rememberUpdatedState(onDefinition)
-    val pendingText = stringResource(R.string.dictionary_pending)
+    val pendingText = stringResource(if (loading) R.string.dictionary_pending else R.string.dictionary_saving)
     val failureText = stringResource(when {
         lookupFailed -> R.string.dictionary_pending_error
-        conflict -> R.string.dictionary_conflict
         else -> R.string.dictionary_write_error
     })
     val resources = androidx.compose.ui.platform.LocalResources.current
@@ -240,8 +242,6 @@ internal fun dictionaryFields(context: android.content.Context) =
     android.widget.LinearLayout(context).apply {
         orientation = android.widget.LinearLayout.VERTICAL
         layoutDirection = android.view.View.LAYOUT_DIRECTION_LTR
-        val inset = (30 * resources.displayMetrics.density).toInt()
-        setPadding(inset, inset, inset, inset)
         for ((layoutId, editId, hint) in listOf(
             Triple(R.id.nameTil, R.id.wordName, R.string.wordName),
             Triple(R.id.definitionTil, R.id.wordDefinition, R.string.wordDefinition))) {

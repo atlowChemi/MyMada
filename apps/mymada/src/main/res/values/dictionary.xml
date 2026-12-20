@@ -1,17 +1,19 @@
 <resources>
-    <string name="dictionary_conflict">ההצעה השתנתה או שכבר התקבלה החלטה לגביה. הטקסט נשמר כאן. יש לסגור ולפתוח את המונח מחדש לפני שליחה נוספת.</string>
+    <string name="dictionary_conflict">לא ניתן לשלוח את ההצעה עבור ״%1$s״. ההצעה השתנתה או שכבר נבדקה. יש לפתוח את המונח מחדש.</string>
+    <string name="dictionary_rejected">השרת לא קיבל את ההצעה עבור ״%1$s״.</string>
     <string name="dictionary_pending_error">לא ניתן לטעון את ההצעה הממתינה שלך. יש ללחוץ על שמירה כדי לנסות שוב.</string>
     <string name="dictionary_invalid">המונח מוגבל ל־200 תווים וההגדרה ל־4000 תווים, ללא תווי בקרה.</string>
     <string name="dictionary_loading">טוען מילון…</string>
     <string name="dictionary_cached">מציג מילון מהמכשיר; העדכון מהשרת טרם התקבל.</string>
     <string name="dictionary_read_error">לא ניתן לעדכן את המילון.</string>
     <string name="dictionary_write_error">השליחה נכשלה. הטקסט נשמר כאן; אפשר לנסות שוב.</string>
-    <string name="dictionary_pending">ממתין לאישור מהשרת. ללא חיבור השליחה עשויה להתעכב.</string>
+    <string name="dictionary_pending">בודק אם יש הצעה ממתינה…</string>
+    <string name="dictionary_saving">שומר את ההצעה…</string>
     <item name="dictionary_word_list" type="id" />
     <string name="button_dict">מילון רפואי</string>
     <string name="add_word">הוסף מונח למילון</string>
-    <string name="successAddWord">הגדרה נוספה בהצלחה ונשלחה לאישורינו!</string>
-    <string name="successEditWord">הגדרה נערכה בהצלחה ונשלחה לאישורינו!</string>
+    <string name="successAddWord">המונח נשמר ויישלח לאישור באופן אוטומטי.</string>
+    <string name="successEditWord">השינוי נשמר ויישלח לאישור באופן אוטומטי.</string>
     <string name="wordName">מונח רפואי</string>
     <string name="wordDefinition">משמעות המונח</string>
     <string name="searchDictionary">חפש במילון</string>

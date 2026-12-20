@@ -165,11 +165,11 @@ class DictionaryScreenTest {
                 compose.onNodeWithTag("dialog-positive").performClick()
                 assertEquals("73506985-d5e1-4abc-a3d7-d7091fb8030e", source.proposals.last()?.suggestionId)
                 assertEquals(mapOf("name" to "Revised pending", "definition" to "Whole pending definition"), source.writes.last().fields)
-                scenario.onActivity { source.complete(DictionaryRejected("suggestion_conflict")) }
-                assertTrue(model.writeConflict)
-                onView(withId(R.id.wordName)).inRoot(isDialog()).check(matches(withText("Revised pending")))
-                onView(withId(R.id.wordDefinition)).inRoot(isDialog()).check(matches(withText("Whole pending definition")))
-                compose.onNodeWithTag("dialog-negative").performClick()
+                scenario.onActivity { source.complete(null) }
+                compose.onNodeWithTag("dialog-positive").assertDoesNotExist()
+                scenario.onActivity { source.rejected!!(DictionaryRejected("Revised pending", "suggestion_conflict")) }
+                compose.onNodeWithText("Revised pending", substring = true).assertExists()
+                compose.onNodeWithTag("dialog-positive").assertDoesNotExist()
                 compose.onNodeWithText("Alpha").assertExists() // Pending values never replace publication.
                 scenario.onActivity { source.delayPending = true }
                 compose.onNodeWithText("Alpha").performClick()
@@ -232,6 +232,7 @@ class DictionaryScreenTest {
         for (id in listOf(R.id.nameTil, R.id.definitionTil)) onView(withId(id)).inRoot(isDialog()).check { view, error ->
             if (error != null) throw error
             val edit = (view as com.google.android.material.textfield.TextInputLayout).editText!!
+            assertEquals("Field spans the dialog content width", (view.parent as android.view.View).width, view.width)
             if (android.os.Build.VERSION.SDK_INT >= 35) {
                 assertFalse("Native editor minimum metrics", edit.isLocalePreferredLineHeightForMinimumUsed)
                 if (edit.text.isEmpty() && view.resources.configuration.fontScale == 1f &&
@@ -278,6 +279,11 @@ class DictionaryScreenTest {
         override fun newKey(): String = "fixture-${nextKey++}"
         var listener: ((List<DictionaryEntry>?, Boolean, Exception?) -> Unit)? = null
         var completion: ((Exception?) -> Unit)? = null
+        var rejected: ((DictionaryRejected) -> Unit)? = null
+        override fun errors(changed: (DictionaryRejected) -> Unit): () -> Unit {
+            rejected = changed
+            return { rejected = null }
+        }
         var removals = 0
         val writes = mutableListOf<Write>()
         val proposals = mutableListOf<DictionaryProposal?>()

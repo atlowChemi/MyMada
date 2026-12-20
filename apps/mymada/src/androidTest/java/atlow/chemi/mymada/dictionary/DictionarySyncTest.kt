@@ -71,7 +71,7 @@ class DictionarySyncTest {
                 assertEquals("Full two", command.getString("definition"))
                 assertTrue(command.isNull("current_revision_id"))
                 queue().drain("owner", replica, mapOf(second to receipt(second, "suggestion_conflict")))
-                assertEquals(setOf(second), queue().errors())
+                assertEquals(mapOf(second to DictionaryRejected("Two", "suggestion_conflict")), queue().errors())
                 assertNull("Reopening must reread authority after a decision", queue().pending("term", replica))
                 val saved = org.json.JSONArray(journal.readText()).getJSONObject(1)
                 assertEquals("Two", saved.getString("name"))
@@ -107,7 +107,7 @@ class DictionarySyncTest {
                 queue.drain("owner", replica, rejected = setOf(second))
                 assertEquals(suggestion, DictionarySync.rows(replica, "dictionary_commands")
                     .single { it.getString("id") == late }.getString("suggestion_id"))
-                assertEquals(setOf(second), queue.errors())
+                assertEquals(mapOf(second to DictionaryRejected("Same", "rejected")), queue.errors())
                 assertEquals("B", queue.pending("new-b", replica)!!.definition)
                 assertTrue(DictionarySync.rows(replica, "dictionary_term_rows").isEmpty())
             }
