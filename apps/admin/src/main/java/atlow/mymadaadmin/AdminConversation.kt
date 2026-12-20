@@ -1,0 +1,136 @@
+package atlow.mymadaadmin
+
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.*
+import java.util.UUID
+
+internal data class ThreadMessage(val id: String, val text: String, val sender: String, val time: Long?)
+internal data class ThreadPage(val name: String?, val messages: List<ThreadMessage>, val next: String?,
+    val revision: Long, val canReply: Boolean, val seen: Boolean)
+
+internal class AdminConversation(private val room: String, private val backend: AdminChatsBackend) {
+    val list = LazyListState()
+    var page by mutableStateOf<ThreadPage?>(null); private set
+    var loading by mutableStateOf(false); private set
+    var error by mutableStateOf<Int?>(null); private set
+    var draft by mutableStateOf(""); private set
+    var sending by mutableStateOf(false); private set
+    var sendError by mutableStateOf<Int?>(null); private set
+    private var pendingId: String? = null
+    private var reading: Long? = null
+    private var reload = false
+    private var generation = 0
+
+    fun changed(revision: Long?) {
+        if (revision == null || revision > (page?.revision ?: -1)) refresh()
+    }
+
+    fun refresh() {
+        if (loading) { reload = true; return }
+        fetch(null, emptyList(), page?.messages?.size ?: 0)
+    }
+
+    fun older() {
+        val current = page ?: return
+        if (!loading && current.next != null) fetch(current.next, current.messages, 0, current.revision)
+    }
+
+    private fun fetch(before: String?, prefix: List<ThreadMessage>, target: Int, snapshot: Long? = null) {
+        loading = true
+        error = null
+        val request = ++generation
+        backend.messages(room, before).addOnCompleteListener { result ->
+            if (request != generation) return@addOnCompleteListener
+            if (result.isSuccessful) {
+                val data = result.result
+                // Never acknowledge a newer revision using a stale first page.
+                if (snapshot != null && data.revision != snapshot) {
+                    loading = false
+                    reload = false
+                    fetch(null, emptyList(), 0)
+                    return@addOnCompleteListener
+                }
+                val rows = (prefix + data.messages).distinctBy { it.id }
+                if (rows.size < target && data.next != null && data.next != before) {
+                    fetch(data.next, rows, target, data.revision)
+                    return@addOnCompleteListener
+                }
+                if (!list.canScrollBackward || rows.any { it.id == pendingId }) list.requestScrollToItem(0)
+                page = data.copy(messages = rows)
+                if (pendingId != null && rows.any { it.id == pendingId }) confirmed()
+            } else failed(result.exception)
+            loading = false
+            if (reload) { reload = false; refresh() }
+        }
+    }
+
+    private fun failed(cause: Exception?) {
+        if ((cause as? AdminApiException)?.status in listOf(401, 403)) {
+            generation++
+            loading = false
+            reload = false
+            page = null
+            draft = ""
+            pendingId = null
+            sending = false
+            error = R.string.requests_denied
+        } else error = R.string.chats_failed
+    }
+
+    fun markVisible(revision: Long) {
+        val current = page ?: return
+        if (current.seen || current.revision != revision || reading == revision) return
+        reading = revision
+        backend.seen(room, revision).addOnCompleteListener { result ->
+            if (reading != revision) return@addOnCompleteListener
+            reading = null
+            if (page?.revision != revision) return@addOnCompleteListener
+            when {
+                !result.isSuccessful -> failed(result.exception)
+                result.result -> page = page?.copy(seen = true)
+                else -> refresh()
+            }
+        }
+    }
+
+    fun edit(value: String) {
+        if (sending || value.length > 4000) return
+        if (draft.trim() != value.trim()) pendingId = null
+        draft = value
+        sendError = null
+    }
+
+    fun send() {
+        if (sending || draft.isBlank() || page?.canReply != true) return
+        val id = pendingId ?: UUID.randomUUID().toString()
+        pendingId = id
+        sending = true
+        sendError = null
+        backend.reply(room, id, draft.trim()).addOnCompleteListener { result ->
+            if (pendingId != id) return@addOnCompleteListener
+            sending = false
+            if (!result.isSuccessful) {
+                // A lost response may already have committed. Retry unchanged text with the same ID.
+                if ((result.exception as? AdminApiException)?.status in listOf(401, 403)) failed(result.exception)
+                else sendError = R.string.chat_reply_failed
+            } else {
+                if (result.result == "accepted") {
+                    confirmed()
+                    list.requestScrollToItem(0)
+                }
+                else {
+                    pendingId = null
+                    sendError = if (result.result == "forbidden") R.string.requests_denied else R.string.chat_reply_failed
+                }
+                refresh()
+            }
+        }
+    }
+
+    private fun confirmed() {
+        pendingId = null
+        sending = false
+        draft = ""
+        sendError = null
+    }
+}

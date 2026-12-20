@@ -16,6 +16,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.mymada.ui.ChatMessage
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.ui.AppFont
 import java.text.SimpleDateFormat
@@ -49,22 +50,19 @@ fun ChatScreen(state: ChatModel.State, name: String, changeName: () -> Unit, sen
                 }
             }
             items(state.messages, key = { it.key }) { message ->
-                Surface(Modifier.fillMaxWidth().testTag("chat-message-${message.key}"), color = colorResource(if (message.sender == "admin") R.color.chatAdmin else R.color.White)) {
-                    Column(Modifier.padding(10.dp)) {
-                        Text(if (message.sender == "admin") stringResource(R.string.admin) else name.ifBlank { fallbackName }, fontFamily = font)
-                        Text(message.text, fontFamily = font)
-                        val delivery = when {
-                            message.failed -> stringResource(R.string.chat_send_failed)
-                            message.confirmed -> stringResource(R.string.chat_sent)
-                            message.key == state.sending && message.pending -> stringResource(R.string.chat_sending)
-                            message.pending -> stringResource(R.string.chat_waiting_confirmation)
-                            message.sender != "admin" -> stringResource(R.string.chat_sent)
-                            else -> ""
-                        }
-                        Text(listOf(delivery, message.time?.let { dates.format(Date(it)) }.orEmpty())
-                            .filter { it.isNotEmpty() }.joinToString(" · "), fontFamily = font, fontSize = 12.sp)
-                    }
+                val delivery = when {
+                    message.failed -> stringResource(R.string.chat_send_failed)
+                    message.confirmed -> stringResource(R.string.chat_sent)
+                    message.key == state.sending && message.pending -> stringResource(R.string.chat_sending)
+                    message.pending -> stringResource(R.string.chat_waiting_confirmation)
+                    message.sender != "admin" -> stringResource(R.string.chat_sent)
+                    else -> ""
                 }
+                ChatMessage(if (message.sender == "admin") stringResource(R.string.admin) else name.ifBlank { fallbackName },
+                    message.text, listOf(delivery, message.time?.let { dates.format(Date(it)) }.orEmpty())
+                        .filter { it.isNotEmpty() }.joinToString(" · "),
+                    colorResource(if (message.sender == "admin") R.color.chatAdmin else R.color.White),
+                    Modifier.testTag("chat-message-${message.key}"))
             }
         }
         Text(state.seen?.let { stringResource(if (it) R.string.msgSeen else R.string.msgNotSeen) }.orEmpty(),

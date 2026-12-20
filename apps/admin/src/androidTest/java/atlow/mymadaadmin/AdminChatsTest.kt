@@ -25,6 +25,25 @@ import java.io.Closeable
 import java.util.Locale
 
 internal class ChatsFixture : AdminChatsBackend {
+    val reads = mutableListOf<Pair<String, Long>>()
+    val replies = mutableListOf<Triple<String, String, String>>()
+    var thread = ThreadPage("Person 0", listOf(ThreadMessage("latest", "Hello", "installation", 123)),
+        "latest", 1, canReply = true, seen = false)
+    var read: (String?) -> Task<ThreadPage> = { before ->
+        Tasks.forResult(if (before == null) thread else thread.copy(
+            messages = listOf(ThreadMessage("old", "Earlier", "admin", null)), next = null))
+    }
+    var respond: () -> Task<String> = { Tasks.forResult("accepted") }
+    override fun messages(room: String, before: String?) = read(before)
+    override fun seen(room: String, revision: Long): Task<Boolean> {
+        reads += room to revision
+        thread = thread.copy(seen = true)
+        return Tasks.forResult(true)
+    }
+    override fun reply(room: String, id: String, text: String): Task<String> {
+        replies += Triple(room, id, text)
+        return respond()
+    }
     val calls = mutableListOf<Pair<ChatFilter, String?>>()
     var changed: ((Long?, Boolean) -> Unit)? = null
     var revision = 1L
@@ -69,10 +88,57 @@ class AdminChatsTest {
         compose.onNodeWithTag("chats-screen").assertIsDisplayed()
     }
 
-    @Test fun rootListIsReadOnlyBoundedAndFiltersResetPagination() {
+    @Test fun openReadOlderLiveReplyRetryAndBackPreserveFilter() {
+        open()
+        compose.onNodeWithTag("chat-filter-unread").performScrollTo().performClick()
+        compose.onNodeWithTag("chat-0").performClick()
+        compose.onNodeWithText("Hello").assertIsDisplayed()
+        compose.waitUntil { backend.reads.isNotEmpty() }
+        compose.runOnIdle { assertEquals(listOf("0" to 1L), backend.reads) }
+        compose.onNodeWithTag("conversation-older").performClick()
+        compose.onNodeWithText("Earlier").assertIsDisplayed()
+        compose.runOnIdle {
+            backend.thread = backend.thread.copy(revision = 2, seen = false,
+                messages = listOf(ThreadMessage("second", "שלום", "installation", 124)) + backend.thread.messages)
+            backend.changed!!(2, true)
+            backend.respond = { Tasks.forException(java.io.IOException()) }
+        }
+        compose.onNodeWithText("שלום").assertIsDisplayed()
+        compose.waitUntil { backend.reads.contains("0" to 2L) }
+        compose.onNodeWithTag("conversation-draft").performTextInput("Reply")
+        compose.onNodeWithTag("conversation-send").performClick()
+        compose.onNodeWithTag("conversation-draft").assertTextContains("Reply")
+        compose.runOnIdle { backend.respond = { Tasks.forResult("accepted") } }
+        compose.onNodeWithTag("conversation-send").performClick()
+        compose.runOnIdle {
+            assertEquals(2, backend.replies.size)
+            assertEquals(backend.replies.first(), backend.replies.last())
+            assertEquals("0", backend.replies.first().first)
+            assertEquals("Reply", backend.replies.first().third)
+        }
+        compose.onNodeWithText("Reply").assertDoesNotExist()
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("chat-filter-unread").assertIsSelected()
+    }
+
+    @Test fun readerCannotReplyAndRevocationClearsHistory() {
+        backend.thread = backend.thread.copy(canReply = false)
+        open()
+        compose.onNodeWithTag("chat-0").performClick()
+        compose.onNodeWithText("Hello").assertIsDisplayed()
+        compose.onNodeWithTag("conversation-draft").assertDoesNotExist()
+        compose.runOnIdle {
+            backend.read = { Tasks.forException(AdminApiException(403)) }
+            backend.changed!!(3, true)
+        }
+        compose.onNodeWithText("Hello").assertDoesNotExist()
+        compose.onNodeWithTag("conversation-send").assertDoesNotExist()
+    }
+
+    @Test fun rootListIsBoundedAndFiltersResetPagination() {
         open()
         compose.onNodeWithTag("chat-filter-all").assertIsSelected()
-        compose.onNodeWithTag("chat-0").assertIsDisplayed().assertHasNoClickAction()
+        compose.onNodeWithTag("chat-0").assertIsDisplayed().assertHasClickAction()
         compose.runOnIdle { assertEquals(listOf(ChatFilter.All to null), backend.calls) }
         compose.onNodeWithTag("chats-list").performScrollToIndex(47)
         compose.waitUntil { backend.calls.any { it.second == "50" } }

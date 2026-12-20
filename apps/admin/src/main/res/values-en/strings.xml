@@ -1,5 +1,13 @@
 <resources>
     <string name="chats_waiting">Waiting response</string>
+    <string name="chat_team">Admin team</string>
+    <string name="chat_older">Load earlier messages</string>
+    <string name="chat_latest">Jump to latest message</string>
+    <string name="chat_reply">Write a reply</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_sending">Sending…</string>
+    <string name="chat_reply_failed">Send not confirmed. Try again.</string>
+    <string name="chat_read_only">You have read-only access to this conversation.</string>
     <string name="chats_unread">Unread</string>
     <string name="chats_read">Read</string>
     <string name="chats_unknown_read">Read status unknown</string>

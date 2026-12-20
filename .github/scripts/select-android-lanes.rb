@@ -129,6 +129,7 @@ def domain(path)
   return 'admin' if path.start_with?('apps/admin/')
   return 'dictionary' if path == 'apps/mymada/src/main/assets/dictionary-sync-schema.json'
   return 'home-ui' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
+  return 'sync' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/ChatMessage.kt'
   return 'ui-tests' if path.start_with?('packages/ui-android/src/androidTest/')
   return 'backend' if path.start_with?('services/backend/') ||
     %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .github/workflows/backend.yml].include?(path)
@@ -315,7 +316,11 @@ def self_test(lanes)
     'Unknown common business-logic paths retain full fallback')
   check.call(select_lanes(lanes, ['packages/common-android/build.gradle']).first == lanes,
     'Common module configuration retains full fallback')
-  %w[ActivationRequests.kt ActivationRequestsScreen.kt AdminRequestsBackend.kt AdminRevisionObserver.kt AdminChats.kt AdminChatsScreen.kt AdminUsers.kt AdminUsersScreen.kt AdminInvitations.kt AdminInvitationsScreen.kt AdminApi.kt LoginScreen.kt MainActivity.kt AdminSession.kt].each do |file|
+  shared_chat = select_lanes(lanes, ['packages/ui-android/src/main/java/dev/mymada/ui/ChatMessage.kt']).first
+  %w[apps/admin/src/main/java/atlow/mymadaadmin/AdminConversationScreen.kt apps/mymada/src/main/java/atlow/chemi/mymada/integrations/ChatScreen.kt].each do |path|
+    check.call((select_lanes(lanes, [path]).first - shared_chat).empty?, "Shared message must cover #{path}")
+  end
+  %w[ActivationRequests.kt ActivationRequestsScreen.kt AdminRequestsBackend.kt AdminRevisionObserver.kt AdminChats.kt AdminChatsScreen.kt AdminConversation.kt AdminConversationScreen.kt AdminUsers.kt AdminUsersScreen.kt AdminInvitations.kt AdminInvitationsScreen.kt AdminApi.kt LoginScreen.kt MainActivity.kt AdminSession.kt].each do |file|
     chosen = select_lanes(lanes, ["apps/admin/src/main/java/atlow/mymadaadmin/#{file}"]).first
     check.call(chosen == lanes.select { |lane| lane['case'] == 'admin-home' ||
       (lane['api'] == 37 && BASELINE.include?(lane['case'])) }, "Admin request consumer missing: #{file}")

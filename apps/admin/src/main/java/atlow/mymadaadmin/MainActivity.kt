@@ -208,6 +208,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             putString(FirebaseAnalytics.Param.ITEM_ID, "Back")
         })
         if (navigation.invitations?.let { it.composing || it.selected != null } == true) navigation.invitations?.close()
+        else if (navigation.chats?.conversation != null) navigation.chats?.closeConversation()
         else if (requestStore?.selected != null) requestStore?.closeDetail()
         else if (userStore?.selected != null) userStore?.close()
         else navigation.navigate(null)
@@ -258,7 +259,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
                 AdminUsersScreen(requireNotNull(userStore), Modifier.padding(padding).consumeWindowInsets(padding), authorized = authorized,
                     currentUid = currentUid, invitations = navigation.invitations)
             } else if (navigation.chats != null) {
-                AdminChatsScreen(requireNotNull(navigation.chats), Modifier.padding(padding), authorized)
+                AdminChatsScreen(requireNotNull(navigation.chats), Modifier.padding(padding).consumeWindowInsets(padding), authorized)
             } else
             Box(Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 contentAlignment = Alignment.Center) {

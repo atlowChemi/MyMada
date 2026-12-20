@@ -1,5 +1,13 @@
 <resources>
     <string name="chats_waiting">ממתינות לתגובה</string>
+    <string name="chat_team">צוות הניהול</string>
+    <string name="chat_older">טעינת הודעות קודמות</string>
+    <string name="chat_latest">להודעה האחרונה</string>
+    <string name="chat_reply">כתיבת תשובה</string>
+    <string name="chat_send">שליחה</string>
+    <string name="chat_sending">שולח…</string>
+    <string name="chat_reply_failed">השליחה לא אושרה. אפשר לנסות שוב.</string>
+    <string name="chat_read_only">יש לך הרשאת צפייה בלבד בשיחה זו.</string>
     <string name="chats_unread">לא נקראו</string>
     <string name="chats_read">נקראו</string>
     <string name="chats_unknown_read">מצב קריאה לא ידוע</string>
