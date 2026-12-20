@@ -39,12 +39,17 @@ class SdkAnalytics(private val log: (String, Bundle) -> Unit) : Application.Acti
     override fun onActivityDestroyed(activity: Activity) = Unit
 
     companion object {
-        internal fun rateParameters(launchCount: Long, firstLaunchDate: Long) = Bundle().apply {
-            putLong("launchCount", launchCount)
-            putLong("firstLaunchDate", firstLaunchDate)
+        internal var logRating: (Context, String, Bundle) -> Unit = { context, name, parameters ->
+            FirebaseAnalytics.getInstance(context).logEvent(name, parameters)
         }
-        @JvmStatic fun ratePrompt(context: Context, launchCount: Long, firstLaunchDate: Long) {
-            FirebaseAnalytics.getInstance(context).logEvent("rate_us_prompt", rateParameters(launchCount, firstLaunchDate))
+
+        internal fun ratingPrompt(context: Context, action: String? = null) {
+            try {
+                if (action == null) logRating(context, "rating_prompt_shown", Bundle.EMPTY)
+                else logRating(context, "rating_prompt_action", Bundle().apply { putString("action", action) })
+            } catch (_: RuntimeException) {
+                // Analytics must not interrupt the dialog or its actions.
+            }
         }
     }
 }
