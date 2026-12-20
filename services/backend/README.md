@@ -170,6 +170,23 @@ administrative grants with `Cache-Control: no-store`. No administrative grants
 (including a dispatch-only volunteer) returns 403; missing authentication returns 401. This is a login gate, not authorization for subsequent operations: each
 privileged endpoint still checks its own live grants.
 
+### Vitals
+
+`GET /api/vitals` is public. It returns `{revision, ranges}` and an ETag; send
+`If-None-Match` to reuse a cached snapshot on 304. `ranges` contains `adult`,
+`child` and `baby`, each with `pulse`, `breathing`, `systolic` and `diastolic`.
+Every metric requires `{low, high}` integers with `0 <= low <= high <= 2147483647`.
+
+`PUT /api/admin/vitals` requires `vitals:write` and the same complete JSON shape,
+including the revision the editor opened. Success returns the new `{revision}`;
+on 409 reload and review the newer values before resubmitting. The server records
+the publisher and time privately. No existing account gets this grant automatically;
+provision the first publisher explicitly. Delegation requires the grant itself
+and the usual permission management rights.
+
+Revision 1 copies the legacy Firebase values. Updates go to D1 only; older
+releases continue reading their existing Firebase reference.
+
 ### Dictionary
 
 `GET /api/dictionary/terms` is unauthenticated and returns only published

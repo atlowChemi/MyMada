@@ -20,6 +20,7 @@ import { deliverPending } from './delivery.ts';
 import type { ApiBindings } from './http.ts';
 import { chat } from './chat.ts';
 import { dictionary } from './dictionary.ts';
+import { vitals } from './vitals.ts';
 import {
   dictionaryPartition,
   dictionaryValidators,
@@ -300,6 +301,7 @@ app.route('/api/devices', devices);
 app.route('/api/dispatch', dispatch);
 app.route('/api/chat', chat);
 app.route('/api/dictionary', dictionary);
+app.route('/api/vitals', vitals);
 app.all('/api/*', (context) => context.json({ error: 'not_found' }, 404));
 app.get('/activate', (c) => {
   c.header('Cache-Control', 'no-store');

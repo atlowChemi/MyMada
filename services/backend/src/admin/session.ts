@@ -7,6 +7,7 @@ export const adminPermissions = [
   'codes:approve',
   'dictionary:view',
   'dictionary:approve',
+  'vitals:write',
   'admin_permissions:view',
   'admin_permissions:add',
   'admin_permissions:delete',
