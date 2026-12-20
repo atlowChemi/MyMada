@@ -20,6 +20,8 @@ import androidx.compose.ui.text.TextLayoutResult
 import dev.mymada.ui.AppFont
 import dev.mymada.ui.AppTypography
 import com.google.firebase.FirebaseApp
+import com.google.android.gms.tasks.Tasks
+import org.json.JSONObject
 import com.google.firebase.analytics.FirebaseAnalytics
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
@@ -68,6 +70,58 @@ class AdminHomeTest {
         compose.onNodeWithTag("google-login").assertIsDisplayed()
     }
 
+    @Test fun vitalsValidateConfirmAndRequireReloadAfterConflict() {
+        val ranges = JSONObject()
+        for (age in listOf("adult", "child", "baby")) {
+            val group = JSONObject()
+            for (metric in listOf("pulse", "breathing", "systolic", "diastolic"))
+                group.put(metric, JSONObject().put("low", 10).put("high", 20))
+            ranges.put(age, group)
+        }
+        val writes = mutableListOf<JSONObject>()
+        val store = AdminVitals { method, path, body ->
+            when (method to path) {
+                "GET" to "/api/vitals" -> Tasks.forResult(JSONObject().put("revision", 4 + writes.size).put("ranges", ranges))
+                "PUT" to "/api/admin/vitals" -> {
+                    writes += requireNotNull(body)
+                    if (writes.size == 1) Tasks.forException(AdminApiException(409))
+                    else Tasks.forResult(JSONObject().put("revision", 6))
+                }
+                else -> error("Unexpected vitals request")
+            }
+        }
+        compose.runOnUiThread {
+            compose.activity.setContent { MaterialTheme { AdminVitalsScreen(store, androidx.compose.ui.Modifier, authorized = true) } }
+        }
+        compose.waitUntil { store.draft.isNotEmpty() }
+        val low = compose.onNodeWithTag("adult.pulse.low")
+        val publish = compose.onNodeWithTag("vitals-publish")
+        publish.assertIsNotEnabled()
+        low.performTextReplacement("21")
+        publish.assertIsNotEnabled()
+        fun submit() {
+            low.performTextReplacement("12")
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            publish.performClick()
+            compose.runOnIdle { assertFalse(store.busy) }
+            compose.onNodeWithTag("vitals-confirm").performClick()
+        }
+        submit()
+        compose.onNodeWithTag("vitals-reload").assertIsDisplayed()
+        low.assertTextContains("12").assertIsNotEnabled()
+        compose.onNodeWithTag("vitals-reload").performClick()
+        low.assertTextContains("10")
+        submit()
+        compose.onNodeWithText(compose.activity.getString(R.string.vitals_published)).assertIsDisplayed()
+        publish.assertIsNotEnabled()
+        compose.runOnIdle {
+            assertEquals(listOf(4, 5), writes.map { it.getInt("revision") })
+            val saved = writes.last().getJSONObject("ranges")
+            assertEquals(12, saved.getJSONObject("adult").getJSONObject("pulse").getInt("low"))
+            assertEquals(ranges.getJSONObject("baby").toString(), saved.getJSONObject("baby").toString())
+        }
+    }
+
     @Test fun everyRecoveredTileTracesClickAndPlaceholderAndBack() {
         assertEquals(listOf("FakeCall", "AdminUsers", "AdminCodes", "VitalsAdmin", "ChatAdmin", "dicAdmin", "LogOut"),
             AdminDestination.entries.map { it.name })
@@ -91,6 +145,7 @@ class AdminHomeTest {
                 AdminDestination.AdminCodes -> "requests-screen"
                 AdminDestination.AdminUsers -> "users-screen"
                 AdminDestination.ChatAdmin -> "chats-screen"
+                AdminDestination.VitalsAdmin -> "vitals-screen"
                 else -> "placeholder"
             }).assertIsDisplayed()
             compose.runOnIdle {

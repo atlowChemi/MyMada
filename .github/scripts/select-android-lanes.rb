@@ -23,6 +23,7 @@ DOMAIN_LANES = {
   'scores' => /\A(tools-ui|pulse-audio-compatibility|navigation-and-compatibility)\z/,
   'pulse' => /\A(tools-ui|pulse-audio-compatibility|navigation-and-compatibility)\z/,
   'vitals' => /\A(legacy-ui|vitals-.*|home-and-integrations)\z/,
+  'shared-vitals' => /\A(legacy-ui|vitals-.*|home-and-integrations|admin-home)\z/,
   'dictionary' => /\A(tools-ui|legacy-ui|home-and-integrations|settings-and-history|navigation-and-compatibility)\z/,
   # MedicalLocalAcceptanceTest also consumes DictionaryModel and VitalsScreen.
   'tools' => /\A(legacy-ui|legacy-settings|tools-ui|pulse-audio-compatibility|vitals-.*|home-and-integrations|settings-and-history)\z/,
@@ -119,6 +120,7 @@ def domain(path)
     apps/mymada/src/main/res/drawable/ic_back.xml
   ].include?(path)
   return 'messaging' if path == 'packages/common-android/src/main/java/dev/mymada/common/DeviceRegistration.kt'
+  return 'shared-vitals' if path == 'packages/common-android/src/main/java/dev/mymada/common/VitalRange.kt'
   return 'jvm-tests' if path.start_with?('packages/common-android/src/test/')
   return 'typography' if %w[
     packages/ui-android/src/main/java/dev/mymada/ui/AppTypography.kt
@@ -561,6 +563,11 @@ def self_test(lanes)
     check.call(calls.any? { |lane| lane['case'] == name }, "Call variant lost: #{name}")
   end
   vitals, = select_lanes(lanes, [main + 'tools/vitals/VitalsScreen.kt'])
+  admin_vitals = select_lanes(lanes, ['apps/admin/src/main/java/atlow/mymadaadmin/AdminVitals.kt']).first
+  check.call(admin_vitals == select_lanes(lanes, ['apps/admin/src/main/java/atlow/mymadaadmin/MainActivity.kt']).first &&
+    select_lanes(lanes, ['packages/common-android/src/main/java/dev/mymada/common/VitalRange.kt']).first ==
+      lanes.select { |lane| vitals.include?(lane) || admin_vitals.include?(lane) },
+    'Shared vital ranges must cover both calculator and admin editor')
   %w[tools/vitals/Vitals.kt tools/vitals/VitalsStore.kt fragments/VitalsChecker.kt].each do |path|
     check.call(select_lanes(lanes, [main + path]).first == vitals, "Vitals cache consumer lost: #{path}")
   end
