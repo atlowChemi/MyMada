@@ -5,6 +5,10 @@ import android.view.KeyEvent
 import android.view.View
 import android.graphics.Color
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -49,13 +53,30 @@ class AboutScreenTest {
 
     @Test fun offlineLicensesReturnToAbout() {
         ActivityScenario.launch(InfoActivityKt::class.java).use { scenario ->
-            compose.onNodeWithTag("licenses").performScrollTo().performClick()
+            var navy = 0
+            var privacy = ""
+            scenario.onActivity {
+                navy = it.getColor(R.color.ColorPrimary)
+                privacy = it.getString(R.string.title_activity_privacy)
+            }
+            val privacyWidth = compose.onNodeWithContentDescription(privacy).performScrollTo().fetchSemanticsNode().boundsInRoot.width
+            val licenses = compose.onNodeWithTag("licenses").performScrollTo()
+            assertEquals(privacyWidth, licenses.fetchSemanticsNode().boundsInRoot.width, 1f)
+            fun assertNavy(tag: String) {
+                val results = mutableListOf<TextLayoutResult>()
+                compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+                assertEquals(navy, results.single().layoutInput.style.color.toArgb())
+            }
+            assertNavy("licenses")
+            licenses.performClick()
+            assertNavy("licenses-back")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("license-index").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("license-index").performScrollToNode(hasText("Syncular"))
             compose.onNodeWithText("Syncular").performClick()
             scenario.recreate()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("license-text").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("github.com/syncular/syncular", substring = true).assertIsDisplayed()
+            assertNavy("licenses-back")
             compose.onNodeWithTag("licenses-back").performClick()
             compose.onNodeWithTag("licenses-back").performClick()
             compose.onNodeWithTag("licenses").assertIsDisplayed()

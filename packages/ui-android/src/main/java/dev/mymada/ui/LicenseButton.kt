@@ -22,10 +22,14 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 
 @Composable
-fun LicenseButton() {
+fun LicenseButton(
+    button: @Composable (title: String, open: () -> Unit) -> Unit = { title, open ->
+        Button(onClick = open, modifier = Modifier.testTag("licenses")) { Text(title) }
+    },
+) {
     var open by rememberSaveable { mutableStateOf(false) }
     val title = stringResource(R.string.open_source_licenses)
-    Button(onClick = { open = true }, modifier = Modifier.testTag("licenses")) { Text(title) }
+    button(title) { open = true }
     if (!open) return
 
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
@@ -40,7 +44,8 @@ fun LicenseButton() {
                     key(file) { LicenseContent(file, index) { selected = it } }
                 }
                 TextButton(onClick = ::back, modifier = Modifier.testTag("licenses-back")) {
-                    Text(stringResource(if (file == null) R.string.licenses_close else R.string.licenses_back))
+                    Text(stringResource(if (file == null) R.string.licenses_close else R.string.licenses_back),
+                        color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
