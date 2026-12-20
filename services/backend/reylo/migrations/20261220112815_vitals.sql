@@ -68,3 +68,39 @@ INSERT INTO vitals_revisions(revision,ranges,published_at) VALUES(1,'{
   "child":{"pulse":{"low":90,"high":120},"breathing":{"low":18,"high":30},"systolic":{"low":90,"high":110},"diastolic":{"low":50,"high":80}},
   "baby":{"pulse":{"low":125,"high":130},"breathing":{"low":22,"high":60},"systolic":{"low":60,"high":90},"diastolic":{"low":40,"high":60}}
 }',unixepoch()*1000);
+
+-- Same active five-scope administrators as the dictionary bootstrap.
+CREATE TABLE vitals_admin_bootstrap (
+  uid TEXT PRIMARY KEY NOT NULL,
+  revision TEXT NOT NULL UNIQUE
+) STRICT;
+
+INSERT INTO vitals_admin_bootstrap
+SELECT p.user_uid,lower(hex(randomblob(16))) FROM user_permissions p
+JOIN users ON firebase_uid=p.user_uid AND state='active'
+WHERE p.permission IN (
+  'codes:view','codes:approve','admin_permissions:view','admin_permissions:add','admin_permissions:delete'
+) AND NOT EXISTS (
+  SELECT 1 FROM permission_audit WHERE actor_uid='migration:20261220112815-vitals' AND target_uid=p.user_uid
+) AND NOT EXISTS (
+  SELECT 1 FROM user_permissions WHERE user_uid=p.user_uid AND permission='vitals:write'
+)
+GROUP BY p.user_uid HAVING count(*)=5;
+
+INSERT INTO permission_audit(revision,actor_uid,target_uid,previous_permissions,permissions,changed_at)
+SELECT revision,'migration:20261220112815-vitals',uid,
+  (SELECT json_group_array(permission) FROM user_permissions WHERE user_uid=uid),
+  '[]',unixepoch()*1000 FROM vitals_admin_bootstrap;
+
+INSERT INTO user_permissions(user_uid,permission)
+SELECT uid,'vitals:write' FROM vitals_admin_bootstrap;
+
+UPDATE users SET permissions_revision=(
+  SELECT revision FROM vitals_admin_bootstrap WHERE uid=firebase_uid
+) WHERE firebase_uid IN (SELECT uid FROM vitals_admin_bootstrap);
+
+UPDATE permission_audit SET permissions=(
+  SELECT json_group_array(permission) FROM user_permissions WHERE user_uid=target_uid
+) WHERE revision IN (SELECT revision FROM vitals_admin_bootstrap);
+
+DROP TABLE vitals_admin_bootstrap;
