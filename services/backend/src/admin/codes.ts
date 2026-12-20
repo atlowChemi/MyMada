@@ -1,14 +1,18 @@
 import { authenticatedRoutes, fail, object, text } from '../http.ts';
-import { hasGrant, requireGrant } from '../access.ts';
-import { columns, publicRequest } from '../requests.ts';
+import { batch } from 'reylo';
+import { requireGrant } from '../access.ts';
+import { publicRequest } from '../requests.ts';
 import { credentials } from '../activation.ts';
+import listAuthority from '../queries/admin-codes/list-authority.sql';
+import listRequests from '../queries/admin-codes/list-requests.sql';
+import detail from '../queries/admin-codes/detail.sql';
+import reviewState from '../queries/admin-codes/review-state.sql';
+import review from '../queries/admin-codes/review.sql';
+import issue from '../queries/activation/issue.sql';
+import queueEmail from '../queries/activation/queue-email.sql';
 
 const ttl = 72 * 60 * 60 * 1000;
-const reviewer = `reviewed_by,
-  (SELECT name FROM users WHERE firebase_uid=access_requests.reviewed_by) AS reviewer_name`;
 const filters = ['all', 'pending', 'approved', 'rejected', 'expired', 'activated'];
-const stateSql = `CASE WHEN activated_at IS NOT NULL THEN 'activated'
-  WHEN status='approved' AND expires_at<=? THEN 'expired' ELSE status END`;
 type Cursor = { filter: string; at: number; revision: number; time: number; id: string };
 
 export const codes = authenticatedRoutes();
@@ -49,30 +53,18 @@ codes.get('/', async (c) => {
   if (cursor && cursor.at < Date.now() - 3600000) fail(409, 'stale_cursor');
   const at = cursor?.at ?? Date.now();
   // D1 batch reads share a transaction: revision, grants and rows describe one generation.
-  const [meta, page] = await c.env.DB.batch<Record<string, unknown>>([
-    c.env.DB.prepare(`SELECT revision, ${hasGrant} AS can_view, ${hasGrant} AS can_approve,
-      (SELECT MIN(expires_at) FROM access_requests WHERE status='approved' AND activated_at IS NULL AND expires_at>?) AS next_expiry
-      FROM admin_request_generation WHERE id=1`).bind(uid, 'codes:view', uid, 'codes:approve', at),
-    c.env.DB.prepare(`SELECT ${columns}, ${stateSql} AS state
-      FROM access_requests WHERE (?='all' OR (${stateSql})=?)
-      AND (? IS NULL OR COALESCE(created_at,0)<? OR (COALESCE(created_at,0)=? AND id<?))
-      AND ${hasGrant} ORDER BY COALESCE(created_at,0) DESC, id DESC LIMIT 51`).bind(
-      at,
-      filter,
-      at,
-      filter,
-      cursor?.id ?? null,
-      cursor?.time ?? 0,
-      cursor?.time ?? 0,
-      cursor?.id ?? '',
+  const [authority, results] = await batch(c.env.DB, [
+    listAuthority.bindParams({ uid, at }),
+    listRequests.bindParams({
       uid,
-      'codes:view',
-    ),
+      at,
+      filter,
+      after: cursor?.id ?? null,
+      time: cursor?.time ?? 0,
+    }),
   ]);
-  const authority = meta!.results[0]!;
-  if (!authority.can_view) fail(403, 'forbidden');
+  if (!authority?.can_view) fail(403, 'forbidden');
   if (cursor && cursor.revision !== authority.revision) fail(409, 'stale_cursor');
-  const results = page!.results;
   const last = results[49];
   return c.json({
     requests: results.slice(0, 50),
@@ -96,12 +88,7 @@ codes.get('/', async (c) => {
 codes.get('/:id', async (c) => {
   const uid = c.get('uid');
   await requireGrant(c.env.DB, uid, 'codes:view');
-  const row = await c.env.DB.prepare(
-    `SELECT ${columns}, ${reviewer}, legacy_key, ${hasGrant} AS canApprove
-     FROM access_requests WHERE id=? AND ${hasGrant}`,
-  )
-    .bind(uid, 'codes:approve', c.req.param('id'), uid, 'codes:view')
-    .first();
+  const row = await detail.run(c.env.DB, { uid, id: c.req.param('id') });
   if (!row) {
     await requireGrant(c.env.DB, uid, 'codes:view');
     fail(404, 'not_found');
@@ -116,11 +103,7 @@ codes.post('/:id/review', async (c) => {
   const body = object(await c.req.json(), ['decision', 'reason']);
   if (body.decision !== 'approved' && body.decision !== 'rejected') fail(400, 'invalid_decision');
   const reason = body.reason === undefined ? null : text(body.reason, 2000, { multiline: true });
-  const row = await c.env.DB.prepare(
-    `SELECT ${columns}, ${reviewer} FROM access_requests WHERE id=?`,
-  )
-    .bind(id)
-    .first();
+  const row = await reviewState.run(c.env.DB, { id });
   if (!row) fail(404, 'not_found');
   if (row.status !== 'pending') {
     if (row.status === body.decision && row.reviewed_by === uid && row.decision_reason === reason)
@@ -129,40 +112,32 @@ codes.post('/:id/review', async (c) => {
   }
   const now = Date.now();
   const issued =
-    body.decision === 'approved'
-      ? await credentials(c.env, id, String(row.email), now + ttl)
-      : null;
+    body.decision === 'approved' ? await credentials(c.env, id, row.email, now + ttl) : null;
   // Conditional UPDATE and dependent INSERTs share one D1 transaction.
-  const statements = [
-    c.env.DB.prepare(`UPDATE access_requests SET status=?,reviewed_at=?,reviewed_by=?,
-    decision_reason=?,issued_at=?,expires_at=? WHERE id=? AND status='pending' AND ${hasGrant} RETURNING id`).bind(
-      body.decision,
-      now,
-      uid,
-      reason,
-      issued ? now : null,
-      issued ? now + ttl : null,
+  const [changed] = await batch(c.env.DB, [
+    review.bindParams({
       id,
       uid,
-      'codes:approve',
-    ),
-  ];
-  if (issued) {
-    statements.push(
-      c.env.DB.prepare(`INSERT INTO activation_credentials(request_id,code_verifier,link_verifier)
-        SELECT ?,?,? WHERE changes()=1`).bind(id, issued.codeVerifier, issued.linkVerifier),
-      c.env.DB.prepare(`INSERT INTO activation_emails(request_id,encrypted_payload,created_at,queued_at)
-        SELECT ?,?,?,? WHERE changes()=1`).bind(id, issued.payload, now, now),
-    );
-  }
-  const results = await c.env.DB.batch(statements);
-  if (results[0]!.results.length !== 1) {
+      decision: body.decision,
+      now,
+      reason,
+      issued: issued ? now : null,
+      expires: issued ? now + ttl : null,
+    }),
+    ...(issued
+      ? [
+          issue.bindParams({
+            id,
+            codeVerifier: issued.codeVerifier,
+            linkVerifier: issued.linkVerifier,
+          }),
+          queueEmail.bindParams({ id, payload: issued.payload, now }),
+        ]
+      : []),
+  ]);
+  if (!changed) {
     await requireGrant(c.env.DB, uid, 'codes:approve');
-    const current = await c.env.DB.prepare(
-      `SELECT ${columns}, ${reviewer} FROM access_requests WHERE id=?`,
-    )
-      .bind(id)
-      .first();
+    const current = await reviewState.run(c.env.DB, { id });
     if (
       current?.status === body.decision &&
       current.reviewed_by === uid &&
@@ -172,10 +147,6 @@ codes.post('/:id/review', async (c) => {
     }
     fail(409, 'already_reviewed');
   }
-  const updated = await c.env.DB.prepare(
-    `SELECT ${columns}, ${reviewer} FROM access_requests WHERE id=?`,
-  )
-    .bind(id)
-    .first();
+  const updated = await reviewState.run(c.env.DB, { id });
   return c.json(publicRequest(updated!));
 });

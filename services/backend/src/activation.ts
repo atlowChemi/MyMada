@@ -1,5 +1,13 @@
 import { authenticatedRoutes, fail, object, text, uuid, type ApiBindings } from './http.ts';
-import { columns, publicRequest } from './requests.ts';
+import { batch } from 'reylo';
+import { publicRequest } from './requests.ts';
+import getOwned from './queries/requests/get-owned.sql';
+import countFailure from './queries/activation/count-failure.sql';
+import redeem from './queries/activation/redeem.sql';
+import consume from './queries/activation/consume.sql';
+import resend from './queries/activation/resend.sql';
+import recordResend from './queries/activation/record-resend.sql';
+import getResend from './queries/activation/get-resend.sql';
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const bytes = (value: string) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
@@ -139,44 +147,18 @@ activation.post('/:id/redeem', async (c) => {
     : await linkVerifier(value);
   const uid = c.get('uid');
   const now = Date.now();
-  const field = manual ? 'code_verifier' : 'link_verifier';
+  const attempt = { id, uid, verifier, kind: manual ? 'code' : 'link' };
   // Wrong codes consume the shared, persistent budget; valid links remain usable
   // after manual-code lockout. Every mutation rechecks ownership and SQL expiry.
-  const results = await c.env.DB.batch([
-    c.env.DB.prepare(`UPDATE activation_credentials SET failed_attempts=failed_attempts+1
-      WHERE request_id=? AND consumed_at IS NULL AND failed_attempts<5 AND ${field}<>?
-      AND EXISTS (SELECT 1 FROM access_requests WHERE id=request_id AND installation_uid=?
-        AND status='approved' AND activated_at IS NULL AND expires_at>unixepoch('subsec')*1000)`).bind(
-      id,
-      verifier,
-      uid,
-    ),
-    c.env.DB.prepare(`UPDATE access_requests SET activated_at=?
-      WHERE id=? AND installation_uid=? AND status='approved' AND activated_at IS NULL
-      AND expires_at>unixepoch('subsec')*1000 AND EXISTS (
-        SELECT 1 FROM activation_credentials WHERE request_id=id AND consumed_at IS NULL
-        AND ${field}=? ${manual ? 'AND failed_attempts<5' : ''}) RETURNING id`).bind(
-      now,
-      id,
-      uid,
-      verifier,
-    ),
-    c.env.DB.prepare(`UPDATE activation_credentials SET consumed_at=?
-      WHERE request_id=? AND consumed_at IS NULL AND changes()=1`).bind(now, id),
+  const [, activated] = await batch(c.env.DB, [
+    countFailure.bindParams(attempt),
+    redeem.bindParams({ ...attempt, now }),
+    consume.bindParams({ id, now }),
   ]);
-  if (results[1]!.results.length !== 1) {
-    const own = await c.env.DB.prepare(
-      'SELECT id FROM access_requests WHERE id=? AND installation_uid=?',
-    )
-      .bind(id, uid)
-      .first();
-    if (!own) fail(404, 'not_found');
-    fail(409, 'activation_unavailable');
-  }
-  const row = await c.env.DB.prepare(`SELECT ${columns} FROM access_requests WHERE id=?`)
-    .bind(id)
-    .first();
-  return c.json(publicRequest(row!));
+  const row = await getOwned.run(c.env.DB, { id, uid });
+  if (!row) fail(404, 'not_found');
+  if (!activated) fail(409, 'activation_unavailable');
+  return c.json(publicRequest(row));
 });
 
 activation.post('/:id/resend', async (c) => {
@@ -186,39 +168,14 @@ activation.post('/:id/resend', async (c) => {
   const id = c.req.param('id');
   const uid = c.get('uid');
   const now = Date.now();
-  const result = c.env.DB.prepare(`UPDATE activation_emails SET
-    resend_count=resend_count+1, queued_at=?, attempts=0,
-    first_attempt_at=NULL, next_attempt_at=0, sent_at=NULL, provider_id=NULL, last_error=NULL
-    WHERE request_id=? AND resend_count<3 AND lease_until<=?
-    AND queued_at<=? AND (sent_at IS NOT NULL OR last_error='retry_window_elapsed')
-    AND EXISTS (SELECT 1 FROM access_requests WHERE id=request_id AND installation_uid=?
-      AND status='approved' AND activated_at IS NULL AND expires_at>unixepoch('subsec')*1000)
-    AND NOT EXISTS (SELECT 1 FROM activation_resends WHERE request_id=? AND id=?)`).bind(
-    now,
-    id,
-    now,
-    now - 60_000,
-    uid,
-    id,
-    retryId,
-  );
-  const results = await c.env.DB.batch([
-    result,
-    c.env.DB.prepare(`INSERT INTO activation_resends(request_id,id)
-      SELECT ?,? WHERE changes()=1`).bind(id, retryId),
+  const [queued] = await batch(c.env.DB, [
+    resend.bindParams({ id, uid, retryId, now, cutoff: now - 60_000 }),
+    recordResend.bindParams({ id, retryId }),
   ]);
-  if (results[0]!.meta.changes !== 1) {
-    const own = await c.env.DB.prepare(
-      'SELECT id FROM access_requests WHERE id=? AND installation_uid=?',
-    )
-      .bind(id, uid)
-      .first();
+  if (!queued) {
+    const own = await getOwned.run(c.env.DB, { id, uid });
     if (!own) fail(404, 'not_found');
-    const retry = await c.env.DB.prepare(
-      'SELECT id FROM activation_resends WHERE request_id=? AND id=?',
-    )
-      .bind(id, retryId)
-      .first();
+    const retry = await getResend.run(c.env.DB, { id, retryId });
     if (!retry) fail(409, 'resend_unavailable');
   }
   return c.json({ queued: true }, 202);

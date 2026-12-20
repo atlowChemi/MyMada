@@ -1,4 +1,5 @@
 import { seedMutations, type ServerSchema, type SyncServerConfig } from '@syncular/server';
+import getRevision from '../queries/admin-codes/revision.sql';
 
 export const adminRequestPartition = 'admin-requests-v1';
 export const adminRequestTable: ServerSchema['tables'][number] = {
@@ -14,9 +15,7 @@ export const adminRequestTable: ServerSchema['tables'][number] = {
 
 /** Only one current revision is replicated; history/PII stays behind paginated HTTP. */
 export async function publishAdminRequestRevision(db: D1Database, config: SyncServerConfig) {
-  const revision = await db
-    .prepare('SELECT revision FROM admin_request_generation WHERE id=1')
-    .first<number>('revision');
+  const { revision } = (await getRevision.run(db))!;
   await seedMutations(
     {
       ...config,
