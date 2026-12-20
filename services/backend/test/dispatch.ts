@@ -78,6 +78,13 @@ export async function testDispatch(
         assert.equal((await grant('dispatch-new-volunteer', body)).status, 400);
       }
       assert.equal((await call('dispatch-new-volunteer', etag)).status, 403);
+      const revision = () =>
+        db
+          .prepare(
+            "SELECT permissions_revision FROM users WHERE firebase_uid='dispatch-new-volunteer'",
+          )
+          .first<string>('permissions_revision');
+      const before = await revision();
       assert.deepEqual(
         await Promise.all([
           grant('dispatch-new-volunteer', { volunteer: true }),
@@ -85,6 +92,10 @@ export async function testDispatch(
         ]).then((responses) => responses.map((r) => r.status)),
         [204, 204],
       );
+      const granted = await revision();
+      assert.notEqual(granted, before);
+      assert.equal((await grant('dispatch-new-volunteer', { volunteer: true })).status, 204);
+      assert.equal(await revision(), granted);
       assert.equal((await call('dispatch-new-volunteer', etag)).status, 304);
       assert.equal((await call('dispatch-other', etag)).status, 403);
       assert.equal(

@@ -7,9 +7,10 @@ import { adminRequestPartition, adminRequestTable } from './admin/request-sync.t
 import { adminChatPartition, adminChatTable } from './admin/chat-sync.ts';
 import { dictionaryPartition, dictionaryTables } from './dictionary-sync.ts';
 import { batch } from 'reylo';
-import ensureUser from './queries/ensure-user.sql';
-import chatPermissions from './queries/chat-permissions.sql';
-import activeDictionaryUser from './queries/dictionary/active-user.sql';
+import ensureUser from './queries/users/ensure-user.sql';
+import chatPermissions from './queries/permissions/chat-permissions.sql';
+import activeUser from './queries/users/active-user.sql';
+import hasGrants from './queries/permissions/has-grants.sql';
 
 export const legacySchema: ServerSchema = {
   version: 2,
@@ -78,7 +79,7 @@ export const resolveScopes =
     if (partition === dictionaryPartition) {
       if (!config.DB) throw new SyncError('sync.auth_required');
       await ensureUser.run(config.DB, { uid: actorId });
-      const active = await activeDictionaryUser.run(config.DB, { uid: actorId });
+      const active = await activeUser.run(config.DB, { uid: actorId });
       if (!active) throw new SyncError('sync.auth_required');
       return { owner_id: [actorId], public_scope: ['published'] };
     }
@@ -102,14 +103,14 @@ export const resolveScopes =
     }
     if (partition === adminRequestPartition || partition === adminChatPartition) {
       if (!config.DB) throw new SyncError('sync.auth_required');
-      const granted = await config.DB.prepare(
-        `SELECT 1 FROM user_permissions JOIN users ON users.firebase_uid=user_uid AND users.state='active'
-         WHERE user_uid=? AND permission=?`,
-      )
-        .bind(actorId, partition === adminChatPartition ? 'chat:view_all' : 'codes:view')
-        .first();
+      const { allowed } = await hasGrants.run(config.DB, {
+        uid: actorId,
+        required: JSON.stringify([
+          partition === adminChatPartition ? 'chat:view_all' : 'codes:view',
+        ]),
+      });
       return {
-        admin_scope: granted ? [partition === adminChatPartition ? 'chats' : 'requests'] : [],
+        admin_scope: allowed ? [partition === adminChatPartition ? 'chats' : 'requests'] : [],
         owner_id: [],
       };
     }

@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { authenticate, type AuthConfig } from './auth.ts';
+import ensureUser from './queries/users/ensure-user.sql';
+import activeUser from './queries/users/active-user.sql';
 
 export interface ApiBindings extends AuthConfig {
   DB: D1Database;
@@ -75,14 +77,8 @@ export function authenticatedRoutes({ provisionUser = true }: { provisionUser?: 
     c.set('verifiedEmail', identity.verifiedEmail);
     c.set('authTime', identity.authTime);
     if (provisionUser) {
-      await c.env.DB.prepare('INSERT INTO users(firebase_uid) VALUES (?) ON CONFLICT DO NOTHING')
-        .bind(identity.actorId)
-        .run();
-      const active = await c.env.DB.prepare(
-        "SELECT 1 FROM users WHERE firebase_uid=? AND state='active'",
-      )
-        .bind(identity.actorId)
-        .first();
+      await ensureUser.run(c.env.DB, { uid: identity.actorId });
+      const active = await activeUser.run(c.env.DB, { uid: identity.actorId });
       if (!active) return c.json({ error: 'active_user_required' }, 403);
     }
     await next();

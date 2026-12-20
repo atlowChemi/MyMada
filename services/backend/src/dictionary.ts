@@ -3,7 +3,7 @@ import { batch } from 'reylo';
 import { authenticatedRoutes, fail, object, text, uuid, type ApiEnv } from './http.ts';
 import { requireGrant } from './access.ts';
 import { chatHash } from './chat.ts';
-import ensureUser from './queries/ensure-user.sql';
+import ensureUser from './queries/users/ensure-user.sql';
 import getReceipt from './queries/dictionary/receipt.sql';
 import saveOperation from './queries/dictionary/save-operation.sql';
 import saveSuggestion from './queries/dictionary/save-suggestion.sql';

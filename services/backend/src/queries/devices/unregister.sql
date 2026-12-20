@@ -1,0 +1,1 @@
+DELETE FROM user_devices WHERE user_uid=:uid AND installation_id=:id;

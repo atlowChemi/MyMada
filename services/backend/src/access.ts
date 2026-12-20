@@ -1,4 +1,5 @@
 import { fail } from './http.ts';
+import hasGrants from './queries/permissions/has-grants.sql';
 
 export const permissions = [
   'chat:view',
@@ -50,15 +51,7 @@ export async function requireGrant(
   uid: string,
   ...required: [Permission, ...Permission[]]
 ) {
-  const allowed = await db
-    .prepare(`SELECT 1 WHERE NOT EXISTS (
-    SELECT 1 FROM json_each(?) AS requested WHERE NOT EXISTS (
-      SELECT 1 FROM user_permissions JOIN users ON users.firebase_uid=user_permissions.user_uid
-      WHERE user_uid=? AND users.state='active' AND permission=requested.value
-    )
-  )`)
-    .bind(JSON.stringify(required), uid)
-    .first();
+  const { allowed } = await hasGrants.run(db, { uid, required: JSON.stringify(required) });
   if (!allowed) {
     fail(403, 'forbidden');
   }
