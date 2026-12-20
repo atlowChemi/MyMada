@@ -731,6 +731,11 @@ the existing feature issues. No legacy data migration is included.
 
 The CLI loads deployment settings from `.env.staging` or process environment variables.
 
+Only staging supports `ENABLE_NOTIFICATION_QUEUE=true`. Provision and verify the
+staging consumer first. With this binding, chat, activation and invitation jobs
+publish references instead of sending directly. The consumer owns the claims;
+the minute sweep recovers failed publishes. Omit the setting to use direct delivery.
+
 ```sh
 pnpm --filter @mymada/backend exec cf deploy --mode staging --secrets-file /private/path/staging-secrets.json
 ```
