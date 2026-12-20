@@ -129,13 +129,21 @@ def domain(path)
     apps/mymada/src/main/java/atlow/chemi/mymada/ui/AppTypography.kt
   ].include?(path)
   return 'admin' if path.start_with?('apps/admin/')
+  return 'about-artwork' if %w[
+    apps/mymada/src/main/res/drawable-nodpi/privacy_mask.png
+    apps/mymada/src/main/res/drawable/ic_licenses.xml
+  ].include?(path)
   return 'dictionary' if path == 'apps/mymada/src/main/assets/dictionary-sync-schema.json'
   return 'dictionary' if path == 'apps/mymada/src/main/res/menu/search_menu.xml'
+  return 'licenses' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/LicenseButton.kt' ||
+    path == 'packages/ui-android/src/main/assets/licenses/Open Sans Hebrew.txt'
+  return 'shared-labels' if %w[
+    packages/ui-android/src/main/res/values/strings.xml
+    packages/ui-android/src/main/res/values-en/strings.xml
+  ].include?(path)
   return 'shared-search' if %w[
     packages/ui-android/src/main/java/dev/mymada/ui/SearchTopBar.kt
     packages/ui-android/src/main/res/drawable/ic_search_close.xml
-    packages/ui-android/src/main/res/values/strings.xml
-    packages/ui-android/src/main/res/values-en/strings.xml
   ].include?(path)
   return 'home-ui' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
   return 'sync' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/ChatMessage.kt'
@@ -188,6 +196,7 @@ def select_lanes(lanes, paths, full_reason: nil)
     code_changed = true
     klass = path[%r{\A(?:apps/mymada|apps/admin|packages/ui-android)/src/androidTest/java/(.+Test)\.kt\z}, 1]&.tr('/', '.')
     source = path[%r{\Aapps/mymada/src/main/java/atlow/chemi/mymada/(.+)\z}, 1]
+    source = 'about/AboutScreen.kt' if domain(path) == 'about-artwork'
     helper = path[%r{\Aapps/mymada/src/androidTest/java/atlow/chemi/mymada/(.+)\z}, 1]
     helper ||= 'LocalizedComposeTestActivity.kt' if path == 'apps/mymada/src/debug/java/atlow/chemi/mymada/LocalizedComposeTestActivity.kt'
     if klass
@@ -205,10 +214,13 @@ def select_lanes(lanes, paths, full_reason: nil)
       cases = HOST_LANES.fetch('HomePage') + %w[shared-home-ui admin-home integrations-hebrew home-and-integrations navigation-and-compatibility]
       selected.concat(lanes.select { |lane| cases.include?(lane.fetch('case')) })
       consumers.concat(%w[HomePage lockPage admin shared-ui])
-    elsif domain(path) == 'shared-search'
-      cases = HOST_LANES.fetch('UtillitiesAndTools') + ['admin-home']
+    elsif %w[shared-search licenses shared-labels].include?(domain(path))
+      cases = ['admin-home']
+      cases += HOST_LANES.fetch('UtillitiesAndTools') unless domain(path) == 'licenses'
+      cases += HOST_LANES.fetch('InfoActivityKt') unless domain(path) == 'shared-search'
       selected.concat(lanes.select { |lane| cases.include?(lane.fetch('case')) })
-      consumers.concat(%w[DictionaryAdmin AdminChatsScreen])
+      consumers.concat(%w[DictionaryAdmin AdminChatsScreen]) unless domain(path) == 'licenses'
+      consumers.concat(%w[AboutScreen AdminHome]) unless domain(path) == 'shared-search'
     elsif domain(path) == 'back-icon'
       # Compose Moked/ToolsWindow plus its native menus; admin owns its own Back callback.
       cases = %w[MokedPage UtillitiesAndTools SettingsPage].flat_map { |host| HOST_LANES.fetch(host) } + ['admin-home']
@@ -333,9 +345,23 @@ def self_test(lanes)
   shared_chat = select_lanes(lanes, ['packages/ui-android/src/main/java/dev/mymada/ui/ChatMessage.kt']).first
   search_consumers = select_lanes(lanes, [main + 'UtillitiesAndTools.kt',
     'apps/admin/src/main/java/atlow/mymadaadmin/AdminChatsScreen.kt']).first
-  %w[java/dev/mymada/ui/SearchTopBar.kt res/drawable/ic_search_close.xml res/values/strings.xml res/values-en/strings.xml].each do |file|
+  %w[java/dev/mymada/ui/SearchTopBar.kt res/drawable/ic_search_close.xml].each do |file|
     check.call(select_lanes(lanes, ["packages/ui-android/src/main/#{file}"]).first == search_consumers,
       "Shared search must cover dictionary and admin chat: #{file}")
+  end
+  license_consumers = select_lanes(lanes, [main + 'about/AboutScreen.kt',
+    'apps/admin/src/main/java/atlow/mymadaadmin/MainActivity.kt']).first
+  %w[drawable-nodpi/privacy_mask.png drawable/ic_licenses.xml].each do |icon|
+    check.call(select_lanes(lanes, ["apps/mymada/src/main/res/#{icon}"]).first ==
+      select_lanes(lanes, [main + 'about/AboutScreen.kt']).first, "About artwork: #{icon}")
+  end
+  ['java/dev/mymada/ui/LicenseButton.kt', 'assets/licenses/Open Sans Hebrew.txt'].each do |file|
+    check.call(select_lanes(lanes, ["packages/ui-android/src/main/#{file}"]).first == license_consumers,
+      "Licenses must cover About and admin home: #{file}")
+  end
+  %w[values values-en].each do |locale|
+    labels = select_lanes(lanes, ["packages/ui-android/src/main/res/#{locale}/strings.xml"]).first
+    check.call(labels == lanes & (license_consumers + search_consumers), "Shared labels must cover both features: #{locale}")
   end
   check.call(select_lanes(lanes, ['apps/mymada/src/main/res/menu/search_menu.xml']).first ==
     select_lanes(lanes, [main + 'fragments/DictionaryAdmin.kt']).first, 'Search menu must cover dictionary')

@@ -1,4 +1,8 @@
 <resources>
+    <string name="open_source_licenses">רישיונות קוד פתוח</string>
+    <string name="licenses_close">סגירה</string>
+    <string name="licenses_back">חזרה לרשימה</string>
+    <string name="licenses_unavailable">לא ניתן לקרוא את הרישיון</string>
     <string name="close_search">סגירת החיפוש</string>
     <string name="clear_search">ניקוי החיפוש</string>
 </resources>

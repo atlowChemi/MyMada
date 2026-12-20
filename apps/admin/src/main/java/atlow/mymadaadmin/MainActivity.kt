@@ -321,6 +321,9 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
                     }
                 }
             }
+            item(key = "licenses", span = { GridItemSpan(maxLineSpan) }) {
+                dev.mymada.ui.LicenseButton()
+            }
         }
     } else {
         Scaffold(topBar = topBar) { padding ->

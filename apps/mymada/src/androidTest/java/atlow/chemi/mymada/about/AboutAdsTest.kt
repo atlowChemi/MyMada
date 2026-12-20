@@ -3,7 +3,7 @@ package atlow.chemi.mymada.about
 import android.app.Activity
 import android.app.Instrumentation
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
@@ -38,7 +38,7 @@ class AboutAdsTest {
                         adField.set(it, if (outcome == "unloaded") null else fake)
                     }
                     val before = monitor.hits
-                    compose.onNodeWithContentDescription(label).performScrollTo().performClick()
+                    compose.onNodeWithText(label).performScrollTo().performClick()
                     if (outcome == "unloaded") {
                         assertEquals(before + 1, monitor.hits)
                         assertEquals(0, fake.shows)
@@ -60,7 +60,7 @@ class AboutAdsTest {
                     if (outcome == "recreated") {
                         val fresh = FakeInterstitial()
                         scenario.onActivity { adField.set(it, fresh) }
-                        compose.onNodeWithContentDescription(label).performScrollTo().performClick()
+                        compose.onNodeWithText(label).performScrollTo().performClick()
                         instrumentation.runOnMainSync {
                             fake.callback!!.onAdDismissedFullScreenContent()
                             assertEquals(before, monitor.hits)

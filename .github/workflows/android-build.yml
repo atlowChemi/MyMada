@@ -152,6 +152,7 @@ jobs:
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :ui-android:assembleDebugAndroidTest :admin:assembleDebug :admin:assembleDebugAndroidTest :app:resolveInstrumentationRunner \
             -Pandroid.experimental.androidTest.builtin_test_platform=true \
             --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx3g'
+          ruby .github/scripts/check-android-notices.rb apps/mymada/build/outputs/apk/debug/*.apk apps/admin/build/outputs/apk/debug/*.apk
           # Seed the standalone fixture's plugin graph in the sole cache writer.
           ./gradlew -p apps/mymada/src/androidTest/fixtures/call-source assembleDebug --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx2g'
       - name: Share verified fixtures with emulator jobs

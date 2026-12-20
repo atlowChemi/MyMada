@@ -1,5 +1,6 @@
 apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+apply from: rootProject.file('gradle/licenses.gradle')
 
 def backendUrl = providers.gradleProperty('backendUrl').getOrElse('https://mymada-backend-production.chemiatlow.workers.dev')
 def backendUri = new URI(backendUrl)

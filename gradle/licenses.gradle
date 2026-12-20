@@ -1,0 +1,78 @@
+import groovy.json.JsonSlurper
+import java.util.zip.ZipFile
+
+// Debug exercises the same distribution notices as release, without test/tooling dependencies.
+def notices = rootProject.file('gradle/licenses')
+def pin = rootProject.file('packages/syncular-android/native-bundle.properties')
+def output = layout.buildDirectory.dir('generated/distributionNotices')
+def runtime = providers.provider {
+    configurations.releaseRuntimeClasspath.incoming.artifactView {
+        componentFilter { it instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier }
+    }.artifacts
+}
+def generate = tasks.register('generateDistributionNotices') {
+    inputs.dir(notices)
+    inputs.file(pin)
+    inputs.files(runtime.map { it.artifactFiles })
+    inputs.property('coordinates', runtime.map { it.artifacts.collect { it.id.componentIdentifier.toString() }.sort() })
+    outputs.dir(output)
+    doLast {
+        def catalog = file("$notices/android.tsv").readLines('UTF-8').collectEntries { line ->
+            def (id, terms, text) = line.tokenize('\t')
+            [(id): [terms, text]]
+        }
+        def nativePin = new Properties()
+        pin.withInputStream { nativePin.load(it) }
+        def syncular = file("$notices/Syncular.txt")
+        if (!syncular.getText('UTF-8').contains("Native inputs: ${nativePin.inputsSha256}")) {
+            throw new GradleException('Syncular changed: regenerate gradle/licenses/Syncular.txt and review its terms')
+        }
+        // SDK metadata includes both "Kotlin" and "kotlin"; keep both texts on case-insensitive hosts.
+        def sdk = [:].withDefault { new TreeSet() }
+        def texts = [syncular] as Set
+        def listing = runtime.get().artifacts.collect { artifact ->
+            def id = artifact.id.componentIdentifier.toString()
+            if (!catalog[id]) throw new GradleException("Review $id and add its license to gradle/licenses/android.tsv")
+            def (terms, text) = catalog[id]
+            if (text) texts.add(file("$notices/${text}.txt"))
+            if (artifact.file.name.endsWith('.aar')) {
+                new ZipFile(artifact.file).withCloseable { zip ->
+                    def index = zip.getEntry('third_party_licenses.json')
+                    if (!index) return
+                    // Ads 25.5.0 supplies offsets past EOF. Split on indexed headings instead.
+                    def names = new JsonSlurper().parse(zip.getInputStream(index), 'UTF-8').keySet()
+                    def body = zip.getInputStream(zip.getEntry('third_party_licenses.txt')).getText('UTF-8')
+                    def headings = (body =~ /(?m)^([^\r\n]+):\r?$/)
+                    def sections = [:]
+                    while (headings.find()) {
+                        def labels = headings.group(1).split(', ').toList()
+                        if (names.containsAll(labels)) sections[headings.start()] = labels
+                    }
+                    if (sections.values().flatten().toSet() != names) throw new GradleException("Check notices in $id")
+                    def offsets = sections.keySet().toList() + body.length()
+                    sections.eachWithIndex { start, labels, i ->
+                        labels.each { name ->
+                            if (name.contains('/') || name.contains('\\')) throw new GradleException("Invalid SDK notice: $name")
+                            sdk[name == 'kotlin' ? 'Kotlin' : name].add(body.substring(start, offsets[i + 1]).trim())
+                        }
+                    }
+                }
+            }
+            "$id — $terms"
+        }
+        if (!sdk['Protocol Buffers'] || !sdk['Kotlin']) throw new GradleException('Missing Google SDK notices')
+        def dir = output.get().dir('licenses').asFile
+        delete(dir)
+        dir.mkdirs()
+        texts.each { source ->
+            if (!source.length()) throw new GradleException("Missing notice for $source")
+            new File(dir, source.name).bytes = source.bytes
+        }
+        new File(dir, 'Android.txt').setText(listing.sort().join('\n\n'), 'UTF-8')
+        sdk.each { name, blocks ->
+            new File(dir, "Google SDK - ${name}.txt").setText(blocks.join('\n\n'), 'UTF-8')
+        }
+    }
+}
+android.sourceSets.main.assets.srcDir(output.get().asFile)
+tasks.named('preBuild').configure { dependsOn generate }

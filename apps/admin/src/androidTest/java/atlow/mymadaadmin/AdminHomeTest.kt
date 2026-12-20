@@ -55,6 +55,16 @@ class AdminHomeTest {
     }
     @get:Rule val rules: RuleChain = RuleChain.outerRule(trace).around(compose)
 
+    @Test fun licensesIncludeDataStoreProtobufAttribution() {
+        compose.onNodeWithTag("home-grid").performScrollToKey("licenses")
+        compose.onNodeWithTag("licenses").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("license-index").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("license-index").performScrollToNode(hasText("Protocol Buffers"))
+        compose.onNodeWithText("Protocol Buffers").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("license-text").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Copyright 2008 Google Inc.", substring = true).assertIsDisplayed()
+    }
+
     @Test fun reviewAlertsOpenPendingRequestsAndHomeUsingDistinctActions() {
         compose.onNodeWithTag("home-grid").assertExists()
         fun tap(event: String, destination: AdminDestination?) {

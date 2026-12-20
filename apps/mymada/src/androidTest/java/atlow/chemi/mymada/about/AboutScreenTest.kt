@@ -5,6 +5,11 @@ import android.view.KeyEvent
 import android.view.View
 import android.graphics.Color
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -13,8 +18,11 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasText
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
@@ -43,6 +51,41 @@ class AboutScreenTest {
 
     @Test fun englishAboutNavigationAndState() = verifyScreen("en", "Info")
     @Test fun hebrewAboutNavigationAndState() = verifyScreen("he", "אודות")
+
+    @Test fun offlineLicensesReturnToAbout() {
+        ActivityScenario.launch(InfoActivityKt::class.java).use { scenario ->
+            var navy = 0
+            var privacy = ""
+            scenario.onActivity {
+                navy = it.getColor(R.color.ColorPrimary)
+                privacy = it.getString(R.string.title_activity_privacy)
+            }
+            fun SemanticsNodeInteraction.labelStyle(): androidx.compose.ui.text.TextStyle {
+                val results = mutableListOf<TextLayoutResult>()
+                performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+                return results.single().layoutInput.style
+            }
+            val policy = compose.onNodeWithText(privacy).performScrollTo()
+            val privacyWidth = policy.fetchSemanticsNode().boundsInRoot.width
+            val style = policy.labelStyle()
+            val licenses = compose.onNodeWithTag("licenses").performScrollTo()
+            assertEquals(privacyWidth, licenses.fetchSemanticsNode().boundsInRoot.width, 1f)
+            assertEquals(style, licenses.labelStyle())
+            verifyArtwork(scenario, licenses.fetchSemanticsNode().boundsInRoot)
+            licenses.performClick()
+            assertEquals(navy, compose.onNodeWithTag("licenses-back").labelStyle().color.toArgb())
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("license-index").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("license-index").performScrollToNode(hasText("Syncular"))
+            compose.onNodeWithText("Syncular").performClick()
+            scenario.recreate()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("license-text").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("github.com/syncular/syncular", substring = true).assertIsDisplayed()
+            assertEquals(navy, compose.onNodeWithTag("licenses-back").labelStyle().color.toArgb())
+            compose.onNodeWithTag("licenses-back").performClick()
+            compose.onNodeWithTag("licenses-back").performClick()
+            compose.onNodeWithTag("licenses").assertIsDisplayed()
+        }
+    }
 
     @Test fun hardwareMenuSettingsAndCompatibilityUpSurviveRecreation() {
         val context = instrumentation.targetContext
@@ -166,7 +209,7 @@ class AboutScreenTest {
                 assertTrue("Settings touch target: $settingsBounds, minimum $minimum",
                     settingsBounds.width >= minimum && settingsBounds.height >= minimum)
             }
-            val tile = compose.onNodeWithContentDescription(privacy).performScrollTo().assertIsDisplayed().assertHasClickAction()
+            val tile = compose.onNodeWithText(privacy).performScrollTo().assertIsDisplayed().assertHasClickAction()
             val tileBounds = tile.fetchSemanticsNode().boundsInRoot
             scenario.onActivity {
                 val density = it.resources.displayMetrics.density
@@ -176,7 +219,7 @@ class AboutScreenTest {
             verifyArtwork(scenario, tileBounds)
             scenario.recreate()
             // rememberScrollState must retain the reachable privacy action after recreation.
-            compose.onNodeWithContentDescription(privacy).assertIsDisplayed()
+            compose.onNodeWithText(privacy).assertIsDisplayed()
             compose.onNodeWithContentDescription(detection).assertIsOff()
             compose.onNodeWithText(body).assertExists()
             lateinit var owner: InfoActivityKt
@@ -184,7 +227,7 @@ class AboutScreenTest {
 
             val privacyMonitor = instrumentation.addMonitor(PrivacyActivity::class.java.name, null, false)
             try {
-                compose.onNodeWithContentDescription(privacy).performClick()
+                compose.onNodeWithText(privacy).performClick()
                 val activity = instrumentation.waitForMonitorWithTimeout(privacyMonitor, 5_000)
                 assertNotNull(activity)
                 compose.onNodeWithText(privacy).assertIsDisplayed()
@@ -279,7 +322,7 @@ class AboutScreenTest {
         compose.waitUntil(5_000) {
             val bitmap = instrumentation.uiAutomation.takeScreenshot()
             try {
-                // The original red mask must render, not just a correctly sized generic Material button.
+                // Both tiles need visible red artwork, not just a correctly sized text button.
                 var redPixels = 0
                 for (y in (tile.top.toInt() + origin[1]) until (tile.bottom.toInt() + origin[1])) {
                     for (x in tile.left.toInt() until tile.right.toInt()) {
