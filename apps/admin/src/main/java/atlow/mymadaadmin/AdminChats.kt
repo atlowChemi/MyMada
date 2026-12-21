@@ -15,12 +15,51 @@ internal enum class ChatFilter(val wire: String, val label: Int) {
 internal data class AdminChat(val id: String, val name: String?, val preview: String?,
     val lastSentAt: Long?, val lastSender: String?, val seen: Boolean?)
 internal data class ChatPage(val rows: List<AdminChat>, val next: String?, val revision: Long)
+internal data class UnreadCount(val count: Int, val revision: Long)
+
+/** Session-only. Chat pages and Syncular use the same revision as the count. */
+internal class AdminUnread {
+    var snapshot by mutableStateOf<UnreadCount?>(null); private set
+    var loading by mutableStateOf(false); private set
+    var refreshAt by mutableLongStateOf(0L); private set
+    private var lastHint = -1L
+
+    fun changed(revision: Long? = null) {
+        if (revision == null || revision > (snapshot?.revision ?: -1L)) refreshAt = 0L
+    }
+
+    fun denied() {
+        snapshot = null
+        changed()
+    }
+
+    fun delayUntilRefresh(hint: Long) = if (hint != lastHint) 0L
+        else refreshAt - android.os.SystemClock.elapsedRealtime()
+
+    fun refresh(backend: AdminChatsBackend, hint: Long) {
+        if (loading) return
+        loading = true
+        lastHint = hint
+        refreshAt = android.os.SystemClock.elapsedRealtime() + 300_000
+        backend.unread().addOnCompleteListener {
+            loading = false
+            // A write or newer revision arrived while the request was in flight.
+            if (refreshAt == 0L) return@addOnCompleteListener
+            if (it.isSuccessful) snapshot = it.result
+            else {
+                if ((it.exception as? AdminApiException)?.status in listOf(401, 403)) snapshot = null
+                refreshAt = android.os.SystemClock.elapsedRealtime() + 30_000
+            }
+        }
+    }
+}
+
 internal interface AdminChatsBackend {
     fun messages(room: String, before: String?): Task<ThreadPage>
     fun seen(room: String, revision: Long): Task<Boolean>
     fun reply(room: String, id: String, text: String): Task<String>
     fun page(filter: ChatFilter, after: String?, search: String = ""): Task<ChatPage>
-    fun unread(): Task<Int>
+    fun unread(): Task<UnreadCount>
     fun delete(room: String, id: String): Task<String>
     fun observe(changed: (Long?, Boolean) -> Unit): Closeable
 }
@@ -43,7 +82,7 @@ internal class AdminChatsApi(private val app: Application, private val account: 
 
     override fun unread() = api.call("GET", "/api/admin/chats/unread").continueWith {
         it.exception?.let { error -> throw error }
-        it.result.getInt("unread")
+        UnreadCount(it.result.getInt("unread"), it.result.getLong("revision"))
     }
 
     override fun seen(room: String, revision: Long) =
@@ -83,13 +122,13 @@ internal class AdminChatsApi(private val app: Application, private val account: 
 }
 
 /** Session-owned pages; refresh replaces the loaded window atomically without dropping scroll. */
-internal class AdminChats(private val backend: AdminChatsBackend) {
+internal class AdminChats(private val backend: AdminChatsBackend, private val unread: AdminUnread? = null) {
     var conversation by mutableStateOf<AdminConversation?>(null); private set
     fun open(row: AdminChat) {
         generation++
         loading = false
         refreshing = false
-        conversation = AdminConversation(row.id, backend).also { it.refresh() }
+        conversation = AdminConversation(row.id, backend, unread).also { it.refresh() }
     }
     fun closeConversation() {
         if (conversation?.error == R.string.requests_denied) {
@@ -159,6 +198,7 @@ internal class AdminChats(private val backend: AdminChatsBackend) {
             if (request != generation) return@addOnCompleteListener
             if (result.isSuccessful) {
                 val page = result.result
+                unread?.changed(page.revision)
                 val updated = ((replacement ?: rows) + page.rows).distinctBy { it.id }
                 if (replacement != null && updated.size < target && page.next != null) {
                     fetch(request, page.next, updated, target)
@@ -183,6 +223,7 @@ internal class AdminChats(private val backend: AdminChatsBackend) {
                     refreshFailed = replacement != null
                     error = when ((result.exception as? AdminApiException)?.status) {
                         401, 403 -> {
+                            unread?.denied()
                             rows = emptyList()
                             next = null
                             R.string.requests_denied
@@ -195,6 +236,7 @@ internal class AdminChats(private val backend: AdminChatsBackend) {
     }
     fun observe() = backend.observe { changed, available ->
         liveUnavailable = !available
+        if (available && changed != null) unread?.changed(changed)
         if (conversation != null) {
             if (available) conversation?.changed(changed)
             return@observe

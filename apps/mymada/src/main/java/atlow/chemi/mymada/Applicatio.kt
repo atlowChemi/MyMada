@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.IntentFilter
 import android.database.ContentObserver
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -15,7 +16,19 @@ import atlow.chemi.mymada.recieversAndServices.GrobootRec
 import atlow.chemi.mymada.calls.DetectionStatus
 import atlow.chemi.mymada.settings.LocaleRefresh
 import atlow.chemi.mymada.settings.PreferenceMigration
+import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.crashlytics.FirebaseCrashlytics
+import com.google.firebase.perf.FirebasePerformance
+
+internal fun tagTelemetryBuild(vararg sinks: (String, String) -> Unit) {
+    for (write in sinks) {
+        try {
+            write("build_type", BuildConfig.BUILD_TYPE)
+        } catch (_: RuntimeException) {
+            // A failed SDK must not block the other tags or app startup.
+        }
+    }
+}
 
 internal fun clearLegacyCrashUserId(setUserId: (String) -> Unit) {
     try {
@@ -34,6 +47,14 @@ class Applicatio : Application() {
     override fun onCreate() {
         super.onCreate()
         clearLegacyCrashUserId { FirebaseCrashlytics.getInstance().setUserId(it) }
+        tagTelemetryBuild(
+            { key, value ->
+                FirebaseAnalytics.getInstance(this).setDefaultEventParameters(Bundle().apply { putString(key, value) })
+            },
+            { key, value -> FirebaseAnalytics.getInstance(this).setUserProperty(key, value) },
+            { key, value -> FirebaseCrashlytics.getInstance().setCustomKey(key, value) },
+            { key, value -> FirebasePerformance.getInstance().putAttribute(key, value) },
+        )
         atlow.chemi.mymada.helpers.MyFirebaseMessagingService.preserveLegacyIdentity(this)
         atlow.chemi.mymada.sync.AppSync.register(atlow.chemi.mymada.integrations.AccessSync.spec)
         atlow.chemi.mymada.sync.AppSync.register(atlow.chemi.mymada.integrations.ChatSync.spec)
@@ -56,7 +77,7 @@ class Applicatio : Application() {
                 }
             })
         registerActivityLifecycleCallbacks(atlow.chemi.mymada.integrations.SdkAnalytics { name, parameters ->
-            com.google.firebase.analytics.FirebaseAnalytics.getInstance(this).logEvent(name, parameters)
+            FirebaseAnalytics.getInstance(this).logEvent(name, parameters)
         })
         contentResolver.registerContentObserver(Settings.Secure.getUriFor("enabled_notification_listeners"), false,
             object : ContentObserver(Handler(Looper.getMainLooper())) {
