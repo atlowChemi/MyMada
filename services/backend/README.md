@@ -425,6 +425,22 @@ or token collisions. Account switching must finish the old owner's
 new owner. An offline client must preserve pending cleanup; rotating an FCM token
 does not transfer ownership. Deletion affects only the caller's specified device.
 
+### MyMada phone recovery
+
+Deploy the `installation_recovery` migration and Worker before distributing the
+client. `PUT /api/devices/:id/recovery` registers a random 32-byte secret for
+an authenticated anonymous or previously recovered owner, independently of FCM.
+D1 stores its SHA-256 verifier, source authentication time and one-year expiry.
+The app renews it after 90 days of elapsed time when used. A backup is reusable
+by multiple phones until expiry or revocation. Never log the secret or tokens.
+
+`POST /api/recovery` takes only that bearer credential. It checks the active
+owner, grants, provider links, Firebase disablement and token revocation before
+issuing a Firebase custom sign-in token for the stored UID. It cannot recover
+Admin accounts. Revoke Firebase refresh tokens to invalidate earlier credentials
+for an owner; removing one verifier prevents future restores from that backup
+but does not sign out an already recovered phone.
+
 ## Private dispatch configuration
 
 `GET /api/dispatch/configuration` uses `requireGrant` for `dispatch:read` in
@@ -500,7 +516,8 @@ mutation committed; `forbidden`, `rate_limited`, `room_not_found`,
 UUID and identical input after an ambiguous response; reusing an ID with another
 actor/input returns HTTP 409. New attempts after a terminal rejection use a new
 UUID. No actor, administrator UID, timestamp or status is accepted from clients.
-An installation has one room, independent of its notification registrations.
+Each Firebase UID has one room, shared by its recovered installations and
+independent of their notification registrations.
 There are at most 30 new commands per UID/minute, including rejected commands.
 
 `GET /api/chat/room` returns the caller's room or null; `GET /api/chat/rooms`

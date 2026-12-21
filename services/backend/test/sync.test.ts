@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
 import { Miniflare, Response as MiniflareResponse, type WorkerOptions } from 'miniflare';
-import { exportSPKI, exportPKCS8, generateKeyPair, SignJWT } from 'jose';
+import { exportSPKI, exportPKCS8, generateKeyPair, jwtVerify, SignJWT } from 'jose';
 import {
   decodeMessage,
   decodeRowsSegment,
@@ -122,8 +122,9 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
                       localId: uid,
                       validSince: String(revoked.get(uid) ?? 0),
                       disabled: disabled.has(uid),
-                      email: `${uid}@example.test`,
-                      emailVerified: true,
+                      ...(uid === 'mobile-owner'
+                        ? {}
+                        : { email: `${uid}@example.test`, emailVerified: true }),
                     },
                   ],
                 },
@@ -326,6 +327,103 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     assert.equal((await me()).status, 401);
     assert.equal((await me('forged')).status, 401);
     const now = Math.floor(Date.now() / 1000);
+    await t.test(
+      'phone recovery keeps both devices and rejects revoked or privileged owners',
+      async () => {
+        const uid = 'mobile-owner';
+        const original = await token(uid, now - 60, {
+          firebase: { sign_in_provider: 'anonymous' },
+        });
+        const secret = 'a'.repeat(43);
+        const device = (id: string, bearer: string, path: string, body: object) =>
+          mf.dispatchFetch(`https://backend/api/devices/${id}${path}`, {
+            method: 'PUT',
+            headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+        const recover = (key: string) =>
+          mf.dispatchFetch('https://backend/api/recovery', {
+            method: 'POST',
+            headers: { authorization: `Bearer ${key}` },
+          });
+        const first = crypto.randomUUID(),
+          second = crypto.randomUUID();
+        assert.equal((await device(first, alice, '/recovery', { secret })).status, 403);
+        assert.equal((await device(first, original, '/recovery', { secret })).status, 200);
+        assert.equal((await recover('b'.repeat(43))).status, 403);
+        const requestId = crypto.randomUUID();
+        const issued = Date.now();
+        await db.batch([
+          db
+            .prepare(`INSERT INTO access_requests(id,installation_uid,name,email,reason,status,created_at)
+             VALUES (?,?,'Mobile','mobile@example.test','transfer','pending',?)`)
+            .bind(requestId, uid, issued),
+          db
+            .prepare(`UPDATE access_requests SET status='approved',reviewed_by='admin',reviewed_at=?,
+             issued_at=?,expires_at=? WHERE id=?`)
+            .bind(issued, issued, issued + 259200000, requestId),
+          db
+            .prepare('UPDATE access_requests SET activated_at=? WHERE id=?')
+            .bind(issued, requestId),
+          db
+            .prepare('INSERT INTO chat_rooms(id,owner_uid,name,created_at) VALUES (?,?,?,?)')
+            .bind(`installation:${uid}`, uid, 'Original phone', issued),
+        ]);
+        const response = await recover(secret);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        const data = (await response.json()) as { uid: string; token: string; activated: boolean };
+        assert.equal(data.uid, uid);
+        assert.equal(data.activated, true);
+        const { payload } = await jwtVerify(data.token, publicKey, { algorithms: ['RS256'] });
+        assert.equal(payload.uid, uid);
+        assert.deepEqual(payload.claims, { mymadaRecovery: true });
+        const restored = await token(uid, now, {
+          firebase: { sign_in_provider: 'custom' },
+          mymadaRecovery: true,
+        });
+        for (const [id, bearer] of [
+          [first, original],
+          [second, restored],
+        ] as const) {
+          assert.equal((await device(id, bearer, '', { token: id })).status, 200);
+          const room = await mf.dispatchFetch('https://backend/api/chat/room', {
+            headers: { authorization: `Bearer ${bearer}` },
+          });
+          assert.equal(((await room.json()) as { name: string }).name, 'Original phone');
+        }
+        assert.equal(
+          await db
+            .prepare('SELECT count(*) AS n FROM user_devices WHERE user_uid=?')
+            .bind(uid)
+            .first('n'),
+          2,
+        );
+        assert.equal(
+          (await device(second, restored, '/recovery', { secret: 'c'.repeat(43) })).status,
+          200,
+        );
+        await db.prepare("INSERT INTO user_permissions VALUES (?, 'codes:view')").bind(uid).run();
+        assert.equal((await recover(secret)).status, 403);
+        await db
+          .prepare("DELETE FROM user_permissions WHERE user_uid=? AND permission='codes:view'")
+          .bind(uid)
+          .run();
+        disabled.add(uid);
+        assert.equal((await recover(secret)).status, 403);
+        disabled.delete(uid);
+        revoked.set(uid, now - 1);
+        assert.equal((await recover(secret)).status, 403);
+        revoked.delete(uid);
+        await db
+          .prepare('UPDATE installation_recovery SET expires_at=0 WHERE user_uid=?')
+          .bind(uid)
+          .run();
+        assert.equal((await recover(secret)).status, 403);
+        await db.prepare('DELETE FROM user_devices WHERE user_uid=?').bind(uid).run();
+        await db.prepare('DELETE FROM chat_rooms WHERE owner_uid=?').bind(uid).run();
+      },
+    );
     const claims: Record<string, unknown> = {
       sub: 'alice',
       aud: 'test-project',
