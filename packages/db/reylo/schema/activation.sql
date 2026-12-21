@@ -99,7 +99,11 @@ create index access_requests_history ON access_requests(installation_uid, create
 
 create index access_requests_queue ON access_requests(status, created_at);
 
-create index activation_email_due ON activation_emails(sent_at,next_attempt_at);
+CREATE INDEX activation_email_retry ON activation_emails(sent_at,next_attempt_at,created_at)
+WHERE sent_at IS NULL AND last_error IS NOT 'retry_window_elapsed';
+
+CREATE INDEX activation_email_expiry ON activation_emails(first_attempt_at,lease_until)
+WHERE sent_at IS NULL AND last_error IS NOT 'retry_window_elapsed';
 
 CREATE INDEX activation_notifications_due ON activation_notifications(completed_at,next_attempt_at,lease_until)
 WHERE completed_at IS NULL AND attempts<10;
