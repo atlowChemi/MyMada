@@ -19,3 +19,5 @@ minimumReleaseAgeExclude:
   - '@tsrs/win32-x64@7.1.0-rc.3'
   - tsrs@7.1.0-rc.3
   - '@cloudflare/workers-types@5.20261208.1'
+patchedDependencies:
+  '@syncular/server@0.112.0': patches/@syncular__server@0.112.0.patch
