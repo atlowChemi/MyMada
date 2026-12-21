@@ -205,6 +205,67 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     const compiled = compileSchema(schema);
     assert.equal((await storage.migrateSchema(compiled, { maxStatements: 1000 })).complete, true);
     assert.equal((await storage.migrateSchema(compiled)).complete, true);
+    await t.test('cold opens reconcile server indexes without scanning key columns', async () => {
+      const withIndex = (column: string) => ({
+        ...schema,
+        tables: schema.tables.map((table) =>
+          table.name === 'private_notes'
+            ? { ...table, serverIndexes: [{ name: 'notes_lookup', columns: [column] }] }
+            : table,
+        ),
+      });
+      const names = async () =>
+        (await db.prepare('PRAGMA index_list("private_notes")').all<{ name: string }>()).results
+          .map((row) => row.name)
+          .sort();
+      await db.prepare('CREATE INDEX external_notes ON private_notes(text)').run();
+      try {
+        const original = await names();
+        const open = async (target: typeof schema) => {
+          assert.ok(await schemaReady({ storage: new D1ServerStorage(db), schema: target }));
+          return names();
+        };
+        const added = await open(withIndex('owner_id'));
+        assert.equal(added.length, original.length + 1);
+        assert.deepEqual(await open(withIndex('owner_id')), added);
+        const changed = await open(withIndex('text'));
+        assert.equal(changed.length, added.length);
+        assert.notDeepEqual(changed, added);
+        assert.deepEqual(await open(schema), original);
+      } finally {
+        await db.prepare('DROP INDEX external_notes').run();
+      }
+    });
+    await t.test(
+      'cold opens still detect missing tables and repair core schema drift',
+      async () => {
+        const open = () => new D1ServerStorage(db).migrateSchema(compiled);
+        await db.prepare('ALTER TABLE sync_blob_refs RENAME TO hidden_blob_refs').run();
+        try {
+          await assert.rejects(open, { code: 'sync.storage.physical_layout_mismatch' });
+        } finally {
+          await db.prepare('ALTER TABLE hidden_blob_refs RENAME TO sync_blob_refs').run();
+        }
+        await db.batch([
+          db.prepare('ALTER TABLE sync_partitions DROP COLUMN delete_floor'),
+          db.prepare('DROP INDEX sync_change_scopes_by_key'),
+          db.prepare('CREATE INDEX sync_row_scopes_by_row ON sync_row_scopes(row_id)'),
+        ]);
+        const repaired = await open();
+        assert.ok(repaired.complete);
+        const clean = await open();
+        // Add and backfill delete_floor, drop the retired index and recreate the required one.
+        assert.equal(repaired.statementsExecuted, clean.statementsExecuted + 4);
+        assert.ok(clean.statementsExecuted <= 50);
+        await db.prepare('SELECT delete_floor FROM sync_partitions LIMIT 1').all();
+        const indexes = await db
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE name IN ('sync_change_scopes_by_key','sync_row_scopes_by_row')",
+          )
+          .all();
+        assert.deepEqual(indexes.results, [{ name: 'sync_change_scopes_by_key' }]);
+      },
+    );
     await t.test('warm schema readiness uses one fenced batch without catalog scans', async () => {
       let reads = 0;
       const statements: string[] = [];
@@ -220,9 +281,14 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
         },
       } as D1Database);
       assert.ok(await schemaReady({ storage: warm, schema }));
-      assert.ok(statements.some((sql) => sql.includes('pragma_index_info(idx.value')));
-      assert.ok(statements.some((sql) => sql.includes('pragma_table_list')));
+      assert.equal(reads, 0, 'cold metadata batches must not charge virtual-table reads');
+      assert.ok(statements.includes('PRAGMA main.table_list'));
       assert.ok(!statements.some((sql) => /sqlite_master|sqlite_schema/i.test(sql)));
+      assert.ok(!statements.some((sql) => /FROM pragma_index_list/i.test(sql)));
+      assert.equal(
+        statements.filter((sql) => /^PRAGMA index_list/i.test(sql)).length,
+        compiled.tables.size,
+      );
       statements.length = 0;
       reads = 0;
       assert.ok(await schemaReady({ storage: warm, schema }));
@@ -246,7 +312,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
         const makeBinding = () =>
           ({
             prepare(sql: string) {
-              if (/pragma_index_info\(idx\.value|pragma_table_list/.test(sql)) scans++;
+              if (sql === 'PRAGMA main.table_list') scans++;
               return db.prepare(sql);
             },
             batch: db.batch.bind(db),
@@ -257,7 +323,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
           access: true,
           chat: true,
         });
-        assert.equal(scans, 2);
+        assert.equal(scans, 1);
         const namespace = await mf.getDurableObjectNamespace('COORDINATOR');
         for (const [partition, path] of [
           [adminChatPartition, 'admin-chat-drain'],
@@ -272,13 +338,13 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
         assert.deepEqual(await scheduledSync(binding, 600_000), idle);
         assert.equal(scans, 0);
         assert.deepEqual(await scheduledSync(makeBinding(), 600_000), idle);
-        assert.equal(scans, 2, 'a distinct binding must verify its own schema');
+        assert.equal(scans, 1, 'a distinct binding must verify its own schema');
         scans = 0;
         assert.deepEqual(
           await Promise.all([scheduledSync(binding, 600_000), scheduledSync(binding, 600_000)]),
           [idle, idle],
         );
-        assert.equal(scans, 2, 'overlapping events must not share a read batch');
+        assert.equal(scans, 1, 'overlapping events must not share a read batch');
         await db
           .prepare(`INSERT INTO sync_reactions(partition,idempotency_key,type,version,payload,
           source_client_id,source_client_commit_id,source_commit_seq,created_at_ms,available_at_ms,
@@ -295,7 +361,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
         }
         scans = 0;
         assert.deepEqual(await scheduledSync(binding, 1_500_000), idle);
-        assert.equal(scans, 2, 'a pending migration invalidates the cached storage');
+        assert.equal(scans, 1, 'a pending migration invalidates the cached storage');
         assert.deepEqual(await scheduledSync(db, 3_600_000), all);
       },
     );

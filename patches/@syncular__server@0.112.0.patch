@@ -1,19 +1,78 @@
 diff --git a/dist/d1-storage.js b/dist/d1-storage.js
-index f98f87c9d4b16782f349d9bcd59e796e33676c13..1af2f991f139a2388c40cb601b0041011fcf3dce 100644
+index f98f87c9d4b16782f349d9bcd59e796e33676c13..a473c1cb4092025c42127d49c56344b3413b1b2b 100644
 --- a/dist/d1-storage.js
 +++ b/dist/d1-storage.js
-@@ -706,8 +706,9 @@ export class D1ServerStorage extends SqliteFamilyStorage {
+@@ -704,12 +704,16 @@ export class D1ServerStorage extends SqliteFamilyStorage {
+                     .bind(layoutsOf(schema), schema.version)
+                     .run();
              }
-             statementsExecuted++;
-             const present = await this.#db
+-            statementsExecuted++;
+-            const present = await this.#db
 -                .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name IN (${placeholders(D1_CORE_TABLES.length)})`)
 -                .bind(...D1_CORE_TABLES)
-+                .prepare(`SELECT p.name FROM json_each(?) AS t CROSS JOIN pragma_table_list(t.value) AS p
-+                          WHERE p.schema='main' AND p.type='table' AND p.name=t.value`)
-+                .bind(JSON.stringify(D1_CORE_TABLES))
-                 .all();
-             const presentNames = new Set(present.results.map((row) => row.name));
+-                .all();
+-            const presentNames = new Set(present.results.map((row) => row.name));
++            // Direct PRAGMAs avoid D1 virtual-table reads. Reuse the dialect's upgrade targets;
++            // in-progress migrations retain the single-statement probe for checkpoint budgeting.
++            const [upgradeTables, upgradeIndexes] = SQLITE_UPGRADE_PROBE.params.map((p) => JSON.parse(p));
++            const [present, ...info] = await batch([
++                this.#db.prepare('PRAGMA main.table_list'),
++                ...tables.map((table) => this.#db.prepare(`PRAGMA table_info(${quoteIdent(table.name)})`)),
++                ...upgradeTables.map((name) => this.#db.prepare(`PRAGMA main.table_info(${quoteIdent(name)})`)),
++                ...upgradeIndexes.map((name) => this.#db.prepare(`PRAGMA main.index_info(${quoteIdent(name)})`)),
++            ]);
++            const presentNames = new Set(present.results.filter((row) => row.schema === 'main' && row.type === 'table').map((row) => row.name));
              for (const name of D1_CORE_TABLES) {
+                 if (!presentNames.has(name)) {
+                     throw new StorageQueryError('sync.storage.physical_layout_mismatch', {
+@@ -718,11 +722,8 @@ export class D1ServerStorage extends SqliteFamilyStorage {
+                     });
+                 }
+             }
+-            for (const table of tables) {
+-                statementsExecuted++;
+-                const { results } = await this.#db
+-                    .prepare(`PRAGMA table_info(${quoteIdent(table.name)})`)
+-                    .all();
++            for (const [i, table] of tables.entries()) {
++                const { results } = info[i];
+                 assertPhysicalColumns(table, results.map((column) => ({
+                     name: column.name,
+                     type: column.type,
+@@ -733,22 +734,22 @@ export class D1ServerStorage extends SqliteFamilyStorage {
+             // A database from an earlier release gains the core-table columns and
+             // indexes it lacks in place, and loses the columns wire version 4
+             // deleted.
+-            statementsExecuted++;
+-            const added = await this.#upgradeDdl();
++            const upgrades = info.slice(tables.length);
++            const added = sqliteUpgradeDdl([
++                ...upgradeTables.flatMap((tbl, i) => upgrades[i].results.map(({ name }) => ({ tbl, name }))),
++                ...upgradeIndexes.flatMap((name, i) => upgrades[upgradeTables.length + i].results.length ? [{ tbl: '', name }] : []),
++            ]);
+             if (added.length > 0) {
+                 await batch(added.map((sql) => this.#db.prepare(sql)));
+             }
+             // Server-only indexes reconcile at every open of a database already at
+             // this version: they never reach a client, so no version bump is needed.
+-            const indexes = new Map();
+-            for (const table of tables) {
+-                statementsExecuted++;
+-                const { results } = await this.#db
+-                    .prepare(SQLITE_TABLE_INDEXES_SQL)
+-                    .bind(table.name)
+-                    .all();
+-                indexes.set(table.name, new Map(Object.entries(sqliteIndexSignatures(results))));
+-            }
++            // Same-version reconciliation only needs names. Real migrations still compare full signatures.
++            const lists = tables.length === 0 ? [] : await batch(tables.map((table) =>
++                this.#db.prepare(`PRAGMA index_list(${quoteIdent(table.name)})`)));
++            const indexes = new Map(tables.map((table, i) => [table.name,
++                new Set(lists[i].results.filter((row) => row.origin === 'c').map((row) => row.name)),
++            ]));
+             const reconcile = serverIndexDdl(schema, indexes);
+             if (reconcile.length > 0) {
+                 await batch(reconcile.map((sql) => this.#db.prepare(sql)));
 diff --git a/dist/sqlite-dialect.js b/dist/sqlite-dialect.js
 index d798fdb690b8a7d9e42f61e6d7434584c71634fb..b7d5f7a1a6b430b59fb81312b496fa6b8231337b 100644
 --- a/dist/sqlite-dialect.js
