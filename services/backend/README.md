@@ -165,8 +165,9 @@ sanitized history snapshots through D1 triggers. The partition coordinator publi
 these snapshots through Syncular; its durable reactions apply queued submissions
 through the same idempotent validation/uniqueness path as HTTP. Committed sync
 reactions and successful API writes wake maintenance immediately. The minute
-cron checks the three application outboxes and runs a full recovery sweep every
-five minutes for reactions, revision fanout and pruning. External clients cannot publish
+cron checks the three application outboxes, probes for unfinished reactions and
+missing admin revision commits every five minutes, and runs a full sweep hourly
+for pruning and reconciliation. External clients cannot publish
 history, change an existing submission, or supply its server-owned receipt.
 Versioned SQL migrations run before production deployment.
 
