@@ -37,7 +37,8 @@ internal fun observeAdminRevision(app: Application, account: AdminAccount, resou
         if (closed.get()) CompletableFuture.completedFuture(false)
         else try {
             if (replica == null) {
-                val identity = java.security.MessageDigest.getInstance("SHA-256").digest(account.uid.toByteArray())
+                val installation = File(app.noBackupFilesDir, "admin-installation").readText()
+                val identity = java.security.MessageDigest.getInstance("SHA-256").digest("$installation:${account.uid}".toByteArray())
                     .joinToString("") { "%02x".format(it) }
                 val created = SyncReplica(File(app.noBackupFilesDir, "admin-$resource/$identity.db"),
                     JSONObject(app.assets.open("sync-schema.json").bufferedReader().use { it.readText() }),

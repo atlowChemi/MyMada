@@ -15,7 +15,7 @@ internal class AccessApiException(val status: Int, val error: String, val reques
 
 internal data class ApiResponse(val status: Int, val etag: String?, val json: JSONObject)
 
-/** Private authenticated API; no client-generated credentials or legacy database access. */
+/** Private authenticated API; recovery uses a separate, explicitly supplied bearer. */
 class FirebaseActivationBackend internal constructor(
     private val application: Application,
     private val credentials: (Boolean) -> Task<String> = { InstallationIdentity.token(application, it) },
@@ -34,6 +34,18 @@ class FirebaseActivationBackend internal constructor(
         val id = InstallationIdentity.id(application)
             ?: return Tasks.forException(IllegalStateException("No installation identity"))
         return call("PUT", "/api/devices/$id", JSONObject().put("token", token).put("app", "mymada"))
+    }
+
+    internal fun registerRecovery(id: String, secret: String) =
+        call("PUT", "/api/devices/$id/recovery", JSONObject().put("secret", secret))
+
+    internal fun recover(uid: String) = call("POST", "/api/recovery").continueWith { response ->
+        val error = response.exception
+        if (error is AccessApiException && error.status == 403 && error.error == "recovery_unavailable")
+            return@continueWith null
+        if (error != null) throw error
+        check(response.result.getString("uid") == uid)
+        response.result
     }
 
     private fun call(method: String, path: String, body: JSONObject? = null): Task<JSONObject> =

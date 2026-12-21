@@ -2,6 +2,7 @@ package atlow.chemi.mymada.integrations
 
 import android.app.Application
 import atlow.chemi.mymada.sync.AppSync
+import atlow.chemi.mymada.sync.pendingCommands
 import atlow.chemi.mymada.sync.ReplicaSpec
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,7 +13,7 @@ internal object AccessSync {
     val spec = ReplicaSpec("access", "/access") { uid -> JSONArray().put(JSONObject().put("owner_id", uid)) }
 
     fun enqueue(app: Application, payload: Map<String, Any>) = AppSync.local(app, spec.name) { uid, replica ->
-        enqueue(replica, uid, payload)
+        enqueue(replica, uid, payload).also { pendingCommands(app, spec.name, uid, replica) }
     }.addOnSuccessListener { AppSync.refresh(app) }
 
     internal fun enqueue(replica: SyncReplica, uid: String, payload: Map<String, Any>): String {
@@ -63,7 +64,7 @@ internal object AccessSync {
         return (history + pending).sortedByDescending { it.createdAt }
     }
 
-    private fun failedRows(replica: SyncReplica): List<JSONObject> {
+    internal fun failedRows(replica: SyncReplica): List<JSONObject> {
         val outcomes = replica.command("commitOutcomes", JSONObject().put("query",
             JSONObject().put("activeOnly", true))).getJSONArray("outcomes")
         return (0 until outcomes.length()).flatMap { index ->

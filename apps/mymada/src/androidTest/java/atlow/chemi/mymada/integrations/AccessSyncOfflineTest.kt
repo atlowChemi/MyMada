@@ -1,6 +1,7 @@
 package atlow.chemi.mymada.integrations
 
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.sync.pendingCommands
 import dev.mymada.syncular.SyncReplica
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -10,6 +11,36 @@ import java.util.UUID
 
 /** Real native SQLite/outbox with no transport: run only on an isolated emulator. */
 class AccessSyncOfflineTest {
+    @Test fun backupKeepsQueuedSubmissionOwnerScopedUntilFreshReplicaBootstraps() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as android.app.Application
+        val uid = UUID.randomUUID().toString()
+        val directory = File(app.cacheDir, uid).apply { mkdirs() }
+        val schema = JSONObject(app.assets.open("sync-schema.json").bufferedReader().use { it.readText() })
+        val id = UUID.randomUUID().toString()
+        val prefs = app.getSharedPreferences("PendingCommands", 0)
+        val key = "access_submissions:$uid"
+        try {
+            SyncReplica(File(directory, "old.db"), schema, "old", JSONObject(), { null }, {}).use {
+                AccessSync.spec.subscribe(it, uid)
+                AccessSync.enqueue(it, uid, ActivationContract.request(id, "offline@example.test", "Name", "Reason"))
+                assertFalse(pendingCommands(app, "access", uid, it))
+            }
+            val saved = prefs.getString(key, null)!!
+            assertEquals(id, org.json.JSONArray(saved).getJSONObject(0).getString("id"))
+            for (owner in listOf(uid, "different-$uid")) {
+                SyncReplica(File(directory, "$owner.db"), schema, owner, JSONObject(), { null }, {}).use {
+                    AccessSync.spec.subscribe(it, owner)
+                    assertFalse(pendingCommands(app, "access", owner, it))
+                    assertTrue(AccessSync.history(it).isEmpty())
+                    assertEquals(saved, prefs.getString(key, null))
+                }
+            }
+        } finally {
+            prefs.edit().remove(key).commit()
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun nativeTransportRefreshesCredentialsAndPersistsServerHistory() {
         val args = InstrumentationRegistry.getArguments()
         val url = args.getString("nativeSyncUrl")
