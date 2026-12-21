@@ -260,6 +260,29 @@ export async function testChat(
     }
   });
 
+  await t.test('two replicas replaying one offline send produce one message', async () => {
+    const uid = 'restored-chat-owner';
+    await grant(uid, ['chat:view']);
+    const id = crypto.randomUUID();
+    const send = () =>
+      wire(uid, [push('chat_commands', { id, owner_id: uid, kind: 'send', text: 'Offline' })]);
+    const results = (await Promise.all([send(), send()]))
+      .flat()
+      .filter((frame) => frame.type === 'PUSH_RESULT');
+    assert.deepEqual(results.map((frame) => frame.status).sort(), ['applied', 'rejected']);
+    await drain();
+    for (const clientRows of await Promise.all([
+      pull(uid, { owner_id: uid }),
+      pull(uid, { owner_id: uid }),
+    ]))
+      assert.ok(rows(clientRows).some((row) => row[0] === id && row[7] === 'accepted'));
+    assert.equal(
+      await DB.prepare('SELECT count(*) AS n FROM chat_messages WHERE room_id=?')
+        .bind(ownRoom(uid))
+        .first('n'),
+      1,
+    );
+  });
   await t.test(
     'lost HTTP send response can retry through Syncular with the same command ID',
     async () => {

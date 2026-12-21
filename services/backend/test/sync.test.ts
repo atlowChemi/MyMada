@@ -220,7 +220,9 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
         },
       } as D1Database);
       assert.ok(await schemaReady({ storage: warm, schema }));
-      assert.ok(statements.some((sql) => sql.includes('sqlite_master')));
+      assert.ok(statements.some((sql) => sql.includes('pragma_index_info(idx.value')));
+      assert.ok(statements.some((sql) => sql.includes('pragma_table_list')));
+      assert.ok(!statements.some((sql) => /sqlite_master|sqlite_schema/i.test(sql)));
       statements.length = 0;
       reads = 0;
       assert.ok(await schemaReady({ storage: warm, schema }));
@@ -244,7 +246,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
         const makeBinding = () =>
           ({
             prepare(sql: string) {
-              if (sql.includes('sqlite_master')) scans++;
+              if (/pragma_index_info\(idx\.value|pragma_table_list/.test(sql)) scans++;
               return db.prepare(sql);
             },
             batch: db.batch.bind(db),

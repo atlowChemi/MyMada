@@ -222,6 +222,9 @@ class ChatIntegrationTest {
             assertEquals(123L, accepted.messages.single().time)
             assertEquals(true, accepted.seen)
             assertEquals("Server name", accepted.name)
+            val replay = ChatSync.snapshot(uid, listOf(room), listOf(message), listOf(send), setOf(send.getString("id")))
+            assertTrue(replay.errors.isEmpty())
+            assertEquals(accepted, replay)
             // Receipt preceding the projection is not a pending message.
             assertTrue(ChatSync.snapshot(uid, listOf(room), emptyList(), listOf(send), emptySet()).messages.isEmpty())
             val rejected = ChatSync.command(uid, "send", "Rejected").put("result", "forbidden")

@@ -1,0 +1,31 @@
+diff --git a/dist/d1-storage.js b/dist/d1-storage.js
+index f98f87c9d4b16782f349d9bcd59e796e33676c13..1af2f991f139a2388c40cb601b0041011fcf3dce 100644
+--- a/dist/d1-storage.js
++++ b/dist/d1-storage.js
+@@ -706,8 +706,9 @@ export class D1ServerStorage extends SqliteFamilyStorage {
+             }
+             statementsExecuted++;
+             const present = await this.#db
+-                .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name IN (${placeholders(D1_CORE_TABLES.length)})`)
+-                .bind(...D1_CORE_TABLES)
++                .prepare(`SELECT p.name FROM json_each(?) AS t CROSS JOIN pragma_table_list(t.value) AS p
++                          WHERE p.schema='main' AND p.type='table' AND p.name=t.value`)
++                .bind(JSON.stringify(D1_CORE_TABLES))
+                 .all();
+             const presentNames = new Set(present.results.map((row) => row.name));
+             for (const name of D1_CORE_TABLES) {
+diff --git a/dist/sqlite-dialect.js b/dist/sqlite-dialect.js
+index d798fdb690b8a7d9e42f61e6d7434584c71634fb..b7d5f7a1a6b430b59fb81312b496fa6b8231337b 100644
+--- a/dist/sqlite-dialect.js
++++ b/dist/sqlite-dialect.js
+@@ -198,8 +198,8 @@ export const SQLITE_UPGRADE_PROBE = {
+     sql: `SELECT t.value AS tbl, c.name AS name
+           FROM json_each(?) AS t, pragma_table_info(t.value) AS c
+         UNION ALL
+-        SELECT '' AS tbl, name FROM sqlite_master
+-         WHERE type='index' AND name IN (SELECT value FROM json_each(?))`,
++        SELECT '' AS tbl, idx.value AS name FROM json_each(?) AS idx
++         WHERE EXISTS (SELECT 1 FROM pragma_index_info(idx.value, 'main'))`,
+     params: [
+         JSON.stringify([
+             ...new Set([
