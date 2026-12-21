@@ -23,6 +23,10 @@
   `@mymada/common` for domain logic and `@mymada/db/<feature>` for typed queries
   (`packages/db/src/queries/<feature>/*.sql`). Providers belong in `services/notifications`.
   Use Reylo `.run()` or `batch()` with `.bindParams()` for atomic D1 operations.
+- For D1 schema, query, sync or scheduling changes, use the
+  [D1 efficiency skill](.agents/skills/d1-efficiency/SKILL.md). Review how reads
+  and writes grow with unrelated data and idle traffic. Record material trade-offs
+  in the PR; prefer one-off measurements over fixed cost or query-plan assertions.
 - Avoid positional boolean mode flags. Prefer named options where supported:
   TypeScript `{ multiline = false }: { multiline?: boolean } = {}` and calls
   with `{ multiline: true }`; use named arguments in Kotlin.
