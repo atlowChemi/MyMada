@@ -136,7 +136,11 @@ class VitalsScreenTest {
                 scenario.onActivity { assertEquals("", it.findViewById<EditText>(R.id.pulsa).text.toString()) }
             }
             if (instrumentation.targetContext.resources.configuration.fontScale > 1.2f) {
-                onView(withId(R.id.vitalsResult)).perform(swipeUp())
+                // At large font scales one drag can leave the disclaimer below the fold.
+                repeat(2) {
+                    onView(withId(R.id.vitalsResult)).perform(swipeUp())
+                    compose.waitForIdle()
+                }
                 onView(withText(R.string.vitalsAlert)).check(matches(isCompletelyDisplayed()))
                 capture("candidate-$language-bottom")
             }
