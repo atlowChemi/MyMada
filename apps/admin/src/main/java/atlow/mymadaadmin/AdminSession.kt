@@ -122,6 +122,8 @@ internal class AdminSession(
                 else LoginState.Unavailable
             if (state == LoginState.Ready) {
                 grants = result.result
+                if ("chat:view_all" !in grants) navigation.unread = null
+                else if (navigation.unread == null) navigation.unread = AdminUnread()
                 if ("vitals:write" !in grants) navigation.vitals = null
                 registration.retry(device(account))
                 if (retaining) navigation.users?.let { store -> store.refresh(); store.selected?.let(store::open) }
