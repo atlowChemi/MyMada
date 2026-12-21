@@ -81,7 +81,7 @@ internal object DispatchConfiguration {
 
     fun retry(app: Application) {
         invalidateRefresh()
-        atlow.chemi.mymada.sync.AppSync.refresh(app)
+        atlow.chemi.mymada.sync.AppSync.refreshDispatch(app)
     }
 
     /** Called on AppSync's serialized executor; its persisted job also retries after process exit. */
@@ -97,6 +97,8 @@ internal object DispatchConfiguration {
             update(cache, backend)
             return true
         } catch (_: Exception) {
+            // Retry failures on reconnect; network changes alone do not expire a fresh response.
+            invalidateRefresh()
             return false
         } finally { main.post { revision++ } }
     }

@@ -38,6 +38,9 @@ export default defineConfig(({ mode }) => {
         }),
         SEGMENTS: bindings.r2({ name: `${name}-segments` }),
         DISPATCH_CONFIG: bindings.r2({ name: `${name}-dispatch-config` }),
+        ...(local || env.DICTIONARY_KV_ID
+          ? { PUBLISHED_DICTIONARY: bindings.kv(local ? {} : { id: env.DICTIONARY_KV_ID }) }
+          : {}),
         COORDINATOR: bindings.durableObject({ worker: name, exportName: 'Coordinator' }),
         FIREBASE_PROJECT_ID: bindings.text(projectId),
         FIREBASE_SERVICE_ACCOUNT: bindings.secret(),

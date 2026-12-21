@@ -22,7 +22,12 @@ import com.google.firebase.messaging.RemoteMessage
 class MyFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         PushRoute.parse(message.data)?.let {
-            if (it.kind == PushRoute.Kind.CHAT) atlow.chemi.mymada.sync.AppSync.refresh(application)
+            when (it.kind) {
+                PushRoute.Kind.CHAT -> atlow.chemi.mymada.sync.AppSync.refresh(application, "chat")
+                PushRoute.Kind.ACTIVATION, PushRoute.Kind.ACCESS_STATUS ->
+                    atlow.chemi.mymada.sync.AppSync.refresh(application, "access")
+                else -> Unit
+            }
             publish(this, it)
         }
     }

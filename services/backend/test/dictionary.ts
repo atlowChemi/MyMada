@@ -15,7 +15,9 @@ import {
 } from '@syncular/core';
 import { schema } from '../src/schema.ts';
 import { dictionaryPartition } from '../src/dictionary-sync.ts';
-import { applyDictionaryCommand } from '../src/dictionary.ts';
+import { applyDictionaryCommand, dictionary } from '../src/dictionary.ts';
+import { chatHash } from '../src/chat.ts';
+import { pageGeneration } from '@mymada/db/dictionary';
 
 export async function testDictionary(
   t: TestContext,
@@ -156,6 +158,33 @@ export async function testDictionary(
       assert.deepEqual(published.terms, [
         { id: term, name: 'duplicate', definition: 'private', current_revision_id: revision },
       ]);
+      const cache = await mf.getKVNamespace('PUBLISHED_DICTIONARY');
+      const page = await pageGeneration.run(DB, { after: '' });
+      const cacheKey = `terms:v1:${String(page!.generation)}:${await chatHash('')}`;
+      assert.deepEqual(await cache.get(cacheKey, 'json'), published);
+      const queries: string[] = [];
+      const cached = await dictionary.request(
+        '/terms',
+        {},
+        {
+          DB: {
+            batch: DB.batch.bind(DB),
+            prepare(sql: string) {
+              queries.push(sql);
+              return DB.prepare(sql);
+            },
+          },
+          PUBLISHED_DICTIONARY: cache,
+        },
+      );
+      assert.deepEqual(await cached.json(), published);
+      assert.equal(queries.length, 1);
+      assert.match(queries[0]!, /sqlite_sequence/);
+      assert.equal(await pageGeneration.run(DB, { after: 'not-a-term' }), null);
+      assert.deepEqual(await (await api(null, `/terms?after=${term}`)).json(), {
+        terms: [],
+        next: null,
+      });
       const snapshot = await DB.prepare('SELECT * FROM dictionary_revisions WHERE id=?')
         .bind(revision)
         .first();
@@ -199,6 +228,10 @@ export async function testDictionary(
       const accepted = await approve(first.suggestion_id, implicit.id, revision);
       assert.equal(accepted.result, 'accepted');
       revision = accepted.revision_id!;
+      const refreshed = (await (await api(null, '/terms')).json()) as {
+        terms: { current_revision_id: string }[];
+      };
+      assert.equal(refreshed.terms[0]!.current_revision_id, revision);
       const decided = await DB.prepare(
         'SELECT status,reason,decided_by,decided_at,resolution_revision_id FROM dictionary_suggestions WHERE id=?',
       )

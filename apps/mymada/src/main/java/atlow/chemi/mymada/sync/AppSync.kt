@@ -9,6 +9,7 @@ import android.content.ComponentName
 import android.os.Handler
 import android.os.Looper
 import atlow.chemi.mymada.BuildConfig
+import atlow.chemi.mymada.dictionary.DictionarySync
 import atlow.chemi.mymada.integrations.InstallationIdentity
 import atlow.chemi.mymada.integrations.ChatSync
 import atlow.chemi.mymada.integrations.AccessSync
@@ -104,7 +105,7 @@ internal object AppSync {
     private val observers = CopyOnWriteArrayList<Pair<String, () -> Unit>>()
     @Volatile private var foreground = false
     private const val JOB = 3001
-    private var refreshing: Task<Boolean>? = null
+    private var reconciling: Task<Boolean>? = null
     private var settingsListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     @Synchronized fun register(spec: ReplicaSpec) { specs[spec.name] = spec }
@@ -113,7 +114,7 @@ internal object AppSync {
     fun start(app: Application, name: String,
               initialize: () -> Task<String> = { local(app, name) { uid, _ -> uid } }): Task<String> {
         remember(app, name)
-        return initialize().addOnSuccessListener { refresh(app) }
+        return initialize().addOnSuccessListener { refresh(app, name) }
     }
 
     private fun remember(app: Application, name: String) {
@@ -132,7 +133,7 @@ internal object AppSync {
                 DispatchConfiguration.retry(app)
             }
         }.also { app.getSharedPreferences("Settings", 0).registerOnSharedPreferenceChangeListener(it) }
-        executor.scheduleWithFixedDelay({ if (foreground) refresh(app) }, 30, 30, TimeUnit.SECONDS)
+        executor.scheduleWithFixedDelay({ if (foreground) refreshDispatch(app) }, 5, 5, TimeUnit.MINUTES)
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             private var started = 0
             override fun onActivityStarted(activity: android.app.Activity) {
@@ -169,11 +170,7 @@ internal object AppSync {
                 JSONObject().put("Authorization", "Bearer $token")
             }, { main.post { observers.filter { it.first == name }.forEach { it.second() } } },
             owner = worker(name),
-            syncRequested = { delay ->
-                wakes.getOrPut(name) {
-                    SyncWakeScheduler(worker(name)) { if (foreground) refresh(app, name) }
-                }.request(delay)
-            })
+            syncRequested = { delay -> wake(app, name).request(delay) })
         try {
             spec.subscribe(replica, user.uid)
             pendingCommands(app, name, user.uid, replica)
@@ -206,6 +203,10 @@ internal object AppSync {
             ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     }
 
+    private fun wake(app: Application, name: String) = wakes.getOrPut(name) {
+        SyncWakeScheduler(worker(name)) { if (foreground) refresh(app, name) }
+    }
+
     fun refresh(app: Application, name: String): Task<Boolean> {
         if (!online(app)) return Tasks.forResult(false)
         val refresh = refreshes.getOrPut(name) {
@@ -213,7 +214,12 @@ internal object AppSync {
         }
         val completion = TaskCompletionSource<Boolean>()
         refresh.request().whenComplete { success, error ->
-            completion.setResult(error == null && success == true)
+            val ok = error == null && success == true
+            val last = app.getSharedPreferences("SyncSuccess", 0).edit()
+            if (ok) last.putLong(name, System.currentTimeMillis()) else last.remove(name)
+            last.apply()
+            if (foreground) wake(app, name).request(if (ok) 300_000 else 30_000)
+            completion.setResult(ok)
         }
         return completion.task
     }
@@ -253,14 +259,49 @@ internal object AppSync {
         }
     }
 
-    @Synchronized fun refresh(app: Application): Task<Boolean> {
+    fun refreshDispatch(app: Application) = Tasks.call(executor) { online(app) && DispatchConfiguration.refresh(app) }
+
+    fun reconnect(app: Application) {
+        if (foreground) refresh(app) else reconcile(app)
+    }
+
+    private fun names(app: Application) =
+        app.getSharedPreferences("Sync", 0).getStringSet("replicas", emptySet())!!.toSet()
+
+    private var chatStarted = false
+    @Synchronized private fun refresh(app: Application) {
+        val targets = names(app).toMutableSet()
+        if (!chatStarted) {
+            chatStarted = true
+            targets.remove(ChatSync.spec.name)
+            ChatSync.start(app)
+        }
+        targets.forEach { refresh(app, it) }
+        refreshDispatch(app)
+    }
+
+    // The persisted job still retries local work every 15 minutes, including after process death.
+    // Only clean replicas may skip network I/O until the missed-event safety sweep.
+    @Synchronized fun reconcile(app: Application): Task<Boolean> {
         if (!online(app)) return Tasks.forResult(false)
-        refreshing?.let { if (!it.isComplete) return it }
-        val names = app.getSharedPreferences("Sync", 0).getStringSet("replicas", emptySet())!!.toSet()
-        val tasks = names.map { refresh(app, it) } + Tasks.call(executor) { DispatchConfiguration.refresh(app) }
+        reconciling?.let { if (!it.isComplete) return it }
+        val last = app.getSharedPreferences("SyncSuccess", 0)
+        val tasks = names(app).map { name ->
+            val age = System.currentTimeMillis() - last.getLong(name, 0)
+            if (age !in 0 until TimeUnit.HOURS.toMillis(6)) refresh(app, name)
+            else local(app, name) { uid, replica ->
+                replica.command("pendingCommitIds").getJSONArray("ids").length() > 0 ||
+                    when (name) {
+                        "dictionary" -> synchronized(DictionarySync) { DictionarySync.queue(app, uid).hasPending() }
+                        "access" -> app.getSharedPreferences("PendingCommands", 0).contains("access_submissions:$uid")
+                        "chat" -> app.getSharedPreferences("PendingCommands", 0).contains("chat_commands:$uid")
+                        else -> true
+                    }
+            }.onSuccessTask { if (it) refresh(app, name) else Tasks.forResult(true) }
+        } + refreshDispatch(app)
         return Tasks.whenAllComplete(tasks).continueWith {
             tasks.all { it.isSuccessful && it.result == true }
-        }.also { refreshing = it }
+        }.also { reconciling = it }
     }
 
     fun foreground(app: Application, active: Boolean) {
@@ -297,7 +338,7 @@ internal object AppSync {
 /** OS-owned retry after process exit/reboot; no foreground service or permanent background socket. */
 class SyncJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
-        AppSync.refresh(application).addOnCompleteListener {
+        AppSync.reconcile(application).addOnCompleteListener {
             jobFinished(params, !it.isSuccessful || it.result != true)
         }
         return true
