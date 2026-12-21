@@ -76,6 +76,7 @@ SOURCE_HOSTS = {
   'fragments/SettingsAdvanced.kt' => %w[SettingsPage],
   'tools/ToolsWindow.kt' => %w[UtillitiesAndTools SettingsPage],
   'MokedPage.kt' => %w[MokedPage],
+  'integrations/DispatchConfirmation.kt' => %w[MokedPage],
   'contactChatActivity.kt' => %w[contactChatActivity],
   'integrations/ChatScreen.kt' => %w[contactChatActivity],
   'integrations/ChatModel.kt' => %w[contactChatActivity],
@@ -310,6 +311,11 @@ def self_test(lanes)
       lanes.select { |lane| (lane['api'] == 37 && BASELINE.include?(lane['case'])) ||
         activity_hosts.any? { |host| HOST_LANES.fetch(host).include?(lane['case']) } },
     'Shared activity background must cover chat, activation, request and volunteer screens')
+  dispatch = select_lanes(lanes, [main + 'integrations/DispatchConfirmation.kt']).first
+  %w[DispatchIntegrationTest TeamIntegrationTest MedicalPickerTest].each do |test|
+    owners = test_lanes(lanes, "atlow.chemi.mymada.integrations.#{test}")
+    check.call(!owners.empty? && (owners - dispatch).empty?, "Dispatch confirmation lost #{test}")
+  end
   %w[integrations/ChatScreen.kt].each do |path|
     chosen, why = select_lanes(lanes, [main + path])
     check.call(chosen == select_lanes(lanes, [main + 'contactChatActivity.kt']).first &&

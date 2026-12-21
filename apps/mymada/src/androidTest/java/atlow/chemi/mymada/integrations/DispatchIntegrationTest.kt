@@ -283,6 +283,7 @@ class DispatchIntegrationTest {
         }
     }
     @Test fun customValidationConfirmationSnapshotRotationAndInterceptedApproval() {
+        configuration.recordHandoffs()
         val preferences = context.getSharedPreferences("Settings", 0)
         preferences.edit().putBoolean("realM", true).putBoolean("pickedMoked", true)
             .putBoolean("Mapp", false).putInt("merhav", 11).commit()
@@ -329,6 +330,7 @@ class DispatchIntegrationTest {
                 assertTrue(compose.onNodeWithTag("dispatch-confirm").fetchSemanticsNode().boundsInRoot.left >
                     compose.onNodeWithTag("dispatch-cancel").fetchSemanticsNode().boundsInRoot.left)
                 capture("confirmation", language)
+                assertTrue(configuration.handoffs.isEmpty())
                 compose.onNodeWithTag("dispatch-cancel").performClick()
                 scenario.onActivity { it.supportFragmentManager.executePendingTransactions() }
                 assertEquals(0, monitor.hits)
@@ -337,6 +339,18 @@ class DispatchIntegrationTest {
                 scenario.onActivity { it.supportFragmentManager.executePendingTransactions() }
                 compose.onNodeWithTag("dispatch-confirm").performClick()
                 assertEquals(1, monitor.hits)
+                assertEquals(listOf("custom:cancelled", "custom:opened"), configuration.handoffs)
+                scenario.onActivity { it.supportFragmentManager.executePendingTransactions() }
+                compose.onNodeWithTag("custom-send").performClick()
+                scenario.onActivity {
+                    it.supportFragmentManager.executePendingTransactions()
+                    val dialog = it.supportFragmentManager.findFragmentByTag("dispatch-confirmation") as DispatchConfirmation
+                    dialog.launchComposer = { throw android.content.ActivityNotFoundException() }
+                }
+                compose.onNodeWithTag("dispatch-confirm").performClick()
+                compose.onNodeWithTag("dispatch-summary").assertDoesNotExist()
+                assertEquals(1, monitor.hits)
+                assertEquals(listOf("custom:cancelled", "custom:opened", "custom:unavailable"), configuration.handoffs)
             }
         } finally { instrumentation.removeMonitor(monitor) }
     }

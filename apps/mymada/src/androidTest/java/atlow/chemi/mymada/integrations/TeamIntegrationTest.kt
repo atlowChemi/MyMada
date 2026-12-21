@@ -64,6 +64,7 @@ class TeamIntegrationTest {
         }
     }
     @Test fun realTeamDialogDraftAndMembersSurviveRecreationAndPreviewIsLiteral() {
+        configuration.recordHandoffs()
         val language = InstrumentationRegistry.getArguments().getString("captureLanguage", "en")
         context.getSharedPreferences("Settings", 0).edit().putBoolean("realM", true)
             .putBoolean("pickedMoked", true).putBoolean("Mapp", false).putInt("merhav", 0).commit()
@@ -150,6 +151,7 @@ class TeamIntegrationTest {
                 assertEquals("צוות אמבולנס ירושלים 1234\nשירות לאומי - Edited Member\nחובש - Member1\nפראמדיק - Member2", confirmation.requireArguments().getString("body"))
             }
             compose.onNodeWithTag("dispatch-cancel").performClick()
+            assertEquals(listOf("team:cancelled"), configuration.handoffs)
             scenario.onActivity {
                 val model = ViewModelProvider(team(it))[TeamModel::class.java]
                 repeat(model.members.size) { model.delete(0) }
