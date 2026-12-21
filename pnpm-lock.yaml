@@ -182,7 +182,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@syncular/server@0.112.0': a3990639f58b5275b8462d35395626e284c0f0f669071f06378f3d76e7c4c151
+  '@syncular/server@0.112.0': 893c09025e6ec93acd6d26f86bc63c9219e7a90600952132bada9872ccde1a7f
 
 importers:
 
@@ -232,7 +232,7 @@ importers:
         version: link:../../packages/notification-types
       '@syncular/server':
         specifier: 0.112.0
-        version: 0.112.0(patch_hash=a3990639f58b5275b8462d35395626e284c0f0f669071f06378f3d76e7c4c151)
+        version: 0.112.0(patch_hash=893c09025e6ec93acd6d26f86bc63c9219e7a90600952132bada9872ccde1a7f)
       '@syncular/server-workers':
         specifier: 0.112.0
         version: 0.112.0
@@ -2432,16 +2432,16 @@ snapshots:
 
   '@syncular/server-hono@0.112.0':
     dependencies:
-      '@syncular/server': 0.112.0(patch_hash=a3990639f58b5275b8462d35395626e284c0f0f669071f06378f3d76e7c4c151)
+      '@syncular/server': 0.112.0(patch_hash=893c09025e6ec93acd6d26f86bc63c9219e7a90600952132bada9872ccde1a7f)
       hono: 4.13.24
 
   '@syncular/server-workers@0.112.0':
     dependencies:
       '@syncular/core': 0.112.0
-      '@syncular/server': 0.112.0(patch_hash=a3990639f58b5275b8462d35395626e284c0f0f669071f06378f3d76e7c4c151)
+      '@syncular/server': 0.112.0(patch_hash=893c09025e6ec93acd6d26f86bc63c9219e7a90600952132bada9872ccde1a7f)
       '@syncular/server-hono': 0.112.0
 
-  '@syncular/server@0.112.0(patch_hash=a3990639f58b5275b8462d35395626e284c0f0f669071f06378f3d76e7c4c151)':
+  '@syncular/server@0.112.0(patch_hash=893c09025e6ec93acd6d26f86bc63c9219e7a90600952132bada9872ccde1a7f)':
     dependencies:
       '@syncular/core': 0.112.0
 

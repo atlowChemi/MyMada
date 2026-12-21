@@ -205,6 +205,37 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     const compiled = compileSchema(schema);
     assert.equal((await storage.migrateSchema(compiled, { maxStatements: 1000 })).complete, true);
     assert.equal((await storage.migrateSchema(compiled)).complete, true);
+    await t.test('cold opens reconcile server indexes without scanning key columns', async () => {
+      const withIndex = (column: string) => ({
+        ...schema,
+        tables: schema.tables.map((table) =>
+          table.name === 'private_notes'
+            ? { ...table, serverIndexes: [{ name: 'notes_lookup', columns: [column] }] }
+            : table,
+        ),
+      });
+      const names = async () =>
+        (await db.prepare('PRAGMA index_list("private_notes")').all<{ name: string }>()).results
+          .map((row) => row.name)
+          .sort();
+      await db.prepare('CREATE INDEX external_notes ON private_notes(text)').run();
+      try {
+        const original = await names();
+        const open = async (target: typeof schema) => {
+          assert.ok(await schemaReady({ storage: new D1ServerStorage(db), schema: target }));
+          return names();
+        };
+        const added = await open(withIndex('owner_id'));
+        assert.equal(added.length, original.length + 1);
+        assert.deepEqual(await open(withIndex('owner_id')), added);
+        const changed = await open(withIndex('text'));
+        assert.equal(changed.length, added.length);
+        assert.notDeepEqual(changed, added);
+        assert.deepEqual(await open(schema), original);
+      } finally {
+        await db.prepare('DROP INDEX external_notes').run();
+      }
+    });
     await t.test('warm schema readiness uses one fenced batch without catalog scans', async () => {
       let reads = 0;
       const statements: string[] = [];
@@ -223,6 +254,11 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
       assert.ok(statements.some((sql) => sql.includes('pragma_index_info(idx.value')));
       assert.ok(statements.some((sql) => sql.includes('pragma_table_list')));
       assert.ok(!statements.some((sql) => /sqlite_master|sqlite_schema/i.test(sql)));
+      assert.ok(!statements.some((sql) => /FROM pragma_index_list/i.test(sql)));
+      assert.equal(
+        statements.filter((sql) => /^PRAGMA index_list/i.test(sql)).length,
+        compiled.tables.size,
+      );
       statements.length = 0;
       reads = 0;
       assert.ok(await schemaReady({ storage: warm, schema }));
