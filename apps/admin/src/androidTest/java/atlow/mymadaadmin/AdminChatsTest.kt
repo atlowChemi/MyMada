@@ -26,9 +26,14 @@ import java.util.Locale
 
 internal class ChatsFixture : AdminChatsBackend {
     var unreadCount = 0
+    var unreadCalls = 0
+    var count: () -> Task<UnreadCount> = { Tasks.forResult(UnreadCount(unreadCount, revision)) }
     val searches = mutableListOf<String>()
     val deletions = mutableListOf<Pair<String, String>>()
-    override fun unread() = Tasks.forResult(unreadCount)
+    override fun unread(): Task<UnreadCount> {
+        unreadCalls++
+        return count()
+    }
     override fun delete(room: String, id: String): Task<String> {
         deletions += room to id
         thread = thread.copy(messages = emptyList(), next = null)
@@ -80,7 +85,7 @@ class AdminChatsTest {
     private val fixture = object : ExternalResource() {
         override fun before() {
             backend = ChatsFixture()
-            auth = AdminSessionFixture()
+            auth = AdminSessionFixture().apply { grants = setOf("chat:view_all") }
             MainActivity.sessionOverride = auth.session
             MainActivity.traceOverride = { _, _ -> }
             MainActivity.chatsOverride = { backend }
@@ -145,6 +150,43 @@ class AdminChatsTest {
         val dictionary = compose.onNodeWithTag("dicAdmin").fetchSemanticsNode().boundsInRoot
         assertEquals(chats.top, dictionary.top, 1f)
         assertEquals(chats.bottom, dictionary.bottom, 1f)
+    }
+
+    @Test fun homeRetainsUnreadAcrossNavigationAndRecheckUntilANewerRevision() {
+        val title = compose.activity.getString(R.string.chat_unread_count, 53)
+        compose.onNodeWithTag("home-grid").performScrollToIndex(2)
+        compose.runOnIdle {
+            backend.unreadCount = 53
+            AdminMessagingService.incoming.value++
+        }
+        compose.onNodeWithText(title, useUnmergedTree = true).assertIsDisplayed()
+        val calls = compose.runOnIdle { backend.unreadCalls }
+        open()
+        compose.runOnIdle { backend.changed!!(backend.revision, true) }
+        compose.onNodeWithTag("back").performClick()
+        compose.runOnIdle { auth.session.refresh() }
+        compose.onNodeWithTag("home-grid").performScrollToIndex(2)
+        compose.onNodeWithText(title, useUnmergedTree = true).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(calls, backend.unreadCalls) }
+        open()
+        val refresh = TaskCompletionSource<UnreadCount>()
+        compose.runOnIdle {
+            backend.count = { refresh.task }
+            backend.changed!!(++backend.revision, true)
+        }
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("home-grid").performScrollToIndex(2)
+        compose.onNodeWithText(title, useUnmergedTree = true).assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(calls + 1, backend.unreadCalls)
+            refresh.setException(java.io.IOException())
+        }
+        compose.onNodeWithText(title, useUnmergedTree = true).assertIsDisplayed()
+        compose.runOnIdle {
+            auth.grants = setOf("codes:view")
+            auth.session.refresh()
+        }
+        compose.onNodeWithText(title, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun openReadOlderLiveReplyRetryAndBackPreserveFilter() {

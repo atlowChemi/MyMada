@@ -10,7 +10,8 @@ internal data class ThreadPage(val name: String?, val messages: List<ThreadMessa
     val revision: Long, val canReply: Boolean, val seen: Boolean, val canDelete: Boolean = false,
     val viewerName: String? = null)
 
-internal class AdminConversation(private val room: String, private val backend: AdminChatsBackend) {
+internal class AdminConversation(private val room: String, private val backend: AdminChatsBackend,
+    private val unread: AdminUnread?) {
     val list = LazyListState()
     var page by mutableStateOf<ThreadPage?>(null); private set
     var loading by mutableStateOf(false); private set
@@ -32,6 +33,7 @@ internal class AdminConversation(private val room: String, private val backend: 
             deleting = false
             if (task.isSuccessful) deletionId = null
             if (task.isSuccessful && task.result == "accepted") {
+                unread?.changed()
                 generation++
                 loading = false
                 reload = false
@@ -72,6 +74,7 @@ internal class AdminConversation(private val room: String, private val backend: 
             if (request != generation) return@addOnCompleteListener
             if (result.isSuccessful) {
                 val data = result.result
+                unread?.changed(data.revision)
                 // Never acknowledge a newer revision using a stale first page.
                 if (snapshot != null && data.revision != snapshot) {
                     loading = false
@@ -96,6 +99,7 @@ internal class AdminConversation(private val room: String, private val backend: 
 
     private fun failed(cause: Exception?) {
         if ((cause as? AdminApiException)?.status in listOf(401, 403)) {
+            unread?.denied()
             generation++
             loading = false
             reload = false
@@ -113,6 +117,7 @@ internal class AdminConversation(private val room: String, private val backend: 
         if (current.seen || current.revision != revision || reading == revision) return
         reading = revision
         backend.seen(room, revision).addOnCompleteListener { result ->
+            if (result.isSuccessful && result.result) unread?.changed()
             if (reading != revision) return@addOnCompleteListener
             reading = null
             if (page?.revision != revision) return@addOnCompleteListener
@@ -154,6 +159,7 @@ internal class AdminConversation(private val room: String, private val backend: 
                 if ((result.exception as? AdminApiException)?.status in listOf(401, 403)) failed(result.exception)
                 else sendError = R.string.chat_reply_failed
             } else if (result.result == "accepted") {
+                unread?.changed()
                 // Show the receipt immediately. A fresh head fetch supersedes any older page request.
                 page = page?.let { it.copy(messages = listOf(reply) + it.messages, seen = true) }
                 reload = false

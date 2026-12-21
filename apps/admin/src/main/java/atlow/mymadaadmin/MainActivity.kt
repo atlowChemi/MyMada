@@ -13,8 +13,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.currentCoroutineContext
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +48,7 @@ internal class AdminNavigation {
     var users by mutableStateOf<AdminUsers?>(null)
     var invitations by mutableStateOf<AdminInvitations?>(null)
     var chats by mutableStateOf<AdminChats?>(null)
+    var unread by mutableStateOf<AdminUnread?>(null)
     var vitals by mutableStateOf<AdminVitals?>(null)
     fun navigate(destination: AdminDestination?) {
         route = destination
@@ -59,7 +58,10 @@ internal class AdminNavigation {
         chats = null
         vitals = null
     }
-    fun clear() = navigate(null)
+    fun clear() {
+        unread = null
+        navigate(null)
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -225,7 +227,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         requestStore = ActivationRequests(requests())
     }
     if (authorized && route == AdminDestination.ChatAdmin && chats != null && navigation.chats == null) {
-        navigation.chats = AdminChats(chats())
+        navigation.chats = AdminChats(chats(), navigation.unread)
     }
     val page = route?.name ?: "Home"
     // Explicit screen_view contract: initial entry, navigation, Back and recreated view.
@@ -277,24 +279,15 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     }
     if (route == null) {
         val lifecycle = LocalLifecycleOwner.current.lifecycle
-        var unread by remember(currentUid, authorized) { mutableIntStateOf(0) }
+        val badge = navigation.unread
+        val unread = badge?.snapshot?.count ?: 0
         val hint by AdminMessagingService.incoming.collectAsState()
-        LaunchedEffect(lifecycle, currentUid, authorized, hint) {
-            if (authorized && chats != null) {
+        LaunchedEffect(lifecycle, badge, badge?.loading, badge?.refreshAt, authorized, hint) {
+            if (authorized && chats != null && badge != null && !badge.loading) {
                 val backend = chats()
                 lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    val job = currentCoroutineContext()
-                    var fetching = false
-                    while (isActive) {
-                        if (!fetching) {
-                            fetching = true
-                            backend.unread().addOnCompleteListener {
-                                fetching = false
-                                if (job.isActive) unread = if (it.isSuccessful) it.result else 0
-                            }
-                        }
-                        delay(30_000)
-                    }
+                    delay(badge.delayUntilRefresh(hint))
+                    badge.refresh(backend, hint)
                 }
             }
         }
