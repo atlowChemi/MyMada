@@ -200,6 +200,10 @@ releases continue reading their existing Firebase reference.
 `GET /api/dictionary/terms` is unauthenticated and returns only published
 `id`, `name`, `definition`, `current_revision_id`. Pages contain up to 100 rows;
 pass the returned `next` as `after` until null. Pagination is live, not a snapshot.
+With `DICTIONARY_KV_ID` configured, only these public pages are cached in KV.
+The D1 outbox sequence selects the generation on every request, so publication
+immediately bypasses older keys. Suggestion changes also advance this sequence.
+KV misses or failures fall back to D1. Use a separate namespace per environment.
 
 Authenticated `/api/dictionary/pending[?term_id=…]` returns only the caller's
 pending proposals (100-row `after`/`next` pagination). Reopen those whole-term
@@ -800,6 +804,7 @@ approval gate. It supplies these settings:
 | -------- | -------------------------- | ------------------------------------------------------------------------ |
 | Variable | `CLOUDFLARE_ACCOUNT_ID`    | Target Cloudflare account                                                |
 | Variable | `BACKEND_D1_ID`            | Production database UUID                                                 |
+| Variable | `DICTIONARY_KV_ID`         | Optional KV namespace ID for published dictionary pages                  |
 | Variable | `FIREBASE_PROJECT_ID`      | Firebase identity project                                                |
 | Variable | `BACKEND_URL`              | Production endpoint for the post-deploy check                            |
 | Secret   | `CLOUDFLARE_API_TOKEN`     | Account-scoped Workers Scripts, D1 and R2 edit; Account Settings read    |

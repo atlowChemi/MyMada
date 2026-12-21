@@ -10,6 +10,7 @@ export interface ApiBindings extends AuthConfig {
   DB: D1Database;
   NOTIFICATIONS: Pick<Queue<Notification>, 'sendBatch'>;
   DISPATCH_CONFIG?: R2Bucket;
+  PUBLISHED_DICTIONARY?: KVNamespace;
   // 32 random bytes, base64 encoded. Required for approvals; never returned.
   ACTIVATION_KEY?: string;
   ACTIVATION_LINK_URL?: string;

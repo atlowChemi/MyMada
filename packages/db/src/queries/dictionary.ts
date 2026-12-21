@@ -6,6 +6,7 @@ export { default as listPending } from './dictionary/list-pending.sql';
 export { default as listReview } from './dictionary/list-review.sql';
 export { default as listRevisions } from './dictionary/list-revisions.sql';
 export { default as listTerms } from './dictionary/list-terms.sql';
+export { default as pageGeneration } from './dictionary/page-generation.sql';
 export { default as moderateOperation } from './dictionary/moderate-operation.sql';
 export { default as outbox } from './dictionary/outbox.sql';
 export { default as projectSuggestion } from './dictionary/project-suggestion.sql';

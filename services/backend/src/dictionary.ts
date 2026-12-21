@@ -10,6 +10,7 @@ import {
   resolveSuggestion,
   completeOperation,
   listTerms,
+  pageGeneration,
   listPending,
   listReview,
   listRevisions,
@@ -170,11 +171,23 @@ export const dictionary = new Hono<ApiEnv>();
 dictionary.get('/terms', async (c) => {
   const after = c.req.query('after') ?? '';
   if (after.length > 200) fail(400, 'invalid_cursor');
+  const cache = c.env.PUBLISHED_DICTIONARY;
+  const page = cache && (await pageGeneration.run(c.env.DB, { after }));
+  const key = page && `terms:v1:${String(page.generation)}:${await chatHash(after)}`;
+  if (cache && key) {
+    const hit = await cache.get(key).catch(() => null);
+    if (hit !== null) return c.body(hit, 200, { 'Content-Type': 'application/json' });
+  }
   const results = await listTerms.run(c.env.DB, { after });
-  return c.json({
+  const body = {
     terms: results.slice(0, 100),
     next: results.length > 100 ? results[99]!.id : null,
-  });
+  };
+  if (cache && key)
+    c.executionCtx.waitUntil(
+      cache.put(key, JSON.stringify(body), { expirationTtl: 86400 }).catch(() => {}),
+    );
+  return c.json(body);
 });
 
 const privateRoutes = authenticatedRoutes();
