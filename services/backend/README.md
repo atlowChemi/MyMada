@@ -202,7 +202,8 @@ releases continue reading their existing Firebase reference.
 pass the returned `next` as `after` until null. Pagination is live, not a snapshot.
 With `DICTIONARY_KV_ID` configured, only these public pages are cached in KV.
 The D1 outbox sequence selects the generation on every request, so publication
-immediately bypasses older keys. Suggestion changes also advance this sequence.
+immediately bypasses older keys. The 91-day TTL only controls cleanup.
+Suggestion changes also advance this sequence.
 KV misses or failures fall back to D1. Use a separate namespace per environment.
 
 Authenticated `/api/dictionary/pending[?term_id=…]` returns only the caller's
