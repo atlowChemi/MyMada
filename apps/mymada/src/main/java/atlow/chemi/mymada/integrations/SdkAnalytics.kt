@@ -8,9 +8,13 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
 import atlow.chemi.mymada.*
+import atlow.chemi.mymada.calls.ParseResult
 import atlow.chemi.mymada.documents.DocumentKind
 import atlow.chemi.mymada.fragments.*
+import atlow.chemi.mymada.permissions.PermissionStep
 import com.google.firebase.analytics.FirebaseAnalytics
+
+internal enum class SetupResult { COMPLETED, CANCELLED, BLOCKED }
 
 /** Logical destinations complement Firebase's automatic Activity reporting. */
 class SdkAnalytics(private val log: (String, Bundle) -> Unit) :
@@ -25,19 +29,7 @@ class SdkAnalytics(private val log: (String, Bundle) -> Unit) :
     }
 
     override fun onActivityResumed(activity: Activity) {
-        val page = when (activity) {
-            is HomePage -> "Home"
-            is UtillitiesAndTools -> "Tools"
-            is lockPage -> "Lock"
-            is MokedPage -> "Dispatch"
-            is contactChatActivity -> "ContactUs"
-            is codeRequest -> "RequestCode"
-            is codeC -> "ActivateCode"
-            is InfoActivityKt -> "About"
-            is PrivacyActivity -> "Privacy"
-            is SettingsPage -> "Settings"
-            else -> return
-        }
+        val page = routeName(activity) ?: return
         if (page == route) return
         route = page
         subpage = null
@@ -101,17 +93,51 @@ class SdkAnalytics(private val log: (String, Bundle) -> Unit) :
     override fun onActivityDestroyed(activity: Activity) = Unit
 
     companion object {
-        internal var logRating: (Context, String, Bundle) -> Unit = { context, name, parameters ->
+        private fun routeName(activity: Activity) = when (activity) {
+            is HomePage -> "Home"
+            is UtillitiesAndTools -> "Tools"
+            is lockPage -> "Lock"
+            is MokedPage -> "Dispatch"
+            is contactChatActivity -> "ContactUs"
+            is codeRequest -> "RequestCode"
+            is codeC -> "ActivateCode"
+            is InfoActivityKt -> "About"
+            is PrivacyActivity -> "Privacy"
+            is SettingsPage -> "Settings"
+            else -> null
+        }
+
+        internal var eventSink: (Context, String, Bundle) -> Unit = { context, name, parameters ->
             FirebaseAnalytics.getInstance(context).logEvent(name, parameters)
         }
 
-        internal fun ratingPrompt(context: Context, action: String? = null) {
+        private fun event(context: Context, name: String, parameters: Bundle) {
             try {
-                if (action == null) logRating(context, "rating_prompt_shown", Bundle.EMPTY)
-                else logRating(context, "rating_prompt_action", Bundle().apply { putString("action", action) })
+                eventSink(context, name, parameters)
             } catch (_: RuntimeException) {
-                // Analytics must not interrupt the dialog or its actions.
+                // Analytics must not interrupt app operations.
             }
+        }
+
+        internal fun ratingPrompt(context: Context, action: String? = null) {
+            if (action == null) event(context, "rating_prompt_shown", Bundle.EMPTY)
+            else event(context, "rating_prompt_action", Bundle().apply { putString("action", action) })
+        }
+
+        internal fun detectionSetup(activity: Activity, result: SetupResult? = null, blocker: PermissionStep? = null) {
+            val name = if (result == null) "detection_setup_started" else "detection_setup_finished"
+            event(activity, name, Bundle().apply {
+                putString("setup_source", routeName(activity) ?: "Other")
+                if (result != null) putString("result", result.name.lowercase())
+                if (blocker != null) putString("blocker", blocker.name.lowercase())
+            })
+        }
+
+        internal fun detectionObserved(context: Context, result: ParseResult, recovered: Boolean) {
+            event(context, "detection_observed", Bundle().apply {
+                putString("parse_result", result.name.lowercase())
+                putString("delivery_path", if (recovered) "recovered" else "live")
+            })
         }
     }
 }

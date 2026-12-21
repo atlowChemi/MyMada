@@ -5,6 +5,9 @@ import androidx.fragment.app.FragmentActivity
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.calls.DetectionStatus
 import atlow.chemi.mymada.calls.ListenerAccess
+import atlow.chemi.mymada.integrations.SdkAnalytics
+import atlow.chemi.mymada.integrations.SetupResult
+import atlow.chemi.mymada.permissions.PermissionStep
 import atlow.chemi.mymada.permissions.NotificationPermission
 import atlow.chemi.mymada.permissions.PermissionGuide
 
@@ -22,16 +25,25 @@ object DetectionControls {
         render(item, false)
         if (enabling) {
             if (PermissionGuide.hasMissing(activity, enable = true)) PermissionGuide.show(activity, enable = true)
-            else enable(activity)
+            else {
+                SdkAnalytics.detectionSetup(activity)
+                enable(activity)
+            }
         }
     }
 
     internal fun enable(activity: FragmentActivity) {
-        if (!NotificationPermission.granted(activity) || ListenerAccess.selected(activity) == null) return
+        val blocker = when {
+            !NotificationPermission.granted(activity) -> PermissionStep.NOTIFICATIONS
+            ListenerAccess.selected(activity) == null -> PermissionStep.LISTENER
+            else -> null
+        }
+        if (blocker != null) return SdkAnalytics.detectionSetup(activity, SetupResult.BLOCKED, blocker)
         activity.getSharedPreferences("Settings", 0).edit().putBoolean("Mapp", true).apply()
         atlow.chemi.mymada.calls.CallRecovery.enable(activity)
         ListenerAccess.rebind(activity)
         DetectionStatus.refresh(activity)
         activity.invalidateOptionsMenu()
+        SdkAnalytics.detectionSetup(activity, SetupResult.COMPLETED)
     }
 }

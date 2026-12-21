@@ -10,6 +10,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.InfoActivityKt
+import atlow.chemi.mymada.integrations.SdkAnalytics
 import atlow.chemi.mymada.smsRes
 import atlow.chemi.mymada.permissions.NotificationPermission
 import atlow.chemi.mymada.calls.ListenerAccess
@@ -21,6 +22,21 @@ import java.util.concurrent.TimeUnit
 
 /** Run each route on a fresh, unpregranted disposable install; never grants via adb. */
 class NotificationPermissionTest {
+    private val original = SdkAnalytics.eventSink
+    private val setupEvents = mutableListOf<Triple<String, String?, String?>>()
+
+    @org.junit.Before fun recordSetup() {
+        SdkAnalytics.eventSink = { _, name, params ->
+            if (name.startsWith("detection_setup_")) {
+                assertEquals("About", params.getString("setup_source"))
+                setupEvents += Triple(name, params.getString("result"), params.getString("blocker"))
+                error("Analytics unavailable")
+            }
+        }
+    }
+
+    @org.junit.After fun restoreSink() { SdkAnalytics.eventSink = original }
+
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private fun find(node: AccessibilityNodeInfo?, predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
@@ -72,6 +88,8 @@ class NotificationPermissionTest {
             }
             assertNotNull(ListenerAccess.selected(context))
             assertTrue(preferences.getBoolean("Mapp", false))
+            assertEquals(listOf(Triple("detection_setup_started", null, null),
+                Triple("detection_setup_finished", "completed", null)), setupEvents)
             val notifications = context.getSystemService(android.app.NotificationManager::class.java)
             assertTrue(notifications.activeNotifications.any { it.id == 78 })
             // Revoke using the same actual Settings UI, not a cached application flag.
@@ -113,8 +131,18 @@ class NotificationPermissionTest {
             awaitNode { it.packageName?.toString() == "com.android.settings" }
             instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
             text(R.string.permission_guide_interrupted)
+            scenario.recreate()
+            click(text(R.string.permission_guide_continue))
+            awaitNode { it.packageName?.toString() == "com.android.settings" }
+            instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+            text(R.string.permission_guide_interrupted)
             click(text(R.string.dialog_no))
+            instrumentation.waitForIdleSync()
             assertFalse(preferences.getBoolean("Mapp", false))
+            assertEquals(listOf(Triple("detection_setup_started", null, null),
+                Triple("detection_setup_finished", "cancelled", "notifications"),
+                Triple("detection_setup_started", null, null),
+                Triple("detection_setup_finished", "blocked", "listener")), setupEvents)
         }
     }
 

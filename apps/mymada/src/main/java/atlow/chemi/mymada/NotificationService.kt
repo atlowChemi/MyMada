@@ -14,6 +14,8 @@ import atlow.chemi.mymada.calls.ListenerAccess
 import atlow.chemi.mymada.calls.DetectionStatus
 import atlow.chemi.mymada.calls.CallRecovery
 import atlow.chemi.mymada.calls.CallDiagnostics
+import atlow.chemi.mymada.calls.parseResult
+import atlow.chemi.mymada.integrations.SdkAnalytics
 
 /** Keep the installed native listener identity. */
 open class NotificationService : NotificationListenerService() {
@@ -92,6 +94,7 @@ open class NotificationService : NotificationListenerService() {
         DetectionStatus.refresh(this)
         if (BuildConfig.DEBUG) CallDiagnostics.record(trace, "dispatch", "type=${call.type} bodyLen=${call.text.length} sourcePI=${notification.contentIntent != null} recovered=$recovered")
         LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(event)
+        SdkAnalytics.detectionObserved(this, call.parseResult(title, body), recovered = recovered)
     }
 
     override fun onNotificationRemoved(posted: StatusBarNotification?) {

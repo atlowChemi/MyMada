@@ -59,13 +59,13 @@ class HomeScreenTest {
     @Test fun ratingActionsRestoreAndPreserveOptOutPolicy() {
         val prefs = context.getSharedPreferences("rate_app", 0)
         val original = prefs.all
-        val originalLog = SdkAnalytics.logRating
+        val originalLog = SdkAnalytics.eventSink
         val events = mutableListOf<Pair<String, String?>>()
         val monitor = instrumentation.addMonitor(
             android.content.IntentFilter(android.content.Intent.ACTION_VIEW).apply { addDataScheme("market") },
             android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED, null), true)
         try {
-            SdkAnalytics.logRating = { _, name, params ->
+            SdkAnalytics.eventSink = { _, name, params ->
                 val action = params.getString("action")
                 assertEquals(if (action == null) emptySet<String>() else setOf("action"), params.keySet())
                 events += name to action
@@ -104,7 +104,7 @@ class HomeScreenTest {
                 assertEquals("Only Rate opens the market", 1, monitor.hits)
             }
         } finally {
-            SdkAnalytics.logRating = originalLog
+            SdkAnalytics.eventSink = originalLog
             instrumentation.removeMonitor(monitor)
             prefs.edit().apply {
                 for (key in listOf("dontshowagain", "launch_count", "date_first_launch")) {

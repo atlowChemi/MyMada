@@ -26,6 +26,8 @@ import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.calls.ListenerAccess
+import atlow.chemi.mymada.integrations.SdkAnalytics
+import atlow.chemi.mymada.integrations.SetupResult
 import atlow.chemi.mymada.settings.DetectionControls
 import atlow.chemi.mymada.ui.*
 
@@ -44,6 +46,7 @@ class PermissionGuide : DialogFragment() {
         pending = state?.getString("pending")
         interrupted = state?.getBoolean("interrupted") ?: false
         refresh()
+        if (state == null && requireArguments().getBoolean("enable")) SdkAnalytics.detectionSetup(requireActivity())
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -142,7 +145,15 @@ class PermissionGuide : DialogFragment() {
         finished = true
         refresh()
         val complete = accepted && missing.isEmpty()
-        if (complete && requireArguments().getBoolean("enable")) DetectionControls.enable(requireActivity())
+        if (requireArguments().getBoolean("enable")) {
+            if (complete) DetectionControls.enable(requireActivity())
+            else {
+                // Denial or a Settings return is retryable until the guide actually closes.
+                val blocker = missing.firstOrNull()
+                val result = if ((interrupted || accepted) && blocker != null) SetupResult.BLOCKED else SetupResult.CANCELLED
+                SdkAnalytics.detectionSetup(requireActivity(), result, blocker)
+            }
+        }
         requireArguments().getString("resultKey")?.let {
             parentFragmentManager.setFragmentResult(it, Bundle().apply { putBoolean("granted", complete) })
         }
