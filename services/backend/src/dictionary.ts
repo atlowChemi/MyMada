@@ -185,7 +185,7 @@ dictionary.get('/terms', async (c) => {
   };
   if (cache && key)
     c.executionCtx.waitUntil(
-      cache.put(key, JSON.stringify(body), { expirationTtl: 86400 }).catch(() => {}),
+      cache.put(key, JSON.stringify(body), { expirationTtl: 91 * 24 * 60 * 60 }).catch(() => {}),
     );
   return c.json(body);
 });
