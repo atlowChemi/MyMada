@@ -35,8 +35,9 @@ internal fun ToolSettingsScreen(selected: Set<String>, onToggle: (String) -> Uni
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
         NativeSettingsLabel(stringResource(R.string.pref_description_tools), 14f, R.color.Ocean,
             Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 7.dp))
-        toolOptions.forEachIndexed { index, (key, label) ->
-            val title = stringResource(label)
+        toolOptions.forEachIndexed { index, tool ->
+            val key = tool.key
+            val title = stringResource(tool.label)
             Column(Modifier.padding(top = if (index == 0) 8.dp else 3.dp)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 59.dp)
                     .semantics(mergeDescendants = true) { text = AnnotatedString(title) }

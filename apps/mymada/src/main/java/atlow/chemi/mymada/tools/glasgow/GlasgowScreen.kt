@@ -26,6 +26,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.tools.ScoreChoice
+import atlow.chemi.mymada.tools.Tool
+import atlow.chemi.mymada.tools.ToolAnalytics
+import androidx.compose.ui.platform.LocalContext
 import atlow.chemi.mymada.tools.ScoreInfoCard
 import atlow.chemi.mymada.classes.AnimatedColor
 import kotlin.math.cos
@@ -38,6 +41,7 @@ internal val glasgowFields = listOf(
 @Composable
 internal fun GlasgowScreen() {
     var choices by rememberSaveable { mutableStateOf(IntArray(3)) }
+    val context = LocalContext.current
     val score = glasgowScore(choices)
     val band = glasgowBand(score)
     var color by remember { mutableIntStateOf(band.color) }
@@ -57,6 +61,7 @@ internal fun GlasgowScreen() {
                 GlasgowText(title, 21f, Modifier.fillMaxWidth().padding(top = if (index == 1) 4.dp else 0.dp),
                     bold = true, centered = true, color = R.color.ColorAqua)
                 ScoreChoice("glasgow-choice-$index", R.style.GlasgowSpinnerTheme, title, stringArrayResource(array), choices[index]) { value ->
+                    if (choices[index] != value) ToolAnalytics.edited(context, Tool.GLASGOW, valid = true)
                     choices = choices.copyOf().also { it[index] = value }
                 }
             }

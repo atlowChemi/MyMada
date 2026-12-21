@@ -19,6 +19,7 @@ import java.io.File
 
 /** Actual Compose drawer routes with restored platform Fragment content. */
 class ToolsBackNavigationTest {
+    @get:Rule val analytics = ToolAnalyticsFixture()
     @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -34,6 +35,45 @@ class ToolsBackNavigationTest {
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
             }
             bitmap.recycle()
+        }
+    }
+
+    @Test fun deliberateToolChangesAndSettledEditsAreDistinctFromRestoration() {
+        prefs.edit().putBoolean("Mapp", false).putStringSet("Tools", setOf("pulse", "apgar")).commit()
+        ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
+            compose.waitForIdle()
+            compose.selectShellDestination(R.id.pulseCalc)
+            scenario.onActivity {
+                val pulse = it.findViewById<android.widget.EditText>(R.id.fifteenPulseA)
+                pulse.setText("12")
+                pulse.setText("")
+            }
+            scenario.recreate()
+            compose.waitForIdle()
+            assertTrue(analytics.events.isEmpty())
+            compose.selectShellDestination(R.id.apgarCalc)
+            compose.waitForIdle()
+            val selection = "tool_selected previous_tool=pulse_calculator tool_name=apgar"
+            scenario.onActivity {
+                val spinner = it.window.decorView.findViewWithTag<android.widget.Spinner>("apgar-choice-0")
+                spinner.setSelection(2)
+                assertEquals(listOf(selection), analytics.events)
+            }
+            compose.waitUntil(6_000) { analytics.events.size >= 2 }
+            val score = "tool_used tool_name=apgar usage_type=calculation"
+            assertEquals(listOf(selection, score), analytics.events)
+            scenario.recreate()
+            compose.waitForIdle()
+            scenario.onActivity {
+                it.window.decorView.findViewWithTag<android.widget.Spinner>("apgar-choice-0").setSelection(1)
+            }
+            compose.waitForIdle()
+            compose.selectShellDestination(R.id.pulseCalc)
+            compose.waitForIdle()
+            scenario.onActivity { it.findViewById<android.widget.EditText>(R.id.fifteenPulseA).setText("15") }
+            compose.waitUntil(6_000) { analytics.events.any { it.startsWith("tool_used tool_name=pulse_calculator") } }
+            assertEquals(listOf(selection, score, "tool_selected previous_tool=apgar tool_name=pulse_calculator",
+                "tool_used tool_name=pulse_calculator usage_type=calculation"), analytics.events)
         }
     }
 

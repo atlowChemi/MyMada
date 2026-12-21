@@ -19,6 +19,10 @@ import atlow.chemi.mymada.contractions.ContractionEntry
 import atlow.chemi.mymada.contractions.ContractionScreen
 import atlow.chemi.mymada.contractions.ContractionSession
 import atlow.chemi.mymada.contractions.ContractionStore
+import atlow.chemi.mymada.integrations.SdkAnalytics
+import atlow.chemi.mymada.tools.Tool
+import atlow.chemi.mymada.tools.ToolAnalytics
+import atlow.chemi.mymada.tools.Usage
 
 /** Keep the installed Fragment name; import #45 history without rewriting it. */
 class ContracTimer : Fragment() {
@@ -39,6 +43,7 @@ class ContracTimer : Fragment() {
         val saved = store.read()
         val expired = saved.away?.expired(now()) == true
         recovery = if (expired) store.retire("expired").entries else saved.entries
+        if (expired && saved.entries.isNotEmpty()) historyCleared("expired")
         session = ContractionSession(if (expired) false else saved.reactNative)
         if (savedInstanceState != null && !expired) {
             val rows = (savedInstanceState.getLongArray("contractions") ?: longArrayOf()).toList().chunked(4).map {
@@ -58,8 +63,13 @@ class ContracTimer : Fragment() {
                 session.toggle(System.currentTimeMillis())
                 revision++
                 persist()
+                if (session.active != null) {
+                    ToolAnalytics.used(requireContext(), Tool.CONTRACTIONS, Usage.TIMER)
+                    SdkAnalytics.event(requireContext(), "contraction_started", Bundle.EMPTY)
+                } else SdkAnalytics.event(requireContext(), "contraction_completed", Bundle.EMPTY)
             }, onDialog = { confirm ->
-                when (dialog) {
+                val decision = dialog
+                when (decision) {
                     R.string.ContracRecover -> if (confirm) {
                         session = ContractionSession(session.reactNative, recovery)
                     } else clear("discarded")
@@ -67,6 +77,11 @@ class ContracTimer : Fragment() {
                 }
                 dialog = 0
                 persist()
+                if (decision == R.string.ContracRecover) {
+                    SdkAnalytics.event(requireContext(), "contraction_history_recovery", Bundle().apply {
+                        putString("result", if (confirm) "recovered" else "discarded")
+                    })
+                }
                 revision++
             })
         }
@@ -90,8 +105,13 @@ class ContracTimer : Fragment() {
 
     private fun clear(reason: String) {
         store.retire(reason)
+        if (reason != "discarded" && (session.entries.isNotEmpty() || recovery.isNotEmpty())) historyCleared(reason)
         recovery = emptyList()
         session = ContractionSession(false)
+    }
+
+    private fun historyCleared(reason: String) {
+        SdkAnalytics.event(requireContext(), "contraction_history_cleared", Bundle().apply { putString("reason", reason) })
     }
 
     override fun onPause() { persist(now()); super.onPause() }

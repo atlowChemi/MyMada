@@ -75,6 +75,11 @@ SOURCE_HOSTS = {
   'settings/SettingsContent.kt' => %w[SettingsPage],
   'fragments/SettingsAdvanced.kt' => %w[SettingsPage],
   'tools/ToolsWindow.kt' => %w[UtillitiesAndTools SettingsPage],
+  'tools/ToolCatalog.kt' => %w[UtillitiesAndTools SettingsPage],
+  'tools/ToolAnalytics.kt' => %w[UtillitiesAndTools],
+  'settings/ToolSettingsScreen.kt' => %w[SettingsPage],
+  'fragments/BlsProtocoles.kt' => %w[UtillitiesAndTools],
+  'documents/DocumentsScreen.kt' => %w[UtillitiesAndTools],
   'MokedPage.kt' => %w[MokedPage],
   'integrations/DispatchConfirmation.kt' => %w[MokedPage],
   'contactChatActivity.kt' => %w[contactChatActivity],
@@ -91,6 +96,8 @@ SOURCE_HOSTS = {
   'ui/ScreenToolbar.kt' => %w[HomePage InfoActivityKt PrivacyActivity UtillitiesAndTools SettingsPage MokedPage]
 }.freeze
 HELPER_TESTS = {
+  'ToolAnalyticsFixture.kt' => %w[ToolsBackNavigationTest oxygen.OxygenTest dictionary.DictionaryScreenTest
+    settings.ContractionRecoveryTest documents.DocumentsTest],
   'MetroAnalyticsFixture.kt' => %w[MetronomeControlTest MetronomePermissionTest RemainingBridgeTest],
   'LocalizedComposeTestActivity.kt' => %w[integrations.IntegrationFieldErrorTest integrations.ChatDialogGeometryTest settings.DetectionStateEffectTest],
   'integrations/NativeDetectionAssertions.kt' => %w[integrations.ChatIntegrationTest integrations.ActivationIntegrationTest],
@@ -603,6 +610,20 @@ def self_test(lanes)
     consumer = file.delete_prefix(android_test).delete_suffix('.kt').tr('/', '.')
     check.call(HELPER_TESTS.fetch('integrations/NativeDetectionAssertions.kt').include?(consumer),
       "Unmapped native-menu helper consumer: #{consumer}")
+  end
+  tool_metrics, = select_lanes(lanes, [main + 'tools/ToolAnalytics.kt'])
+  tool_fixture, = select_lanes(lanes, [android_test + 'ToolAnalyticsFixture.kt'])
+  check.call(tool_metrics.size < lanes.size && (tool_fixture - tool_metrics).empty?,
+    'Tool metrics must cover all fixture consumers')
+  %w[tools/ToolsWindow.kt tools/ToolCatalog.kt settings/ToolSettingsScreen.kt fragments/BlsProtocoles.kt
+    documents/DocumentsScreen.kt].each do |path|
+    hosts = case path
+            when 'settings/ToolSettingsScreen.kt' then %w[SettingsPage]
+            when 'tools/ToolsWindow.kt', 'tools/ToolCatalog.kt' then %w[UtillitiesAndTools SettingsPage]
+            else %w[UtillitiesAndTools]
+            end
+    expected = select_lanes(lanes, hosts.map { |host| main + "#{host}.kt" }).first
+    check.call(select_lanes(lanes, [main + path]).first == expected, "Tool or document consumer missing: #{path}")
   end
   metro, = select_lanes(lanes, [android_test + 'MetroAnalyticsFixture.kt'])
   %w[MetronomeControlTest MetronomePermissionTest RemainingBridgeTest].each do |test|

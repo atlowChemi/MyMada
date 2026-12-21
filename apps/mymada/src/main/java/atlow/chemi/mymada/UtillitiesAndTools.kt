@@ -10,6 +10,7 @@ import atlow.chemi.mymada.fragments.*
 import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.settings.DetectionControls
 import atlow.chemi.mymada.tools.ToolsWindow
+import atlow.chemi.mymada.tools.ToolAnalytics
 import atlow.chemi.mymada.tools.toolOptions
 
 /** Installed activity/fragment identities and preference keys survive the shell migration. */
@@ -66,7 +67,11 @@ class UtillitiesAndTools : AppCompatActivity() {
             R.id.homeDrawer -> finish()
             R.id.one -> DetectionControls.toggle(this, item)
             R.id.action_settings -> startActivity(Intent(this, SettingsPage::class.java))
-            else -> displayFragment(item.itemId, true)
+            else -> {
+                val previous = shell.selected
+                displayFragment(item.itemId, true)
+                ToolAnalytics.selected(this, fragmentKey(previous), fragmentKey(item.itemId))
+            }
         }
         return true
     }
@@ -87,7 +92,10 @@ class UtillitiesAndTools : AppCompatActivity() {
                 else -> MetroActivity()
             }
         }
-        if (fragment is BlsProtocoles) fragment.setCurrentPage(when (id) { R.id.als -> 1; R.id.death -> 2; else -> 0 })
+        if (fragment is BlsProtocoles) {
+            if (shell.selected != id) fragment.pendingOpen = true
+            fragment.setCurrentPage(when (id) { R.id.als -> 1; R.id.death -> 2; else -> 0 })
+        }
         shell.selected = id
         supportFragmentManager.beginTransaction().apply {
             if (animate) setCustomAnimations(R.anim.enter_from_top, R.anim.exit_to_top)

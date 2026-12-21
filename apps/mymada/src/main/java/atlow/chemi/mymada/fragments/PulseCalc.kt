@@ -11,6 +11,9 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.tools.Tool
+import atlow.chemi.mymada.tools.ToolAnalytics
+import atlow.chemi.mymada.tools.Usage
 import atlow.chemi.mymada.tools.pulse.PulseScreen
 import atlow.chemi.mymada.tools.pulse.PulseTimer
 import atlow.chemi.mymada.tools.pulse.pulsePerMinute
@@ -38,11 +41,15 @@ class PulseCalc : Fragment() {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 PulseScreen(input, result, invalid, PulseTimer.seconds, onInput = {
-                    input = it
                     val bpm = pulsePerMinute(it)
+                    if (input != it) ToolAnalytics.edited(context, Tool.PULSE_CALCULATOR, valid = bpm != null)
+                    input = it
                     invalid = bpm == null
                     if (bpm != null) result = bpm.toString()
-                }, onTimer = { PulseTimer.toggle(context) })
+                }, onTimer = {
+                    PulseTimer.toggle(context)
+                    if (PulseTimer.deadline != 0L) ToolAnalytics.used(context, Tool.PULSE_CALCULATOR, Usage.TIMER)
+                })
             }
         }
 

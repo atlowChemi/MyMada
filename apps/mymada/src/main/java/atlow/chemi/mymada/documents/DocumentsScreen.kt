@@ -36,6 +36,7 @@ private val rasterDispatcher = Dispatchers.IO.limitedParallelism(1)
 
 @Composable
 internal fun DocumentsScreen(kind: DocumentKind,
+    onReady: () -> Unit = {},
     load: (suspend (Boolean) -> StoredDocument)? = null) {
     val context = LocalContext.current
     val store = remember {
@@ -53,6 +54,7 @@ internal fun DocumentsScreen(kind: DocumentKind,
         failed = false
         try {
             document = load?.invoke(attempt > 0) ?: store.load(kind, attempt > 0)
+            onReady()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
