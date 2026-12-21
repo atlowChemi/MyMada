@@ -40,6 +40,42 @@ await test('checked-in migration numbers are unique', async () => {
   );
 });
 
+await test('chat activity backfills without sync events and follows visible messages across rooms', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const files = migrationFiles();
+    const index = files.findIndex((file) => file.endsWith('_chat_activation_pages.sql'));
+    assert.ok(index > 0);
+    for (const file of files.slice(0, index)) db.exec(await readFile(file, 'utf8'));
+    db.exec(`INSERT INTO chat_rooms(id,created_at,last_sent_at,legacy_hash)
+      VALUES ('a',1,90,'a'),('b',2,NULL,'b');
+      INSERT INTO chat_messages(id,room_id,text,sender_kind,sent_at,legacy_key)
+      VALUES ('old','a','x','installation',10,'old'),('new','a','x','installation',20,'new'),
+        ('hidden','a','x','installation',30,'hidden'),('undated','b','x','installation',NULL,'undated');
+      UPDATE chat_messages SET deleted_at=40,deleted_by='admin' WHERE id='hidden';
+      DELETE FROM chat_sync_outbox;`);
+    db.exec(await readFile(files[index], 'utf8'));
+    const activity = () =>
+      db
+        .prepare(
+          'SELECT coalesce(visible_sent_at,last_sent_at,created_at) AS t FROM chat_rooms ORDER BY id',
+        )
+        .all()
+        .map((row) => row.t);
+    assert.deepEqual(activity(), [20, 2]);
+    assert.equal(db.prepare('SELECT count(*) n FROM chat_sync_outbox').get()!.n, 0);
+    db.exec("UPDATE chat_messages SET room_id='b' WHERE id='new'");
+    assert.deepEqual(activity(), [10, 20]);
+    db.exec("UPDATE chat_messages SET deleted_at=50,deleted_by='admin' WHERE id='new'");
+    assert.deepEqual(activity(), [10, 2]);
+    db.exec("DELETE FROM chat_messages WHERE id='old'");
+    assert.deepEqual(activity(), [90, 2]);
+    assert.equal(db.prepare('SELECT count(*) n FROM chat_sync_outbox').get()!.n, 3);
+  } finally {
+    db.close();
+  }
+});
+
 await test('directory cache backfills admins and follows grant changes and rollback', async () => {
   const db = new DatabaseSync(':memory:');
   try {
@@ -307,9 +343,18 @@ await test('Reylo baseline and generated migrations preserve D1 history and rows
         ['delivery/due-jobs', 'activation_notifications_due'],
         ['delivery/expire-invitations', 'invitation_retry_expiry'],
         ['delivery/expire-activations', 'activation_email_expiry'],
+        ['admin-chats/list-rooms', 'chat_rooms_activity'],
+        ['admin-chats/unread', 'chat_rooms_unread'],
+        ['admin-chats/messages', 'chat_messages_history'],
+        ['chat/messages', 'chat_messages_history'],
+        ['admin-codes/list-authority', 'access_requests_next_expiry'],
+        ['admin-codes/list-requests', 'access_requests_status_history'],
+        ['admin-codes/list-requests', 'access_requests_admin_history'],
       ] as const) {
         const sql = await readFile(join(root, 'src/queries', `${queryName}.sql`), 'utf8');
-        const plan = checked.prepare(`EXPLAIN QUERY PLAN ${sql}`).all();
+        const plan = checked
+          .prepare(`EXPLAIN QUERY PLAN ${sql.replaceAll('::nullable(text)', '')}`)
+          .all();
         assert.ok(
           plan.some(
             ({ detail }) => String(detail).startsWith('SEARCH ') && String(detail).includes(index),

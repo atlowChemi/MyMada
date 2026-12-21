@@ -97,7 +97,10 @@ create index access_requests_admin_history ON access_requests(COALESCE(created_a
 
 create index access_requests_history ON access_requests(installation_uid, created_at);
 
-create index access_requests_queue ON access_requests(status, created_at);
+CREATE INDEX access_requests_status_history ON access_requests(status,coalesce(created_at,0) DESC,id DESC);
+
+CREATE INDEX access_requests_next_expiry ON access_requests(expires_at)
+WHERE status='approved' AND activated_at IS NULL;
 
 CREATE INDEX activation_email_retry ON activation_emails(sent_at,next_attempt_at,created_at)
 WHERE sent_at IS NULL AND last_error IS NOT 'retry_window_elapsed';

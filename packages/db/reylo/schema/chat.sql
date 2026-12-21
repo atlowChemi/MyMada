@@ -45,6 +45,7 @@ CREATE TABLE chat_rooms (
   seen_by_admin INTEGER CHECK(seen_by_admin IN (0,1)),
   legacy_hash TEXT UNIQUE,
   claimed_at INTEGER,
+  visible_sent_at INTEGER,
   CHECK(owner_uid IS NOT NULL OR legacy_hash IS NOT NULL)
 ) STRICT;
 
@@ -65,9 +66,40 @@ CREATE TABLE "chat_messages" (
 
 CREATE INDEX chat_rooms_claimed ON chat_rooms(claimed_at,id);
 
+CREATE INDEX chat_rooms_activity ON chat_rooms(coalesce(visible_sent_at,last_sent_at,created_at),id)
+WHERE claimed_at IS NULL;
+
+CREATE INDEX chat_rooms_unread ON chat_rooms(seen_by_admin) WHERE claimed_at IS NULL AND seen_by_admin=0;
+
 CREATE INDEX chat_messages_deleted ON chat_messages(deleted_at) WHERE deleted_at IS NOT NULL;
 
-create index chat_messages_room_time ON chat_messages(room_id,sent_at,id);
+CREATE INDEX chat_messages_history ON chat_messages(room_id,deleted_at,coalesce(sent_at,-1),id);
+
+CREATE INDEX chat_messages_latest ON chat_messages(room_id,sent_at,id) WHERE deleted_at IS NULL;
+
+-- Room ordering uses the latest visible timestamp, falling back to room metadata.
+-- History pagination separately treats undated legacy messages as time -1.
+CREATE TRIGGER chat_visible_insert AFTER INSERT ON chat_messages
+WHEN NEW.deleted_at IS NULL AND NEW.sent_at IS NOT NULL BEGIN
+  UPDATE chat_rooms SET visible_sent_at=NEW.sent_at WHERE id=NEW.room_id
+    AND (visible_sent_at IS NULL OR visible_sent_at<NEW.sent_at);
+END;
+
+CREATE TRIGGER chat_visible_delete AFTER DELETE ON chat_messages
+WHEN OLD.deleted_at IS NULL AND OLD.sent_at IS NOT NULL BEGIN
+  UPDATE chat_rooms SET visible_sent_at=(
+    SELECT max(sent_at) FROM chat_messages WHERE room_id=OLD.room_id AND deleted_at IS NULL
+  ) WHERE id=OLD.room_id AND visible_sent_at=OLD.sent_at;
+END;
+
+CREATE TRIGGER chat_visible_update AFTER UPDATE OF room_id,sent_at,deleted_at ON chat_messages BEGIN
+  UPDATE chat_rooms SET visible_sent_at=(
+    SELECT max(sent_at) FROM chat_messages WHERE room_id=OLD.room_id AND deleted_at IS NULL
+  ) WHERE id=OLD.room_id AND OLD.deleted_at IS NULL AND visible_sent_at=OLD.sent_at;
+  UPDATE chat_rooms SET visible_sent_at=NEW.sent_at WHERE id=NEW.room_id
+    AND NEW.deleted_at IS NULL AND NEW.sent_at IS NOT NULL
+    AND (visible_sent_at IS NULL OR visible_sent_at<NEW.sent_at);
+END;
 
 CREATE INDEX chat_notifications_due ON chat_notifications(completed_at,next_attempt_at,lease_until)
 WHERE completed_at IS NULL AND attempts<10;
@@ -110,6 +142,6 @@ CREATE TRIGGER chat_room_insert AFTER INSERT ON chat_rooms BEGIN
   INSERT INTO chat_sync_outbox(table_name,row_id) VALUES('chat_rooms',NEW.id);
 END;
 
-CREATE TRIGGER chat_room_update AFTER UPDATE ON chat_rooms BEGIN
+CREATE TRIGGER chat_room_update AFTER UPDATE OF id,owner_uid,name,created_at,last_sent_at,seen_by_admin,legacy_hash,claimed_at ON chat_rooms BEGIN
   INSERT INTO chat_sync_outbox(table_name,row_id) VALUES('chat_rooms',NEW.id);
 END;
