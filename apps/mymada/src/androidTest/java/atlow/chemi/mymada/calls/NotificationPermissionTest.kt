@@ -7,7 +7,7 @@ import android.content.Intent
 import android.provider.Settings
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.v2.runEmptyComposeUiTest
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
@@ -21,14 +21,12 @@ import atlow.chemi.mymada.permissions.NotificationPermission
 import atlow.chemi.mymada.calls.ListenerAccess
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
-import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** Run each route on a fresh, unpregranted disposable install; never grants via adb. */
 class NotificationPermissionTest {
-    @get:Rule val compose = createEmptyComposeRule()
     private val original = SdkAnalytics.eventSink
     private val setupEvents = mutableListOf<Triple<String, String?, String?>>()
 
@@ -115,7 +113,9 @@ class NotificationPermissionTest {
         }
     }
 
-    @Test fun aboutDetectionSurvivesRecreationAndStaysOffWhenListenerAccessIsCanceled() {
+    // Only this route needs a Compose test clock; the other routes wait via UiAutomation.
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun aboutDetectionSurvivesRecreationAndStaysOffWhenListenerAccessIsCanceled() = runEmptyComposeUiTest {
         assumeTrue(Build.VERSION.SDK_INT >= 33)
         instrumentation.uiAutomation.serviceInfo = instrumentation.uiAutomation.serviceInfo.apply {
             flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
@@ -124,10 +124,10 @@ class NotificationPermissionTest {
         fun returnWithoutGrantingAccess() {
             awaitNode { it.packageName?.toString() == "com.android.settings" && it.window?.isFocused == true }
             assertTrue(instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
-            compose.waitUntil(10_000) {
-                compose.onAllNodesWithTag("permission-interrupted").fetchSemanticsNodes().isNotEmpty()
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodesWithTag("permission-interrupted").fetchSemanticsNodes().isNotEmpty()
             }
-            compose.onNodeWithTag("permission-interrupted").performScrollTo().assertIsDisplayed()
+            onNodeWithTag("permission-interrupted").performScrollTo().assertIsDisplayed()
             text(R.string.permission_guide_interrupted)
         }
         assertFalse(NotificationPermission.granted(context))
