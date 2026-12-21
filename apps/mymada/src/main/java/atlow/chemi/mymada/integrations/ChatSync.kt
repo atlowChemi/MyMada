@@ -2,6 +2,7 @@ package atlow.chemi.mymada.integrations
 
 import android.app.Application
 import atlow.chemi.mymada.sync.AppSync
+import atlow.chemi.mymada.sync.pendingCommands
 import atlow.chemi.mymada.sync.ReplicaSpec
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
@@ -256,6 +257,7 @@ internal class SyncChatBackend(private val app: Application) : ChatBackend {
         AppSync.local(app, ChatSync.spec.name) { uid, replica ->
             check(uid == identity)
             work(uid, replica)
+            pendingCommands(app, ChatSync.spec.name, uid, replica)
         }.continueWith<Void> {
             if (!it.isSuccessful) throw it.exception ?: IllegalStateException("Could not queue chat command")
             AppSync.refresh(app, ChatSync.spec.name)

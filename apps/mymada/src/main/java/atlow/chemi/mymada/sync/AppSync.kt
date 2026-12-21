@@ -10,6 +10,8 @@ import android.os.Handler
 import android.os.Looper
 import atlow.chemi.mymada.BuildConfig
 import atlow.chemi.mymada.integrations.InstallationIdentity
+import atlow.chemi.mymada.integrations.ChatSync
+import atlow.chemi.mymada.integrations.AccessSync
 import atlow.chemi.mymada.integrations.DispatchConfiguration
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.TaskCompletionSource
@@ -35,6 +37,57 @@ internal data class ReplicaSpec(val name: String, val endpoint: String,
     // Each unit must cover at least one table; unrelated variables are separate units.
     fun subscribe(replica: SyncReplica, uid: String) =
         replica.command("subscribeMany", JSONObject().put("units", units(uid)))
+}
+
+internal fun complete(replica: SyncReplica, variable: String): Boolean {
+    val units = replica.command("units").getJSONArray("units")
+    return (0 until units.length()).map(units::getJSONObject).any {
+        it.getJSONObject("scopes").has(variable) && it.getString("status") == "active" &&
+            !it.isNull("echo") && it.isNull("bootstrapState") && it.isNull("restriction") &&
+            (!it.has("cursor") || it.getLong("cursor") >= 0)
+    }
+}
+
+/** Back up only unacknowledged user commands, never a replica's client ID, cursors or receipts. */
+internal fun pendingCommands(app: Application, name: String, uid: String, replica: SyncReplica): Boolean {
+    val table = when (name) {
+        "access" -> "access_submissions"
+        "chat" -> "chat_commands"
+        else -> return false
+    }
+    val prefs = app.getSharedPreferences("PendingCommands", 0)
+    val key = "$table:$uid"
+    val saved = prefs.getString(key, null)
+    if (saved == null && replica.command("pendingCommitIds").getJSONArray("ids").length() == 0) return false
+    val rows = ChatSync.rows(replica, table).associateBy { it.getString("id") }
+    val failed = if (name == "chat") ChatSync.failures(replica)
+        else AccessSync.failedRows(replica).map { it.getString("id") }.toSet()
+    val pending = linkedMapOf<String, JSONObject>()
+    val previous = JSONArray(saved ?: "[]")
+    for (i in 0 until previous.length()) {
+        val row = previous.getJSONObject(i)
+        val id = row.getString("id")
+        if (row.getString("owner_id") == uid && id !in rows && id !in failed) pending[id] = row
+    }
+    // A backup may predate a successful send on the old phone. Pull receipts first.
+    val replay = pending.isNotEmpty() && complete(replica, "owner_id")
+    if (replay) {
+        val order = app.getSharedPreferences("ChatPendingOrder", 0)
+        // Room naming precedes sends; SQLite row order is not composition order.
+        for ((_, row) in pending.entries.sortedBy { order.getLong(it.key, 0L) }) {
+            replica.command("mutate", JSONObject().put("mutations", JSONArray().put(
+                JSONObject().put("op", "upsert").put("table", table).put("values", row))))
+        }
+    }
+    for ((id, row) in rows) {
+        if (id in failed || !row.isNull("result") || row.getString("owner_id") != uid) continue
+        if (name == "chat" && row.getString("kind") !in listOf("name", "send")) continue
+        row.remove("result")
+        pending[id] = row
+    }
+    val updated = if (pending.isEmpty()) null else JSONArray(pending.values).toString()
+    if (updated != saved) check(prefs.edit().putString(key, updated).commit())
+    return replay
 }
 
 internal object AppSync {
@@ -123,6 +176,7 @@ internal object AppSync {
             })
         try {
             spec.subscribe(replica, user.uid)
+            pendingCommands(app, name, user.uid, replica)
         } catch (error: Throwable) {
             replica.close()
             throw error
@@ -178,7 +232,8 @@ internal object AppSync {
             val result = outcome ?: JSONObject().put("ok", false)
             // Receipts may enqueue follow-up work. A dirty request gets another round,
             // rather than being swallowed by the in-flight refresh.
-            val followup = spec.prepare(app, uid, replica)
+            val replayed = pendingCommands(app, name, uid, replica)
+            val followup = spec.prepare(app, uid, replica) || replayed
             val report = result.optJSONObject("report")
             val bootstrapping = error == null && result.optBoolean("ok") &&
                 (report?.optJSONArray("bootstrapping")?.length() ?: 0) > 0 &&

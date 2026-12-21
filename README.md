@@ -59,8 +59,15 @@ and the matching `/activate` App Link host; the default is the production Worker
 Changing this URL does not isolate the Firebase SDKs: use separately authorized
 nonproduction Firebase configuration for live staging checks.
 
-The installation marker lives in `noBackupFilesDir`; both cloud backup and
-device transfer exclude app data. Reinstallation creates a new identity.
+Both apps allow Android backup. Installation markers, Syncular databases,
+Firebase sessions, push registrations and the dispatch cache stay device-local.
+MyMada backs up preferences and history. Encrypted cloud backups (API 28+)
+and Android 12+ device transfers can also carry a recovery credential and
+pending work. The source phone must have run this version online before backup.
+Recovery needs connectivity: the new phone gets a fresh installation ID and
+restores the same Firebase owner, without signing out the original phone.
+Without a usable credential, a fresh installation gets a new anonymous owner.
+Admin uses Google sign-in and reloads current permissions from the server.
 Existing local activation survives upgrades. Legacy request keys are retained
 as compatibility data but cannot redeem or block a fresh submission.
 
@@ -75,7 +82,7 @@ Android scheduling are described in [the backend guide](services/backend/README.
 
 ### Private chat
 
-Chat uses the same silent installation UID and persisted Syncular runtime at `/chat`,
+Chat uses the same silent Firebase UID and persisted Syncular runtime at `/chat`,
 with schema **4** (including the v3 chat tables). The backend must serve v4 before
 distributing this client; its v2/v3 compatibility window continues serving older replicas. Regenerate
 `apps/mymada/src/main/assets/sync-schema.json` with the backend's

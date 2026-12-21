@@ -4,6 +4,7 @@ import android.app.Application
 import atlow.chemi.mymada.BuildConfig
 import atlow.chemi.mymada.integrations.InstallationIdentity
 import atlow.chemi.mymada.sync.AppSync
+import atlow.chemi.mymada.sync.complete
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import dev.mymada.syncular.SyncReplica
@@ -123,15 +124,6 @@ internal class SyncDictionarySource(private val app: Application) : DictionarySo
                 require(bytes.size <= 1_048_576)
                 JSONObject(String(bytes, Charsets.UTF_8))
             } finally { connection.disconnect() }
-    }
-
-    internal fun complete(replica: SyncReplica, variable: String): Boolean {
-        val units = replica.command("units").getJSONArray("units")
-        return (0 until units.length()).map(units::getJSONObject).any {
-            it.getJSONObject("scopes").has(variable) && it.getString("status") == "active" &&
-                !it.isNull("echo") && it.isNull("bootstrapState") && it.isNull("restriction") &&
-                (!it.has("cursor") || it.getLong("cursor") >= 0)
-        }
     }
 
     private fun decode(array: JSONArray) = (0 until array.length()).map { entry(array.getJSONObject(it)) }

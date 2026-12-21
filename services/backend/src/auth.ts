@@ -1,10 +1,19 @@
-import { getApps, initializeApp } from 'firebase-admin/app';
+import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth, type Auth } from 'firebase-admin/auth';
 import { JWT } from 'google-auth-library';
 
 export interface AuthConfig {
   FIREBASE_PROJECT_ID: string;
   FIREBASE_SERVICE_ACCOUNT: string;
+}
+
+// Use the service account's local signer, not the Worker OAuth transport.
+export function recoverySignIn(config: AuthConfig, uid: string) {
+  const name = `recovery:${config.FIREBASE_PROJECT_ID}`;
+  const signer =
+    getApps().find((app) => app.name === name) ??
+    initializeApp({ credential: cert(JSON.parse(config.FIREBASE_SERVICE_ACCOUNT)) }, name);
+  return getAuth(signer).createCustomToken(uid, { mymadaRecovery: true });
 }
 
 export function firebaseAuth(config: AuthConfig) {
@@ -56,6 +65,9 @@ export async function authenticate(request: Request, config: AuthConfig) {
       return null;
     return {
       actorId: identity.uid,
+      recoverable:
+        identity.firebase?.sign_in_provider === 'anonymous' ||
+        (identity.firebase?.sign_in_provider === 'custom' && identity.mymadaRecovery === true),
       verifiedEmail:
         identity.email_verified === true &&
         typeof identity.email === 'string' &&

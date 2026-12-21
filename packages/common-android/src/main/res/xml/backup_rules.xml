@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="sharedpref" path="Settings.xml" />
+    <include domain="sharedpref" path="metronome.xml" />
+    <include domain="sharedpref" path="rate_app.xml" />
+    <include domain="sharedpref" path="Sync.xml" />
+</full-backup-content>

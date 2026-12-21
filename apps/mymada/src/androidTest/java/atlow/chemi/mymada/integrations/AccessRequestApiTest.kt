@@ -34,6 +34,36 @@ class AccessRequestApiTest {
         override fun usingProxy() = false
     }
 
+    @Test fun recoveryNeedsADifferentInstallationAndOnlyExplicitDenialAllowsFreshSignIn() {
+        val backup = app.getSharedPreferences("test-recovery", 0)
+        val secret = "b".repeat(43)
+        backup.edit().clear().putString("secret", secret).putString("installation", id).commit()
+        try {
+            assertNull(InstallationIdentity.restoreSecret(backup, id))
+            assertEquals(secret, InstallationIdentity.restoreSecret(backup, java.util.UUID.randomUUID().toString()))
+            val responses = ArrayDeque(listOf(503 to "{}", 403 to "{}",
+                403 to """{"error":"recovery_unavailable"}""",
+                200 to """{"uid":"other","token":"invalid"}""",
+                200 to """{"uid":"owner","token":"custom","activated":true}"""))
+            val connections = mutableListOf<Connection>()
+            val backend = FirebaseActivationBackend(app, { Tasks.forResult(secret) }, { url ->
+                val (status, body) = responses.removeFirst()
+                Connection(url, status, body).also { connections += it }
+            })
+            fun recover() = Tasks.await(backend.recover("owner"), 5, TimeUnit.SECONDS)
+            repeat(2) { assertThrows(ExecutionException::class.java) { recover() } }
+            assertNull(recover())
+            assertThrows(ExecutionException::class.java) { recover() }
+            assertEquals("custom", recover()!!.getString("token"))
+            for (connection in connections) {
+                assertEquals("/api/recovery", connection.url.file)
+                assertEquals("POST", connection.requestMethod)
+                assertEquals("Bearer $secret", connection.getRequestProperty("Authorization"))
+                assertFalse(connection.instanceFollowRedirects)
+            }
+        } finally { backup.edit().clear().commit() }
+    }
+
     @Test fun detectedVolunteerDownloadsWithoutPriorActivationAndPreservesAtomicCacheAcrossFailures() {
         val file = java.io.File(app.noBackupFilesDir, "dispatch-test-${java.util.UUID.randomUUID()}.json")
         val cache = DispatchConfigStore(file)

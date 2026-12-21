@@ -23,6 +23,7 @@ export type ApiEnv = {
     displayName: string | null;
     verifiedEmail: string | null;
     authTime: number;
+    recoverable: boolean;
   };
 };
 
@@ -77,6 +78,7 @@ export function authenticatedRoutes({ provisionUser = true }: { provisionUser?: 
     c.set('displayName', identity.displayName);
     c.set('verifiedEmail', identity.verifiedEmail);
     c.set('authTime', identity.authTime);
+    c.set('recoverable', identity.recoverable);
     if (provisionUser) {
       await ensureUser.run(c.env.DB, { uid: identity.actorId });
       const active = await activeUser.run(c.env.DB, { uid: identity.actorId });

@@ -4,6 +4,7 @@ import android.app.Application
 import atlow.chemi.mymada.integrations.ChatSync
 import atlow.chemi.mymada.integrations.InstallationIdentity
 import atlow.chemi.mymada.sync.ReplicaSpec
+import atlow.chemi.mymada.sync.complete
 import dev.mymada.syncular.SyncReplica
 import org.json.JSONArray
 import org.json.JSONObject
@@ -11,18 +12,30 @@ import java.util.UUID
 
 internal object DictionarySync {
     val spec = ReplicaSpec("dictionary", "/dictionary",
-        prepare = { app, uid, replica -> synchronized(DictionarySync) { queue(app, uid).drain(uid, replica) } },
+        prepare = { app, uid, replica -> synchronized(DictionarySync) {
+            val preferences = app.getSharedPreferences("DictionaryDrafts", 0)
+            val marker = InstallationIdentity.id(app)
+            if (preferences.contains(uid) && preferences.getString("source:$uid", null) != marker &&
+                !complete(replica, "owner_id")) false
+            else queue(app, uid).drain(uid, replica)
+        } },
         schemaAsset = "dictionary-sync-schema.json") { uid ->
         JSONArray().put(JSONObject().put("owner_id", uid))
             .put(JSONObject().put("public_scope", "published"))
     }
 
-    fun queue(app: Application, uid: String): DictionaryQueue {
+    @Synchronized fun queue(app: Application, uid: String): DictionaryQueue {
         val preferences = app.getSharedPreferences("DictionaryDrafts", 0)
-        val key = "${InstallationIdentity.id(app)}:$uid"
+        val marker = InstallationIdentity.id(app)
+        val previous = "$marker:$uid"
+        if (!preferences.contains(uid) && preferences.contains(previous)) {
+            check(preferences.edit().putString(uid, preferences.getString(previous, null))
+                .putString("source:$uid", marker).remove(previous).commit())
+        }
         return DictionaryQueue(
-            { preferences.getString(key, "[]")!! },
-            { check(preferences.edit().putString(key, it).commit()) { "Cannot persist dictionary draft" } })
+            { preferences.getString(uid, "[]")!! },
+            { check(preferences.edit().putString(uid, it).putString("source:$uid", marker).commit()) {
+                "Cannot persist dictionary draft" } })
     }
 
     fun rows(replica: SyncReplica, table: String) = ChatSync.rows(replica, table)
