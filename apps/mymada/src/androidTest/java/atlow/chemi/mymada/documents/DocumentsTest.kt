@@ -87,7 +87,10 @@ class DocumentsTest {
     @Test fun cacheDownloadCorruptionCancellationAndRefreshAreAtomic(): Unit = runBlocking {
         val root = File(context.cacheDir, "documents-store-test").apply { deleteRecursively(); mkdirs() }
         val events = mutableListOf<Pair<String, Bundle>>()
-        val store = DocumentStore(root) { name, parameters -> events += name to parameters }
+        val store = DocumentStore(root) { name, parameters ->
+            events += name to parameters
+            error("Analytics unavailable")
+        }
         for (kind in DocumentKind.entries) {
             events.clear()
             val loaded = store.load(kind) { name, output ->
@@ -125,11 +128,40 @@ class DocumentsTest {
                 downloads.map { it.getString("result") })
             assertEquals(listOf("missing", "refresh", "refresh", "refresh", "corrupt_cache"),
                 downloads.map { it.getString("reason") })
+            assertEquals(listOf(null, "transfer", null, "validation", null),
+                downloads.map { it.getString("failure_category") })
+            assertEquals(6, events.size)
             assertTrue(events.all { it.second.getString("file_name") == kind.objectName })
             assertTrue(downloads.all { it.getLong("duration_ms") >= 0 })
         }
         root.deleteRecursively()
-        Unit
+    }
+
+    private fun assertRender(kind: DocumentKind, failure: String? = null) {
+        val render = analytics.documents.single { it.first == "document_render" }.second
+        val keys = setOf("file_name", "result", "duration_ms")
+        assertEquals(if (failure == null) keys else keys + "failure_category", render.keySet())
+        assertEquals(kind.objectName, render.getString("file_name"))
+        assertEquals(if (failure == null) "success" else "failure", render.getString("result"))
+        assertEquals(failure, render.getString("failure_category"))
+        assertTrue(render.getLong("duration_ms") >= 0)
+    }
+
+    @Test fun failedFirstPageCountsOnceEvenAfterSuccessfulPageRetry() {
+        prepare()
+        val file = File(context.cacheDir, "invalid-render.pdf").apply { writeText("not PDF") }
+        ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
+            compose.waitForIdle()
+            scenario.onActivity { activity ->
+                activity.setContent { DocumentsScreen(DocumentKind.ALS) { StoredDocument(file, 1, true) } }
+            }
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("Retry").fetchSemanticsNodes().isNotEmpty() }
+            assertRender(DocumentKind.ALS, "io")
+            fixture(file, 1)
+            compose.onNodeWithText("Retry").performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Page 1 of 1").fetchSemanticsNodes().isNotEmpty() }
+            assertRender(DocumentKind.ALS, "io")
+        }
     }
 
     @Test fun loadingErrorRetryRefreshOfflineAndPageNavigation() {
@@ -155,6 +187,7 @@ class DocumentsTest {
             pending.completeExceptionally(IOException("offline first load"))
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("documentError").fetchSemanticsNodes().isNotEmpty() }
             screenshot("fixture-error")
+            assertTrue(analytics.documents.isEmpty())
             compose.onNodeWithText("Retry").performClick()
             compose.onNodeWithText("Saved copy · available offline").assertIsDisplayed()
             compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Page 1 of 3").fetchSemanticsNodes().isNotEmpty() }
@@ -167,6 +200,7 @@ class DocumentsTest {
             compose.onNodeWithTag("documentError").assertIsDisplayed()
             compose.onNodeWithText("Page 3 of 3").assertIsDisplayed()
             assertEquals(3, calls)
+            assertRender(DocumentKind.BLS)
         }
     }
 
@@ -182,15 +216,19 @@ class DocumentsTest {
                     val label = if (language == "en") "Page 1 of ${3 + index}" else "עמוד 1 מתוך ${3 + index}"
                     compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
                     screenshot("fixture-$language-${DocumentKind.entries[index]}")
+                    assertEquals(listOf("document_cache_hit", "document_render"), analytics.documents.map { it.first })
+                    assertRender(DocumentKind.entries[index])
                     if (index == 0) {
                         assertEquals(listOf("tool_selected previous_tool=metronome tool_name=protocols",
                             "tool_used tool_name=protocols usage_type=open"), analytics.events)
-                        analytics.reset()
-                    }
+                    } else assertFalse(analytics.events.any { it.startsWith("tool_selected") })
+                    analytics.reset()
                     scenario.recreate()
                     compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
-                    if (index == 0) assertTrue(analytics.events.isEmpty())
-                    assertFalse(analytics.events.any { it.startsWith("tool_selected") })
+                    assertEquals(listOf("document_cache_hit", "document_render"), analytics.documents.map { it.first })
+                    assertRender(DocumentKind.entries[index])
+                    assertTrue(analytics.events.isEmpty())
+                    analytics.reset()
                     scenario.onActivity {
                         assertEquals(if (language == "he") 1 else 0, it.resources.configuration.layoutDirection)
                     }
