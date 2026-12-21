@@ -6,6 +6,11 @@ import android.os.ParcelFileDescriptor
 import android.content.Intent
 import android.provider.Settings
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.R
@@ -16,12 +21,14 @@ import atlow.chemi.mymada.permissions.NotificationPermission
 import atlow.chemi.mymada.calls.ListenerAccess
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** Run each route on a fresh, unpregranted disposable install; never grants via adb. */
 class NotificationPermissionTest {
+    @get:Rule val compose = createEmptyComposeRule()
     private val original = SdkAnalytics.eventSink
     private val setupEvents = mutableListOf<Triple<String, String?, String?>>()
 
@@ -111,7 +118,17 @@ class NotificationPermissionTest {
     @Test fun aboutDetectionSurvivesRecreationAndStaysOffWhenListenerAccessIsCanceled() {
         assumeTrue(Build.VERSION.SDK_INT >= 33)
         instrumentation.uiAutomation.serviceInfo = instrumentation.uiAutomation.serviceInfo.apply {
-            flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+            flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+                android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+        fun returnWithoutGrantingAccess() {
+            awaitNode { it.packageName?.toString() == "com.android.settings" && it.window?.isFocused == true }
+            assertTrue(instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithTag("permission-interrupted").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("permission-interrupted").performScrollTo().assertIsDisplayed()
+            text(R.string.permission_guide_interrupted)
         }
         assertFalse(NotificationPermission.granted(context))
         val preferences = context.getSharedPreferences("Settings", 0)
@@ -128,14 +145,10 @@ class NotificationPermissionTest {
             click(text(R.string.permission_guide_continue))
             click(awaitNode { it.viewIdResourceName?.endsWith(":id/permission_allow_button") == true })
             // The guide advances directly to listener settings after the notification grant.
-            awaitNode { it.packageName?.toString() == "com.android.settings" }
-            instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
-            text(R.string.permission_guide_interrupted)
+            returnWithoutGrantingAccess()
             scenario.recreate()
             click(text(R.string.permission_guide_continue))
-            awaitNode { it.packageName?.toString() == "com.android.settings" }
-            instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
-            text(R.string.permission_guide_interrupted)
+            returnWithoutGrantingAccess()
             click(text(R.string.dialog_no))
             instrumentation.waitForIdleSync()
             assertFalse(preferences.getBoolean("Mapp", false))
