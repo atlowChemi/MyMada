@@ -97,6 +97,8 @@ internal object DispatchConfiguration {
             update(cache, backend)
             return true
         } catch (_: Exception) {
+            // Retry failures on reconnect; network changes alone do not expire a fresh response.
+            invalidateRefresh()
             return false
         } finally { main.post { revision++ } }
     }

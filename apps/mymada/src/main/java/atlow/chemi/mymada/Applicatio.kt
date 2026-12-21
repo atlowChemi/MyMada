@@ -77,7 +77,6 @@ class Applicatio : Application() {
                         if (validated == network) validated = null
                     } else if (validated != network) {
                         validated = network
-                        atlow.chemi.mymada.integrations.DispatchConfiguration.invalidateRefresh()
                         atlow.chemi.mymada.sync.AppSync.reconnect(this@Applicatio)
                     }
                 }
