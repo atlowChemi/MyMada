@@ -29,12 +29,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.doAfterTextChanged
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.tools.Tool
+import atlow.chemi.mymada.tools.ToolAnalytics
+import androidx.compose.ui.platform.LocalContext
 import atlow.chemi.mymada.helpers.FixedTextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 
 /** Compose owns layout and saved input; native widgets preserve published typography/decoration. */
 @Composable
 internal fun OxygenScreen() {
+    val context = LocalContext.current
     var atm by rememberSaveable { mutableStateOf("100") }
     var psi by rememberSaveable { mutableStateOf("1500") }
     var large by rememberSaveable { mutableStateOf(false) }
@@ -53,6 +57,7 @@ internal fun OxygenScreen() {
                     }
                     onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                         override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, row: Long) {
+                            if (large != (position == 1)) ToolAnalytics.edited(context, Tool.OXYGEN_CALCULATOR, valid = atm.isNotEmpty())
                             large = position == 1
                         }
                         override fun onNothingSelected(parent: AdapterView<*>?) = Unit
@@ -62,11 +67,13 @@ internal fun OxygenScreen() {
                 modifier = Modifier.padding(start = margin, end = margin, top = if (landscape) 8.dp else 10.dp).fillMaxWidth().height(54.dp))
             PressureInput(atm, R.id.ATM, R.string.atm, OxygenCalculation.MAX_ATM,
                 Modifier.padding(start = margin, end = margin, top = if (landscape) 8.dp else 0.dp)) {
+                if (atm != it) ToolAnalytics.edited(context, Tool.OXYGEN_CALCULATOR, valid = it.isNotEmpty())
                 atm = it
                 psi = OxygenCalculation.psiFromAtm(it).orEmpty()
             }
             PressureInput(psi, R.id.PSI, R.string.psi, OxygenCalculation.MAX_PSI,
                 Modifier.padding(start = margin, end = margin, top = 10.dp)) {
+                if (psi != it) ToolAnalytics.edited(context, Tool.OXYGEN_CALCULATOR, valid = it.isNotEmpty())
                 psi = it
                 atm = OxygenCalculation.atmFromPsi(it).orEmpty()
             }

@@ -137,7 +137,10 @@ class ToolsWindow(private val activity: AppCompatActivity, menuResource: Int) {
                         }
                         if (query != null) {
                             SearchTopBar(query, stringResource(R.string.searchDictionary),
-                                onQueryChange = { dictionary.query = it }, onClose = ::collapseSearch)
+                                onQueryChange = {
+                                    if (dictionary.query != it) ToolAnalytics.edited(activity, Tool.DICTIONARY, valid = it.isNotBlank())
+                                    dictionary.query = it
+                                }, onClose = ::collapseSearch)
                         } else {
                         Text(title, Modifier.weight(1f).padding(start = 16.dp), style = nativeTextMetrics, color = Color.White, fontSize = titleSize,
                             fontFamily = atlow.chemi.mymada.ui.AppFont, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,

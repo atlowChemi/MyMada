@@ -37,6 +37,7 @@ import org.junit.Test
 import java.io.File
 
 class DictionaryScreenTest {
+    @get:Rule val analytics = atlow.chemi.mymada.ToolAnalyticsFixture()
     @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -47,6 +48,7 @@ class DictionaryScreenTest {
     private fun verifyFixture(captionsOnly: Boolean) {
         val languages = InstrumentationRegistry.getArguments().getString("language")?.let { listOf(it) } ?: listOf("en", "he")
         for (language in languages) {
+            analytics.reset()
             instrumentation.runOnMainSync { LocalHelper.setLocale(context, language) }
             context.getSharedPreferences("Settings", 0).edit().putBoolean("Mapp", false)
                 .putStringSet("Tools", setOf("dict")).commit()
@@ -94,6 +96,8 @@ class DictionaryScreenTest {
                     scenario.onActivity { source.emit(listOf(alpha)) }
                     compose.onNodeWithText("Alpha").performClick()
                     compose.waitForIdle()
+                    assertEquals(listOf("tool_used tool_name=dictionary usage_type=open",
+                        "dictionary_entry_opened entry_id=a open_source=browse"), analytics.events)
                     compose.onNodeWithTag("dialog-positive").performClick()
                     compose.waitForIdle()
                     compose.onNodeWithTag("dialog-positive").performClick()
@@ -148,6 +152,8 @@ class DictionaryScreenTest {
                 input.assertTextEquals("meaning")
                 compose.onNodeWithText("Alpha").performClick()
                 capture("details-$language")
+                assertEquals(listOf("dictionary_entry_opened entry_id=a open_source=search"),
+                    analytics.events.filter { it.startsWith("dictionary_entry_opened") })
                 compose.onNodeWithTag("dialog-neutral").assertTextEquals(if (language == "en") "Close" else "סגור")
                 compose.onNodeWithTag("dialog-positive").performClick()
                 capture("edit-$language")

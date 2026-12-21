@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.doAfterTextChanged
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.tools.Tool
+import atlow.chemi.mymada.tools.ToolAnalytics
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 
@@ -37,7 +39,12 @@ internal fun VitalsScreen(ranges: List<VitalRanges> = nativeVitals) {
     var interacted by rememberSaveable { mutableStateOf(false) }
     val range = ranges[age]
     val pressure = pressureStatus(sys, dia, range)
-    val ages = LocalContext.current.resources.getStringArray(R.array.goodVitals)
+    val context = LocalContext.current
+    val ages = context.resources.getStringArray(R.array.goodVitals)
+    fun edited() {
+        interacted = true
+        ToolAnalytics.edited(context, Tool.VITALS, valid = pulse.isNotEmpty() || breath.isNotEmpty() || sys.isNotEmpty())
+    }
     val info = stringResource(R.string.goodVitalsOLD, range.pulse.low, range.pulse.high,
         range.breath.low, range.breath.high, range.systolic.low, range.systolic.high,
         range.diastolic.low, range.diastolic.high, ages[age])
@@ -64,17 +71,17 @@ internal fun VitalsScreen(ranges: List<VitalRanges> = nativeVitals) {
                 it.layoutDirection = if (direction == LayoutDirection.Rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
                 it.check(listOf(R.id.old, R.id.kid, R.id.baby)[age])
             }, modifier = Modifier.fillMaxWidth())
-            VitalInput(pulse, { pulse = it; interacted = true }, R.string.fullPulse, R.id.pulsa, range.pulse.contains(pulse), R.id.breathing, interacted)
-            VitalInput(breath, { breath = it; interacted = true }, R.string.breathing, R.id.breathing, range.breath.contains(breath), R.id.systolic, interacted)
+            VitalInput(pulse, { if (pulse != it) { pulse = it; edited() } }, R.string.fullPulse, R.id.pulsa, range.pulse.contains(pulse), R.id.breathing, interacted)
+            VitalInput(breath, { if (breath != it) { breath = it; edited() } }, R.string.breathing, R.id.breathing, range.breath.contains(breath), R.id.systolic, interacted)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(Modifier.fillMaxWidth()) {
-                    VitalInput(sys, { sys = it; interacted = true }, R.string.systolic, R.id.systolic, pressure.first,
+                    VitalInput(sys, { if (sys != it) { sys = it; edited() } }, R.string.systolic, R.id.systolic, pressure.first,
                         R.id.diastolic, interacted, Modifier.weight(.95f))
                     AndroidView(factory = { TextView(it).apply {
                         text = "/"; textSize = 40f
                         typeface = Typeface.createFromAsset(context.assets, "fonts/opensanshebrew.ttf")
                     } }, modifier = Modifier.weight(.1f))
-                    VitalInput(dia, { dia = it; interacted = true }, R.string.diastolic, R.id.diastolic, pressure.second,
+                    VitalInput(dia, { if (dia != it) { dia = it; edited() } }, R.string.diastolic, R.id.diastolic, pressure.second,
                         null, interacted, Modifier.weight(.95f))
                 }
             }

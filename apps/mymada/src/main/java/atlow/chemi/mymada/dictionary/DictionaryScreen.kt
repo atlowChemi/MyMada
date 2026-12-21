@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import atlow.chemi.mymada.tools.ToolAnalytics
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
@@ -113,6 +114,7 @@ internal fun DictionaryScreen(model: DictionaryModel, query: String, addRequest:
                         model.clearWriteError()
                         key = entry.key; originalName = entry.name; originalDefinition = entry.definition
                         name = entry.name; definition = entry.definition; mode = "details"
+                        ToolAnalytics.dictionaryOpened(view.context, entry.key, searched = query.isNotBlank())
                     }.semantics(mergeDescendants = true) { text = AnnotatedString(entry.name) }) {
                         AndroidView(factory = { context ->
                             AppCompatTextView(context).apply {

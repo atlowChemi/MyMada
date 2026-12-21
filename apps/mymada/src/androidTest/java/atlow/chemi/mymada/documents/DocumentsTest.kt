@@ -30,6 +30,7 @@ import java.io.IOException
 
 /** Run only on a disposable, firewalled emulator. Downloads are local fixtures, never backend writes. */
 class DocumentsTest {
+    @get:org.junit.Rule val analytics = atlow.chemi.mymada.ToolAnalyticsFixture()
     @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -174,14 +175,22 @@ class DocumentsTest {
         DocumentKind.entries.forEachIndexed { index, kind -> fixture(File(root, kind.objectName), 3 + index) }
         for (language in listOf("en", "he")) {
             prepare(language)
+            analytics.reset()
             ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
                 for ((index, route) in listOf(R.id.bls, R.id.als, R.id.death).withIndex()) {
                     compose.selectShellDestination(route)
                     val label = if (language == "en") "Page 1 of ${3 + index}" else "עמוד 1 מתוך ${3 + index}"
                     compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
                     screenshot("fixture-$language-${DocumentKind.entries[index]}")
+                    if (index == 0) {
+                        assertEquals(listOf("tool_selected previous_tool=metronome tool_name=protocols",
+                            "tool_used tool_name=protocols usage_type=open"), analytics.events)
+                        analytics.reset()
+                    }
                     scenario.recreate()
                     compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
+                    if (index == 0) assertTrue(analytics.events.isEmpty())
+                    assertFalse(analytics.events.any { it.startsWith("tool_selected") })
                     scenario.onActivity {
                         assertEquals(if (language == "he") 1 else 0, it.resources.configuration.layoutDirection)
                     }

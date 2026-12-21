@@ -21,6 +21,7 @@ import atlow.chemi.mymada.helpers.LocalHelper
 
 /** Offline emulator only: the application initializes production SDKs. */
 class OxygenTest {
+    @get:Rule val analytics = atlow.chemi.mymada.ToolAnalyticsFixture()
     @get:Rule val compose = createEmptyComposeRule()
     @Test fun editsTankAndRecreation() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -33,6 +34,8 @@ class OxygenTest {
         ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
             compose.selectShellDestination(R.id.oxygenCalc)
             compose.waitForIdle()
+            val selected = "tool_selected previous_tool=metronome tool_name=oxygen_calculator"
+            assertEquals(listOf(selected), analytics.events)
             instrumentation.uiAutomation.takeScreenshot().let { bitmap ->
                 File(context.getExternalFilesDir(null), "oxygen-${language}-default.png").outputStream().use {
                     bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
@@ -42,8 +45,12 @@ class OxygenTest {
             scenario.onActivity {
                 assertEquals("24", it.findViewById<TextView>(R.id.txtOxyMin).text.toString())
                 it.findViewById<Spinner>(R.id.OxyTypeS).setSelection(1)
-                it.findViewById<EditText>(R.id.PSI).apply { requestFocus(); setText("1499") }
+                it.findViewById<EditText>(R.id.PSI).apply { requestFocus(); setText("14"); setText("1499") }
+                assertEquals(listOf(selected), analytics.events)
             }
+            compose.waitUntil(6_000) { analytics.events.size == 2 }
+            val used = "tool_used tool_name=oxygen_calculator usage_type=calculation"
+            assertEquals(listOf(selected, used), analytics.events)
             compose.waitForIdle()
             scenario.onActivity {
                 assertEquals("198", it.findViewById<TextView>(R.id.txtOxyMin).text.toString())
@@ -55,6 +62,7 @@ class OxygenTest {
                 assertEquals("1499", it.findViewById<EditText>(R.id.PSI).text.toString())
                 assertEquals("198", it.findViewById<TextView>(R.id.txtOxyMin).text.toString())
                 assertEquals(1, it.findViewById<Spinner>(R.id.OxyTypeS).selectedItemPosition)
+                assertEquals(listOf(selected, used), analytics.events)
                 it.findViewById<EditText>(R.id.ATM).apply { requestFocus(); setText("") }
             }
             compose.waitForIdle()

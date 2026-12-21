@@ -22,6 +22,7 @@ import org.junit.Test
 import java.io.File
 
 class ContractionRecoveryTest {
+    @get:Rule val analytics = atlow.chemi.mymada.ToolAnalyticsFixture()
     @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -166,6 +167,9 @@ class ContractionRecoveryTest {
         assertTrue(ContractionStore(preferences).read().entries.isEmpty())
         assertEquals(raw, preferences.getString("contractList", null))
         assertEquals(raw, preferences.getString("migration.original.contractList", null))
+        assertEquals(listOf("contraction_history_recovery result=recovered",
+            "contraction_history_cleared reason=deleted", "contraction_started", "contraction_completed",
+            "contraction_history_cleared reason=deleted"), analytics.events.filter { it.startsWith("contraction_") })
     }
 
     @Test fun recentRnActiveTailCompletesWithOriginalNumberAndStartInBothLocales() {
@@ -224,6 +228,8 @@ class ContractionRecoveryTest {
             expect(R.string.startContract)
         }
         assertTrue(ContractionStore(preferences).read().entries.isEmpty())
+        assertEquals(listOf("tool_used tool_name=contractions usage_type=timer", "contraction_started",
+            "contraction_completed", "contraction_history_recovery result=discarded"), analytics.events)
     }
 
     @Test fun freshActiveRowRemainsVisibleThroughRecoveryAndCompletesOnce() {
@@ -315,6 +321,8 @@ class ContractionRecoveryTest {
                     assertTrue(store.read().entries.isEmpty())
                     val count = preferences.getLong("${ContractionStore.KEY}.archive.count", 0)
                     assertEquals(retiredPayload, preferences.getString("${ContractionStore.KEY}.archive.$count", null))
+                    assertEquals(listOf("contraction_history_recovery result=recovered",
+                        "contraction_history_cleared reason=expired"), analytics.events.filter { it.startsWith("contraction_history") })
                     toggle().performClick()
                     assertEquals(1, store.read().entries.single().number)
                     assertNull(store.read().entries.single().previous)

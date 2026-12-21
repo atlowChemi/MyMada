@@ -25,6 +25,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.tools.ScoreChoice
+import atlow.chemi.mymada.tools.Tool
+import atlow.chemi.mymada.tools.ToolAnalytics
+import androidx.compose.ui.platform.LocalContext
 import atlow.chemi.mymada.tools.ScoreInfoCard
 
 internal val apgarFields = listOf(
@@ -36,6 +39,7 @@ internal val apgarFields = listOf(
 @Composable
 internal fun ApgarScreen() {
     var choices by rememberSaveable { mutableStateOf(IntArray(5)) }
+    val context = LocalContext.current
     val score = apgarScore(choices)
     val color by animateColorAsState(Color(apgarColor(score)), tween(1000), label = "APGAR score")
     val configuration = LocalConfiguration.current
@@ -47,6 +51,7 @@ internal fun ApgarScreen() {
                 ApgarText(title, 21f, Modifier.fillMaxWidth().padding(top = if (index == 1) 4.dp else 0.dp),
                     bold = true, centered = true, color = R.color.ColorAqua)
                 ScoreChoice("apgar-choice-$index", R.style.ApgarSpinnerTheme, title, stringArrayResource(array), choices[index]) { value ->
+                    if (choices[index] != value) ToolAnalytics.edited(context, Tool.APGAR, valid = true)
                     choices = choices.copyOf().also { it[index] = value }
                 }
             }

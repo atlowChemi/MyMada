@@ -121,7 +121,7 @@ class SdkAnalytics(private val log: (String, Bundle) -> Unit) :
             FirebaseAnalytics.getInstance(context).logEvent(name, parameters)
         }
 
-        private fun event(context: Context, name: String, parameters: Bundle) {
+        internal fun event(context: Context, name: String, parameters: Bundle) {
             try {
                 eventSink(context, name, parameters)
             } catch (_: RuntimeException) {
