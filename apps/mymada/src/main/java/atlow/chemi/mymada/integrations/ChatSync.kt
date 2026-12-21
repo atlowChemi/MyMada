@@ -31,9 +31,8 @@ internal object ChatSync {
         cached?.takeIf { it.first == uid }?.let { Tasks.forResult(it.second) } ?: load()
 
     fun capture(uid: String, replica: SyncReplica): Snapshot {
-        val rejected = failedCommands(replica)
         return snapshot(uid, rows(replica, "chat_room_rows"), rows(replica, "chat_message_rows"),
-            rows(replica, "chat_commands") + rejected, rejected.map { it.getString("id") }.toSet())
+            rows(replica, "chat_commands"), failures(replica))
             .also { cached = uid to it }
     }
 
@@ -106,7 +105,9 @@ internal object ChatSync {
     internal fun snapshot(uid: String, rooms: List<JSONObject>, messages: List<JSONObject>,
                           commands: List<JSONObject>, failures: Set<String>): Snapshot {
         val room = rooms.firstOrNull { it.getString("id") == "installation:$uid" }
-        val errors = failures + commands.filter {
+        // Both phones may replay one command. Its owner receipt supersedes a rejected duplicate.
+        val unresolved = failures - commands.filterNot { it.isNull("result") }.map { it.getString("id") }.toSet()
+        val errors = unresolved + commands.filter {
             !it.isNull("result") && it.optString("result") != "accepted" &&
                 !(it.optString("kind") == "claim" && it.optString("result") == "claim_unavailable")
         }

@@ -163,6 +163,10 @@ export async function testAccessSync(
         await new Promise((resolve) => setTimeout(resolve, 25));
       assert.ok(await submitted.first(), 'HTTP submission did not wake its reaction');
       await seed(target, [{ table: 'access_submissions', op: 'upsert', values }], 'cached');
+      // A restored phone retains the command ID but has a new replica and commit.
+      await seed({ ...target, clientId: 'restored-client', commitId: 'restored-commit' }, [
+        { table: 'access_submissions', op: 'upsert', values },
+      ]);
       await drain();
       assert.equal(
         (await DB.prepare('SELECT count(*) n FROM access_requests WHERE id=?')
