@@ -2,7 +2,6 @@ import { listAuthority, listEntries } from '@mymada/db/admin-users';
 import { batch } from 'reylo';
 import { authenticatedRoutes, fail } from '../http.ts';
 import { requireGrant } from '../access.ts';
-import { admins } from './session.ts';
 
 const filters = ['all', 'users', 'pending', 'accepted', 'expired', 'revoked'];
 type Cursor = { filter: string; at: number; key: string };
@@ -38,7 +37,7 @@ users.get('/', async (c) => {
   const at = cursor?.at ?? Date.now();
   const [authority, rows] = await batch(c.env.DB, [
     listAuthority.bindParams({ actor, at }),
-    listEntries.bindParams({ actor, at, filter, admins, after: cursor?.key ?? '' }),
+    listEntries.bindParams({ actor, at, filter, after: cursor?.key ?? '' }),
   ]);
   if (!authority.can_view) fail(403, 'forbidden');
   return c.json({
@@ -52,7 +51,7 @@ users.get('/', async (c) => {
         : { invitation: { ...JSON.parse(r.payload), status: r.invitation_state } }),
     })),
     actor_uid: actor,
-    actor_permissions: authority.grants,
+    actor_permissions: JSON.parse(authority.grants!),
     asOf: at,
     nextExpiry: authority.next_expiry,
     next: rows.length > 50 ? JSON.stringify({ filter, at, key: rows[49]!.key }) : null,

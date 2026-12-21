@@ -1,2 +1,1 @@
-SELECT permission FROM user_permissions JOIN users ON users.firebase_uid=user_uid AND users.state='active'
-WHERE user_uid=:uid AND permission IN (SELECT value FROM json_each(:admins)) ORDER BY permission;
+SELECT directory_permissions FROM users WHERE firebase_uid=:uid AND state='active' AND directory_permissions IS NOT NULL;

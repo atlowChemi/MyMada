@@ -40,6 +40,36 @@ await test('checked-in migration numbers are unique', async () => {
   );
 });
 
+await test('directory cache backfills admins and follows grant changes and rollback', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const files = migrationFiles();
+    const index = files.findIndex((file) => file.endsWith('/20261221203635_admin_directory.sql'));
+    assert.ok(index > 0);
+    for (const file of files.slice(0, index)) db.exec(await readFile(file, 'utf8'));
+    db.exec(`INSERT INTO users(firebase_uid) VALUES ('admin'),('volunteer');
+      INSERT INTO user_permissions VALUES ('admin','codes:view'),('volunteer','dispatch:read');`);
+    db.exec(await readFile(files[index], 'utf8'));
+    const cached = (uid: string) =>
+      db.prepare('SELECT directory_permissions FROM users WHERE firebase_uid=?').get(uid)!
+        .directory_permissions;
+    assert.equal(cached('volunteer'), null);
+    assert.equal(cached('admin'), '["chat:view","codes:view"]');
+    db.exec("INSERT INTO user_permissions VALUES ('admin','dispatch:read')");
+    assert.equal(cached('admin'), '["chat:view","codes:view","dispatch:read"]');
+    db.exec(
+      "BEGIN; DELETE FROM user_permissions WHERE user_uid='admin' AND permission='codes:view'",
+    );
+    assert.equal(cached('admin'), null);
+    db.exec('ROLLBACK');
+    assert.equal(cached('admin'), '["chat:view","codes:view","dispatch:read"]');
+    db.exec("DELETE FROM user_permissions WHERE user_uid='admin' AND permission='codes:view'");
+    assert.equal(cached('admin'), null);
+  } finally {
+    db.close();
+  }
+});
+
 await test('Vitals grants only existing five-scope admins and respects later revocation', async () => {
   const db = new DatabaseSync(':memory:');
   const scopes = [

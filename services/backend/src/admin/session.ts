@@ -17,11 +17,12 @@ export const adminPermissions = [
   'chat:reply',
   'chat:delete',
 ] satisfies Permission[];
-export const admins = JSON.stringify(adminPermissions);
+const admins = JSON.stringify(adminPermissions);
 session.get('/', async (c) => {
   const uid = c.get('uid');
-  const results = await sessionGrants.run(c.env.DB, { uid, admins });
-  const grants = results.map((row) => row.permission);
+  const row = await sessionGrants.run(c.env.DB, { uid });
+  const permissions: Permission[] = JSON.parse(row?.directory_permissions ?? '[]');
+  const grants = permissions.filter((p) => adminPermissions.some((grant) => grant === p));
   c.header('Cache-Control', 'no-store');
   if (!grants.length) return c.json({ error: 'forbidden' }, 403);
   const name = c.get('displayName');

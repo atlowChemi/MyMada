@@ -15,6 +15,7 @@ CREATE TABLE "users" (
   name TEXT CHECK(name IS NULL OR length(trim(name)) BETWEEN 1 AND 200),
   email TEXT CHECK(email IS NULL OR length(trim(email)) BETWEEN 3 AND 254),
   permissions_revision TEXT NOT NULL DEFAULT '',
+  directory_permissions TEXT CHECK(directory_permissions IS NULL OR json_valid(directory_permissions)),
   CHECK((state='pending' AND firebase_uid IS NULL AND invited_email IS NOT NULL)
     OR (state='active' AND firebase_uid IS NOT NULL))
 ) STRICT;
@@ -61,6 +62,7 @@ CREATE TABLE "user_permissions" (
 CREATE INDEX admin_review_devices ON user_devices(app,installation_id,user_uid) WHERE app='admin';
 
 create unique index pending_user_email ON users(invited_email) WHERE state='pending';
+CREATE INDEX admin_directory ON users(id) WHERE directory_permissions IS NOT NULL OR state='pending';
 
 CREATE INDEX user_identity_audit_target ON user_identity_audit(target_id);
 CREATE INDEX user_identity_audit_invitation ON user_identity_audit(invitation_id);
@@ -93,6 +95,26 @@ BEGIN SELECT RAISE(ABORT,'missing_permission_prerequisite'); END;
 
 CREATE TRIGGER user_permissions_no_update BEFORE UPDATE ON user_permissions
 BEGIN SELECT RAISE(ABORT,'replace_permission_with_delete_insert'); END;
+
+-- Only admins have a directory projection. Recompute from the current grants
+-- in the same transaction, including imports and direct grant revocations.
+CREATE TRIGGER directory_grant AFTER INSERT ON user_permissions
+WHEN NEW.permission NOT IN ('chat:view','dispatch:read') OR EXISTS (
+  SELECT 1 FROM users WHERE firebase_uid=NEW.user_uid AND directory_permissions IS NOT NULL
+)
+BEGIN
+  UPDATE users SET directory_permissions=(
+    SELECT json_group_array(permission ORDER BY permission) FROM user_permissions WHERE user_uid=NEW.user_uid
+  ) WHERE firebase_uid=NEW.user_uid;
+END;
+
+CREATE TRIGGER directory_revoke AFTER DELETE ON user_permissions
+BEGIN
+  UPDATE users SET directory_permissions=(
+    SELECT json_group_array(permission ORDER BY permission) FROM user_permissions WHERE user_uid=OLD.user_uid
+    HAVING count(*) FILTER (WHERE permission NOT IN ('chat:view','dispatch:read'))>0
+  ) WHERE firebase_uid=OLD.user_uid AND directory_permissions IS NOT NULL;
+END;
 
 CREATE TRIGGER user_permissions_prerequisite BEFORE INSERT ON user_permissions
 WHEN (NEW.permission IN ('codes:approve','dictionary:approve') AND NOT EXISTS (

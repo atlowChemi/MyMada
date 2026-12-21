@@ -66,10 +66,11 @@ export async function testUsers(
         user?: { uid: string };
         invitation?: { id: string; status: string };
       };
-      type Page = { entries: Entry[]; next: string | null };
+      type Page = { entries: Entry[]; next: string | null; actor_permissions: string[] };
       const firstResponse = await call();
       assert.equal(firstResponse.headers.get('cache-control'), 'no-store');
       const first = (await firstResponse.json()) as Page;
+      assert.deepEqual(first.actor_permissions, ['admin_permissions:view', 'chat:view']);
       assert.equal(first.entries.length, 50);
       const seen = new Set<string>();
       const seenUsers = new Set<string>();

@@ -392,9 +392,13 @@ export async function testAccessApi(
         );
         assert.equal(response.status, 200);
         assert.equal(response.headers.get('cache-control'), 'no-store');
-        const page = (await response.json()) as { users: { uid: string }[]; next: string | null };
+        const page = (await response.json()) as {
+          users: { uid: string; permissions: string[] }[];
+          next: string | null;
+        };
         assert.ok(page.users.length <= 50);
         for (const row of page.users) {
+          assert.ok(Array.isArray(row.permissions));
           assert.ok(!seen.has(row.uid));
           seen.add(row.uid);
         }

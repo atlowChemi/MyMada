@@ -11,7 +11,6 @@ import { listGrants } from '@mymada/db/permissions';
 import { batch } from 'reylo';
 import { authenticatedRoutes, fail, object, text } from '../http.ts';
 import { requireGrant, validatePermissions, type Permission } from '../access.ts';
-import { admins } from './session.ts';
 
 export const permissionRoutes = authenticatedRoutes();
 
@@ -25,9 +24,12 @@ permissionRoutes.get('/', async (c) => {
   await requireGrant(c.env.DB, actor, 'admin_permissions:view');
   const after = c.req.query('after');
   if (after !== undefined && (!after.length || after.length > 128)) fail(400, 'invalid_cursor');
-  const results = await listUsers.run(c.env.DB, { actor, after: after ?? '', admins });
+  const results = await listUsers.run(c.env.DB, { actor, after: after ?? '' });
   const rows = results.slice(0, 50);
-  return c.json({ users: rows, next: results.length > 50 ? rows.at(-1)!.uid : null });
+  return c.json({
+    users: rows.map((row) => ({ ...row, permissions: JSON.parse(row.permissions!) })),
+    next: results.length > 50 ? rows.at(-1)!.uid : null,
+  });
 });
 
 permissionRoutes.get('/:uid', async (c) => {
