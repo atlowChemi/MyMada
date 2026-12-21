@@ -17,7 +17,7 @@ import atlow.chemi.mymada.R
 import atlow.chemi.mymada.permissions.NotificationPermission
 import atlow.chemi.mymada.recieversAndServices.MetroService
 import atlow.chemi.mymada.tools.metronome.MetronomeScreen
-import com.google.firebase.analytics.FirebaseAnalytics
+import atlow.chemi.mymada.integrations.MetroSource
 
 /** Content belongs to the visible view lifecycle; the service still owns playback and time. */
 class MetroActivity : Fragment() {
@@ -56,7 +56,7 @@ class MetroActivity : Fragment() {
         requireActivity().supportFragmentManager.setFragmentResultListener("metronome.notifications", viewLifecycleOwner) { _, _ ->
             // Denial must not remove CPR playback: the screen, widget and tiles still provide Stop.
             if (!MetroService.running) {
-                try { MetroService.start(requireContext()) }
+                try { MetroService.start(requireContext(), MetroSource.SCREEN) }
                 catch (error: RuntimeException) {
                     android.util.Log.w("MetroActivity", "Cannot start metronome", error)
                     Toast.makeText(requireContext(), error.localizedMessage, Toast.LENGTH_LONG).show()
@@ -72,12 +72,6 @@ class MetroActivity : Fragment() {
 
     private fun toggle() {
         if (MetroService.running) MetroService.stop(requireContext()) else {
-            FirebaseAnalytics.getInstance(requireContext()).logEvent(FirebaseAnalytics.Event.SELECT_CONTENT,
-                Bundle().apply {
-                    putString(FirebaseAnalytics.Param.ITEM_ID, "metro")
-                    putString(FirebaseAnalytics.Param.ITEM_NAME, "metronome")
-                    putString(FirebaseAnalytics.Param.CONTENT_TYPE, "CPR")
-                })
             NotificationPermission.request(requireActivity(), "metronome.notifications")
         }
     }

@@ -14,6 +14,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RemainingBridgeTest {
+    @get:org.junit.Rule val analytics = MetroAnalyticsFixture()
     @Test fun receiverRoutesInstalledExtrasAndLegacyWidgetWithoutChangingStopSemantics() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val target = instrumentation.targetContext
@@ -23,12 +24,13 @@ class RemainingBridgeTest {
         assertFalse(registered.exported)
         val calls = mutableListOf<Pair<String, Intent>>()
         var reject = false
+        var missing = false
         val context = object : ContextWrapper(target) {
-            override fun startService(service: Intent) = service.component.also {
+            override fun startService(service: Intent) = if (missing) null else service.component.also {
                 if (reject) throw IllegalStateException("Rejected start")
                 calls += "start" to service
             }
-            override fun startForegroundService(service: Intent) = service.component.also {
+            override fun startForegroundService(service: Intent) = if (missing) null else service.component.also {
                 if (reject) throw IllegalStateException("Rejected foreground start")
                 calls += "foreground" to service
             }
@@ -68,6 +70,11 @@ class RemainingBridgeTest {
                 receive("widget") // Only widget start failures are caught.
                 assertTrue(calls.isEmpty())
                 reject = false
+                missing = true
+                receive("widget")
+                missing = false
+                analytics.expect("widget:requested", "widget:requested",
+                    "widget:requested", "widget:rejected", "widget:requested", "widget:rejected")
                 receive("stopM")
                 expect("stop", MetroService::class.java)
                 MetroService.running = true

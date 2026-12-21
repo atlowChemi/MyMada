@@ -91,6 +91,7 @@ SOURCE_HOSTS = {
   'ui/ScreenToolbar.kt' => %w[HomePage InfoActivityKt PrivacyActivity UtillitiesAndTools SettingsPage MokedPage]
 }.freeze
 HELPER_TESTS = {
+  'MetroAnalyticsFixture.kt' => %w[MetronomeControlTest MetronomePermissionTest RemainingBridgeTest],
   'LocalizedComposeTestActivity.kt' => %w[integrations.IntegrationFieldErrorTest integrations.ChatDialogGeometryTest settings.DetectionStateEffectTest],
   'integrations/NativeDetectionAssertions.kt' => %w[integrations.ChatIntegrationTest integrations.ActivationIntegrationTest],
   'integrations/DispatchConfigFixture.kt' => %w[integrations.DispatchIntegrationTest integrations.TeamIntegrationTest integrations.MedicalPickerTest integrations.AccessRequestApiTest]
@@ -602,6 +603,12 @@ def self_test(lanes)
     consumer = file.delete_prefix(android_test).delete_suffix('.kt').tr('/', '.')
     check.call(HELPER_TESTS.fetch('integrations/NativeDetectionAssertions.kt').include?(consumer),
       "Unmapped native-menu helper consumer: #{consumer}")
+  end
+  metro, = select_lanes(lanes, [android_test + 'MetroAnalyticsFixture.kt'])
+  %w[MetronomeControlTest MetronomePermissionTest RemainingBridgeTest].each do |test|
+    owners = test_lanes(lanes, "atlow.chemi.mymada.#{test}")
+    check.call(!owners.empty? && (owners - metro).empty? && metro.size < lanes.size,
+      "Metronome analytics fixture must cover #{test}")
   end
   oxygen, = select_lanes(lanes, [main + 'oxygen/OxygenCalculation.kt'])
   check.call(oxygen.size < lanes.size, 'Feature changes must reduce lanes')
