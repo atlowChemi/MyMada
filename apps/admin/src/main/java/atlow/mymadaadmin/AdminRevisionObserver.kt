@@ -75,8 +75,12 @@ internal fun observeAdminRevision(app: Application, account: AdminAccount, resou
             CompletableFuture.completedFuture(false)
         }
     }
-    wake = SyncWakeScheduler(executor) { refresh.request() }
-    executor.scheduleWithFixedDelay({ if (!closed.get()) refresh.request() }, 0, 30, TimeUnit.SECONDS)
+    wake = SyncWakeScheduler(executor) {
+        refresh.request().whenComplete { ok, error ->
+            if (!closed.get()) wake.request(if (error == null && ok == true) 300_000 else 30_000)
+        }
+    }
+    wake.request(0)
     return Closeable {
         closed.set(true)
         wake.close()

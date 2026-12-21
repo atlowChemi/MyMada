@@ -14,7 +14,7 @@ internal object AccessSync {
 
     fun enqueue(app: Application, payload: Map<String, Any>) = AppSync.local(app, spec.name) { uid, replica ->
         enqueue(replica, uid, payload).also { pendingCommands(app, spec.name, uid, replica) }
-    }.addOnSuccessListener { AppSync.refresh(app) }
+    }.addOnSuccessListener { AppSync.refresh(app, spec.name) }
 
     internal fun enqueue(replica: SyncReplica, uid: String, payload: Map<String, Any>): String {
         val id = payload["id"] as String

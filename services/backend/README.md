@@ -409,7 +409,8 @@ Only a singleton `admin_request_revision` is replicated, with no requester PII.
 Live `codes:view` grants govern this scope, including socket scope refresh; clients
 cannot write the signal. SQL migration 0008 increments a durable generation in the
 same transaction as request changes; write maintenance and the recovery sweep
-publish it. The Android screen reconnects/syncs every 30 seconds while started,
+publish it. The Android screen syncs on start and realtime wakes, with a
+five-minute fallback and a 30-second retry after failure,
 refreshes its first page on a changed revision or earliest approval expiry, and
 closes its replica on stop. This trades scroll-position retention during mutations
 for consistent bounded pagination. It is not full-history offline synchronization.

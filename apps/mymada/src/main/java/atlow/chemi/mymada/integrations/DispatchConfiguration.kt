@@ -81,7 +81,7 @@ internal object DispatchConfiguration {
 
     fun retry(app: Application) {
         invalidateRefresh()
-        atlow.chemi.mymada.sync.AppSync.refresh(app)
+        atlow.chemi.mymada.sync.AppSync.refreshDispatch(app)
     }
 
     /** Called on AppSync's serialized executor; its persisted job also retries after process exit. */

@@ -70,7 +70,9 @@ class DictionarySyncTest {
                 assertEquals(2, replica.command("units").getJSONArray("units").length())
                 DictionarySync.spec.subscribe(replica, "owner")
                 assertEquals(2, replica.command("units").getJSONArray("units").length())
+                assertFalse(queue().hasPending())
                 first = queue().submit("term", "term", mapOf("name" to "One", "definition" to "Full one"), null)
+                assertTrue(queue().hasPending())
                 assertEquals(first, queue().submit("term", "term", mapOf("name" to "One", "definition" to "Full one"), null))
                 assertTrue(queue().drain("owner", replica))
                 val proposal = queue().pending("term", replica)!!
@@ -83,6 +85,7 @@ class DictionarySyncTest {
             }
             open().use { replica ->
                 assertEquals("Full two", queue().pending("term", replica)!!.definition)
+                assertTrue(queue().hasPending())
                 assertEquals(first, DictionarySync.rows(replica, "dictionary_commands").single().getString("id"))
                 val suggestion = UUID.randomUUID().toString()
                 fun receipt(id: String, result: String) = JSONObject().put("id", id).put("result",
@@ -94,6 +97,7 @@ class DictionarySyncTest {
                 assertEquals("Full two", command.getString("definition"))
                 assertTrue(command.isNull("current_revision_id"))
                 queue().drain("owner", replica, mapOf(second to receipt(second, "suggestion_conflict")))
+                assertFalse(queue().hasPending())
                 assertEquals(mapOf(second to DictionaryRejected("Two", "suggestion_conflict")), queue().errors())
                 assertNull("Reopening must reread authority after a decision", queue().pending("term", replica))
                 val saved = org.json.JSONArray(journal.readText()).getJSONObject(1)

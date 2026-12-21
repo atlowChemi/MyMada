@@ -18,7 +18,7 @@ class contactChatActivity : DetectionMenuActivity() {
     private lateinit var model: ChatModel
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        atlow.chemi.mymada.sync.AppSync.refresh(application)
+        atlow.chemi.mymada.sync.AppSync.refresh(application, "chat")
         model.connect()
     }
     override fun onCreate(savedInstanceState: Bundle?) {

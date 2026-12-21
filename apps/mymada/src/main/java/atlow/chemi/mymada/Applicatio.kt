@@ -60,19 +60,25 @@ class Applicatio : Application() {
         atlow.chemi.mymada.sync.AppSync.register(atlow.chemi.mymada.integrations.ChatSync.spec)
         atlow.chemi.mymada.sync.AppSync.register(atlow.chemi.mymada.dictionary.DictionarySync.spec)
         atlow.chemi.mymada.sync.AppSync.install(this)
-        atlow.chemi.mymada.integrations.ChatSync.start(this)
         atlow.chemi.mymada.documents.PublicAssets.refresh()
         registerActivityLifecycleCallbacks(LocaleRefresh)
         registerActivityLifecycleCallbacks(DetectionStatus)
         getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(
             object : android.net.ConnectivityManager.NetworkCallback() {
+                private var validated: android.net.Network? = null
+                override fun onLost(network: android.net.Network) {
+                    if (validated == network) validated = null
+                }
                 override fun onAvailable(network: android.net.Network) {
                     atlow.chemi.mymada.integrations.DeviceRegistration.retry(this@Applicatio)
                 }
                 override fun onCapabilitiesChanged(network: android.net.Network, capabilities: android.net.NetworkCapabilities) {
-                    if (capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                    if (!capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                        if (validated == network) validated = null
+                    } else if (validated != network) {
+                        validated = network
                         atlow.chemi.mymada.integrations.DispatchConfiguration.invalidateRefresh()
-                        atlow.chemi.mymada.sync.AppSync.refresh(this@Applicatio)
+                        atlow.chemi.mymada.sync.AppSync.reconnect(this@Applicatio)
                     }
                 }
             })

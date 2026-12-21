@@ -14,6 +14,6 @@ internal class SyncActivationBackend(private val app: Application) :
     }
     override fun request(payload: Map<String, Any>) = AccessSync.enqueue(app, payload)
     override fun history() = AccessSync.history(app)
-    override fun refresh() { AppSync.refresh(app) }
+    override fun refresh() { AppSync.refresh(app, AccessSync.spec.name) }
     override fun observe(changed: () -> Unit) = AppSync.observe(AccessSync.spec.name, changed)
 }

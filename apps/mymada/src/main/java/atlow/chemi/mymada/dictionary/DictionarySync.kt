@@ -69,6 +69,8 @@ internal class DictionaryQueue(private val load: () -> String, private val persi
     }
     private fun save(records: List<JSONObject>) = persist(JSONArray(records).toString())
 
+    fun hasPending() = records().any { it.getString("state") in listOf("waiting", "queued") }
+
     fun submit(key: String, termId: String?, fields: Map<String, Any>, proposal: DictionaryProposal?): String {
         val records = records()
         val previous = records.lastOrNull { it.getString("key") == key && it.getString("state") in listOf("waiting", "queued") }
