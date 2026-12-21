@@ -38,6 +38,7 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
     private var historyRequested = false
     private var revision = 0
     private var observation: java.io.Closeable? = null
+    private val queuedRequests = mutableSetOf<String>()
 
     fun watchHistory() {
         if (observation == null) observation = backend.observe { loadHistory(false) }
@@ -75,6 +76,7 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
         if (!ActivationContract.validCode(code)) { state.value = State(message = R.string.codeBad); return }
         if (!ActivationContract.validRequestId(key)) { state.value = State(message = R.string.codeNotExist); return }
         state.value = State(busy = true)
+        Submission.ACTIVATION_REDEEM.record(getApplication(), SubmissionResult.ATTEMPTED)
         completeActivation(backend.activate(key, code!!), code)
     }
 
@@ -90,11 +92,17 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
         if (link == null) { state.value = State(message = R.string.codeBad); return }
         state.value = State(busy = true)
         revision++
+        Submission.ACTIVATION_REDEEM.record(getApplication(), SubmissionResult.ATTEMPTED)
         completeActivation(backend.redeemLink(link.first, link.second), "")
     }
 
     private fun completeActivation(result: Task<ActivationContract.Result>, code: String) {
         result.addOnCompleteListener { task ->
+            Submission.ACTIVATION_REDEEM.record(getApplication(), when {
+                !task.isSuccessful -> SubmissionResult.FAILED
+                task.result == ActivationContract.Result.READY -> SubmissionResult.ACKNOWLEDGED
+                else -> SubmissionResult.REJECTED
+            })
             if (!task.isSuccessful) state.value = State(message = R.string.emailBad)
             else when (task.result) {
                 ActivationContract.Result.READY -> {
@@ -125,16 +133,22 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
             state.value = State(message = R.string.emailBad); return
         }
         state.value = State(busy = true)
+        Submission.ACTIVATION_REQUEST.record(getApplication(), SubmissionResult.ATTEMPTED)
         backend.token().onSuccessTask {
             backend.request(payload)
         }.addOnCompleteListener { task ->
             if (task.isSuccessful) {
+                if (backend.queuesOffline) queuedRequests += task.result
+                Submission.ACTIVATION_REQUEST.record(getApplication(),
+                    if (backend.queuesOffline) SubmissionResult.QUEUED else SubmissionResult.ACKNOWLEDGED)
                 preferences.edit().putString(ActivationContract.REQUEST_KEY, task.result)
                     .remove("accessSubmission").remove("accessSubmissionId").apply()
                 state.value = State(message = if (backend.queuesOffline) R.string.accessQueued else R.string.requestGood)
                 loadHistory()
             } else {
                 val error = task.exception as? AccessApiException
+                Submission.ACTIVATION_REQUEST.record(getApplication(),
+                    if (error?.error == "active_request_exists") SubmissionResult.REJECTED else SubmissionResult.FAILED)
                 if (error?.error == "active_request_exists" && error.request != null) {
                     preferences.edit().remove("accessSubmission").remove("accessSubmissionId").apply()
                     acceptHistory(listOf(error.request))
@@ -162,6 +176,17 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun acceptHistory(rows: List<AccessRequest>) {
+        // A review decision (even denial) implies the server received the submission.
+        for (row in rows) {
+            if (row.id !in queuedRequests) continue
+            val result = when (row.state) {
+                "invalid", "duplicate" -> SubmissionResult.REJECTED
+                "pending", "approved", "rejected", "expired", "activated" -> SubmissionResult.ACKNOWLEDGED
+                else -> continue
+            }
+            queuedRequests.remove(row.id)
+            Submission.ACTIVATION_REQUEST.record(getApplication(), result)
+        }
         requests.value = rows
         val active = rows.firstOrNull { it.active }
         preferences.edit().apply {

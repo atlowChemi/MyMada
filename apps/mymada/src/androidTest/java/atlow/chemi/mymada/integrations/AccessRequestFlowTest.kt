@@ -12,12 +12,14 @@ import org.junit.Test
 
 /** Client-only fixtures: no Auth, API, email or FCM service traffic. */
 class AccessRequestFlowTest {
+    @get:org.junit.Rule val analytics = SubmissionAnalyticsFixture()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val preferences = context.getSharedPreferences("Settings", 0)
     private val id = "12345678-1234-4234-8234-123456789abc"
     private val row = AccessRequest(id, "pending", "שם", "fixture@example.test", "reason", 100)
     private class Backend : OfflineActivationBackend() {
+        override var queuesOffline = false
         var result = TaskCompletionSource<String>()
         var rows = TaskCompletionSource<List<AccessRequest>>()
         var redemption = TaskCompletionSource<ActivationContract.Result>()
@@ -40,6 +42,24 @@ class AccessRequestFlowTest {
             .remove(ActivationContract.REQUEST_KEY).putString(ActivationContract.KEY, "obsolete-legacy-key")
             .putBoolean("realM", false).commit()
         main { model = ActivationModel(context.applicationContext as Application).apply { this.backend = this@AccessRequestFlowTest.backend } }
+    }
+
+    @Test fun queuedSubmissionNeedsMatchingHistoryAndIgnoresReplay() {
+        backend.queuesOffline = true
+        for (state in listOf("rejected", "duplicate")) {
+            backend.result = TaskCompletionSource()
+            backend.rows = TaskCompletionSource()
+            main { model.request(row.email, row.name, row.reason) }
+            val submitted = row.copy(id = backend.submissions.last()["id"] as String)
+            main { backend.result.setResult(submitted.id) }
+            main { backend.rows.setResult(listOf(row, submitted.copy(state = "queued"))) }
+            assertEquals("activation_request [result] queued", analytics.events.last())
+            backend.rows = TaskCompletionSource()
+            main { model.loadHistory(); backend.rows.setResult(listOf(submitted.copy(state = state))) }
+            main { model.loadHistory() }
+        }
+        assertEquals(listOf("attempted", "queued", "acknowledged", "attempted", "queued", "rejected")
+            .map { "activation_request [result] $it" }, analytics.events)
     }
 
     @Test fun uncertainSubmissionSurvivesModelReplacementAndRejectedHistoryAllowsNewRow() {
@@ -98,6 +118,8 @@ class AccessRequestFlowTest {
             backend.redemption.setResult(ActivationContract.Result.READY)
         }
         main { assertTrue(preferences.getBoolean("realM", false)) }
+        assertEquals(listOf("attempted", "failed", "attempted", "acknowledged")
+            .map { "activation_redeem [result] $it" }, analytics.events)
     }
 
     @Test fun legacyPointerAndNotificationCannotGrantButAuthenticatedStatusRecoversLostAck() {

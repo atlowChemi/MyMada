@@ -41,6 +41,7 @@ import java.util.concurrent.TimeUnit
 
 /** Run only on the owned offline emulator. All backend outcomes here are fixtures, not live delivery. */
 class ActivationIntegrationTest {
+    @get:Rule val analytics = SubmissionAnalyticsFixture()
     @get:Rule val offlineIdentity = OfflineActivationRule()
     @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -101,6 +102,8 @@ class ActivationIntegrationTest {
             assertEquals("new-identity", preferences.getString(ActivationContract.REQUEST_KEY, ""))
             assertEquals("old-identity", preferences.getString(ActivationContract.KEY, ""))
             assertEquals(R.string.requestGood, model.state.value!!.message)
+            assertEquals(listOf("attempted", "failed", "attempted", "acknowledged")
+                .map { "activation_request [result] $it" }, analytics.events)
         }
     }
 
@@ -154,6 +157,8 @@ class ActivationIntegrationTest {
             scenario.onActivity {
                 assertTrue(preferences.getBoolean("realM", false))
                 assertTrue(ViewModelProvider(it)[ActivationModel::class.java].state.value!!.activated)
+                assertEquals(listOf("attempted", "failed", "attempted", "acknowledged")
+                    .map { "activation_redeem [result] $it" }, analytics.events)
             }
         }
     }
