@@ -28,6 +28,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import java.io.File
 
 class ChatIntegrationTest {
+    @get:Rule val analytics = SubmissionAnalyticsFixture()
     @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -536,7 +537,22 @@ class ChatIntegrationTest {
             backend.failed(); assertFalse(model.state.value!!.ready)
             model.connect()
         }
-        main { assertEquals(2, backend.listens); store.clear(); assertEquals(2, backend.removals) }
+        main {
+            assertEquals(2, backend.listens)
+            backend.changed("Accepted", backend.lastSendId)
+            backend.changed("Rejected", "old-command")
+            backend.delivery = ChatDelivery.QUEUED
+            backend.write = TaskCompletionSource()
+            model.send("receipt before queue callback")
+            repeat(2) { backend.changed("Rejected", backend.lastSendId) }
+            backend.write.setResult(null)
+        }
+        main {
+            assertEquals(listOf("attempted", "failed", "attempted", "queued", "acknowledged",
+                "attempted", "acknowledged", "attempted", "rejected").map { "chat_send [result] $it" }, analytics.events)
+            store.clear()
+            assertEquals(2, backend.removals)
+        }
     }
     @Test fun recreationRetainsPendingSendAndPublishedChatLayout() {
         val backend = Backend()
@@ -585,6 +601,7 @@ class ChatIntegrationTest {
                 }
                 main { backend.write.setResult(null); backend.changed("SeenByAdmin", true) }
                 compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.chat_waiting_confirmation)).assertExists()
+                assertEquals(listOf("chat_send [result] attempted", "chat_send [result] queued"), analytics.events)
                 compose.onNodeWithTag("chat-draft").assert(SemanticsMatcher.expectValue(
                     androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
                 compose.onNodeWithTag("chat-seen").assertTextEquals(LocalHelper.onAttach(context).getString(R.string.msgSeen))

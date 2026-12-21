@@ -101,6 +101,7 @@ HELPER_TESTS = {
   'MetroAnalyticsFixture.kt' => %w[MetronomeControlTest MetronomePermissionTest RemainingBridgeTest],
   'LocalizedComposeTestActivity.kt' => %w[integrations.IntegrationFieldErrorTest integrations.ChatDialogGeometryTest settings.DetectionStateEffectTest],
   'integrations/NativeDetectionAssertions.kt' => %w[integrations.ChatIntegrationTest integrations.ActivationIntegrationTest],
+  'integrations/SubmissionAnalyticsFixture.kt' => %w[integrations.ChatIntegrationTest integrations.ActivationIntegrationTest integrations.AccessRequestFlowTest],
   'integrations/DispatchConfigFixture.kt' => %w[integrations.DispatchIntegrationTest integrations.TeamIntegrationTest integrations.MedicalPickerTest integrations.AccessRequestApiTest]
 }.freeze
 
@@ -534,6 +535,9 @@ def self_test(lanes)
   end
   helper = android_test + 'integrations/NativeDetectionAssertions.kt'
   helper_lanes, helper_reason = select_lanes(lanes, [helper])
+  submission_lanes, submission_reason = select_lanes(lanes, [android_test + 'integrations/SubmissionAnalyticsFixture.kt'])
+  check.call(submission_lanes == helper_lanes && submission_reason.include?('AccessRequestFlowTest'),
+    'Submission analytics must cover chat, activation and access request fixtures')
   check.call(helper_lanes.map { |lane| lane['case'] }.uniq.sort ==
     %w[home-and-integrations integrations-legacy-input integrations-platform integrations-hebrew platform-alone].sort, 'Shared helper lost either localized consumer')
   check.call(helper_reason.include?('ChatIntegrationTest') && helper_reason.include?('ActivationIntegrationTest'),

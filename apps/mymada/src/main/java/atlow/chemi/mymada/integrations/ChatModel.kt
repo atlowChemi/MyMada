@@ -26,6 +26,11 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
     private var unsubscribe: (() -> Unit)? = null
     private val messages = sortedMapOf<String, ChatContract.Message>()
     private val outgoing = mutableSetOf<String>()
+    // A receipt, a message projection and the direct response can all confirm the same send.
+    private val awaitingResult = mutableSetOf<String>()
+    private fun finishSend(id: String?, result: SubmissionResult) {
+        if (id != null && awaitingResult.remove(id)) Submission.CHAT_SEND.record(getApplication(), result)
+    }
     private fun publishMessages() {
         state.value = state.value!!.copy(messages = messages.values.sortedWith(
             compareBy<ChatContract.Message> { it.pending || it.failed }
@@ -40,7 +45,7 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
             if (closed) return@addOnCompleteListener
             val key = if (task.isSuccessful) ChatContract.identity(task.result) else null
             if (key == null) { state.value = state.value!!.copy(error = true, loading = false); return@addOnCompleteListener }
-            if (identity != null && identity != key) { messages.clear(); outgoing.clear() }
+            if (identity != null && identity != key) { messages.clear(); outgoing.clear(); awaitingResult.clear() }
             identity = key
             messages.keys.retainAll(outgoing + messages.values.filter { it.failed }.map { it.key })
             state.value = state.value!!.copy(ready = true, seen = null)
@@ -51,6 +56,7 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
                     else if (child == "Loading") state.value = state.value!!.copy(loading = value == true)
                     else if (child == "Accepted") {
                         val id = value as? String
+                        finishSend(id, SubmissionResult.ACKNOWLEDGED)
                         if (id != null && id in outgoing) messages[id]?.let {
                             messages[id] = it.copy(confirmed = true)
                             publishMessages()
@@ -58,6 +64,7 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
                     }
                     else if (child == "Rejected") {
                         val id = value as? String
+                        finishSend(id, SubmissionResult.REJECTED)
                         if (id != null && outgoing.remove(id)) messages[id]?.let {
                             messages[id] = it.copy(pending = false, failed = true)
                             publishMessages()
@@ -75,7 +82,10 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
                             if (child !in outgoing) messages.remove(child)
                         } else {
                             messages[child] = message
-                            if (!message.pending) outgoing.remove(child)
+                            if (!message.pending) {
+                                outgoing.remove(child)
+                                if (message.sender == key) finishSend(child, SubmissionResult.ACKNOWLEDGED)
+                            }
                         }
                         state.value = state.value!!.copy(loading = false)
                         publishMessages()
@@ -97,7 +107,14 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
         outgoing += id
         state.value = state.value!!.copy(busy = true, error = false, sending = id, seen = false)
         publishMessages()
+        awaitingResult += id
+        Submission.CHAT_SEND.record(getApplication(), SubmissionResult.ATTEMPTED)
         backend.send(key, id, name, text).addOnCompleteListener { task ->
+            when {
+                !task.isSuccessful -> finishSend(id, SubmissionResult.FAILED)
+                task.result == ChatDelivery.CONFIRMED -> finishSend(id, SubmissionResult.ACKNOWLEDGED)
+                id in awaitingResult -> Submission.CHAT_SEND.record(getApplication(), SubmissionResult.QUEUED)
+            }
             if (!closed && identity == key) {
                 if (!task.isSuccessful) {
                     outgoing.remove(id)
