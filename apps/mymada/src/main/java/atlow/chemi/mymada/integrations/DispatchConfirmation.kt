@@ -33,6 +33,20 @@ import atlow.chemi.mymada.ui.AppDialogContent
 
 /** Snapshot the approved recipient/body across rotation; only opens the user's SMS composer. */
 class DispatchConfirmation : DialogFragment() {
+    internal var launchComposer: (Intent) -> Unit = { startActivity(it) }
+    private var decided = false
+
+    private fun decide(action: () -> DispatchResult) {
+        if (decided) return
+        decided = true
+        val result = action()
+        val source = requireArguments().getString("dispatch_type")
+        DispatchType.entries.firstOrNull { it.name == source }?.let {
+            SdkAnalytics.dispatchHandoff(requireContext(), it, result)
+        }
+        dismiss()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         isCancelable = false
@@ -57,12 +71,16 @@ class DispatchConfirmation : DialogFragment() {
                 AppDialogContent(getString(R.string.suc), buttons = {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { dismiss() }, modifier = Modifier.testTag("dispatch-cancel")) { Text(getString(R.string.ret), color = colorResource(R.color.OldPrimary)) }
-                                TextButton(onClick = {
-                                    try { startActivity(intent(requireNotNull(phone), body)) }
-                                    catch (_: ActivityNotFoundException) { Toast.makeText(requireContext(), R.string.smsAppUnavailable, Toast.LENGTH_LONG).show() }
-                                    dismiss()
-                                }, enabled = phone != null, modifier = Modifier.testTag("dispatch-confirm")) { Text(getString(R.string.ok)) }
+                                TextButton(onClick = { decide { DispatchResult.CANCELLED } }, modifier = Modifier.testTag("dispatch-cancel")) { Text(getString(R.string.ret), color = colorResource(R.color.OldPrimary)) }
+                                TextButton(onClick = { decide {
+                                    try {
+                                        launchComposer(intent(requireNotNull(phone), body))
+                                        DispatchResult.OPENED
+                                    } catch (_: ActivityNotFoundException) {
+                                        Toast.makeText(requireContext(), R.string.smsAppUnavailable, Toast.LENGTH_LONG).show()
+                                        DispatchResult.UNAVAILABLE
+                                    }
+                                } }, enabled = phone != null, modifier = Modifier.testTag("dispatch-confirm")) { Text(getString(R.string.ok)) }
                             }
                         }
                 }) {
@@ -88,7 +106,12 @@ class DispatchConfirmation : DialogFragment() {
                 DispatchConfiguration.retry(fragment.requireActivity().application)
                 return
             }
-            DispatchConfirmation().apply { arguments = Bundle().apply { putInt("region", region); putString("body", body); putString("phone", phone) } }
+            DispatchConfirmation().apply { arguments = Bundle().apply {
+                putInt("region", region)
+                putString("body", body)
+                putString("phone", phone)
+                putString("dispatch_type", fragment.dispatchType()?.name)
+            } }
                 .show(fragment.parentFragmentManager, "dispatch-confirmation")
         }
     }

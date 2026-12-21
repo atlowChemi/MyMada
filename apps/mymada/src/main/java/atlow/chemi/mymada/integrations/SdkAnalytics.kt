@@ -15,6 +15,17 @@ import atlow.chemi.mymada.permissions.PermissionStep
 import com.google.firebase.analytics.FirebaseAnalytics
 
 internal enum class SetupResult { COMPLETED, CANCELLED, BLOCKED }
+internal enum class DispatchResult { OPENED, UNAVAILABLE, CANCELLED }
+internal enum class DispatchType(val screen: String) {
+    FORM("DispatchForm"), TEAM("DispatchTeam"), CUSTOM("DispatchCustom")
+}
+
+internal fun Fragment.dispatchType() = when (this) {
+    is MainActivity1 -> DispatchType.FORM
+    is MainActivity2 -> DispatchType.TEAM
+    is MainActivity3 -> DispatchType.CUSTOM
+    else -> null
+}
 
 /** Logical destinations complement Firebase's automatic Activity reporting. */
 class SdkAnalytics(private val log: (String, Bundle) -> Unit) :
@@ -55,10 +66,7 @@ class SdkAnalytics(private val log: (String, Bundle) -> Unit) :
             is SettingsAdvanced -> "SettingsAdvanced"
             is SettingsAmpm -> "SettingsHours"
             is SettingsTools -> "SettingsTools"
-            is MainActivity1 -> "DispatchForm"
-            is MainActivity2 -> "DispatchTeam"
-            is MainActivity3 -> "DispatchCustom"
-            else -> return
+            else -> f.dispatchType()?.screen ?: return
         }
         destination(page)
     }
@@ -130,6 +138,13 @@ class SdkAnalytics(private val log: (String, Bundle) -> Unit) :
                 putString("setup_source", routeName(activity) ?: "Other")
                 if (result != null) putString("result", result.name.lowercase())
                 if (blocker != null) putString("blocker", blocker.name.lowercase())
+            })
+        }
+
+        internal fun dispatchHandoff(context: Context, type: DispatchType, result: DispatchResult) {
+            event(context, "dispatch_sms_handoff", Bundle().apply {
+                putString("dispatch_type", type.name.lowercase())
+                putString("result", result.name.lowercase())
             })
         }
 

@@ -11,6 +11,7 @@ class MedicalPickerTest {
     @get:org.junit.Rule val configuration = DispatchConfigFixture()
     @get:Rule val compose = createEmptyComposeRule()
     @Test fun realFormOpensCatalogAndRetainsSelectionAcrossSearch() {
+        configuration.recordHandoffs()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val language = InstrumentationRegistry.getArguments().getString("captureLanguage", "en")
@@ -131,6 +132,7 @@ class MedicalPickerTest {
                 assertEquals("אמב: 1234\nחולה נפגע: 56\nהתחייבות: 78\nסכום: 90\nקוד: 2000, 5000\nשם: First Last", confirmation.requireArguments().getString("body"))
             }
             compose.onNodeWithTag("dispatch-cancel").performClick()
+            assertEquals(listOf("form:cancelled"), configuration.handoffs)
             instrumentation.waitForIdleSync()
             compose.onNodeWithTag("form-field-4").performScrollTo().performTextReplacement("")
             compose.onNodeWithTag("form-field-5").performScrollTo().performTextReplacement("")
