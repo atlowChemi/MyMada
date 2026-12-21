@@ -181,4 +181,21 @@ await test('failed publishes leave claims to the consumer and retry only record 
       },
     ],
   ]);
+  await DB.prepare('UPDATE activation_emails SET first_attempt_at=?,lease_until=?')
+    .bind(now - 86400000, now + 60000)
+    .run();
+  await publishPending(env);
+  assert.equal(
+    await DB.prepare('SELECT last_error FROM activation_emails').first('last_error'),
+    null,
+  );
+  await DB.prepare('UPDATE activation_emails SET lease_until=0').run();
+  await publishPending(env);
+  assert.equal(
+    await DB.prepare('SELECT last_error FROM activation_emails').first('last_error'),
+    'retry_window_elapsed',
+  );
+  await DB.prepare('UPDATE activation_emails SET first_attempt_at=NULL,last_error=NULL').run();
+  await publishPending(env);
+  assert.deepEqual(batches.at(-1), scheduled);
 });

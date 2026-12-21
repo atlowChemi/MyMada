@@ -1,6 +1,6 @@
 # On a conflict, keep main's and run reylo migrate dev
 version: 1
-schema: f8a431d4
+schema: '6e852765'
 migrations:
   - name: init.sql
     checksum: 4c689f08
@@ -20,3 +20,5 @@ migrations:
     checksum: 9a160a27
   - name: 20261221203635_admin_directory.sql
     checksum: 96e6df2a
+  - name: 20261221210002_email_retry_indexes.sql
+    checksum: ea2902cb
