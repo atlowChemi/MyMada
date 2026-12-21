@@ -15,6 +15,8 @@ import atlow.chemi.mymada.permissions.PermissionStep
 import com.google.firebase.analytics.FirebaseAnalytics
 
 internal enum class SetupResult { COMPLETED, CANCELLED, BLOCKED }
+internal enum class MetroSource { SCREEN, WIDGET, TILE }
+internal enum class MetroResult { REQUESTED, STARTED, REJECTED, FAILED }
 internal enum class DispatchResult { OPENED, UNAVAILABLE, CANCELLED }
 internal enum class DispatchType(val screen: String) {
     FORM("DispatchForm"), TEAM("DispatchTeam"), CUSTOM("DispatchCustom")
@@ -138,6 +140,13 @@ class SdkAnalytics(private val log: (String, Bundle) -> Unit) :
                 putString("setup_source", routeName(activity) ?: "Other")
                 if (result != null) putString("result", result.name.lowercase())
                 if (blocker != null) putString("blocker", blocker.name.lowercase())
+            })
+        }
+
+        internal fun metronomeStart(context: Context, source: MetroSource, result: MetroResult) {
+            event(context, "metronome_start", Bundle().apply {
+                putString("start_source", source.name.lowercase())
+                putString("result", result.name.lowercase())
             })
         }
 

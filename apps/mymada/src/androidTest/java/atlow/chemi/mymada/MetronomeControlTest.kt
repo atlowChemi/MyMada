@@ -1,7 +1,11 @@
 package atlow.chemi.mymada
 
 import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
 import android.media.AudioManager
 import android.os.SystemClock
 import android.widget.TextView
@@ -14,13 +18,18 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.DialogFragment
+import atlow.chemi.mymada.integrations.MetroSource
 import atlow.chemi.mymada.recieversAndServices.*
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class MetronomeControlTest {
+    @get:org.junit.Rule val analytics = MetroAnalyticsFixture()
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
@@ -59,7 +68,7 @@ class MetronomeControlTest {
                 val start = prefs.getLong("start", 0)
                 assertTrue(start in 1..SystemClock.elapsedRealtime())
                 // The production pulse animation never idles. Use main-thread barriers, not onActivity's idle wait.
-                instrumentation.runOnMainSync { MetroService.start(activity); MetroService.start(activity) }
+                instrumentation.runOnMainSync { repeat(2) { MetroService.start(activity, MetroSource.SCREEN) } }
                 instrumentation.runOnMainSync { }
                 assertEquals("Repeated start retains origin", start, prefs.getLong("start", 0))
                 Thread.sleep(1100)
@@ -109,6 +118,7 @@ class MetronomeControlTest {
                 instrumentation.runOnMainSync { }
                 assertFalse(prefs.contains("start"))
                 assertEquals(before, audio.getStreamVolume(AudioManager.STREAM_ALARM))
+                analytics.expect("screen:requested", "screen:started")
             } finally { stop() }
         }
     }
@@ -122,7 +132,7 @@ class MetronomeControlTest {
         assertTrue("Notification actions require notification access", manager.areNotificationsEnabled())
         scenario().use { screen ->
             try {
-                screen.onActivity { MetroService.start(it) }
+                screen.onActivity { MetroService.start(it, MetroSource.SCREEN) }
                 // startForeground posts before the service marks playback running. Waiting only
                 // for the notification can make the following Stop pass before Start is handled.
                 await("Playback running and notification posted") {
@@ -135,6 +145,7 @@ class MetronomeControlTest {
                 await("Widget start") { MetroService.running }
                 context.sendBroadcast(Intent(context, ActionReceiver::class.java).putExtra("action", "widget"))
                 await("Widget Stop while bound") { !MetroService.running }
+                analytics.expect("screen:requested", "screen:started", "widget:requested", "widget:started")
             } finally { stop() }
         }
     }
@@ -156,7 +167,46 @@ class MetronomeControlTest {
                 await("Native tile starts playback") { MetroService.running }
                 instrumentation.runOnMainSync { tile.onClick() }
                 await("Native tile stops playback") { !MetroService.running }
+                analytics.expect("tile:requested", "tile:started")
             } finally { stop() }
+        }
+    }
+
+    @Test fun startupFailureAndStickyRestartAreNotFreshSuccessfulStarts() {
+        val bound = CompletableFuture<MetroService>()
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+                bound.complete((binder as MetroService.MetroBinder).getService())
+            }
+            override fun onServiceDisconnected(name: ComponentName) = Unit
+        }
+        scenario().use {
+            assertTrue(context.bindService(Intent(context, MetroService::class.java), connection, Context.BIND_AUTO_CREATE))
+            try {
+                val service = bound.get(8, TimeUnit.SECONDS)
+                val attempted = CountDownLatch(1)
+                instrumentation.runOnMainSync {
+                    service.MetronomeStartEvent.addListener("failure") {
+                        attempted.countDown()
+                        error("Startup fixture")
+                    }
+                    MetroService.start(context, MetroSource.WIDGET)
+                }
+                assertTrue(attempted.await(8, TimeUnit.SECONDS))
+                instrumentation.runOnMainSync {
+                    service.MetronomeStartEvent.removeListener("failure")
+                    assertFalse(MetroService.running)
+                    assertFalse(context.getSharedPreferences("metronome", 0).contains("start"))
+                    analytics.expect("widget:requested", "widget:failed")
+                    assertEquals(android.app.Service.START_STICKY, service.onStartCommand(null, 0, 1))
+                    assertTrue(MetroService.running)
+                    service.metroStop()
+                    analytics.expect("widget:requested", "widget:failed")
+                }
+            } finally {
+                stop()
+                context.unbindService(connection)
+            }
         }
     }
 }

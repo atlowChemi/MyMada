@@ -8,6 +8,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.util.Log
 import androidx.core.content.ContextCompat
+import atlow.chemi.mymada.integrations.MetroSource
 
 /** Native installed Quick Settings component. */
 open class MyTileService : TileService() {
@@ -38,7 +39,7 @@ open class MyTileService : TileService() {
     override fun onClick() {
         super.onClick()
         try {
-            if (MetroService.running) MetroService.stop(this) else MetroService.start(this)
+            if (MetroService.running) MetroService.stop(this) else MetroService.start(this, MetroSource.TILE)
         } catch (error: RuntimeException) { Log.w("MetroTile", "Control unavailable", error) }
         refresh()
     }

@@ -15,6 +15,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class MetronomePermissionTest {
+    @get:org.junit.Rule val analytics = MetroAnalyticsFixture()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private fun await(condition: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + 10000
@@ -51,6 +52,7 @@ class MetronomePermissionTest {
                     return clickDialogAction(if (button == AlertDialog.BUTTON_POSITIVE) "dialog-positive" else "dialog-negative")
                 }
                 assertFalse("Permission dialog has not started audio", MetroService.running)
+                analytics.expect()
                 await { promptButton(AlertDialog.BUTTON_POSITIVE) }
                 val suffix = if (grant) ":id/permission_allow_button" else ":id/permission_deny_button"
                 var osButton: AccessibilityNodeInfo? = null
@@ -64,6 +66,7 @@ class MetronomePermissionTest {
                 assertEquals(grant, NotificationPermission.granted(context))
                 clickMetronome(running = true)
                 await { !MetroService.running }
+                analytics.expect("screen:requested", "screen:started")
             } finally { instrumentation.runOnMainSync { MetroService.stop(context) } }
         }
     }

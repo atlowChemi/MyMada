@@ -15,12 +15,14 @@ import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import androidx.core.app.PendingIntentCompat
 import androidx.core.app.ServiceCompat
-import androidx.core.content.ContextCompat
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.UtillitiesAndTools
 import atlow.chemi.mymada.classes.Metronome
 import atlow.chemi.mymada.helpers.Event
 import atlow.chemi.mymada.helpers.MetronomeEventCallback
+import atlow.chemi.mymada.integrations.MetroResult
+import atlow.chemi.mymada.integrations.MetroSource
+import atlow.chemi.mymada.integrations.SdkAnalytics
 import atlow.chemi.mymada.permissions.NotificationChannels
 
 class MetroService : Service() {
@@ -46,6 +48,11 @@ class MetroService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // Sticky restarts and commands for a running engine are not user starts.
+        val source = if (engine == null && flags and (START_FLAG_RETRY or START_FLAG_REDELIVERY) == 0) {
+            val name = intent?.getStringExtra(SOURCE)
+            MetroSource.entries.firstOrNull { it.name == name }
+        } else null
         try {
             NotificationChannels.background(this)
             val content = PendingIntentCompat.getActivity(this, 7,
@@ -95,9 +102,11 @@ class MetroService : Service() {
                     }
                 }
             }, "metronome-audio").start()
+            if (source != null) SdkAnalytics.metronomeStart(this, source, MetroResult.STARTED)
             return START_STICKY
         } catch (error: Exception) {
             Log.e("MetroService", "Cannot start metronome", error)
+            if (source != null) SdkAnalytics.metronomeStart(this, source, MetroResult.FAILED)
             metroStop()
             stopSelf()
             return START_NOT_STICKY
@@ -139,12 +148,27 @@ class MetroService : Service() {
 
     companion object {
         private const val STOP = "metronome.stop"
+        private const val SOURCE = "start_source"
         const val STATE_CHANGED = "atlow.chemi.mymada.metronome.STATE_CHANGED"
         // Glance keeps its composition alive between broadcasts; observe playback changes.
         var running by androidx.compose.runtime.mutableStateOf(false)
 
-        @JvmStatic fun start(context: Context) {
-            ContextCompat.startForegroundService(context, Intent(context, MetroService::class.java))
+        internal fun start(context: Context, source: MetroSource) {
+            val intent = Intent(context, MetroService::class.java)
+            val requested = !running
+            if (requested) {
+                intent.putExtra(SOURCE, source.name)
+                SdkAnalytics.metronomeStart(context, source, MetroResult.REQUESTED)
+            }
+            // ContextCompat drops the nullable component returned by Android.
+            val dispatched = try {
+                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
+                else context.startService(intent)
+            } catch (error: RuntimeException) {
+                if (requested) SdkAnalytics.metronomeStart(context, source, MetroResult.REJECTED)
+                throw error
+            }
+            if (requested && dispatched == null) SdkAnalytics.metronomeStart(context, source, MetroResult.REJECTED)
         }
         @JvmStatic fun stop(context: Context) {
             if (running) context.startService(Intent(context, MetroService::class.java).setAction(STOP))
