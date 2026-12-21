@@ -15,7 +15,10 @@ import {
 } from '@syncular/core';
 import { compileSchema, D1ServerStorage } from '@syncular/server';
 import { schema } from '../src/schema.ts';
-import { scheduledSync, schemaReady } from '../src/sync-maintenance.ts';
+import { schemaReady } from '../src/sync-maintenance.ts';
+import { scheduledSync } from '../src/sync-schedule.ts';
+import { adminChatPartition } from '../src/admin/chat-sync.ts';
+import { adminRequestPartition } from '../src/admin/request-sync.ts';
 import { testAccessApi } from './access.ts';
 import { testInvitations } from './invitations.ts';
 import { testUsers } from './users.ts';
@@ -236,11 +239,61 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
           .run();
         assert.deepEqual(await scheduledSync(db, 120_000), { ...idle, dictionary: true });
         await db.prepare("DELETE FROM dictionary_sync_outbox WHERE row_id='budget-test'").run();
-        assert.deepEqual(await scheduledSync(db, 300_000), {
+        let scans = 0;
+        const makeBinding = () =>
+          ({
+            prepare(sql: string) {
+              if (sql.includes('sqlite_master')) scans++;
+              return db.prepare(sql);
+            },
+            batch: db.batch.bind(db),
+          }) as D1Database;
+        const binding = makeBinding();
+        assert.deepEqual(await scheduledSync(binding, 300_000), {
+          ...idle,
           access: true,
           chat: true,
-          dictionary: true,
         });
+        assert.equal(scans, 2);
+        const namespace = await mf.getDurableObjectNamespace('COORDINATOR');
+        for (const [partition, path] of [
+          [adminChatPartition, 'admin-chat-drain'],
+          [adminRequestPartition, 'admin-request-drain'],
+        ] as const) {
+          const response = await namespace
+            .get(namespace.idFromName(partition))
+            .fetch(`https://coordinator/_internal/${path}`);
+          assert.equal(response.status, 204, await response.text());
+        }
+        scans = 0;
+        assert.deepEqual(await scheduledSync(binding, 600_000), idle);
+        assert.equal(scans, 0);
+        assert.deepEqual(await scheduledSync(makeBinding(), 600_000), idle);
+        assert.equal(scans, 2, 'a distinct binding must verify its own schema');
+        scans = 0;
+        assert.deepEqual(
+          await Promise.all([scheduledSync(binding, 600_000), scheduledSync(binding, 600_000)]),
+          [idle, idle],
+        );
+        assert.equal(scans, 2, 'overlapping events must not share a read batch');
+        await db
+          .prepare(`INSERT INTO sync_reactions(partition,idempotency_key,type,version,payload,
+          source_client_id,source_client_commit_id,source_commit_seq,created_at_ms,available_at_ms,
+          status,attempts,max_attempts) VALUES ('dictionary-v1','probe','test',1,'{}','a','b',1,0,0,'leased',1,3)`)
+          .run();
+        assert.deepEqual(await scheduledSync(binding, 900_000), { ...idle, dictionary: true });
+        await db.prepare("DELETE FROM sync_reactions WHERE idempotency_key='probe'").run();
+        const all = { access: true, chat: true, dictionary: true };
+        await db.prepare("INSERT INTO sync_schema_migration VALUES (1,'test','{}','{}')").run();
+        try {
+          assert.deepEqual(await scheduledSync(binding, 1_200_000), all);
+        } finally {
+          await db.prepare('DELETE FROM sync_schema_migration WHERE id=1').run();
+        }
+        scans = 0;
+        assert.deepEqual(await scheduledSync(binding, 1_500_000), idle);
+        assert.equal(scans, 2, 'a pending migration invalidates the cached storage');
+        assert.deepEqual(await scheduledSync(db, 3_600_000), all);
       },
     );
     await storage.touchPartition('synthetic-v1', 0, 'test-epoch');

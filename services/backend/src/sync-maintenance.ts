@@ -1,5 +1,4 @@
 import { compileSchema, StorageQueryError, type SyncServerConfig } from '@syncular/server';
-import { pending } from '@mymada/db/sync';
 
 export async function schemaReady({
   storage,
@@ -19,12 +18,4 @@ export async function schemaReady({
       return false;
     throw error;
   }
-}
-
-export async function scheduledSync(db: D1Database, scheduledTime: number) {
-  // Reactions, pruning and interrupted admin revision fanout can need recovery
-  // even when no application outbox row remains.
-  if (Math.floor(scheduledTime / 60_000) % 5 === 0)
-    return { access: true, chat: true, dictionary: true };
-  return pending.run(db);
 }

@@ -27,7 +27,7 @@ import {
   dictionaryReactions,
   drainDictionarySync,
 } from './dictionary-sync.ts';
-import { scheduledSync } from './sync-maintenance.ts';
+import { scheduledSync } from './sync-schedule.ts';
 import { chatPartition, chatValidators, chatReactions, drainChatSync } from './chat-sync.ts';
 import { adminRequestPartition, publishAdminRequestRevision } from './admin/request-sync.ts';
 import { adminChatPartition, publishAdminChatRevision } from './admin/chat-sync.ts';
