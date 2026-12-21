@@ -42,8 +42,11 @@ create index admin_invitation_pending ON admin_invitations(accepted_at,revoked_a
 
 create index invitations_user ON admin_invitations(user_id,created_at,id);
 
-CREATE INDEX invitation_email_expiry ON invitation_emails(first_attempt_at,lease_until)
-WHERE sent_at IS NULL;
+CREATE INDEX invitation_email_retry ON invitation_emails(sent_at,next_attempt_at,created_at)
+WHERE sent_at IS NULL AND last_error IS NOT 'retry_window_elapsed';
+
+CREATE INDEX invitation_retry_expiry ON invitation_emails(first_attempt_at,lease_until)
+WHERE sent_at IS NULL AND last_error IS NOT 'retry_window_elapsed';
 
 CREATE INDEX invitations_inviter ON admin_invitations(inviter_uid);
 CREATE INDEX invitations_accepted ON admin_invitations(accepted_uid) WHERE accepted_uid IS NOT NULL;
