@@ -4,6 +4,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CallTextTest {
+    @Test fun detectionQualityUsesExtractedFieldsNotDisplayFallbacks() {
+        fun result(body: String?, title: String? = "*New Event*") =
+            CallParser.parse(true, "com.mda.health", title, body)!!.parseResult(title, body)
+        val full = "אירוע חדש. 12:34 Incident number:7 Address: Fixture Dispatch Code: A Medical Code: B"
+        assertEquals(ParseResult.STRUCTURED, result(full))
+        assertEquals(ParseResult.STRUCTURED, result("הודעת צוות. 12:34 מונה:7 כתובת: בדיקה קוד הזנקה: א קוד רפואי: ב"))
+        for (field in listOf("12:34", "Address: Fixture", " A ", " B")) {
+            assertEquals(ParseResult.PARTIAL, result(full.replace(field, " ")))
+        }
+        assertEquals(ParseResult.PARTIAL, result("אירוע חדש"))
+        assertEquals(ParseResult.PLAIN, result("Notice"))
+        assertEquals(ParseResult.MISSING_TITLE, result(full, title = null))
+        assertEquals(ParseResult.MISSING_BODY, result(null))
+        assertEquals(ParseResult.MISSING_BODY, result("  "))
+    }
+
     @Test fun extractsFieldsWithoutInventingTextWhenMarkersAreMissing() {
         val hebrew = CallText.parse(3, "הודעת צוות. 12:34 מונה:7 כתובת: בדיקה קוד הזנקה: א קוד רפואי: ב", "00:00")
         assertEquals("בדיקה", hebrew.address)

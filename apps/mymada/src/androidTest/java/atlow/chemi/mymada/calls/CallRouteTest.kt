@@ -32,6 +32,7 @@ import atlow.chemi.mymada.NotificationService
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.smsRes
 import atlow.chemi.mymada.home.HomeActions
+import atlow.chemi.mymada.integrations.SdkAnalytics
 import atlow.chemi.mymada.recieversAndServices.GrobootRec
 import atlow.chemi.mymada.recieversAndServices.FloatingWidgetService
 import atlow.chemi.mymada.recieversAndServices.SMSMonitorService
@@ -139,6 +140,31 @@ class CallRouteTest {
         assertEquals("הודעת צוות בדיקה ג", replacement.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString())
         assertEquals(1, replacement.actions.size) // dictation only; no stale details action
         assertNotNull(replacement.contentIntent)
+    }
+
+    @Test fun acceptedDetectionsReportOnlyParseQualityAndPathEvenIfAnalyticsFails() {
+        val original = SdkAnalytics.eventSink
+        val events = mutableListOf<String>()
+        try {
+            SdkAnalytics.eventSink = { _, name, params ->
+                assertEquals("detection_observed", name)
+                assertEquals(setOf("parse_result", "delivery_path"), params.keySet())
+                assertEquals("live", params.getString("delivery_path"))
+                events += params.getString("parse_result")!!
+                error("Analytics unavailable")
+            }
+            instrumentation.runOnMainSync {
+                post("ignored", null, pack = "other.app")
+                post("ignored", null, title = "unknown")
+                post(null, null, id = 1)
+                post("fixture", null, id = 2, title = null)
+                post("אירוע חדש", null, id = 3)
+                settings.edit().putBoolean("Mapp", false).apply()
+                post("disabled", null, id = 4)
+            }
+            notifications(3)
+            assertEquals(listOf("missing_body", "missing_title", "partial"), events)
+        } finally { SdkAnalytics.eventSink = original }
     }
 
     @Test fun realRouteHonorsFilteringLegacyTypeAndMalformedPayload() {

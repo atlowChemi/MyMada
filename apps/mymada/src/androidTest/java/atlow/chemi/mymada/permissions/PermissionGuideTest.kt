@@ -11,6 +11,8 @@ import atlow.chemi.mymada.HomePage
 import atlow.chemi.mymada.calls.DetectionStatus
 import atlow.chemi.mymada.calls.ListenerAccess
 import atlow.chemi.mymada.helpers.LocalHelper
+import atlow.chemi.mymada.integrations.SdkAnalytics
+import atlow.chemi.mymada.settings.DetectionControls
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -70,8 +72,17 @@ class PermissionGuideTest {
         assertNotNull(ListenerAccess.selected(context))
         assertTrue(NotificationPermission.granted(context))
         val preferences = context.getSharedPreferences("Settings", 0)
+        val original = SdkAnalytics.eventSink
+        val events = mutableListOf<Pair<String, String?>>()
         try {
+            SdkAnalytics.eventSink = { _, name, params ->
+                if (name.startsWith("detection_setup_")) {
+                    assertEquals("Home", params.getString("setup_source"))
+                    events += name to params.getString("result")
+                }
+            }
             for (language in listOf("en", "he")) {
+                events.clear()
                 shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW deny")
                 instrumentation.runOnMainSync { LocalHelper.setLocale(context, language) }
                 preferences.edit().putBoolean("oldU", true).putBoolean("privacy", true).putBoolean("Mapp", true)
@@ -130,23 +141,35 @@ class PermissionGuideTest {
                     scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
                     compose.onNodeWithTag("permission-guide").assertDoesNotExist()
 
+                    assertTrue(events.isEmpty())
                     scenario.onActivity {
                         DetectionStatus.stop(it)
-                        PermissionGuide.show(it, enable = true)
+                        DetectionControls.toggle(it, android.widget.PopupMenu(it, android.view.View(it)).menu.add("test"))
                     }
                     compose.onNodeWithTag("permission-overlay").assertExists()
                     assertFalse(preferences.getBoolean("Mapp", true))
+                    scenario.recreate()
                     // Grant fixture separately: the app must re-read the OS, not a saved result boolean.
                     shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
                     compose.onNodeWithTag("dialog-positive").performClick()
                     compose.onNodeWithTag("permission-guide").assertDoesNotExist()
                     assertTrue(preferences.getBoolean("Mapp", false))
+                    val success = listOf("detection_setup_started" to null, "detection_setup_finished" to "completed")
+                    assertEquals(success, events)
+                    scenario.onActivity {
+                        val item = android.widget.PopupMenu(it, android.view.View(it)).menu.add("test")
+                        DetectionControls.toggle(it, item)
+                        assertEquals(success, events)
+                        DetectionControls.toggle(it, item)
+                        assertEquals(success + success, events)
+                    }
                 }
             }
             val overlay = PermissionGuide.settingsIntent(context, PermissionStep.OVERLAY)
             assertEquals(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, overlay.action)
             assertEquals(if (Build.VERSION.SDK_INT >= 30) null else "package:${context.packageName}", overlay.dataString)
         } finally {
+            SdkAnalytics.eventSink = original
             DetectionStatus.stop(context)
             shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
         }
