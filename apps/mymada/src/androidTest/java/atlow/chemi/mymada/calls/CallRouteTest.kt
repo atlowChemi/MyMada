@@ -142,12 +142,36 @@ class CallRouteTest {
         assertNotNull(replacement.contentIntent)
     }
 
+    @Test fun onlyEnabledSourceMissesAreSampledOnceEvenIfAnalyticsFails() {
+        val original = SdkAnalytics.eventSink
+        val paths = mutableListOf<String>()
+        try {
+            SdkAnalytics.eventSink = { _, name, params ->
+                assertEquals("detection_unrecognized", name)
+                assertEquals(setOf("delivery_path"), params.keySet())
+                paths += requireNotNull(params.getString("delivery_path"))
+                error("Analytics unavailable")
+            }
+            instrumentation.runOnMainSync {
+                NotificationService.resetMisses()
+                post("ignored", null, title = "unknown", pack = "other.app")
+                settings.edit().putBoolean("Mapp", false).apply()
+                post("ignored", null, title = "unknown")
+                assertTrue(paths.isEmpty())
+                settings.edit().putBoolean("Mapp", true).apply()
+                repeat(3) { post("ignored", null, id = it, title = "unknown") }
+                assertEquals(listOf("live"), paths)
+            }
+            notifications(0)
+        } finally { SdkAnalytics.eventSink = original }
+    }
+
     @Test fun acceptedDetectionsReportOnlyParseQualityAndPathEvenIfAnalyticsFails() {
         val original = SdkAnalytics.eventSink
         val events = mutableListOf<String>()
         try {
-            SdkAnalytics.eventSink = { _, name, params ->
-                assertEquals("detection_observed", name)
+            SdkAnalytics.eventSink = sink@{ _, name, params ->
+                if (name != "detection_observed") return@sink
                 assertEquals(setOf("parse_result", "delivery_path"), params.keySet())
                 assertEquals("live", params.getString("delivery_path"))
                 events += params.getString("parse_result")!!

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -12,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.PendingIntentCompat
 import atlow.chemi.mymada.HomePage
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.integrations.SdkAnalytics
 import atlow.chemi.mymada.permissions.NotificationPermission
 import atlow.chemi.mymada.permissions.NotificationChannels
 import atlow.chemi.mymada.recieversAndServices.ActionReceiver
@@ -27,9 +29,24 @@ object DetectionStatus : Application.ActivityLifecycleCallbacks {
     override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
     override fun onActivityDestroyed(activity: Activity) = Unit
 
-    @JvmStatic fun refresh(context: Context) = with(context) {
-        if (!getSharedPreferences("Settings", 0).getBoolean("Mapp", false) ||
-            !NotificationPermission.granted(this) || ListenerAccess.selected(this) == null) {
+    private val health = DetectionHealth()
+
+    internal fun report(context: Context, selection: ComponentName? = null, callback: ComponentName? = null): Boolean {
+        val enabled = context.getSharedPreferences("Settings", 0).getBoolean("Mapp", false)
+        val notifications = enabled && NotificationPermission.granted(context)
+        val selected = selection ?: if (enabled) ListenerAccess.selected(context) else null
+        if (callback == null || callback == selected) {
+            health.transition(enabled = enabled, notifications = notifications, selected = selected?.className)?.let { result ->
+                SdkAnalytics.event(context, "detection_state_changed", Bundle().apply { putString("result", result) })
+            }
+        }
+        return notifications && selected != null
+    }
+
+    internal fun binding(component: ComponentName, state: Binding) = health.binding(component.className, state)
+
+    @JvmStatic fun refresh(context: Context, callback: ComponentName? = null) = with(context) {
+        if (!report(this, callback = callback)) {
             getSystemService(NotificationManager::class.java).cancel(78)
             return@with
         }
@@ -48,9 +65,18 @@ object DetectionStatus : Application.ActivityLifecycleCallbacks {
             .setSilent(true).setSound(null).setVibrate(null).setOngoing(true).build())
     }
 
-    @JvmStatic fun stop(context: Context) {
+    // The installed notification action is the only production caller of the one-argument entry point.
+    @JvmStatic fun stop(context: Context) = stop(context, StopReason.NOTIFICATION_ACTION)
+
+    internal fun stop(context: Context, reason: StopReason?) {
+        val settings = context.getSharedPreferences("Settings", 0)
+        val enabled = settings.getBoolean("Mapp", false)
         CallRecovery.stop(context)
-        context.getSharedPreferences("Settings", 0).edit().putBoolean("Mapp", false).apply()
+        settings.edit().putBoolean("Mapp", false).apply()
+        health.stopped(reason)
+        if (enabled && reason != null) {
+            SdkAnalytics.event(context, "detection_stopped", Bundle().apply { putString("reason", reason.name.lowercase()) })
+        }
         context.stopService(Intent(context, SMSMonitorService::class.java))
         context.getSystemService(NotificationManager::class.java).cancel(78)
     }

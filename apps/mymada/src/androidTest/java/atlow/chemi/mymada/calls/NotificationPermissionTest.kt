@@ -29,9 +29,15 @@ import java.util.concurrent.TimeUnit
 class NotificationPermissionTest {
     private val original = SdkAnalytics.eventSink
     private val setupEvents = mutableListOf<Triple<String, String?, String?>>()
+    private val stops = mutableListOf<String>()
 
     @org.junit.Before fun recordSetup() {
         SdkAnalytics.eventSink = { _, name, params ->
+            if (name == "detection_stopped") {
+                assertEquals(setOf("reason"), params.keySet())
+                stops += requireNotNull(params.getString("reason"))
+                error("Analytics unavailable")
+            }
             if (name.startsWith("detection_setup_")) {
                 assertEquals("About", params.getString("setup_source"))
                 setupEvents += Triple(name, params.getString("result"), params.getString("blocker"))
@@ -110,6 +116,8 @@ class NotificationPermissionTest {
             assertNull(ListenerAccess.selected(context))
             assertFalse(preferences.getBoolean("Mapp", true))
             assertTrue(notifications.activeNotifications.none { it.id == 78 })
+            scenario.onActivity { ListenerAccess.stopIfRevoked(it) }
+            assertEquals(listOf("listener_revoked"), stops)
         }
     }
 
@@ -152,6 +160,7 @@ class NotificationPermissionTest {
             click(text(R.string.dialog_no))
             instrumentation.waitForIdleSync()
             assertFalse(preferences.getBoolean("Mapp", false))
+            assertTrue(stops.isEmpty())
             assertEquals(listOf(Triple("detection_setup_started", null, null),
                 Triple("detection_setup_finished", "cancelled", "notifications"),
                 Triple("detection_setup_started", null, null),
