@@ -55,7 +55,8 @@ for order in 'home detection metro' 'detection home metro' 'metro detection home
   adb push "$out/Settings.xml" "/data/user/0/$package/shared_prefs/Settings.xml"
   label=$(adb shell ls -Zd "/data/user/0/$package" | awk '{print $1}')
   [[ $label == u:object_r:app_data_file:s0* ]]
-  adb shell "chown -R $uid:$uid /data/user/0/$package/shared_prefs; chcon -R $label /data/user/0/$package/shared_prefs"
+  adb shell "chown -R $uid:$uid /data/user/0/$package/shared_prefs && chcon -R $label /data/user/0/$package/shared_prefs"
+  [[ $(adb shell ls -Zd "/data/user/0/$package/shared_prefs/Settings.xml" | awk '{print $1}') == "$label" ]]
   adb shell dumpsys notification --noredact > "$out/$first-before.txt"
   # Each order follows a real uninstall/install, never channel delete/recreate.
   if grep -q "mId='runInBg'" "$out/$first-before.txt"; then
