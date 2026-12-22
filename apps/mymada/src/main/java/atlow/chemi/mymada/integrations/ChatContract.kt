@@ -14,18 +14,17 @@ object ChatContract {
         return null
     }
 
+    fun displayName(value: String): String? = value.trim().takeIf { name -> name.any { !it.isDigit() } }
+
     fun text(value: String, multiline: Boolean = false): String {
-        val trimmed = value.trim()
-        require(trimmed.length in 1..if (multiline) 4000 else 200)
-        require(value.none { (it.code < 32 || it.code == 127) && !(multiline && it in "\t\r\n") })
-        return trimmed
+        require(validInputText(value, if (multiline) 4000 else 200, multiline = multiline))
+        return value.trim()
     }
     data class Message(val key: String, val sender: String, val text: String, val time: Long?,
                        val pending: Boolean = false, val localOrder: Long = 0, val failed: Boolean = false,
                        val confirmed: Boolean = false)
     fun identity(value: String?): String? = value?.takeIf {
-        it.isNotBlank() && it != "empty" && it.toByteArray(Charsets.UTF_8).size <= 768 &&
-            it.none { c -> c in ".#$[]/" || c.code < 32 || c.code == 127 }
+        validLegacyKey(it) && it != "empty" && it.toByteArray(Charsets.UTF_8).size <= 768
     }
     fun message(key: String, value: Any?): Message? {
         val map = value as? Map<*, *> ?: return null

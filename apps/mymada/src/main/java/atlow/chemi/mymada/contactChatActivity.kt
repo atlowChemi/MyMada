@@ -6,6 +6,7 @@ import android.view.View
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.ViewModelProvider
 import atlow.chemi.mymada.fragments.fragmentContent
+import atlow.chemi.mymada.integrations.ChatContract
 import atlow.chemi.mymada.integrations.ChatModel
 import atlow.chemi.mymada.settings.DetectionMenuActivity
 import atlow.chemi.mymada.settings.DetectionStateEffect
@@ -92,9 +93,9 @@ class contactChatActivity : DetectionMenuActivity() {
                             if (model.name.isBlank()) (requireActivity() as contactChatActivity).askForName(false)
                             dismiss()
                         } else {
-                            val name = draft.trim()
-                            invalid = name.isEmpty() || name.all(Char::isDigit)
-                            if (!invalid && state.ready && !state.busy) { submitted = name; model.changeName(name) }
+                            val name = ChatContract.displayName(draft)
+                            invalid = name == null
+                            if (name != null && state.ready && !state.busy) { submitted = name; model.changeName(name) }
                         }
                     }
                 }
