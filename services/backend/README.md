@@ -206,7 +206,8 @@ and retirement immediately bypass older keys. The 91-day TTL only controls clean
 Suggestion changes also advance this sequence.
 KV misses or failures fall back to D1. Use a separate namespace per environment.
 
-`POST /api/dictionary/directory` requires `dictionary:view`. Send `{filter, search?, after?}`
+`QUERY /api/dictionary/directory` requires `dictionary:view`. Clients that cannot
+send `QUERY` can use `POST` with the same body. Send `{filter, search?, after?}`
 in the body to keep queries and term names out of URLs. `all` lists published terms
 and pending creations; `creations`, `edits` and `retired` narrow the directory.
 Each term appears once, with a pending edit badge even for competing proposals.

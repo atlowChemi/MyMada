@@ -25,9 +25,14 @@ export async function testDictionary(
   token: (uid: string) => Promise<string>,
 ) {
   const DB = await mf.getD1Database('DB');
-  const api = async (uid: string | null, path: string, input?: unknown) =>
+  const api = async (
+    uid: string | null,
+    path: string,
+    input?: unknown,
+    method = input ? 'POST' : 'GET',
+  ) =>
     mf.dispatchFetch(`https://backend/api/dictionary${path}`, {
-      method: input ? 'POST' : 'GET',
+      method,
       headers: {
         ...(uid ? { authorization: `Bearer ${await token(uid)}` } : {}),
         'content-type': 'application/json',
@@ -527,11 +532,11 @@ export async function testDictionary(
       const edit = await save('dict-owner', { term_id: target });
       const other = await save('dict-other', { term_id: target });
       const directory = async (filter: string, search = '') => {
-        const response = await api('dict-reviewer', '/directory', { filter, search });
+        const response = await api('dict-reviewer', '/directory', { filter, search }, 'QUERY');
         assert.equal(response.status, 200, await response.clone().text());
         return ((await response.json()) as { entries: { id: string; state: string }[] }).entries;
       };
-      assert.equal((await api('dict-owner', '/directory', { filter: 'all' })).status, 403);
+      assert.equal((await api('dict-owner', '/directory', { filter: 'all' }, 'QUERY')).status, 403);
       assert.equal((await api('dict-reviewer', '/directory', { filter: 'invalid' })).status, 400);
       for (const filter of ['all', 'edits']) {
         const matches = (await directory(filter, 'FULL TEXT')).filter((row) => row.id === target);
@@ -609,7 +614,7 @@ export async function testDictionary(
       ),
     );
     const page = async (filter: string, search: string, after?: unknown) => {
-      const response = await api('dict-reviewer', '/directory', { filter, search, after });
+      const response = await api('dict-reviewer', '/directory', { filter, search, after }, 'QUERY');
       assert.equal(response.status, 200, await response.clone().text());
       return (await response.json()) as {
         entries: { id: string; state: string; preview: string }[];
@@ -617,6 +622,11 @@ export async function testDictionary(
       };
     };
     const first = await page('all', 'literal%_');
+    const fallback = await api('dict-reviewer', '/directory', {
+      filter: 'all',
+      search: 'literal%_',
+    });
+    assert.deepEqual(await fallback.json(), first);
     assert.equal(first.entries.length, 50);
     assert.ok(first.entries.every((row) => row.state === 'creation' && row.preview.length === 200));
     const last = await page('all', 'literal%_', first.next);

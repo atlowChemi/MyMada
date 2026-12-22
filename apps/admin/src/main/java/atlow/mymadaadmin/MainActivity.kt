@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
                     }, navigation = session.navigation, currentUid = session.uid,
                         dictionary = if ("dictionary:view" in session.grants) ({
                             val api = AdminApi(requireNotNull(session.account()))
-                            AdminDictionary { api.call("POST", "/api/dictionary/directory", it) }
+                            AdminDictionary { api.call("QUERY", "/api/dictionary/directory", it) }
                         }) else null,
                         vitals = if ("vitals:write" in session.grants) ({
                             AdminVitals(AdminApi(requireNotNull(session.account()))::call)

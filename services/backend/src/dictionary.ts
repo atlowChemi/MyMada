@@ -233,7 +233,7 @@ privateRoutes.use('*', async (c, next) => {
 privateRoutes.post('/commands', async (c) =>
   c.json(await applyDictionaryCommand(c.env.DB, c.get('uid'), await c.req.json())),
 );
-privateRoutes.post('/directory', async (c) => {
+privateRoutes.on(['QUERY', 'POST'], '/directory', async (c) => {
   const uid = c.get('uid');
   await requireGrant(c.env.DB, uid, 'dictionary:view');
   const input = object(await c.req.json(), ['filter', 'search', 'after']);
