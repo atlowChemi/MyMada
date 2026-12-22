@@ -45,6 +45,7 @@ import org.junit.Test
 
 /** Offline disposable emulator: invokes the actual listener callback and Application receiver. */
 class CallRouteTest {
+    @get:org.junit.Rule val alerts = CallAlertAnalyticsFixture()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val settings = context.getSharedPreferences("Settings", 0)
@@ -612,7 +613,8 @@ class CallRouteTest {
             .putBoolean("NappT1", true).putString("NuRiT1", "file:///missing-call-fixture.ogg")
             .putBoolean("loop", true).putBoolean("volumeApp", true).putInt("volumeAppNum", changed).commit()
         try {
-            ActivityScenario.launch<smsRes>(CallEvent(1, "בדיקת שמע", null).popupIntent(context, 0, true)).use { scenario ->
+            ActivityScenario.launch<smsRes>(CallEvent(1, "בדיקת שמע", null).popupIntent(context, 0, true)
+                .putExtra(CallAlertAnalytics.PATH, "live")).use { scenario ->
                 fun assertFallback() = scenario.onActivity {
                     assertEquals(changed, audio.getStreamVolume(AudioManager.STREAM_ALARM))
                     val owner = smsRes::class.java.getDeclaredField("playback")
@@ -625,9 +627,97 @@ class CallRouteTest {
                 assertFallback()
                 scenario.recreate()
                 assertFallback()
+                alerts.expect("playback alert_surface=popup delivery_path=live result=fallback",
+                    "presentation alert_surface=popup delivery_path=live result=shown")
             }
             assertEquals(original, audio.getStreamVolume(AudioManager.STREAM_ALARM))
         } finally { audio.setStreamVolume(AudioManager.STREAM_ALARM, original, 0) }
+    }
+
+    private fun overlayAccess(mode: String) = ParcelFileDescriptor.AutoCloseInputStream(
+        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW $mode"))
+        .use { it.readBytes() }
+
+    @Test fun receiverReportsOneDecisionPerDeliveryAndNoneForTestCalls() {
+        // Without overlay access only receiver decisions are reported here; OverlayLifecycleTest covers the window.
+        overlayAccess("deny")
+        assertFalse(android.provider.Settings.canDrawOverlays(context))
+        val requested = "decision delivery_path=live notification_result=requested result=requested window_result=overlay_blocked"
+        instrumentation.runOnMainSync { repeat(2) { post("הודעת צוות בדיקה", null) } }
+        notifications(2)
+        alerts.expect(requested, requested)
+        settings.edit().putBoolean("callT3", false).commit()
+        instrumentation.runOnMainSync { post("הודעת צוות בדיקה", null) }
+        alerts.expect("decision delivery_path=live result=suppressed")
+        settings.edit().putBoolean("not", false).commit()
+        fun receive(context: Context, recovered: Boolean? = false) = instrumentation.runOnMainSync {
+            GrobootRec().onReceive(context, Intent("MADA_APP").putExtra("callT", 1).putExtra("text", "בדיקה")
+                .apply { if (recovered != null) putExtra(CallRecovery.RECOVERED, recovered) })
+        }
+        receive(context)
+        alerts.expect("decision delivery_path=live notification_result=disabled result=no_surface window_result=none")
+        receive(context, recovered = true) // No persisted recovery epoch for this event.
+        alerts.expect("decision delivery_path=recovered result=recovery_rejected")
+        settings.edit().putBoolean("win", true).commit()
+        val quiet = object : ContextWrapper(context) { override fun startActivity(intent: Intent) {} }
+        receive(quiet, recovered = null)
+        alerts.expect()
+        receive(quiet)
+        alerts.expect("decision delivery_path=live notification_result=disabled result=requested window_result=popup_requested")
+        val broken = object : ContextWrapper(context) {
+            override fun startActivity(intent: Intent) = throw android.content.ActivityNotFoundException()
+        }
+        instrumentation.runOnMainSync {
+            assertThrows(android.content.ActivityNotFoundException::class.java) {
+                GrobootRec().onReceive(broken, Intent("MADA_APP").putExtra("text", "בדיקה").putExtra(CallRecovery.RECOVERED, false))
+            }
+        }
+        alerts.expect("decision delivery_path=live notification_result=disabled result=unavailable window_result=popup_failed")
+        if (Build.VERSION.SDK_INT >= 33) {
+            settings.edit().putBoolean("not", true).commit()
+            receive(object : ContextWrapper(context) {
+                override fun startActivity(intent: Intent) {}
+                override fun checkPermission(permission: String, pid: Int, uid: Int) =
+                    if (permission == Manifest.permission.POST_NOTIFICATIONS) android.content.pm.PackageManager.PERMISSION_DENIED
+                    else super.checkPermission(permission, pid, uid)
+            })
+            alerts.expect("decision delivery_path=live notification_result=permission_blocked result=requested window_result=popup_requested")
+        }
+        overlayAccess("default")
+    }
+
+    @Test fun popupReportsEachAlertOnceAcrossRotationReplacementAndTimeout() {
+        settings.edit().putBoolean("win", true).putBoolean("NsouT1", false).putBoolean("NvibT1", false).commit()
+        fun popup(text: String) = CallEvent(1, text, null).popupIntent(context, -1, false)
+            .putExtra(CallAlertAnalytics.PATH, "live")
+        val opened = arrayOf("playback alert_surface=popup delivery_path=live result=off",
+            "presentation alert_surface=popup delivery_path=live result=shown")
+        ActivityScenario.launch<smsRes>(popup("ראשונה")).use { scenario ->
+            alerts.expect(*opened)
+            scenario.recreate()
+            instrumentation.waitForIdleSync()
+            alerts.expect()
+            scenario.onActivity { it.startActivity(popup("שנייה")) }
+            alerts.expect(*opened)
+            scenario.recreate()
+            scenario.onActivity { it.findViewById<Button>(R.id.button).performClick() }
+            alerts.expect("action action=close alert_surface=popup delivery_path=live")
+        }
+        settings.edit().putBoolean("killS", true).putString("timeK", "1").commit()
+        ActivityScenario.launch<smsRes>(popup("שלישית")).use {
+            alerts.expect(*opened, "action action=timeout alert_surface=popup delivery_path=live")
+        }
+        settings.edit().putBoolean("killS", false).commit()
+        // Untagged Home test calls and unknown values on the exported alias stay out.
+        for (path in listOf(null, "other")) ActivityScenario.launch<smsRes>(popup("בדיקה")
+            .putExtra(CallAlertAnalytics.PATH, path)).use { instrumentation.waitForIdleSync() }
+        alerts.expect()
+        // A shade tap is a notification response, never a popup presentation.
+        ActivityScenario.launch<smsRes>(popup("רביעית").putExtra("openSource", true)).use { scenario ->
+            scenario.recreate()
+            alerts.expect("action action=source_unavailable alert_surface=notification delivery_path=live")
+        }
+        alerts.expect()
     }
 
     @Test fun homeTestCallDialogUsesRealReceiverAndPerTypeFilters() {
@@ -650,5 +740,6 @@ class CallRouteTest {
             choose(AlertDialog.BUTTON_NEGATIVE)
             assertTrue(notifications(2).any { it.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString() == context.getString(R.string.CONANTest) })
         }
+        alerts.expect()
     }
 }
