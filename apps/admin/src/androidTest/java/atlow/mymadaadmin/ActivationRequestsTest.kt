@@ -21,7 +21,7 @@ internal class RequestsFixture : ActivationRequestsBackend {
     val decisions = mutableListOf<Pair<String, String>>()
     var changed: ((Long?, Boolean) -> Unit)? = null
     var canApprove = true
-    var details: (String) -> ActivationRequest = { row(it) }
+    var details: (String) -> Task<ActivationRequest> = { Tasks.forResult(row(it)) }
     var fetch: (RequestFilter, String?) -> Task<RequestPage> = { filter, after ->
         val start = after?.toInt() ?: 0
         Tasks.forResult(RequestPage((start until minOf(start + 50, 105)).map {
@@ -34,7 +34,7 @@ internal class RequestsFixture : ActivationRequestsBackend {
         calls += filter to after
         return fetch(filter, after)
     }
-    override fun detail(id: String) = Tasks.forResult(details(id))
+    override fun detail(id: String) = details(id)
     override fun review(id: String, decision: String, reason: String): Task<ActivationRequest> {
         decisions += decision to reason
         return Tasks.forResult(row(id, decision).copy(canApprove = false))
@@ -104,6 +104,30 @@ class ActivationRequestsTest {
         compose.onNodeWithTag("reject").assertDoesNotExist()
     }
 
+    @Test fun offlineSignalKeepsDetailAndNewRevisionPreservesOnlyTheSelectedDraft() {
+        compose.onNodeWithTag("AdminCodes").performClick()
+        compose.onNodeWithTag("request-0").performClick()
+        compose.onNodeWithTag("review-reason").performScrollTo().performTextInput("Checked")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        val reload = TaskCompletionSource<ActivationRequest>()
+        compose.runOnIdle {
+            backend.details = { reload.task }
+            backend.changed!!(null, false)
+            assertEquals(1, backend.calls.size)
+        }
+        compose.onNodeWithTag("review-reason").assertTextContains("Checked")
+        compose.runOnIdle { backend.changed!!(2, true) }
+        compose.onNodeWithTag("approve").assertDoesNotExist()
+        compose.runOnIdle {
+            reload.setResult(backend.row("0"))
+            backend.details = { Tasks.forResult(backend.row(it)) }
+        }
+        compose.onNodeWithTag("review-reason").assertTextContains("Checked")
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("request-1").performClick()
+        compose.onNodeWithTag("review-reason").assert(hasText("Checked").not())
+    }
+
     @Test fun toolbarAndSystemBackRestoreFilteredScrollBeforeHome() {
         compose.onNodeWithTag("AdminCodes").performClick()
         compose.onNodeWithTag("filter-rejected").performScrollTo().performClick()
@@ -148,7 +172,7 @@ class ActivationRequestsTest {
     }
 
     @Test fun detailsLabelFieldsAndDatesAndShowReviewerNameOrLocalizedFallback() {
-        backend.details = { backend.row(it, "approved").copy(reviewedAt = 1700000001000, reviewerName = "Reviewer Name") }
+        backend.details = { Tasks.forResult(backend.row(it, "approved").copy(reviewedAt = 1700000001000, reviewerName = "Reviewer Name")) }
         compose.onNodeWithTag("AdminCodes").performClick()
         compose.onNodeWithTag("request-0").performClick()
         compose.onNodeWithTag("request-status").assertIsDisplayed()
@@ -166,7 +190,7 @@ class ActivationRequestsTest {
             .assertTextEquals("${compose.activity.getString(R.string.requests_reviewer)} Reviewer Name")
         compose.onNodeWithTag("back").performClick()
         compose.runOnIdle {
-            backend.details = { backend.row(it, "rejected").copy(reviewedAt = 1700000001000) }
+            backend.details = { Tasks.forResult(backend.row(it, "rejected").copy(reviewedAt = 1700000001000)) }
         }
         compose.onNodeWithTag("request-0").performClick()
         compose.onNodeWithTag("request-field-${R.string.requests_reviewer}").performScrollTo()
