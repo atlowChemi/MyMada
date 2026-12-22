@@ -10,6 +10,7 @@ import { chatPartition } from './chat-sync.ts';
 import { dictionaryPartition } from './dictionary-sync.ts';
 import { schema } from './schema.ts';
 import { schemaReady } from './sync-maintenance.ts';
+import { publisherClientIds } from './sync-publishers.ts';
 
 // Only scheduled probes use this storage. Writes stay on each coordinator's FIFO.
 const probes = new WeakMap<D1Database, D1ServerStorage>();
@@ -42,10 +43,10 @@ export async function scheduledSync(db: D1Database, scheduledTime: number) {
   const [requestCommit, chatCommit, access, chat, dictionary] = await Promise.all([
     storage.getPushResult(
       adminRequestPartition,
-      'admin-request-revision',
+      publisherClientIds.adminRequest,
       String(requests!.revision),
     ),
-    storage.getPushResult(adminChatPartition, 'admin-chat-revision', String(chats.revision)),
+    storage.getPushResult(adminChatPartition, publisherClientIds.adminChat, String(chats.revision)),
     reactions(accessPartition),
     reactions(chatPartition),
     reactions(dictionaryPartition),

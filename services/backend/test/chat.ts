@@ -236,6 +236,10 @@ export async function testChat(
       .filter((frame) => frame.type === 'PUSH_RESULT');
     assert.deepEqual(results.map((frame) => frame.status).sort(), ['applied', 'rejected']);
     await drain();
+    assert.equal(
+      (await storage.getClientRecord(chatPartition, 'chat-publisher'))?.actorId,
+      'chat-publisher',
+    );
     for (const clientRows of await Promise.all([
       pull(uid, { owner_id: uid }),
       pull(uid, { owner_id: uid }),

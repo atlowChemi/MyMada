@@ -17,6 +17,7 @@ import { HTTPException } from 'hono/http-exception';
 import { applyDictionaryCommand, dictionaryCommand, type DictionaryCommand } from './dictionary.ts';
 import { newCommandRow } from './sync-command.ts';
 import { schemaReady } from './sync-maintenance.ts';
+import { publisherClientIds } from './sync-publishers.ts';
 import { publishReview } from './review-notifications.ts';
 import type { NotificationBindings } from './notifications.ts';
 
@@ -113,7 +114,7 @@ const publish = registerRemoteCommand(
   {
     authorize: ({ actorId, partition, clientId }) =>
       actorId === 'dictionary-publisher' &&
-      clientId === 'dictionary-publisher' &&
+      clientId === publisherClientIds.dictionary &&
       partition === dictionaryPartition,
     run: async (_context, { table, rowId, row }) =>
       row ? [{ table, op: 'upsert', values: row }] : [{ table, op: 'delete', rowId }],
@@ -151,7 +152,7 @@ export async function drainDictionarySync(env: NotificationBindings, config: Syn
           {
             partition: dictionaryPartition,
             actorId: 'dictionary-publisher',
-            clientId: 'dictionary-publisher',
+            clientId: publisherClientIds.dictionary,
             commitId: idempotencyKey,
           },
           [
@@ -176,7 +177,7 @@ export async function drainDictionarySync(env: NotificationBindings, config: Syn
       : await projectSuggestion.run(env.DB, { id: event.row_id });
     const result = await publish.run(
       { ...internal, partition: dictionaryPartition, actorId: 'dictionary-publisher' },
-      'dictionary-publisher',
+      publisherClientIds.dictionary,
       `projection:${event.seq}`,
       { table, rowId: event.row_id, row },
     );

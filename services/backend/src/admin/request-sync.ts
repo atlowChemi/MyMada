@@ -1,5 +1,6 @@
 import { revision as getRevision } from '@mymada/db/admin-codes';
 import { seedMutations, type ServerSchema, type SyncServerConfig } from '@syncular/server';
+import { publisherClientIds } from '../sync-publishers.ts';
 
 export const adminRequestPartition = 'admin-requests-v1';
 export const adminRequestTable: ServerSchema['tables'][number] = {
@@ -26,7 +27,7 @@ export async function publishAdminRequestRevision(db: D1Database, config: SyncSe
     {
       partition: adminRequestPartition,
       actorId: 'access-publisher',
-      clientId: 'admin-request-revision',
+      clientId: publisherClientIds.adminRequest,
       commitId: String(revision),
     },
     [
