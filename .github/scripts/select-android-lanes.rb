@@ -651,6 +651,14 @@ def self_test(lanes)
   end
   check.call(oxygen.all? { |lane| lane['api'] == 37 }, 'Oxygen must not boot a legacy device without a version-dependent contract')
   calls, = select_lanes(lanes, [main + 'recieversAndServices/GrobootRec.kt'])
+  %w[PermissionGuide NotificationPermission].each do |source|
+    permission, = select_lanes(lanes, [main + "permissions/#{source}.kt"])
+    check.call(permission.select { |lane| lane['case'] == 'monitor-lifecycle' }.map { |lane| lane['api'] }.sort == [24, 37],
+      "#{source} must cover legacy and current settings intents")
+    %w[notification-settings metronome-permission-grant metronome-permission-deny].each do |name|
+      check.call(permission.any? { |lane| lane['case'] == name }, "#{source} lost #{name}")
+    end
+  end
   %w[notification-grant notification-deny notification-dismiss notification-settings listener-native listener-rn listener-both overlay-allowed overlay-denied external-audio].each do |name|
     check.call(calls.any? { |lane| lane['case'] == name }, "Call variant lost: #{name}")
   end
