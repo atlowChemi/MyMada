@@ -5,6 +5,7 @@ import androidx.fragment.app.FragmentActivity
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.calls.DetectionStatus
 import atlow.chemi.mymada.calls.ListenerAccess
+import atlow.chemi.mymada.calls.StopReason
 import atlow.chemi.mymada.integrations.SdkAnalytics
 import atlow.chemi.mymada.integrations.SetupResult
 import atlow.chemi.mymada.permissions.PermissionStep
@@ -21,7 +22,7 @@ object DetectionControls {
         val preferences = activity.getSharedPreferences("Settings", 0)
         val enabling = !(preferences.getBoolean("Mapp", false) && NotificationPermission.granted(activity) &&
             ListenerAccess.selected(activity) != null)
-        DetectionStatus.stop(activity)
+        DetectionStatus.stop(activity, reason = if (enabling) null else StopReason.USER)
         render(item, false)
         if (enabling) {
             if (PermissionGuide.hasMissing(activity, enable = true)) PermissionGuide.show(activity, enable = true)

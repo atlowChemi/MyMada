@@ -31,8 +31,9 @@ object ListenerAccess {
         selected(context)?.let(NotificationListenerService::requestRebind)
     }
 
-    fun stopIfRevoked(context: Context) {
-        if (selected(context) != null) return
-        DetectionStatus.stop(context)
+    fun stopIfRevoked(context: Context, callback: ComponentName? = null) {
+        val selected = selected(context)
+        if (selected == null) DetectionStatus.stop(context, StopReason.LISTENER_REVOKED)
+        else DetectionStatus.report(context, selected, callback)
     }
 }

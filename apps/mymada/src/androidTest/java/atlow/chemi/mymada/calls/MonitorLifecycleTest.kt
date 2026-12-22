@@ -13,6 +13,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.InfoActivityKt
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.helpers.LocalHelper
+import atlow.chemi.mymada.integrations.SdkAnalytics
+import atlow.chemi.mymada.settings.DetectionControls
 import atlow.chemi.mymada.recieversAndServices.ActionReceiver
 import atlow.chemi.mymada.recieversAndServices.BootCompleteReceiver
 import atlow.chemi.mymada.recieversAndServices.SMSMonitorService
@@ -51,9 +53,36 @@ class MonitorLifecycleTest {
         allowNotifications()
         val manager = context.getSystemService(NotificationManager::class.java)
         ActivityScenario.launch(InfoActivityKt::class.java).use { scenario ->
+            val original = SdkAnalytics.eventSink
+            val states = mutableListOf<String>()
+            val stops = mutableListOf<String>()
             try {
-                preferences.edit().putBoolean("Mapp", true).commit()
-                scenario.onActivity { DetectionStatus.refresh(it); DetectionStatus.refresh(it) }
+                SdkAnalytics.eventSink = { _, name, params ->
+                    when (name) {
+                        "detection_state_changed" -> {
+                            assertEquals(setOf("result"), params.keySet())
+                            states += requireNotNull(params.getString("result"))
+                            error("Analytics unavailable")
+                        }
+                        "detection_stopped" -> {
+                            assertEquals(setOf("reason"), params.keySet())
+                            stops += requireNotNull(params.getString("reason"))
+                            error("Analytics unavailable")
+                        }
+                    }
+                }
+                scenario.onActivity {
+                    DetectionStatus.stop(it, reason = null)
+                    states.clear()
+                    preferences.edit().putBoolean("Mapp", true).apply()
+                    val selected = requireNotNull(ListenerAccess.selected(it))
+                    DetectionStatus.report(it, selected, callback = ListenerAccess.components(it).first { it != selected })
+                    assertTrue(states.isEmpty())
+                    DetectionStatus.refresh(it)
+                    DetectionStatus.refresh(it)
+                    assertTrue(states.single() in setOf("configured", "connected", "disconnected"))
+                    assertTrue(stops.isEmpty())
+                }
                 await { manager.activeNotifications.count { it.id == 78 } == 1 }
                 val notification = manager.activeNotifications.single { it.id == 78 }.notification
                 assertNull("Detection status must not request sound", notification.sound)
@@ -88,7 +117,14 @@ class MonitorLifecycleTest {
                 await { !preferences.getBoolean("Mapp", true) && manager.activeNotifications.none { it.id == 78 } }
                 scenario.onActivity { DetectionStatus.refresh(it) }
                 assertTrue(manager.activeNotifications.none { it.id == 78 })
+                scenario.onActivity {
+                    ActionReceiver().onReceive(it, Intent().putExtra("action", "runInBG"))
+                    preferences.edit().putBoolean("Mapp", true).apply()
+                    DetectionControls.toggle(it, android.widget.PopupMenu(it, android.view.View(it)).menu.add("test"))
+                    assertEquals(listOf("notification_action", "notification_action", "user"), stops)
+                }
             } finally {
+                SdkAnalytics.eventSink = original
                 preferences.edit().putBoolean("Mapp", false).commit()
                 DetectionStatus.stop(context)
             }

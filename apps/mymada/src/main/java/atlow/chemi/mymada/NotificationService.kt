@@ -5,10 +5,12 @@ import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
+import atlow.chemi.mymada.calls.Binding
 import atlow.chemi.mymada.calls.CallParser
 import atlow.chemi.mymada.calls.ListenerAccess
 import atlow.chemi.mymada.calls.DetectionStatus
@@ -19,6 +21,14 @@ import atlow.chemi.mymada.integrations.SdkAnalytics
 
 /** Keep the installed native listener identity. */
 open class NotificationService : NotificationListenerService() {
+    internal companion object {
+        // Ordinary source notifications also miss the parser. Sample each path once per process.
+        private val unrecognizedPaths = mutableSetOf<String>()
+
+        @androidx.annotation.VisibleForTesting
+        fun resetMisses() = unrecognizedPaths.clear()
+    }
+
     // Active source identities only; never borrow content or suppress valid repeat deliveries.
     private val validSources = linkedSetOf<String>()
     protected open val listenerClass: Class<out NotificationService> get() = NotificationService::class.java
@@ -69,10 +79,16 @@ open class NotificationService : NotificationListenerService() {
             if (BuildConfig.DEBUG) CallDiagnostics.record(trace, "guard", "decision=retain_valid_source")
             return
         }
-        val call = CallParser.parse(getSharedPreferences("Settings", 0).getBoolean("Mapp", false),
-            posted.packageName, title, body)
-        if (BuildConfig.DEBUG) CallDiagnostics.record(trace, "parse", "enabled=${getSharedPreferences("Settings", 0).getBoolean("Mapp", false)} accepted=${call != null} type=${call?.type ?: -1} fallback=${call != null && body == null}")
-        if (call == null) return
+        val enabled = getSharedPreferences("Settings", 0).getBoolean("Mapp", false)
+        val call = CallParser.parse(enabled, posted.packageName, title, body)
+        if (BuildConfig.DEBUG) CallDiagnostics.record(trace, "parse", "enabled=$enabled accepted=${call != null} type=${call?.type ?: -1} fallback=${call != null && body == null}")
+        if (call == null) {
+            val path = if (recovered) "recovered" else "live"
+            if (enabled && CallParser.isSourcePackage(posted.packageName) && unrecognizedPaths.add(path)) {
+                SdkAnalytics.event(this, "detection_unrecognized", Bundle().apply { putString("delivery_path", path) })
+            }
+            return
+        }
         val event = Intent("MADA_APP")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra("pack", posted.packageName)
@@ -110,11 +126,15 @@ open class NotificationService : NotificationListenerService() {
     override fun onListenerConnected() {
         if (BuildConfig.DEBUG) CallDiagnostics.record(CallDiagnostics.next(), "connected", "validKeysCleared=${validSources.size}")
         validSources.clear()
-        DetectionStatus.refresh(this)
-        if (ListenerAccess.selected(this) != ComponentName(this, listenerClass)) return
+        val component = ComponentName(this, listenerClass)
+        DetectionStatus.binding(component, Binding.CONNECTED)
+        DetectionStatus.refresh(this, callback = component)
+        if (ListenerAccess.selected(this) != component) return
         try {
             if (CallRecovery.connected(this)) activeNotifications.sortedBy { it.postTime }.forEach { deliver(it, true) }
         } catch (error: Exception) {
+            DetectionStatus.binding(component, Binding.RECONCILIATION_FAILED)
+            DetectionStatus.report(this, callback = component)
             Log.e("NotificationService", "Cannot reconcile active notifications", error)
         }
     }
@@ -122,15 +142,20 @@ open class NotificationService : NotificationListenerService() {
     override fun onListenerDisconnected() {
         if (BuildConfig.DEBUG) CallDiagnostics.record(CallDiagnostics.next(), "disconnected", "validKeysCleared=${validSources.size}")
         validSources.clear()
-        CallRecovery.disconnected(ComponentName(this, listenerClass))
-        ListenerAccess.stopIfRevoked(this)
+        disconnected()
         ListenerAccess.rebind(this)
+    }
+
+    private fun disconnected() {
+        val component = ComponentName(this, listenerClass)
+        CallRecovery.disconnected(component)
+        DetectionStatus.binding(component, Binding.DISCONNECTED)
+        ListenerAccess.stopIfRevoked(this, callback = component)
     }
 
     override fun onDestroy() {
         if (BuildConfig.DEBUG) CallDiagnostics.record(CallDiagnostics.next(), "listener_destroy", "validKeysLost=${validSources.size}")
-        CallRecovery.disconnected(ComponentName(this, listenerClass))
-        ListenerAccess.stopIfRevoked(this)
+        disconnected()
         super.onDestroy()
     }
 

@@ -93,6 +93,7 @@ SOURCE_HOSTS = {
   'privacy/PrivacyDetectionActivity.kt' => %w[PrivacyActivity],
   # Include the native-menu observers and shared actions introduced by #224/#225.
   'settings/DetectionStateEffect.kt' => HOST_LANES.keys - %w[codeC lockPage],
+  'settings/DetectionControls.kt' => HOST_LANES.keys - %w[codeC lockPage],
   'ui/ScreenToolbar.kt' => %w[HomePage InfoActivityKt PrivacyActivity UtillitiesAndTools SettingsPage MokedPage]
 }.freeze
 HELPER_TESTS = {
@@ -603,6 +604,10 @@ def self_test(lanes)
       "New shared Home UI consumer needs a lane mapping: #{file}")
   end
   menu_lanes, = select_lanes(lanes, [main + 'settings/DetectionMenuActivity.kt'])
+  controls, = select_lanes(lanes, [main + 'settings/DetectionControls.kt'])
+  direct, = select_lanes(lanes, [main + 'MokedPage.kt', main + 'SettingsPage.kt', main + 'UtillitiesAndTools.kt'])
+  check.call(controls.size < lanes.size && ((menu_lanes + direct) - controls).empty?,
+    'Detection controls must cover shared menu and direct toggle hosts')
   %w[HomePage InfoActivityKt PrivacyActivity contactChatActivity codeRequest].each do |host|
     HOST_LANES.fetch(host).each do |name|
       check.call(menu_lanes.select { |lane| lane['case'] == name } == lanes.select { |lane| lane['case'] == name },
