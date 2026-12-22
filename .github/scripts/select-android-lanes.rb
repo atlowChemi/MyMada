@@ -102,6 +102,10 @@ def domain(path)
     packages/ui-android/src/main/res/drawable/ic_search_close.xml
   ].include?(path)
   return 'home-ui' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
+  return 'shared-code-picker' if %w[
+    packages/ui-android/src/main/java/dev/mymada/ui/CodePicker.kt
+    packages/ui-android/src/main/java/dev/mymada/ui/MedicalCatalog.kt
+  ].include?(path)
   return 'sync' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/ChatMessage.kt'
   return 'ui-tests' if path.start_with?('packages/ui-android/src/androidTest/')
   return 'backend' if path.start_with?('services/backend/', 'services/notifications/', 'packages/db/', 'packages/common/', 'packages/notification-types/') ||
@@ -185,6 +189,10 @@ def select_lanes(lanes, paths, full_reason: nil, changes: {})
       selected.concat(lanes.select { |lane| cases.include?(lane.fetch('case')) })
       consumers.concat(%w[DictionaryAdmin AdminChatsScreen]) unless domain(path) == 'licenses'
       consumers.concat(%w[AboutScreen AdminHome]) unless domain(path) == 'shared-search'
+    elsif domain(path) == 'shared-code-picker'
+      cases = HOST_LANES.fetch('MokedPage') + ['admin-home']
+      selected.concat(lanes.select { |lane| cases.include?(lane.fetch('case')) })
+      consumers.concat(%w[MedicalPickerDialog FakeCallScreen])
     elsif domain(path) == 'back-icon'
       # Compose Moked/ToolsWindow plus its native menus; admin owns its own Back callback.
       cases = %w[MokedPage UtillitiesAndTools SettingsPage].flat_map { |host| HOST_LANES.fetch(host) } + ['admin-home']
@@ -275,6 +283,12 @@ def self_test(lanes)
         activity_hosts.any? { |host| HOST_LANES.fetch(host).include?(lane['case']) } },
     'Shared activity background must cover chat, activation, request and volunteer screens')
   dispatch = select_lanes(lanes, [main + 'integrations/DispatchConfirmation.kt']).first
+  simulator = select_lanes(lanes, ['apps/admin/src/main/java/atlow/mymadaadmin/FakeCallScreen.kt']).first
+  check.call(simulator.any? { |lane| assigned?(lane, 'atlow.mymadaadmin.AdminHomeTest') }, 'Simulator lost admin coverage')
+  %w[CodePicker.kt MedicalCatalog.kt].each do |file|
+    chosen = select_lanes(lanes, ["packages/ui-android/src/main/java/dev/mymada/ui/#{file}"]).first
+    check.call(chosen == lanes.select { |lane| (dispatch + simulator).include?(lane) }, "Shared picker consumers missing for #{file}")
+  end
   %w[DispatchIntegrationTest TeamIntegrationTest MedicalPickerTest].each do |test|
     owners = test_lanes(lanes, "atlow.chemi.mymada.integrations.#{test}")
     check.call(!owners.empty? && (owners - dispatch).empty?, "Dispatch confirmation lost #{test}")

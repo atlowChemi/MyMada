@@ -155,7 +155,49 @@ class AdminHomeTest {
         }
     }
 
-    @Test fun everyRecoveredTileTracesClickAndPlaceholderAndBack() {
+    @Test fun simulatorPicksOneCodePerCatalogAndPostsOnlyOnSend() {
+        val posts = mutableListOf<Pair<String, String>>()
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                MaterialTheme {
+                    FakeCallScreen(androidx.compose.ui.Modifier, authorized = true) { _, title, body ->
+                        posts += title to body
+                        true
+                    }
+                }
+            }
+        }
+        fun choose(button: String, first: String, second: String) {
+            compose.onNodeWithTag(button).performScrollTo().performClick()
+            val search = compose.onNodeWithTag("medical-query")
+            search.performTextReplacement(first)
+            compose.onNodeWithTag("medical-code-$first").performClick().assertIsOn()
+            search.performTextReplacement(second)
+            compose.onNodeWithTag("medical-code-$second").performClick().assertIsOn()
+            search.performTextReplacement(first)
+            compose.onNodeWithTag("medical-code-$first").assertIsOff()
+            compose.onNodeWithTag("medical-done").performClick()
+        }
+        choose("sim-dispatch", "11", "12")
+        choose("sim-medical", "2000", "2003")
+        compose.runOnIdle { assertTrue(posts.isEmpty()) }
+        compose.onNodeWithTag("sim-send").performScrollTo().performClick()
+        compose.runOnIdle {
+            val (title, body) = posts.single()
+            assertTrue(title.startsWith("*אירוע חדש*"))
+            assertTrue(body.endsWith("קוד הזנקה: שריפה. קוד רפואי: הכשת נחש."))
+        }
+    }
+
+    @Test fun simulatorKeepsListenerMarkersIndependentOfUiLanguage() {
+        fun event(mode: Simulation) = simulatedCall(mode, "Test", "A", "B", "message", "9:01", 42)
+        assertEquals("*אירוע חדש*9:01" to "message", event(Simulation.Free))
+        assertEquals("*הודעה מנהלתית חדשה*9:01" to "message", event(Simulation.Administrative))
+        assertTrue(event(Simulation.Group).second.startsWith("הודעת קבוצת התראה צוות. 9:01 מונה: 42"))
+        assertTrue(event(Simulation.Crew).second.startsWith("הודעת צוות. 9:01 מונה: 42"))
+    }
+
+    @Test fun everyRecoveredTileTracesClickAndBack() {
         assertEquals(listOf("FakeCall", "AdminUsers", "AdminCodes", "VitalsAdmin", "ChatAdmin", "dicAdmin", "LogOut"),
             AdminDestination.entries.map { it.name })
         compose.waitForIdle()
@@ -179,6 +221,7 @@ class AdminHomeTest {
                 AdminDestination.AdminUsers -> "users-screen"
                 AdminDestination.ChatAdmin -> "chats-screen"
                 AdminDestination.VitalsAdmin -> "vitals-screen"
+                AdminDestination.FakeCall -> "simulation-screen"
                 else -> "placeholder"
             }).assertIsDisplayed()
             compose.runOnIdle {

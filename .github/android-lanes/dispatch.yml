@@ -8,11 +8,13 @@ sources:
   integrations/TeamModel.kt: [MokedPage]
   integrations/TeamMemberScreen.kt: [MokedPage]
   integrations/TeamScreen.kt: [MokedPage]
-  integrations/MedicalCatalog.kt: [MokedPage]
+  fragments/MainActivity1.kt: [MokedPage]
   integrations/MedicalPickerDialog.kt: [MokedPage]
   MokedPage.kt: [MokedPage]
   integrations/DispatchConfirmation.kt: [MokedPage]
 checks:
+  fragments/MainActivity1.kt: [integrations.MedicalPickerTest]
+  integrations/MedicalPickerDialog.kt: [integrations.MedicalPickerTest]
   integrations/FormScreen.kt: [integrations.DispatchIntegrationTest, integrations.MedicalPickerTest]
   integrations/TeamScreen.kt: [integrations.TeamIntegrationTest]
 helpers:

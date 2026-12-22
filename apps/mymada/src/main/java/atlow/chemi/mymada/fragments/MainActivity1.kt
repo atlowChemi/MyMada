@@ -13,7 +13,6 @@ import atlow.chemi.mymada.R
 import atlow.chemi.mymada.SettingsPage
 import atlow.chemi.mymada.integrations.DispatchConfirmation
 import atlow.chemi.mymada.integrations.FormScreen
-import atlow.chemi.mymada.integrations.MedicalCatalog
 import atlow.chemi.mymada.integrations.MedicalPickerDialog
 
 class MainActivity1 : Fragment() {
@@ -27,7 +26,7 @@ class MainActivity1 : Fragment() {
         fragmentContent(R.id.rap) {
             IntegrationTheme {
                 FormScreen(values, { index, text -> update(index, text) }, {
-                    MedicalPickerDialog.show(this@MainActivity1, MedicalCatalog.names, MedicalCatalog.ids, MedicalCatalog.categories, values[8])
+                    MedicalPickerDialog.show(this@MainActivity1, values[8])
                 }, { DispatchConfirmation.show(this@MainActivity1, it) })
             }
         }
