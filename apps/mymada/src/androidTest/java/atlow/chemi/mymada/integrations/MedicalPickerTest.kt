@@ -11,7 +11,7 @@ class MedicalPickerTest {
     @get:org.junit.Rule val configuration = DispatchConfigFixture()
     @get:Rule val compose = createEmptyComposeRule()
     @Test fun realFormOpensCatalogAndRetainsSelectionAcrossSearch() {
-        configuration.recordHandoffs()
+        configuration.recordDispatch()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val language = InstrumentationRegistry.getArguments().getString("captureLanguage", "en")
@@ -86,6 +86,7 @@ class MedicalPickerTest {
             compose.onNodeWithTag("medical-done").performClick()
             compose.onNodeWithTag("form-codes").assertTextContains("2000")
             capture("returned-selection")
+            assertEquals(listOf("form:first_edit"), configuration.progress)
             compose.onNodeWithTag("form-codes").performScrollTo().performClick()
             compose.onNodeWithTag("medical-query").performTextReplacement("2000")
             compose.onNodeWithTag("medical-code-2000").performClick().assertIsOff()
@@ -119,6 +120,7 @@ class MedicalPickerTest {
             compose.onNodeWithTag("medical-done").performClick()
             scenario.recreate()
             compose.onNodeWithTag("form-codes").assertTextContains("2000, 5000")
+            repeat(2) { compose.onNodeWithTag("form-send").performClick() }
             for ((index, value) in listOf(0 to "1234", 3 to "56", 6 to "First", 7 to "Last", 4 to "78", 5 to "90")) {
                 compose.onNodeWithTag("form-field-$index").performScrollTo().performTextReplacement(value)
             }
@@ -143,6 +145,9 @@ class MedicalPickerTest {
                 assertEquals("אמב: 1234\nחולה נפגע: 56\nקוד: 2000, 5000\nשם: First Last", confirmation.requireArguments().getString("body"))
             }
             compose.onNodeWithTag("dispatch-cancel").performClick()
+            assertEquals(listOf("form:first_edit", "form:invalid_submission", "form:preview_reached"),
+                configuration.progress)
+            assertEquals(listOf("form:cancelled", "form:cancelled"), configuration.handoffs)
         }
     }
 }

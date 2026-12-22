@@ -33,7 +33,8 @@ import atlow.chemi.mymada.ui.AppFont
 import atlow.chemi.mymada.classes.Volunteer
 
 @Composable
-internal fun TeamScreen(members: List<Volunteer>, onEdit: (Int) -> Unit, onDelete: (Int) -> Unit, onPreview: (String) -> Unit) {
+internal fun TeamScreen(members: List<Volunteer>, progress: (DispatchStage) -> Unit,
+    onEdit: (Int) -> Unit, onDelete: (Int) -> Unit, onPreview: (String) -> Unit) {
     var ambulance by rememberSaveable { mutableStateOf("") }
     var invalid by rememberSaveable { mutableStateOf(false) }
     val accent = colorResource(R.color.ColorNice)
@@ -42,7 +43,13 @@ internal fun TeamScreen(members: List<Volunteer>, onEdit: (Int) -> Unit, onDelet
     val error = stringResource(R.string.err_amb)
     ProvideTextStyle(TextStyle(letterSpacing = 0.sp)) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        IntegrationField(ambulance, { if (it.length <= 4) { ambulance = it; invalid = false } },
+        IntegrationField(ambulance, {
+            if (it.length <= 4) {
+                if (ambulance != it) progress(DispatchStage.FIRST_EDIT)
+                ambulance = it
+                invalid = false
+            }
+        },
             modifier = Modifier.fillMaxWidth().testTag("team-ambulance"), label = hint,
             error = if (invalid) error else null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         if (members.isEmpty()) Text(stringResource(R.string.explain), fontFamily = font, fontSize = 16.sp, lineHeight = 20.sp,
@@ -92,7 +99,10 @@ internal fun TeamScreen(members: List<Volunteer>, onEdit: (Int) -> Unit, onDelet
                     Text(stringResource(R.string.Nteam), color = accent, fontFamily = font, fontSize = 16.sp, textAlign = TextAlign.Center)
                 }
             } else Spacer(Modifier.weight(.6f))
-            Surface(onClick = { invalid = ambulance.isBlank(); if (!invalid) onPreview(ambulance) }, color = accent,
+            Surface(onClick = {
+                invalid = ambulance.isBlank()
+                if (invalid) progress(DispatchStage.INVALID_SUBMISSION) else onPreview(ambulance)
+            }, color = accent,
                 shape = RoundedCornerShape(15.dp), shadowElevation = 4.dp,
                 modifier = Modifier.weight(.4f).heightIn(min = 60.dp).testTag("team-send")) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 14.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {

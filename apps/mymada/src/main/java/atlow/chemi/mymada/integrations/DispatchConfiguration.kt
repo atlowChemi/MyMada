@@ -2,6 +2,7 @@ package atlow.chemi.mymada.integrations
 
 import android.app.Application
 import android.content.Context
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.AtomicFile
@@ -53,7 +54,32 @@ internal class DispatchConfigStore(private val file: File) {
     }
 }
 
+/** Process-local transitions on AppSync's serialized executor, after eligibility and throttle checks. */
+internal class DispatchRefresh {
+    private var failure: String? = null
+
+    fun attempt(context: Context, update: () -> Unit): Boolean {
+        val reason = try {
+            update()
+            null
+        } catch (_: Exception) {
+            try {
+                if (DispatchConfiguration.readSnapshot(context) == null) "missing" else "retained"
+            } catch (_: Exception) { "unknown" }
+        }
+        if (failure != reason) {
+            failure = reason
+            SdkAnalytics.event(context, "dispatch_configuration_refresh", Bundle().apply {
+                putString("result", if (reason == null) "recovered" else "failed")
+                if (reason != null) putString("reason", reason)
+            })
+        }
+        return reason == null
+    }
+}
+
 internal object DispatchConfiguration {
+    private val refreshState = DispatchRefresh()
     private val main = Handler(Looper.getMainLooper())
     private var revision by mutableIntStateOf(0)
     @Volatile private var lastAttempt = 0L
@@ -90,17 +116,16 @@ internal object DispatchConfiguration {
         val now = android.os.SystemClock.elapsedRealtime()
         if (lastAttempt != 0L && now - lastAttempt < TimeUnit.MINUTES.toMillis(5)) return true
         lastAttempt = now
-        try {
+        val success = refreshState.attempt(app) {
             val user = Tasks.await(InstallationIdentity.user(app), 30, TimeUnit.SECONDS)
             val cache = requireNotNull(store(app, user.uid))
             val backend = FirebaseActivationBackend(app)
             update(cache, backend)
-            return true
-        } catch (_: Exception) {
-            // Retry failures on reconnect; network changes alone do not expire a fresh response.
-            invalidateRefresh()
-            return false
-        } finally { main.post { revision++ } }
+        }
+        // Retry failures on reconnect; network changes alone do not expire a fresh response.
+        if (!success) invalidateRefresh()
+        main.post { revision++ }
+        return success
     }
 
     /** Invoked only for locally eligible volunteers, on fresh installs and upgrades alike. */

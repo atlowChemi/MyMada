@@ -64,7 +64,7 @@ class TeamIntegrationTest {
         }
     }
     @Test fun realTeamDialogDraftAndMembersSurviveRecreationAndPreviewIsLiteral() {
-        configuration.recordHandoffs()
+        configuration.recordDispatch()
         val language = InstrumentationRegistry.getArguments().getString("captureLanguage", "en")
         context.getSharedPreferences("Settings", 0).edit().putBoolean("realM", true)
             .putBoolean("pickedMoked", true).putBoolean("Mapp", false).putInt("merhav", 0).commit()
@@ -102,7 +102,9 @@ class TeamIntegrationTest {
             compose.onNodeWithTag("member-save").performClick()
             compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.emailNameNone)).assertIsDisplayed()
             capture("blank-member", language)
+            assertTrue(configuration.progress.isEmpty())
             compose.onNodeWithTag("member-name").performTextReplacement("Fixture Member")
+            assertEquals(listOf("team:first_edit"), configuration.progress)
             compose.onNodeWithTag("member-role").performTouchInput { click() }
             capture("roles-open", language)
             androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.equalTo(roles[2]))
@@ -141,6 +143,8 @@ class TeamIntegrationTest {
             compose.onNodeWithTag("team-menu-1").performClick()
             compose.onNodeWithTag("team-delete-1").performClick()
             compose.onNodeWithTag("team-add").assertExists()
+            repeat(2) { compose.onNodeWithTag("team-send").performClick() }
+            assertEquals(listOf("team:first_edit", "team:invalid_submission"), configuration.progress)
             compose.onNodeWithTag("team-ambulance").performTextReplacement("1234")
             androidx.test.espresso.Espresso.closeSoftKeyboard()
             compose.onNodeWithTag("team-send").performClick()
@@ -162,6 +166,8 @@ class TeamIntegrationTest {
                 .assertTextEquals(LocalHelper.onAttach(context).getString(R.string.SendNoNames)).assertIsDisplayed()
             capture("empty-error", language)
             compose.onNodeWithTag("integration-error-confirm").performClick()
+            assertEquals(listOf("team:first_edit", "team:invalid_submission", "team:preview_reached"),
+                configuration.progress)
         }
     }
     private fun capture(name: String, language: String) {

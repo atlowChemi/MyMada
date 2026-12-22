@@ -12,6 +12,8 @@ import androidx.fragment.app.Fragment
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.SettingsPage
 import atlow.chemi.mymada.integrations.DispatchConfirmation
+import atlow.chemi.mymada.integrations.DispatchStage
+import atlow.chemi.mymada.integrations.dispatchProgress
 import atlow.chemi.mymada.integrations.FormScreen
 import atlow.chemi.mymada.integrations.MedicalPickerDialog
 
@@ -27,7 +29,8 @@ class MainActivity1 : Fragment() {
             IntegrationTheme {
                 FormScreen(values, { index, text -> update(index, text) }, {
                     MedicalPickerDialog.show(this@MainActivity1, values[8])
-                }, { DispatchConfirmation.show(this@MainActivity1, it) })
+                }, { DispatchConfirmation.show(this@MainActivity1, it) },
+                    onInvalid = { dispatchProgress(DispatchStage.INVALID_SUBMISSION) })
             }
         }
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -35,7 +38,11 @@ class MainActivity1 : Fragment() {
             update(8, result.getString("selected").orEmpty())
         }
     }
-    private fun update(index: Int, text: String) { values = values.toMutableList().also { it[index] = text } }
+    private fun update(index: Int, text: String) {
+        if (values[index] == text) return
+        values = values.toMutableList().also { it[index] = text }
+        dispatchProgress(DispatchStage.FIRST_EDIT)
+    }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putStringArrayList("form-values", ArrayList(values))
         outState.putString("medical-selection", values[8])

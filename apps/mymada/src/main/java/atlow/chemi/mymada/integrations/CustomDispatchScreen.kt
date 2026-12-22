@@ -29,7 +29,7 @@ import atlow.chemi.mymada.R
 import atlow.chemi.mymada.ui.AppFont
 
 @Composable
-internal fun CustomDispatchScreen(onPreview: (String) -> Unit) {
+internal fun CustomDispatchScreen(progress: (DispatchStage) -> Unit, onPreview: (String) -> Unit) {
     var body by rememberSaveable { mutableStateOf("") }
     var invalid by rememberSaveable { mutableStateOf(false) }
     val hint = stringResource(R.string.toMoked)
@@ -39,7 +39,11 @@ internal fun CustomDispatchScreen(onPreview: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
             Text(hint, color = if (invalid) Color.Red else accent, fontFamily = font, fontSize = 12.sp)
-            BasicTextField(body, onValueChange = { body = it; if (it.isNotBlank()) invalid = false },
+            BasicTextField(body, onValueChange = {
+                if (body != it) progress(DispatchStage.FIRST_EDIT)
+                body = it
+                if (it.isNotBlank()) invalid = false
+            },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 134.dp).padding(top = 4.dp).testTag("custom-body")
                     .semantics { contentDescription = hint; if (invalid) error(error) },
                 textStyle = TextStyle(fontFamily = font, fontSize = 18.sp, color = Color.Black),
@@ -47,7 +51,10 @@ internal fun CustomDispatchScreen(onPreview: (String) -> Unit) {
             Spacer(Modifier.fillMaxWidth().height(2.dp).background(if (invalid) Color.Red else accent))
             if (invalid) Text(error, color = Color.Red, fontSize = 12.sp, modifier = Modifier.testTag("custom-error"))
         }
-        Surface(onClick = { invalid = body.isBlank(); if (!invalid) onPreview(body) },
+        Surface(onClick = {
+            invalid = body.isBlank()
+            if (invalid) progress(DispatchStage.INVALID_SUBMISSION) else onPreview(body)
+        },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 18.dp).heightIn(min = 60.dp).testTag("custom-send"),
             shape = RoundedCornerShape(15.dp), color = accent, shadowElevation = 4.dp) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {

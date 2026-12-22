@@ -23,7 +23,8 @@ import atlow.chemi.mymada.R
 import atlow.chemi.mymada.ui.AppFont
 
 @Composable
-fun FormScreen(values: List<String>, update: (Int, String) -> Unit, pickCodes: () -> Unit, preview: (String) -> Unit) {
+fun FormScreen(values: List<String>, update: (Int, String) -> Unit, pickCodes: () -> Unit,
+    preview: (String) -> Unit, onInvalid: () -> Unit = {}) {
     var submitted by rememberSaveable { mutableStateOf(false) }
     val errors = FormContract.errors(values)
     val font = AppFont
@@ -49,6 +50,7 @@ fun FormScreen(values: List<String>, update: (Int, String) -> Unit, pickCodes: (
         Button(onClick = {
             submitted = true
             if (errors.all { it == 0 }) { keyboard?.hide(); preview(FormContract.body(values)) }
+            else onInvalid()
         }, colors = ButtonDefaults.buttonColors(containerColor = colorResource(R.color.ColorNice)),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp),
             elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),

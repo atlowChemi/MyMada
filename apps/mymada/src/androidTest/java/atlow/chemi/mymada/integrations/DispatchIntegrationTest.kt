@@ -77,20 +77,53 @@ class DispatchIntegrationTest {
     }
 
     @Test fun missingConfigurationRetainsUnlockAndBlocksComposerUntilDownload() {
+        configuration.recordDispatch()
         val prefs = context.getSharedPreferences("Settings", 0)
         prefs.edit().putBoolean("realM", true).putBoolean("pickedMoked", true).commit()
         DispatchConfiguration.readSnapshot = { null }
         ActivityScenario.launch(MokedPage::class.java).use { scenario ->
             compose.onNodeWithTag("dispatch-configuration-status").assertIsDisplayed()
+            assertTrue(configuration.progress.isEmpty())
             scenario.onActivity { it.selectPage(2) }
             compose.onNodeWithTag("custom-body").performTextReplacement("Fixture")
             closeSoftKeyboard()
-            compose.onNodeWithTag("custom-send").performClick()
+            repeat(2) { compose.onNodeWithTag("custom-send").performClick() }
             scenario.onActivity {
                 assertNull(it.supportFragmentManager.findFragmentByTag("dispatch-confirmation"))
                 assertTrue(prefs.getBoolean("realM", false))
             }
+            assertTrue(configuration.handoffs.isEmpty())
+            assertEquals(listOf("custom:first_edit", "custom:configuration_unavailable"), configuration.progress)
+            DispatchConfiguration.readSnapshot = { DispatchSnapshot(DispatchConfigFixture.phones, null) }
+            compose.onNodeWithTag("custom-send").performClick()
+            compose.onNodeWithTag("dispatch-cancel").performClick()
+            assertEquals(listOf("custom:first_edit", "custom:configuration_unavailable", "custom:preview_reached"),
+                configuration.progress)
+            assertEquals(listOf("custom:cancelled"), configuration.handoffs)
         }
+    }
+    @Test fun refreshReportsOnlyFailureTransitionsAndRecoveryEvenWithThrowingSink() {
+        val refresh = DispatchRefresh()
+        val events = mutableListOf<Map<String, String?>>()
+        SdkAnalytics.eventSink = { _, name, params ->
+            if (name == "dispatch_configuration_refresh") {
+                events += params.keySet().associateWith { params.getString(it) }
+                error("Analytics unavailable")
+            }
+        }
+        assertTrue(refresh.attempt(context) {})
+        repeat(2) { assertFalse(refresh.attempt(context) { error("Private backend detail") }) }
+        DispatchConfiguration.readSnapshot = { null }
+        repeat(2) { assertFalse(refresh.attempt(context) { error("No cache") }) }
+        DispatchConfiguration.readSnapshot = { throw IllegalStateException() }
+        assertFalse(refresh.attempt(context) { error("Unknown cache") })
+        repeat(2) { assertTrue(refresh.attempt(context) {}) }
+        assertEquals(listOf(
+            mapOf("result" to "failed", "reason" to "retained"),
+            mapOf("result" to "failed", "reason" to "missing"),
+            mapOf("result" to "failed", "reason" to "unknown"),
+            mapOf("result" to "recovered")
+        ), events)
     }
     @Test fun detectionTracksResumedPausedAndRecreatedState() {
         val preferences = context.getSharedPreferences("Settings", 0)
@@ -283,7 +316,7 @@ class DispatchIntegrationTest {
         }
     }
     @Test fun customValidationConfirmationSnapshotRotationAndInterceptedApproval() {
-        configuration.recordHandoffs()
+        configuration.recordDispatch()
         val preferences = context.getSharedPreferences("Settings", 0)
         preferences.edit().putBoolean("realM", true).putBoolean("pickedMoked", true)
             .putBoolean("Mapp", false).putInt("merhav", 11).commit()
@@ -297,7 +330,8 @@ class DispatchIntegrationTest {
                 compose.waitForIdle()
                 closeSoftKeyboard()
                 capture("custom", language)
-                compose.onNodeWithTag("custom-send").performClick()
+                assertTrue(configuration.progress.isEmpty())
+                repeat(2) { compose.onNodeWithTag("custom-send").performClick() }
                 val body = "  Fixture & #? +%\nשלום  "
                 compose.onNodeWithTag("custom-error").assertExists()
                 compose.onNodeWithTag("custom-body").performTextReplacement(body)
@@ -351,6 +385,8 @@ class DispatchIntegrationTest {
                 compose.onNodeWithTag("dispatch-summary").assertDoesNotExist()
                 assertEquals(1, monitor.hits)
                 assertEquals(listOf("custom:cancelled", "custom:opened", "custom:unavailable"), configuration.handoffs)
+                assertEquals(listOf("custom:invalid_submission", "custom:first_edit", "custom:preview_reached"),
+                    configuration.progress)
             }
         } finally { instrumentation.removeMonitor(monitor) }
     }

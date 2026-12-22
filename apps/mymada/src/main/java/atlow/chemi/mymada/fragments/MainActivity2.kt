@@ -10,6 +10,8 @@ import androidx.lifecycle.ViewModelProvider
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.SettingsPage
 import atlow.chemi.mymada.integrations.DispatchConfirmation
+import atlow.chemi.mymada.integrations.DispatchStage
+import atlow.chemi.mymada.integrations.dispatchProgress
 import atlow.chemi.mymada.integrations.TeamContract
 import atlow.chemi.mymada.integrations.TeamModel
 import androidx.compose.runtime.getValue
@@ -25,12 +27,17 @@ class MainActivity2 : Fragment() {
         fragmentContent(R.id.recycler_view) {
             IntegrationTheme {
                 var emptyError by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                TeamScreen(members, onEdit = { index ->
+                TeamScreen(members, progress = ::dispatchProgress, onEdit = { index ->
                     if (childFragmentManager.findFragmentByTag("team-member") == null)
                         MemberDialog().apply { arguments = Bundle().apply { putInt("index", index) } }.show(childFragmentManager, "team-member")
-                }, onDelete = { ViewModelProvider(this@MainActivity2)[TeamModel::class.java].delete(it) }, onPreview = { ambulance ->
-                    if (members.isEmpty()) emptyError = true
-                    else {
+                }, onDelete = {
+                    ViewModelProvider(this@MainActivity2)[TeamModel::class.java].delete(it)
+                    dispatchProgress(DispatchStage.FIRST_EDIT)
+                }, onPreview = { ambulance ->
+                    if (members.isEmpty()) {
+                        emptyError = true
+                        dispatchProgress(DispatchStage.INVALID_SUBMISSION)
+                    } else {
                         val region = requireContext().getSharedPreferences("Settings", 0).getInt("merhav", 0)
                         DispatchConfirmation.show(this@MainActivity2, TeamContract.body(ambulance, region, members))
                     }
@@ -65,8 +72,14 @@ class MainActivity2 : Fragment() {
         override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
             fragmentContent {
                 IntegrationTheme {
-                    atlow.chemi.mymada.integrations.TeamMemberScreen(name, { name = it; if (it.isNotBlank()) invalid = false },
-                        role, { role = it }, invalid, onCancel = { dismiss() }, onSave = {
+                    atlow.chemi.mymada.integrations.TeamMemberScreen(name, {
+                        if (name != it) requireParentFragment().dispatchProgress(DispatchStage.FIRST_EDIT)
+                        name = it
+                        if (it.isNotBlank()) invalid = false
+                    }, role, {
+                        if (role != it) requireParentFragment().dispatchProgress(DispatchStage.FIRST_EDIT)
+                        role = it
+                    }, invalid, onCancel = { dismiss() }, onSave = {
                         invalid = name.isBlank()
                         if (!invalid && ViewModelProvider(requireParentFragment())[TeamModel::class.java]
                                 .save(requireArguments().getInt("index", -1), name, role)) dismiss()
