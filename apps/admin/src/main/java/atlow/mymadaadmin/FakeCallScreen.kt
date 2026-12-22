@@ -94,14 +94,7 @@ internal fun FakeCallScreen(modifier: Modifier, authorized: Boolean,
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Simulation.entries.forEach { option ->
-                    val selected = mode == option
-                    FilterChip(selected, { mode = option }, enabled = authorized, shape = shape,
-                        border = BorderStroke(1.dp, if (selected) colors.primary else outline),
-                        colors = FilterChipDefaults.filterChipColors(
-                            labelColor = colors.onSurfaceVariant,
-                            selectedContainerColor = colors.primary.copy(alpha = 0.09f),
-                            selectedLabelColor = colors.primary),
-                        label = { Text(stringResource(option.label)) })
+                    AdminFilterChip(option.label, selected = mode == option, enabled = authorized) { mode = option }
                 }
             }
             if (mode.prefix != null) {

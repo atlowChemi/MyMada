@@ -59,9 +59,10 @@ internal fun ActivationRequestsScreen(store: ActivationRequests, modifier: Modif
         } else {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
                 RequestFilter.entries.forEach { filter ->
-                    FilterChip(selected = store.filter == filter, onClick = { store.selectFilter(filter) },
-                        label = { Text(stringResource(filter.label)) },
-                        modifier = Modifier.padding(horizontal = 4.dp).testTag("filter-${filter.wire}"))
+                    AdminFilterChip(filter.label, selected = store.filter == filter, enabled = authorized,
+                        modifier = Modifier.padding(horizontal = 4.dp).testTag("filter-${filter.wire}")) {
+                        store.selectFilter(filter)
+                    }
                 }
             }
             if (store.liveUnavailable) Text(stringResource(R.string.requests_live_unavailable),

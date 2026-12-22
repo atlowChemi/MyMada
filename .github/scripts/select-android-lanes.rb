@@ -300,7 +300,13 @@ def self_test(lanes)
     chosen = select_lanes(lanes, ["#{root}/src/main/res/drawable/ic_send.xml"]).first
     check.call(chosen == lanes.select { |lane| (send_screens + simulator).include?(lane) }, "Send icon coverage: #{root}")
   end
-  check.call(simulator.any? { |lane| assigned?(lane, 'atlow.mymadaadmin.AdminHomeTest') }, 'Simulator lost admin coverage')
+  { 'FakeCallScreen' => 'AdminHomeTest', 'AdminChatsScreen' => 'AdminChatsTest',
+    'AdminUsersScreen' => 'AdminUsersTest', 'ActivationRequestsScreen' => 'ActivationRequestsTest' }.each do |screen, test|
+    ['AdminFilterChip', screen].each do |file|
+      chosen = select_lanes(lanes, ["apps/admin/src/main/java/atlow/mymadaadmin/#{file}.kt"]).first
+      check.call(chosen.any? { |lane| assigned?(lane, "atlow.mymadaadmin.#{test}") }, "#{file} lost #{test} coverage")
+    end
+  end
   %w[CodePicker.kt MedicalCatalog.kt].each do |file|
     chosen = select_lanes(lanes, ["packages/ui-android/src/main/java/dev/mymada/ui/#{file}"]).first
     check.call(chosen == lanes.select { |lane| (dispatch + simulator).include?(lane) }, "Shared picker consumers missing for #{file}")
