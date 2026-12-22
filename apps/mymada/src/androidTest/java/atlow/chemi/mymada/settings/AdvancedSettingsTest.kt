@@ -14,6 +14,8 @@ import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.ViewMatchers.*
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.TestCapture.capture
+import atlow.chemi.mymada.TestShell.shell
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.SettingsPage
 import atlow.chemi.mymada.fragments.SettingsAdvanced
@@ -23,17 +25,13 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import org.junit.Rule
 import org.junit.Assert.*
 import org.junit.Test
-import android.graphics.Bitmap
-import java.io.File
 
 class AdvancedSettingsTest {
     @get:Rule val compose = createEmptyComposeRule()
     @org.junit.Before fun allowSettingsOverlay() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
-        }
+        shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
         assertTrue(android.provider.Settings.canDrawOverlays(context))
     }
 
@@ -210,16 +208,5 @@ class AdvancedSettingsTest {
                 compose.onNodeWithTag("sleepDay").assertIsDisplayed()
             }
         }
-    }
-
-    private fun capture(name: String) {
-        if (InstrumentationRegistry.getArguments().getString("capture") != "true") return
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        instrumentation.uiAutomation.waitForIdle(500, 5_000)
-        val bitmap = instrumentation.uiAutomation.takeScreenshot()
-        File(instrumentation.targetContext.filesDir, "$name.png").outputStream().use {
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
-        bitmap.recycle()
     }
 }

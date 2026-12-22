@@ -539,6 +539,18 @@ def self_test(lanes)
     'Known helper must not hide a global change')
   check.call(select_lanes(lanes, [android_test + 'integrations/UnknownAssertions.kt']).first == lanes,
     'Unknown helpers must retain full fallback')
+  {
+    'TestCapture.kt' => /\bTestCapture\b/,
+    'calls/CallFixture.kt' => /\bconfigureCallFixture\b/,
+    'TestShell.kt' => /\b(TestShell|configureCallFixture)\b/
+  }.each do |file, references|
+    callers = Dir.glob("#{android_test}**/*Test.kt").select { |path| File.read(path).match?(references) }
+    consumers = callers.map { |path| path.delete_prefix(android_test).delete_suffix('.kt').tr('/', '.') }
+    check.call(HELPER_TESTS.fetch(file).sort == consumers.sort, "Incorrect helper consumers: #{file}")
+    selected, = select_lanes(lanes, [android_test + file])
+    check.call(selected != lanes && selected == select_lanes(lanes, callers).first,
+      "Helper-only changes must run all consumer lanes: #{file}")
+  end
   host_path = 'apps/mymada/src/debug/java/atlow/chemi/mymada/LocalizedComposeTestActivity.kt'
   host_lanes, = select_lanes(lanes, [host_path])
   check.call(host_lanes.map { |lane| lane['case'] }.uniq.sort ==

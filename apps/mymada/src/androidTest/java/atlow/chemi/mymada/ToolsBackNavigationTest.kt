@@ -2,7 +2,6 @@ package atlow.chemi.mymada
 
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
-import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.lifecycle.Lifecycle
@@ -10,6 +9,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.espresso.Espresso.pressBackUnconditionally
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.TestShell.shell
 import atlow.chemi.mymada.fragments.*
 import atlow.chemi.mymada.helpers.LocalHelper
 import org.junit.Assert.*
@@ -26,8 +26,6 @@ class ToolsBackNavigationTest {
     private val prefs get() = context.getSharedPreferences("Settings", 0)
     private fun destination(id: Int) = compose.onNodeWithTag("shell-destination-$id")
     private fun open() = compose.onNodeWithTag("shell-navigation").performClick()
-    private fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(
-        instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
     private fun capture(name: String) {
         compose.waitForIdle()
         instrumentation.uiAutomation.takeScreenshot()!!.let { bitmap ->

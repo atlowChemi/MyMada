@@ -1,10 +1,11 @@
 package atlow.chemi.mymada.settings
 
-import android.graphics.Bitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.TestCapture.capture
+import atlow.chemi.mymada.TestShell.shell
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.SettingsPage
 import atlow.chemi.mymada.fragments.SettingsNotificationsSounds
@@ -13,7 +14,6 @@ import atlow.chemi.mymada.helpers.LocalHelper
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.Rule
-import java.io.File
 
 class NotificationSettingsTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -22,9 +22,7 @@ class NotificationSettingsTest {
         val context = instrumentation.targetContext
         val preferences = context.getSharedPreferences("Settings", 0)
         val previousLocales = androidx.core.app.LocaleManagerCompat.getApplicationLocales(context).toLanguageTags()
-        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
-        }
+        shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
         val keys = listOf("cut", "stat", "statVib", "callT6", "callT4")
         val toggledText = listOf(R.string.pref_description_cutA_on, R.string.pref_description_state_on,
             R.string.pref_description_stateVib_on, R.string.findT6_off, R.string.findT4_off)
@@ -36,14 +34,7 @@ class NotificationSettingsTest {
                 ActivityScenario.launch(SettingsPage::class.java).use { scenario ->
                     scenario.onActivity { it.displayFragment(SettingsNotifications(), R.id.notification) }
                     compose.onNodeWithTag("cut").assertIsDisplayed()
-                    if (InstrumentationRegistry.getArguments().getString("capture") == "true") {
-                        instrumentation.uiAutomation.waitForIdle(500, 5_000)
-                        val bitmap = instrumentation.uiAutomation.takeScreenshot()
-                        File(context.filesDir, "settings-notifications-$language.png").outputStream().use {
-                            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-                        }
-                        bitmap.recycle()
-                    }
+                    capture("settings-notifications-$language")
                     for (index in keys.indices) {
                         val row = compose.onNodeWithTag(keys[index])
                         if (index >= 3) row.assertIsOn() else row.assertIsOff()

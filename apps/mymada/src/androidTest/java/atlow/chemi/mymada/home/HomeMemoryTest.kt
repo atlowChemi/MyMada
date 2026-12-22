@@ -15,6 +15,7 @@ import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.TestShell.shell
 import atlow.chemi.mymada.HomePage
 import atlow.chemi.mymada.InfoActivityKt
 import atlow.chemi.mymada.SettingsPage
@@ -58,9 +59,7 @@ class HomeMemoryTest {
             .putBoolean("privacy", true).putBoolean("oldU", true).putBoolean("Mapp", false)
             .putStringSet("Tools", setOf("metro", "oxy")).commit()
         context.getSharedPreferences("rate_app", 0).edit().putBoolean("dontshowagain", true).commit()
-        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
-        }
+        shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
     }
 
     private fun verifyRoute(language: String) {

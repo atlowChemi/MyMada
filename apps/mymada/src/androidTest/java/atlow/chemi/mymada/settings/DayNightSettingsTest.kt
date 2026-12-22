@@ -1,6 +1,5 @@
 package atlow.chemi.mymada.settings
 
-import android.graphics.Bitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
@@ -9,6 +8,8 @@ import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.ViewMatchers.*
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.TestCapture.capture
+import atlow.chemi.mymada.TestShell.shell
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.SettingsPage
 import atlow.chemi.mymada.fragments.SettingsAmpm
@@ -22,7 +23,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.*
 import org.junit.Test
-import java.io.File
 
 class DayNightSettingsTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -174,9 +174,7 @@ class DayNightSettingsTest {
     @Test fun largeTextHourClockKeepsActionsAndDraftReachable() {
         val scale = context.resources.configuration.fontScale
         fun font(value: Float) {
-            instrumentation.uiAutomation.executeShellCommand("settings put system font_scale $value").use {
-                android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
-            }
+            shell("settings put system font_scale $value")
             compose.waitUntil(5_000) { context.resources.configuration.fontScale == value }
         }
         try {
@@ -268,9 +266,7 @@ class DayNightSettingsTest {
     }
 
     @Test fun modeTitleUsesSharedPresentationInBothLanguages() {
-        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
-        }
+        shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
         for (language in listOf("en", "he")) {
             instrumentation.runOnMainSync { LocalHelper.setLocale(context, language) }
             context.getSharedPreferences("Settings", 0).edit().putBoolean("Mapp", false)
@@ -321,9 +317,7 @@ class DayNightSettingsTest {
 
     @Test fun bilingualModeAndHourDialogsRestoreTheirDestinationAndSelection() {
         val preferences = context.getSharedPreferences("Settings", 0)
-        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
-        }
+        shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
         val rounds = InstrumentationRegistry.getArguments().getString("rounds")?.toInt() ?: 1
         for (round in 1..rounds) for (language in listOf("en", "he")) {
             android.util.Log.i("DayNightDiagnosis", "round=$round language=$language")
@@ -370,13 +364,5 @@ class DayNightSettingsTest {
                 compose.onNodeWithTag("sleepNight").assertTextContains(choices[2])
             }
         }
-    }
-
-    private fun capture(name: String) {
-        if (InstrumentationRegistry.getArguments().getString("capture") != "true") return
-        instrumentation.uiAutomation.waitForIdle(500, 5_000)
-        val bitmap = instrumentation.uiAutomation.takeScreenshot()
-        File(context.filesDir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        bitmap.recycle()
     }
 }

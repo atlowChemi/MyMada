@@ -2,11 +2,12 @@ package atlow.chemi.mymada.settings
 
 import android.app.Activity
 import android.content.Intent
-import android.graphics.Bitmap
 import android.media.RingtoneManager
 import android.net.Uri
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.TestCapture.capture
+import atlow.chemi.mymada.TestShell.shell
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.SettingsPage
 import atlow.chemi.mymada.fragments.SettingsNotificationsSounds
@@ -16,7 +17,6 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import org.junit.Rule
 import org.junit.Assert.*
 import org.junit.Test
-import java.io.File
 
 class SoundSettingsTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -25,9 +25,7 @@ class SoundSettingsTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         // Keep the unrelated overlay-permission prompt out of the audio-access fixture.
-        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
-        }
+        shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
         val permission = if (android.os.Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO
             else android.Manifest.permission.READ_EXTERNAL_STORAGE
         // Revoke before starting instrumentation: revoking a grant here kills the test process.
@@ -139,16 +137,5 @@ class SoundSettingsTest {
                 compose.onNodeWithTag("NvibT4").assertDoesNotExist()
             }
         }
-    }
-
-    private fun capture(name: String) {
-        if (InstrumentationRegistry.getArguments().getString("capture") != "true") return
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        instrumentation.uiAutomation.waitForIdle(500, 5_000)
-        val bitmap = instrumentation.uiAutomation.takeScreenshot()
-        File(instrumentation.targetContext.filesDir, "$name.png").outputStream().use {
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
-        bitmap.recycle()
     }
 }

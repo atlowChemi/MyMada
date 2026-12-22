@@ -1,6 +1,5 @@
 package atlow.chemi.mymada.settings
 
-import android.graphics.Bitmap
 import android.view.KeyEvent
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.*
@@ -10,6 +9,8 @@ import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.TestCapture.capture
+import atlow.chemi.mymada.TestShell.shell
 import atlow.chemi.mymada.HomePage
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.SettingsPage
@@ -20,7 +21,6 @@ import atlow.chemi.mymada.waitForShellCondition
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
 
 class SettingsChoiceTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -29,9 +29,7 @@ class SettingsChoiceTest {
 
     @Test fun nativeChoiceFontAndCancelSurviveRecreation() {
         // This fixture exercises choices, not the separate overlay-permission prompt.
-        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
-        }
+        shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
         val preferences = context.getSharedPreferences("Settings", 0)
         preferences.edit().putBoolean("Mapp", false).putInt("merhav", 4).commit()
         val language = preferences.getString("lng", null)
@@ -155,9 +153,7 @@ class SettingsChoiceTest {
 
     @Test fun offlineLocaleSelectionRefreshesSettingsAndHomeAndRestoresRegionDialog() {
         val previousLocales = androidx.core.app.LocaleManagerCompat.getApplicationLocales(context).toLanguageTags()
-        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
-        }
+        shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
         context.getSharedPreferences("Settings", 0).edit().putBoolean("Mapp", false)
             .putBoolean("privacy", true).putBoolean("oldU", true).putBoolean("WasLangChanged", false).commit()
         context.getSharedPreferences("rate_app", 0).edit().putBoolean("dontshowagain", true).commit()
@@ -282,13 +278,5 @@ class SettingsChoiceTest {
         val bounds = compose.onNodeWithTag("dialog-negative").assertIsDisplayed().fetchSemanticsNode().boundsInWindow
         withSettings { assertEquals(it.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL,
             bounds.center.x < it.resources.displayMetrics.widthPixels / 2) }
-    }
-
-    private fun capture(name: String) {
-        if (InstrumentationRegistry.getArguments().getString("capture") != "true") return
-        instrumentation.uiAutomation.waitForIdle(500, 5_000)
-        val bitmap = instrumentation.uiAutomation.takeScreenshot()
-        File(context.filesDir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        bitmap.recycle()
     }
 }
