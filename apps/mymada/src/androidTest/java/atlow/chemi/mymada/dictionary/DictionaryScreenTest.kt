@@ -2,6 +2,8 @@ package atlow.chemi.mymada.dictionary
 
 import android.graphics.Bitmap
 import android.os.Bundle
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -87,7 +89,7 @@ class DictionaryScreenTest {
             settle()
             scenario.onActivity { source.emit(listOf(alpha)) }
             edit("Alpha")
-            compose.onNodeWithText("Alpha").performClick()
+            compose.onNode(hasText("Alpha") and !hasSetTextAction()).performClick()
             compose.onNodeWithTag("dialog-neutral").performClick()
             settle()
             assertEquals(listOf(
