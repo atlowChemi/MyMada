@@ -11,6 +11,32 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class DocumentDownloadTest {
+    @Test fun classifiesReadFailuresShortBodiesAndLocalWriteFailures(): Unit = runBlocking {
+        val file = File.createTempFile("document-download-", ".pdf")
+        try {
+            for (category in listOf("timeout", "network", "incomplete", "storage")) {
+                val connection = object : HttpURLConnection(URL("https://invalid.example")) {
+                    override fun connect() = Unit
+                    override fun disconnect() = Unit
+                    override fun usingProxy() = false
+                    override fun getResponseCode() = 200
+                    override fun getContentLengthLong() = 9L
+                    override fun getInputStream() = when (category) {
+                        "timeout" -> throw java.net.SocketTimeoutException()
+                        "network" -> throw IOException("private detail")
+                        else -> "short".byteInputStream()
+                    }
+                }
+                try {
+                    downloadDocument(connection, if (category == "storage") file.parentFile!! else file)
+                    fail(category)
+                } catch (failure: DownloadFailure) {
+                    assertEquals(category, failure.category.name.lowercase())
+                }
+            }
+        } finally { file.delete() }
+    }
+
     @Test fun downloadsExactBytesAndRejectsErrorsAndRedirects(): Unit = runBlocking {
         val bytes = "%PDF-1.5\nfixture".toByteArray()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -34,7 +60,8 @@ class DocumentDownloadTest {
                 try {
                     downloadDocument(URL("$base/$path").openConnection() as HttpURLConnection, file)
                     fail("Non-200 response must fail")
-                } catch (_: IOException) {
+                } catch (error: DownloadFailure) {
+                    assertEquals(DownloadCategory.HTTP, error.category)
                     assertArrayEquals(bytes, file.readBytes())
                 }
             }

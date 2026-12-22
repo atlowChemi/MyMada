@@ -13,6 +13,7 @@ import atlow.chemi.mymada.documents.DocumentKind
 import atlow.chemi.mymada.fragments.*
 import atlow.chemi.mymada.permissions.PermissionStep
 import com.google.firebase.analytics.FirebaseAnalytics
+import java.lang.ref.WeakReference
 
 internal enum class SetupResult { COMPLETED, CANCELLED, BLOCKED }
 internal enum class MetroSource { SCREEN, WIDGET, TILE }
@@ -34,19 +35,23 @@ class SdkAnalytics(private val log: (String, Bundle) -> Unit) :
     FragmentManager.FragmentLifecycleCallbacks(), Application.ActivityLifecycleCallbacks {
     private var route: String? = null
     private var subpage: String? = null
+    private var owner: WeakReference<Activity>? = null
+
+    private fun Activity.isShell() = this is UtillitiesAndTools || this is SettingsPage || this is MokedPage
 
     override fun onActivityCreated(activity: Activity, state: Bundle?) {
-        if (activity is UtillitiesAndTools || activity is SettingsPage || activity is MokedPage) {
+        if (activity.isShell()) {
             (activity as FragmentActivity).supportFragmentManager.registerFragmentLifecycleCallbacks(this, false)
         }
     }
 
     override fun onActivityResumed(activity: Activity) {
         val page = routeName(activity) ?: return
+        owner = WeakReference(activity)
         if (page == route) return
         route = page
         subpage = null
-        screen(page)
+        screen(page, shell = activity.isShell())
     }
 
     override fun onFragmentResumed(fm: FragmentManager, f: Fragment) {
@@ -85,12 +90,13 @@ class SdkAnalytics(private val log: (String, Bundle) -> Unit) :
         screen(page)
     }
 
-    private fun screen(page: String) {
+    private fun screen(page: String, shell: Boolean = false) {
         try {
             log(FirebaseAnalytics.Event.SCREEN_VIEW, Bundle().apply {
                 putString(FirebaseAnalytics.Param.SCREEN_NAME, page)
                 putString(FirebaseAnalytics.Param.SCREEN_CLASS, page)
                 putString("tracking_source", "manual")
+                putString("screen_level", if (shell) "shell" else "leaf")
             })
         } catch (_: RuntimeException) {
             // Reporting failures must not interrupt navigation.
@@ -98,7 +104,13 @@ class SdkAnalytics(private val log: (String, Bundle) -> Unit) :
     }
     override fun onActivityStarted(activity: Activity) = Unit
     override fun onActivityPaused(activity: Activity) = Unit
-    override fun onActivityStopped(activity: Activity) = Unit
+    override fun onActivityStopped(activity: Activity) {
+        // A covered Activity can stop after the next route has already resumed.
+        if (owner?.get() === activity && !activity.isChangingConfigurations) {
+            route = null
+            subpage = null
+        }
+    }
     override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
     override fun onActivityDestroyed(activity: Activity) = Unit
 

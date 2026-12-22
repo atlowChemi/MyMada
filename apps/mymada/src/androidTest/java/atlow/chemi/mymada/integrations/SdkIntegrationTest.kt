@@ -27,7 +27,9 @@ class SdkIntegrationTest {
                 observer.onActivityResumed(Activity())
                 assertEquals(before + 1, events.size)
                 assertEquals("screen_view", events.last().first)
-                assertEquals(setOf("screen_name", "screen_class", "tracking_source"), events.last().second.keySet())
+                assertEquals(setOf("screen_name", "screen_class", "tracking_source", "screen_level"), events.last().second.keySet())
+                assertEquals(if (name in setOf("Tools", "Dispatch", "Settings")) "shell" else "leaf",
+                    events.last().second.getString("screen_level"))
                 assertEquals("manual", events.last().second.getString("tracking_source"))
                 assertEquals(name, events.last().second.getString(FirebaseAnalytics.Param.SCREEN_NAME))
                 assertEquals(name, events.last().second.getString(FirebaseAnalytics.Param.SCREEN_CLASS))
@@ -41,6 +43,8 @@ class SdkIntegrationTest {
         val observer = SdkAnalytics { event, params ->
             assertEquals("screen_view", event)
             assertEquals("manual", params.getString("tracking_source"))
+            assertEquals(if (params.getString("screen_name") in setOf("Tools", "Dispatch", "Settings")) "shell" else "leaf",
+                params.getString("screen_level"))
             pages += params.getString("screen_name")!!
             error("Simulated SDK failure")
         }

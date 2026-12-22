@@ -19,6 +19,7 @@ import java.net.HttpURLConnection
 internal enum class DocumentKind(val objectName: String) {
     BLS("bls[1].pdf"), ALS("als[1].pdf"), KUNTRES("kuntres.pdf")
 }
+internal enum class DocumentAction { INITIAL, RETRY, REFRESH }
 
 internal data class StoredDocument(val file: File, val pageCount: Int, val cached: Boolean,
     val revision: Long = file.lastModified())
@@ -26,13 +27,12 @@ internal data class StoredDocument(val file: File, val pageCount: Int, val cache
 /** Public HTTPS downloads; validated copies remain in app-private storage. */
 internal class DocumentStore(private val directory: File,
     private val track: (String, Bundle) -> Unit = { _, _ -> }) {
-    suspend fun load(kind: DocumentKind, refresh: Boolean = false,
+    suspend fun load(kind: DocumentKind, action: DocumentAction = DocumentAction.INITIAL,
         download: suspend (String, File) -> Unit = { path, file ->
             downloadDocument(URL(PublicAssets.url(path)).openConnection() as HttpURLConnection, file)
         }): StoredDocument = withContext(Dispatchers.IO) {
-        check(directory.isDirectory || directory.mkdirs())
         val destination = File(directory, kind.objectName)
-        if (!refresh && destination.exists()) {
+        if (action == DocumentAction.INITIAL && destination.exists()) {
             try {
                 val stored = StoredDocument(destination, pageCount(destination), true)
                 record("document_cache_hit", kind, Bundle().apply { putLong("bytes", destination.length()) })
@@ -41,34 +41,41 @@ internal class DocumentStore(private val directory: File,
                 // An interrupted/invalid old copy must not prevent a fresh download.
             }
         }
-        val temporary = File.createTempFile("download-", ".pdf", directory)
+        var temporary: File? = null
         val started = System.nanoTime()
-        val reason = if (refresh) "refresh" else if (destination.exists()) "corrupt_cache" else "missing"
+        val reason = if (action != DocumentAction.INITIAL) action.name.lowercase()
+            else if (destination.exists()) "corrupt_cache" else "missing"
         var result = "failure"
-        var stage = "transfer"
+        var stage = DownloadCategory.STORAGE
         var bytes = 0L
         try {
+            check(directory.isDirectory || directory.mkdirs())
+            temporary = File.createTempFile("download-", ".pdf", directory)
+            stage = DownloadCategory.NETWORK
             download(kind.objectName, temporary)
             ensureActive()
-            stage = "validation"
+            stage = DownloadCategory.VALIDATION
             val pages = pageCount(temporary)
             bytes = temporary.length()
-            stage = "save"
+            stage = DownloadCategory.STORAGE
             check(temporary.renameTo(destination)) { "Cannot save document" }
             result = "success"
             StoredDocument(destination, pages, false)
         } catch (cancelled: CancellationException) {
             result = "cancelled"
             throw cancelled
+        } catch (error: DownloadFailure) {
+            stage = error.category
+            throw error
         } finally {
             record("document_download", kind, Bundle().apply {
                 putString("result", result)
                 putString("reason", reason)
-                if (result == "failure") putString("failure_category", stage)
-                putLong("bytes", if (result == "success") bytes else temporary.length())
+                if (result == "failure") putString("failure_category", stage.name.lowercase())
+                putLong("bytes", if (result == "success") bytes else temporary?.length() ?: 0L)
                 putLong("duration_ms", (System.nanoTime() - started) / 1_000_000)
             })
-            temporary.delete()
+            temporary?.delete()
         }
     }
 

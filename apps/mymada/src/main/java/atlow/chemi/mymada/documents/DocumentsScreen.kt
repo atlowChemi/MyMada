@@ -40,7 +40,7 @@ private val rasterDispatcher = Dispatchers.IO.limitedParallelism(1)
 @Composable
 internal fun DocumentsScreen(kind: DocumentKind,
     onReady: () -> Unit = {},
-    load: (suspend (Boolean) -> StoredDocument)? = null) {
+    load: (suspend (DocumentAction) -> StoredDocument)? = null) {
     val context = LocalContext.current
     val store = remember {
         DocumentStore(File(context.filesDir, "documents")) { event, parameters ->
@@ -48,6 +48,7 @@ internal fun DocumentsScreen(kind: DocumentKind,
         }
     }
     var attempt by remember { mutableIntStateOf(0) }
+    var action by remember { mutableStateOf(DocumentAction.INITIAL) }
     var document by remember { mutableStateOf<StoredDocument?>(null) }
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
@@ -55,7 +56,7 @@ internal fun DocumentsScreen(kind: DocumentKind,
         loading = true
         failed = false
         try {
-            document = load?.invoke(attempt > 0) ?: store.load(kind, attempt > 0)
+            document = load?.invoke(action) ?: store.load(kind, action)
             onReady()
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -91,13 +92,15 @@ internal fun DocumentsScreen(kind: DocumentKind,
                         }
                     }, onRelease = { it.destroy() }, modifier = Modifier.weight(1f).fillMaxWidth().testTag("documentError"))
                 } else Text(stringResource(R.string.document_error), Modifier.padding(16.dp).testTag("documentError"))
-                TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.retry)) }
+                TextButton(onClick = { action = DocumentAction.RETRY; attempt++ }) { Text(stringResource(R.string.retry)) }
             }
             document?.let { ready ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (ready.cached) Text(stringResource(R.string.document_cached), Modifier.weight(1f).padding(8.dp))
                     else Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { attempt++ }, enabled = !loading) { Text(stringResource(R.string.document_refresh)) }
+                    TextButton(onClick = { action = DocumentAction.REFRESH; attempt++ }, enabled = !loading) {
+                        Text(stringResource(R.string.document_refresh))
+                    }
                 }
                 // Key a refreshed file separately so visible page rasters are replaced too.
                 key(ready) {
