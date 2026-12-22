@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Miniflare } from 'miniflare';
-import { migrationStatements } from '@mymada/db/migrations';
 import {
   applyDictionaryIngestion,
   dictionaryHash,
@@ -9,6 +7,8 @@ import {
   prepareDictionaryIngestion,
 } from '../scripts/prepare-dictionary-ingestion.ts';
 import { applyDictionaryCommand } from '../src/dictionary.ts';
+import { migrationStatements } from '@mymada/db/migrations';
+import { emptyD1 } from './database.ts';
 
 const project = 'dictionary-test';
 const source = (entries: Record<string, Record<string, unknown>>) =>
@@ -92,170 +92,143 @@ await test('dictionary planner preserves identity/text, excludes proposals by de
   );
 });
 
-await test('dictionary D1 import is atomic, idempotent and never overwrites live publication or fabricates legacy identities', async () => {
-  const mf = new Miniflare({
-    workers: [
-      {
-        config: {
-          name: 'dictionary-import',
-          compatibilityDate: '2026-12-08',
-          env: { DB: { type: 'd1', name: 'dictionary-import' } },
-          manifest: {
-            mainModule: 'index.js',
-            modules: {
-              'index.js': {
-                type: 'esm',
-                contents: 'export default {fetch(){return new Response("ok")}}',
-              },
-            },
-          },
-        },
-      },
-    ],
+await test('dictionary D1 import is atomic, idempotent and never overwrites live publication or fabricates legacy identities', async (t) => {
+  const db = await emptyD1(t);
+  for (const sql of migrationStatements()) await db.prepare(sql).run();
+  const published = prepareDictionaryIngestion(input, project);
+  const apply = (plan: typeof published) => applyDictionaryIngestion(db, plan, planHash(plan));
+  await assert.rejects(applyDictionaryIngestion(db, published, 'changed'), /Reviewed plan changed/);
+  await Promise.all([apply(published), apply(published)]);
+  assert.equal((await db.prepare('SELECT count(*) n FROM dictionary_terms').first())!.n, 1);
+  assert.equal((await db.prepare('SELECT count(*) n FROM dictionary_revisions').first())!.n, 1);
+  assert.equal((await db.prepare('SELECT count(*) n FROM dictionary_suggestions').first())!.n, 0);
+  assert.equal((await db.prepare('SELECT count(*) n FROM users').first())!.n, 0);
+  assert.equal((await db.prepare('SELECT count(*) n FROM dictionary_sync_outbox').first())!.n, 1);
+  const conflicting = prepareDictionaryIngestion(
+    source({
+      published: { approved: true, name: 'changed source', definition: 'definition' },
+    }),
+    project,
+  );
+  await assert.rejects(apply(conflicting), /immutable_dictionary_revision/);
+  const review = inspectDictionary(input, project);
+  const selected = prepareDictionaryIngestion(input, project, {
+    sourceSha256: published.sourceSha256,
+    reviewedBy: 'reviewer',
+    accepted: review.rows
+      .filter((r) => r.id !== 'excluded')
+      .map((r) => ({ id: r.id, proposalHash: r.proposalHash! })),
   });
-  try {
-    const db = await mf.getD1Database('DB');
-    for (const sql of migrationStatements()) await db.prepare(sql).run();
-    const published = prepareDictionaryIngestion(input, project);
-    const apply = (plan: typeof published) => applyDictionaryIngestion(db, plan, planHash(plan));
-    await assert.rejects(
-      applyDictionaryIngestion(db, published, 'changed'),
-      /Reviewed plan changed/,
-    );
-    await Promise.all([apply(published), apply(published)]);
-    assert.equal((await db.prepare('SELECT count(*) n FROM dictionary_terms').first())!.n, 1);
-    assert.equal((await db.prepare('SELECT count(*) n FROM dictionary_revisions').first())!.n, 1);
-    assert.equal((await db.prepare('SELECT count(*) n FROM dictionary_suggestions').first())!.n, 0);
-    assert.equal((await db.prepare('SELECT count(*) n FROM users').first())!.n, 0);
-    assert.equal((await db.prepare('SELECT count(*) n FROM dictionary_sync_outbox').first())!.n, 1);
-    const conflicting = prepareDictionaryIngestion(
-      source({
-        published: { approved: true, name: 'changed source', definition: 'definition' },
+  await assert.rejects(apply(selected), /NOT NULL/);
+  assert.equal((await db.prepare('SELECT count(*) n FROM dictionary_terms').first())!.n, 1);
+  await db.prepare("INSERT INTO users(firebase_uid) VALUES('reviewer')").run();
+  await db.prepare("INSERT INTO user_permissions VALUES('reviewer','dictionary:view')").run();
+  await assert.rejects(apply(selected), /NOT NULL/);
+  await db.prepare("INSERT INTO user_permissions VALUES('reviewer','dictionary:approve')").run();
+  await apply(selected);
+  const revisions = db.prepare('SELECT * FROM dictionary_revisions ORDER BY id');
+  const events = db.prepare('SELECT * FROM dictionary_sync_outbox ORDER BY seq');
+  const snapshots = (await revisions.all()).results;
+  const outbox = (await events.all()).results;
+  await apply(selected);
+  assert.deepEqual((await revisions.all()).results, snapshots);
+  assert.deepEqual((await events.all()).results, outbox);
+  assert.equal((await db.prepare('SELECT count(*) n FROM dictionary_terms').first())!.n, 2);
+  assert.equal(
+    (await db
+      .prepare('SELECT count(*) n FROM dictionary_revisions WHERE approved_by IS NULL')
+      .first())!.n,
+    1,
+  );
+  assert.equal(
+    (await db
+      .prepare(
+        'SELECT count(*) n FROM dictionary_revisions WHERE approved_by=? AND suggestion_id IS NULL',
+      )
+      .bind('reviewer')
+      .first())!.n,
+    2,
+  );
+  assert.equal(
+    await db.prepare("SELECT id FROM dictionary_terms WHERE id='excluded'").first(),
+    null,
+  );
+  const save = await applyDictionaryCommand(db, 'installation', {
+    id: crypto.randomUUID(),
+    kind: 'save',
+    term_id: 'published',
+    name: 'live update',
+    definition: 'live',
+  });
+  const current = await db
+    .prepare("SELECT current_revision_id FROM dictionary_terms WHERE id='published'")
+    .first<{ current_revision_id: string }>();
+  assert.equal(
+    (
+      await applyDictionaryCommand(db, 'reviewer', {
+        id: crypto.randomUUID(),
+        kind: 'approve',
+        suggestion_id: save.suggestion_id,
+        suggestion_version: save.id,
+        current_revision_id: current!.current_revision_id,
+      })
+    ).result,
+    'accepted',
+  );
+  await apply(selected);
+  assert.equal(
+    (await db.prepare("SELECT name FROM dictionary_terms WHERE id='published'").first())!.name,
+    'live update',
+  );
+  // A newly selected historical edit cannot replace an intervening live revision.
+  const lateSource = source({
+    late: { approved: true, name: 'initial', definition: 'base', newName: 'old proposal' },
+  });
+  await apply(prepareDictionaryIngestion(lateSource, project));
+  const lateSave = await applyDictionaryCommand(db, 'installation', {
+    id: crypto.randomUUID(),
+    kind: 'save',
+    term_id: 'late',
+    name: 'newer',
+    definition: 'newer',
+  });
+  const lateCurrent = await db
+    .prepare("SELECT current_revision_id FROM dictionary_terms WHERE id='late'")
+    .first<{ current_revision_id: string }>();
+  await applyDictionaryCommand(db, 'reviewer', {
+    id: crypto.randomUUID(),
+    kind: 'approve',
+    suggestion_id: lateSave.suggestion_id,
+    suggestion_version: lateSave.id,
+    current_revision_id: lateCurrent!.current_revision_id,
+  });
+  const lateReview = inspectDictionary(lateSource, project);
+  await assert.rejects(
+    apply(
+      prepareDictionaryIngestion(lateSource, project, {
+        sourceSha256: lateReview.sourceSha256,
+        reviewedBy: 'reviewer',
+        accepted: [{ id: 'late', proposalHash: lateReview.rows[0]!.proposalHash! }],
       }),
-      project,
-    );
-    await assert.rejects(apply(conflicting), /immutable_dictionary_revision/);
-    const review = inspectDictionary(input, project);
-    const selected = prepareDictionaryIngestion(input, project, {
-      sourceSha256: published.sourceSha256,
-      reviewedBy: 'reviewer',
-      accepted: review.rows
-        .filter((r) => r.id !== 'excluded')
-        .map((r) => ({ id: r.id, proposalHash: r.proposalHash! })),
-    });
-    await assert.rejects(apply(selected), /NOT NULL/);
-    assert.equal((await db.prepare('SELECT count(*) n FROM dictionary_terms').first())!.n, 1);
-    await db.prepare("INSERT INTO users(firebase_uid) VALUES('reviewer')").run();
-    await db.prepare("INSERT INTO user_permissions VALUES('reviewer','dictionary:view')").run();
-    await assert.rejects(apply(selected), /NOT NULL/);
-    await db.prepare("INSERT INTO user_permissions VALUES('reviewer','dictionary:approve')").run();
-    await apply(selected);
-    const revisions = db.prepare('SELECT * FROM dictionary_revisions ORDER BY id');
-    const events = db.prepare('SELECT * FROM dictionary_sync_outbox ORDER BY seq');
-    const snapshots = (await revisions.all()).results;
-    const outbox = (await events.all()).results;
-    await apply(selected);
-    assert.deepEqual((await revisions.all()).results, snapshots);
-    assert.deepEqual((await events.all()).results, outbox);
-    assert.equal((await db.prepare('SELECT count(*) n FROM dictionary_terms').first())!.n, 2);
-    assert.equal(
-      (await db
-        .prepare('SELECT count(*) n FROM dictionary_revisions WHERE approved_by IS NULL')
-        .first())!.n,
-      1,
-    );
-    assert.equal(
-      (await db
-        .prepare(
-          'SELECT count(*) n FROM dictionary_revisions WHERE approved_by=? AND suggestion_id IS NULL',
-        )
-        .bind('reviewer')
-        .first())!.n,
-      2,
-    );
-    assert.equal(
-      await db.prepare("SELECT id FROM dictionary_terms WHERE id='excluded'").first(),
-      null,
-    );
-    const save = await applyDictionaryCommand(db, 'installation', {
-      id: crypto.randomUUID(),
-      kind: 'save',
-      term_id: 'published',
-      name: 'live update',
-      definition: 'live',
-    });
-    const current = await db
-      .prepare("SELECT current_revision_id FROM dictionary_terms WHERE id='published'")
-      .first<{ current_revision_id: string }>();
-    assert.equal(
-      (
-        await applyDictionaryCommand(db, 'reviewer', {
-          id: crypto.randomUUID(),
-          kind: 'approve',
-          suggestion_id: save.suggestion_id,
-          suggestion_version: save.id,
-          current_revision_id: current!.current_revision_id,
-        })
-      ).result,
-      'accepted',
-    );
-    await apply(selected);
-    assert.equal(
-      (await db.prepare("SELECT name FROM dictionary_terms WHERE id='published'").first())!.name,
-      'live update',
-    );
-    // A newly selected historical edit cannot replace an intervening live revision.
-    const lateSource = source({
-      late: { approved: true, name: 'initial', definition: 'base', newName: 'old proposal' },
-    });
-    await apply(prepareDictionaryIngestion(lateSource, project));
-    const lateSave = await applyDictionaryCommand(db, 'installation', {
-      id: crypto.randomUUID(),
-      kind: 'save',
-      term_id: 'late',
-      name: 'newer',
-      definition: 'newer',
-    });
-    const lateCurrent = await db
-      .prepare("SELECT current_revision_id FROM dictionary_terms WHERE id='late'")
-      .first<{ current_revision_id: string }>();
-    await applyDictionaryCommand(db, 'reviewer', {
-      id: crypto.randomUUID(),
-      kind: 'approve',
-      suggestion_id: lateSave.suggestion_id,
-      suggestion_version: lateSave.id,
-      current_revision_id: lateCurrent!.current_revision_id,
-    });
-    const lateReview = inspectDictionary(lateSource, project);
-    await assert.rejects(
-      apply(
-        prepareDictionaryIngestion(lateSource, project, {
-          sourceSha256: lateReview.sourceSha256,
-          reviewedBy: 'reviewer',
-          accepted: [{ id: 'late', proposalHash: lateReview.rows[0]!.proposalHash! }],
-        }),
-      ),
-      /NOT NULL/,
-    );
-    assert.equal(
-      (await db.prepare("SELECT name FROM dictionary_terms WHERE id='late'").first())!.name,
-      'newer',
-    );
-    // Existing unrelated publication with the same ID rolls back the complete import.
-    const collision = prepareDictionaryIngestion(
-      source({
-        'a-before-collision': { approved: true, name: 'a', definition: 'b' },
-        new: { approved: true, name: 'collision', definition: 'b' },
-      }),
-      project,
-    );
-    await assert.rejects(apply(collision), /NOT NULL/);
-    assert.equal(
-      await db.prepare("SELECT id FROM dictionary_terms WHERE id='a-before-collision'").first(),
-      null,
-    );
-    assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results, []);
-  } finally {
-    await mf.dispose();
-  }
+    ),
+    /NOT NULL/,
+  );
+  assert.equal(
+    (await db.prepare("SELECT name FROM dictionary_terms WHERE id='late'").first())!.name,
+    'newer',
+  );
+  // Existing unrelated publication with the same ID rolls back the complete import.
+  const collision = prepareDictionaryIngestion(
+    source({
+      'a-before-collision': { approved: true, name: 'a', definition: 'b' },
+      new: { approved: true, name: 'collision', definition: 'b' },
+    }),
+    project,
+  );
+  await assert.rejects(apply(collision), /NOT NULL/);
+  assert.equal(
+    await db.prepare("SELECT id FROM dictionary_terms WHERE id='a-before-collision'").first(),
+    null,
+  );
+  assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results, []);
 });

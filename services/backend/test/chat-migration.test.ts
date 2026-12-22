@@ -1,18 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { prepareChatIngestion } from '../scripts/prepare-chat-ingestion.ts';
+import { migrationUnderTest } from './database.ts';
 
 await test('chat migration snapshots verified legacy admin policy once, preserving explicit future scopes', () => {
   const db = new DatabaseSync(':memory:');
-  const directory = `${import.meta.dirname}/../../../packages/db/migrations`;
+  const { migration, replayBefore } = migrationUnderTest('0007_private_chat.sql');
   try {
-    db.exec('PRAGMA foreign_keys=ON');
-    for (const file of readdirSync(directory)
-      .filter((file) => file.endsWith('.sql') && file < '0007')
-      .sort())
-      db.exec(readFileSync(`${directory}/${file}`, 'utf8'));
+    replayBefore(db);
     const adminScopes = [
       'codes:view',
       'codes:approve',
@@ -28,7 +24,7 @@ await test('chat migration snapshots verified legacy admin policy once, preservi
     add('legacy-admin', adminScopes);
     add('limited-reviewer', ['codes:view']);
     add('volunteer', ['dispatch:read']);
-    db.exec(readFileSync(`${directory}/0007_private_chat.sql`, 'utf8'));
+    db.exec(migration);
     const scopes = (uid: string) =>
       db
         .prepare(
@@ -64,8 +60,7 @@ await test('chat migration snapshots verified legacy admin policy once, preservi
 
 await test('sender migration preserves history, receipts, constraints and triggers; unexpected senders roll back', () => {
   const db = new DatabaseSync(':memory:');
-  const directory = `${import.meta.dirname}/../../../packages/db/migrations`;
-  const migration = readFileSync(`${directory}/0009_chat_sender_kinds.sql`, 'utf8');
+  const { migration, replayBefore } = migrationUnderTest('0009_chat_sender_kinds.sql');
   const input = {
     retained: {
       a: { sender: 'retained', msg: 'installation', time: 123 },
@@ -102,11 +97,7 @@ await test('sender migration preserves history, receipts, constraints and trigge
     }
   };
   try {
-    db.exec('PRAGMA foreign_keys=ON');
-    for (const file of readdirSync(directory)
-      .filter((file) => file.endsWith('.sql') && file < '0009')
-      .sort())
-      db.exec(readFileSync(`${directory}/${file}`, 'utf8'));
+    replayBefore(db);
     apply();
     // Synthetic old-schema rows exercise the migration's preservation safeguards.
     db.exec(`
