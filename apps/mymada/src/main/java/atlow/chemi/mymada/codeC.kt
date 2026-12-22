@@ -20,6 +20,8 @@ import atlow.chemi.mymada.integrations.ActivationScreen
 import androidx.lifecycle.ViewModelProvider
 import atlow.chemi.mymada.helpers.LocalHelper
 import atlow.chemi.mymada.integrations.ActivationModel
+import atlow.chemi.mymada.integrations.PushDestination
+import atlow.chemi.mymada.integrations.observePushEntry
 import atlow.chemi.mymada.integrations.IntegrationErrorDialog
 
 class codeC : AppCompatActivity() {
@@ -27,6 +29,7 @@ class codeC : AppCompatActivity() {
     override fun attachBaseContext(base: Context) = super.attachBaseContext(LocalHelper.onAttach(base))
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        observePushEntry(PushDestination.ACTIVATION, savedInstanceState)
         model = ViewModelProvider(this)[ActivationModel::class.java]
         val ui = mutableStateOf(model.state.value!!)
         activityContent(back = false, padded = true) {

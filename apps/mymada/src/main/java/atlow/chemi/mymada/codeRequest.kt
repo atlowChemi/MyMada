@@ -7,6 +7,8 @@ import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.ViewModelProvider
 import atlow.chemi.mymada.fragments.fragmentContent
 import atlow.chemi.mymada.integrations.ActivationModel
+import atlow.chemi.mymada.integrations.PushDestination
+import atlow.chemi.mymada.integrations.observePushEntry
 import atlow.chemi.mymada.integrations.IntegrationErrorDialog
 import atlow.chemi.mymada.settings.DetectionMenuActivity
 import atlow.chemi.mymada.settings.DetectionStateEffect
@@ -15,6 +17,7 @@ class codeRequest : DetectionMenuActivity() {
     private lateinit var model: ActivationModel
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        observePushEntry(PushDestination.ACCESS_STATUS, savedInstanceState)
         setTitle(R.string.title_activity_code)
         model = ViewModelProvider(this)[ActivationModel::class.java]
         val ui = androidx.compose.runtime.mutableStateOf(model.state.value!!)

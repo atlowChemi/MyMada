@@ -447,6 +447,7 @@ class ChatIntegrationTest {
                 capture("keyboard-hidden")
                 scenario.recreate()
                 compose.onNodeWithTag("chat-draft").assertTextContains("Pending fixture")
+                assertTrue(analytics.push.isEmpty())
                 checkKeyboard()
                 assertEquals(0, backend.sends)
                 assertEquals(0, backend.renames)
@@ -608,10 +609,13 @@ class ChatIntegrationTest {
                     backend.changed("-b", mapOf("sender" to "historical-token", "msg" to "Fixture question / שאלת בדיקה", "time" to 1700000001000L))
                 }
                 capture("messages")
+                val entry = "push_entry delivery_path=push push_destination=chat"
+                assertEquals(listOf(entry), analytics.push)
                 // ActivityScenario mutates its launch Intent with CLEAR_TASK; real FCM does not.
                 android.app.PendingIntent.getActivity(context, 987, MyFirebaseMessagingService.destination(context, route),
                     android.app.PendingIntent.FLAG_CANCEL_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE).send()
-                instrumentation.waitForIdleSync()
+                compose.waitUntil(5_000) { analytics.push.size >= 2 }
+                assertEquals(listOf(entry, entry), analytics.push)
                 assertEquals(1, backend.listens)
                 lateinit var retained: ChatModel
                 scenario.onActivity {
@@ -623,6 +627,7 @@ class ChatIntegrationTest {
                 compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.chat_sending)).assertExists()
                 scenario.recreate()
                 compose.onNodeWithTag("chat-draft").assertTextContains("Pending fixture")
+                assertEquals(listOf(entry, entry), analytics.push)
                 scenario.onActivity {
                     assertSame(retained, ViewModelProvider(it)[ChatModel::class.java])
                     assertEquals(1, backend.sends); assertEquals(1, backend.listens)
