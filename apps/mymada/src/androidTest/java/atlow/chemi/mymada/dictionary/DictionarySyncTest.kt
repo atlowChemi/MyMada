@@ -2,6 +2,7 @@ package atlow.chemi.mymada.dictionary
 
 import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.sync.SyncMetrics
+import atlow.chemi.mymada.sync.rowValues
 import com.google.android.gms.tasks.TaskCompletionSource
 import com.google.android.gms.tasks.Tasks
 import dev.mymada.syncular.SyncReplica
@@ -85,19 +86,19 @@ class DictionarySyncTest {
                 assertFalse(queue().drain("owner", replica))
                 assertEquals("Two", queue().pending("term", replica)!!.name)
                 assertEquals(1, replica.command("pendingCommitIds").getJSONArray("ids").length())
-                assertTrue(DictionarySync.rows(replica, "dictionary_term_rows").isEmpty())
+                assertTrue(replica.rowValues("dictionary_term_rows").isEmpty())
             }
             foreground = false
             open().use { replica ->
                 assertEquals("Full two", queue().pending("term", replica)!!.definition)
                 assertTrue(queue().hasPending())
-                assertEquals(first, DictionarySync.rows(replica, "dictionary_commands").single().getString("id"))
+                assertEquals(first, replica.rowValues("dictionary_commands").single().getString("id"))
                 val suggestion = UUID.randomUUID().toString()
                 fun receipt(id: String, result: String) = JSONObject().put("id", id).put("result",
                     JSONObject().put("id", id).put("result", result).put("suggestion_id", suggestion).toString())
                 // Actual authority ID may differ from first UUID if an own pending proposal existed.
                 assertTrue(queue().drain("owner", replica, mapOf(first to receipt(first, "accepted"))))
-                val command = DictionarySync.rows(replica, "dictionary_commands").single { it.getString("id") == second }
+                val command = replica.rowValues("dictionary_commands").single { it.getString("id") == second }
                 assertEquals(suggestion, command.getString("suggestion_id"))
                 assertEquals("Full two", command.getString("definition"))
                 assertTrue(command.isNull("current_revision_id"))
@@ -114,7 +115,7 @@ class DictionarySyncTest {
                 val saved = org.json.JSONArray(journal.readText()).getJSONObject(1)
                 assertEquals("Two", saved.getString("name"))
                 assertEquals(suggestion, saved.getString("suggestion_id"))
-                assertTrue(DictionarySync.rows(replica, "dictionary_term_rows").isEmpty())
+                assertTrue(replica.rowValues("dictionary_term_rows").isEmpty())
             }
         } finally { directory.deleteRecursively() }
     }
@@ -133,7 +134,7 @@ class DictionarySyncTest {
                 val second = queue.submit("new-b", null, mapOf("name" to "Same", "definition" to "B"), null)
                 queue.drain("owner", replica)
                 assertNotEquals(first, second)
-                assertEquals(2, DictionarySync.rows(replica, "dictionary_commands").size)
+                assertEquals(2, replica.rowValues("dictionary_commands").size)
                 val suggestion = UUID.randomUUID().toString()
                 val receipt = JSONObject().put("id", first).put("result", JSONObject()
                     .put("id", first).put("result", "accepted").put("suggestion_id", suggestion).toString())
@@ -143,11 +144,11 @@ class DictionarySyncTest {
                 // pending-row snapshot; moderation between these saves cannot reopen it.
                 val late = queue.submit("new-a", null, mapOf("name" to "Same", "definition" to "Revised A"), null)
                 queue.drain("owner", replica, rejected = setOf(second))
-                assertEquals(suggestion, DictionarySync.rows(replica, "dictionary_commands")
+                assertEquals(suggestion, replica.rowValues("dictionary_commands")
                     .single { it.getString("id") == late }.getString("suggestion_id"))
                 assertEquals(mapOf(second to DictionaryRejected("Same", "rejected")), queue.errors())
                 assertEquals("B", queue.pending("new-b", replica)!!.definition)
-                assertTrue(DictionarySync.rows(replica, "dictionary_term_rows").isEmpty())
+                assertTrue(replica.rowValues("dictionary_term_rows").isEmpty())
             }
         } finally { directory.deleteRecursively() }
     }

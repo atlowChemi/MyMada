@@ -13,7 +13,6 @@ import atlow.chemi.mymada.BuildConfig
 import atlow.chemi.mymada.dictionary.DictionarySync
 import atlow.chemi.mymada.integrations.InstallationIdentity
 import atlow.chemi.mymada.integrations.ChatSync
-import atlow.chemi.mymada.integrations.AccessSync
 import atlow.chemi.mymada.integrations.DispatchConfiguration
 import atlow.chemi.mymada.integrations.SdkAnalytics
 import com.google.android.gms.tasks.Task
@@ -63,9 +62,8 @@ internal fun pendingCommands(app: Application, name: String, uid: String, replic
     val key = "$table:$uid"
     val saved = prefs.getString(key, null)
     if (saved == null && replica.command("pendingCommitIds").getJSONArray("ids").length() == 0) return false
-    val rows = ChatSync.rows(replica, table).associateBy { it.getString("id") }
-    val failed = if (name == "chat") ChatSync.failures(replica)
-        else AccessSync.failedRows(replica).map { it.getString("id") }.toSet()
+    val rows = replica.rowValues(table).associateBy { it.getString("id") }
+    val failed = replica.failedOperationValues(table).map { it.getString("id") }.toSet()
     val pending = linkedMapOf<String, JSONObject>()
     val previous = JSONArray(saved ?: "[]")
     var wasPending = false

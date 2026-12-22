@@ -15,6 +15,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleCallback
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.sync.rowValues
 import atlow.chemi.mymada.contactChatActivity
 import atlow.chemi.mymada.waitForShellCondition
 import atlow.chemi.mymada.helpers.LocalHelper
@@ -167,7 +168,7 @@ class ChatIntegrationTest {
                     }
                     assertFalse("Startup must return while authentication/sync is outstanding", started.isComplete)
                 }
-                val command = ChatSync.rows(replica, "chat_commands").single()
+                val command = replica.rowValues("chat_commands").single()
                 initialId = command.getString("id")
                 assertEquals("claim", command.getString("kind"))
                 assertEquals("saved-legacy", command.getString("legacy_id"))
@@ -178,7 +179,7 @@ class ChatIntegrationTest {
             }
             open().use { replica ->
                 ChatSync.spec.prepare(app, uid, replica)
-                assertEquals(initialId, ChatSync.rows(replica, "chat_commands").single().getString("id"))
+                assertEquals(initialId, replica.rowValues("chat_commands").single().getString("id"))
                 assertEquals(1, replica.command("pendingCommitIds").getJSONArray("ids").length())
             }
             assertEquals("Saved Name", settings.getString("UserName", null))
@@ -224,7 +225,7 @@ class ChatIntegrationTest {
                 assertEquals(1, replica.command("pendingCommitIds").getJSONArray("ids").length())
             }
             open().use { replica ->
-                val commands = ChatSync.rows(replica, "chat_commands")
+                val commands = replica.rowValues("chat_commands")
                 assertEquals(3, commands.size)
                 assertEquals("retained-legacy", commands.single { it.getString("kind") == "claim" }.getString("legacy_id"))
                 val pending = ChatSync.snapshot(uid, emptyList(), emptyList(), commands, emptySet())
