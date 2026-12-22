@@ -1,6 +1,8 @@
 package atlow.mymadaadmin
 
 import com.google.android.gms.tasks.Tasks
+import org.json.JSONException
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -10,6 +12,30 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 
 class AdminApiTest {
+    @Test fun adminResultDecodesSuccessAndRejectsMissingRequiredFields() {
+        val account = AdminAccount("a") { Tasks.forResult("bearer") }
+        fun authorize(body: String) = AdminApi(account) { Response(it, 200, body) }.authorize()
+        val valid = authorize("""{"uid":"a","grants":["codes:view"]}""")
+        assertEquals(setOf("codes:view"), Tasks.await(valid, 5, TimeUnit.SECONDS))
+        val malformed = authorize("""{"uid":"a"}""")
+        runCatching { Tasks.await(malformed, 5, TimeUnit.SECONDS) }
+        assertTrue(malformed.exception is JSONException)
+    }
+
+    @Test fun failedAndCanceledAdminResultsSkipDecodingAndKeepTheirOutcome() {
+        var calls = 0
+        for (status in listOf(401, 403, 409)) {
+            val failure = AdminApiException(status)
+            val mapped = Tasks.forException<JSONObject>(failure).mapAdminResult { calls++ }
+            runCatching { Tasks.await(mapped, 5, TimeUnit.SECONDS) }
+            assertSame(failure, mapped.exception)
+        }
+        val canceled = Tasks.forCanceled<JSONObject>().mapAdminResult("Request failed") { calls++ }
+        runCatching { Tasks.await(canceled, 5, TimeUnit.SECONDS) }
+        assertTrue(canceled.isCanceled)
+        assertEquals(0, calls)
+    }
+
     @Test fun chatReplyBypassesSaturatedReadWorkers() {
         val blocked = java.util.concurrent.CountDownLatch(2)
         val release = java.util.concurrent.CountDownLatch(1)

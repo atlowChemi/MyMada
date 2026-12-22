@@ -104,9 +104,7 @@ internal class AdminChatsApi(private val app: Application, private val account: 
     override fun page(filter: ChatFilter, after: String?, search: String) =
         api.call(if (search.isEmpty()) "GET" else "QUERY", "/api/admin/chats?filter=${filter.wire}" +
             (after?.let { "&after=${URLEncoder.encode(it, "UTF-8")}" } ?: ""),
-            search.takeIf { it.isNotEmpty() }?.let { JSONObject().put("search", it) }).continueWith {
-            if (!it.isSuccessful) throw it.exception ?: IllegalStateException("Chat list failed")
-            val json = it.result
+            search.takeIf { it.isNotEmpty() }?.let { JSONObject().put("search", it) }).mapAdminResult("Chat list failed") { json ->
             val rows = json.getJSONArray("rooms")
             ChatPage((0 until rows.length()).map { index ->
                 val row = rows.getJSONObject(index)

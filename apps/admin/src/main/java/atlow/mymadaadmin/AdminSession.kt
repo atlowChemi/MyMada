@@ -22,10 +22,7 @@ internal class AdminSession(
     private val saveLogout: (String?) -> Unit,
     private val redeemInvitation: (AdminAccount, AdminInvitationLink) -> Task<Unit> = { account, link ->
         AdminApi(account).call("POST", "/api/admin/invitations/${link.id}/accept",
-            org.json.JSONObject().put("token", link.token)).continueWith {
-            if (!it.isSuccessful) throw requireNotNull(it.exception)
-            Unit
-        }
+            org.json.JSONObject().put("token", link.token)).mapAdminResult { Unit }
     },
 ) {
     var invitation by mutableStateOf<AdminInvitationLink?>(null); private set

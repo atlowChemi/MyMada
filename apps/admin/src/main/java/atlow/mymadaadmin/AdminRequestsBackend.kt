@@ -9,25 +9,20 @@ internal class AdminRequestsBackend(private val app: Application, private val ac
     private fun encode(value: String) = URLEncoder.encode(value, "UTF-8")
     override fun page(filter: RequestFilter, after: String?) =
         api.call("GET", "/api/admin/codes?filter=${filter.wire}" + (after?.let { "&after=${encode(it)}" } ?: ""))
-            .continueWith {
-                val json = it.resultOrThrow()
+            .mapAdminResult("Request failed") { json ->
                 val rows = json.getJSONArray("requests")
                 RequestPage((0 until rows.length()).map { index -> decode(rows.getJSONObject(index)) },
                     json.stringOrNull("next"), json.getLong("revision"), json.longOrNull("nextExpiry"), json.getLong("asOf"))
             }
     override fun detail(id: String) = api.call("GET", "/api/admin/codes/${encode(id)}")
-        .continueWith { decode(it.resultOrThrow()) }
+        .mapAdminResult("Request failed", ::decode)
     override fun review(id: String, decision: String, reason: String) =
         api.call("POST", "/api/admin/codes/${encode(id)}/review",
             JSONObject().put("decision", decision).apply { if (reason.isNotBlank()) put("reason", reason) })
-            .continueWith { decode(it.resultOrThrow()) }
+            .mapAdminResult("Request failed", ::decode)
 
     override fun observe(changed: (Long?, Boolean) -> Unit) =
         observeAdminRevision(app, account, resource = "requests", table = "admin_request_revision", changed = changed)
-    private fun com.google.android.gms.tasks.Task<JSONObject>.resultOrThrow(): JSONObject {
-        if (!isSuccessful) throw exception ?: IllegalStateException("Request failed")
-        return result
-    }
     private fun JSONObject.stringOrNull(key: String) = if (isNull(key)) null else getString(key)
     private fun JSONObject.longOrNull(key: String) = if (isNull(key)) null else getLong(key)
     private fun decode(json: JSONObject) = ActivationRequest(

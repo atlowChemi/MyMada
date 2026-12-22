@@ -67,9 +67,7 @@ internal class AdminUsersApi(private val api: AdminApi) : AdminUsersBackend {
         if (isNull("name")) null else getString("name"), strings("permissions"), getString("revision"),
         if (isNull("email")) null else getString("email"))
     override fun page(filter: UserFilter, after: String?) = api.call("GET", "/api/admin/users?filter=${filter.wire}" +
-        (after?.let { "&after=${Uri.encode(it)}" } ?: "")).continueWith {
-        if (!it.isSuccessful) throw requireNotNull(it.exception)
-        val json = it.result
+        (after?.let { "&after=${Uri.encode(it)}" } ?: "")).mapAdminResult { json ->
         val rows = json.getJSONArray("entries")
         AdminUserPage((0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
@@ -82,20 +80,14 @@ internal class AdminUsersApi(private val api: AdminApi) : AdminUsersBackend {
             json.getString("actor_uid"), json.strings("actor_permissions"),
             if (json.isNull("nextExpiry")) null else json.getLong("nextExpiry"), json.getLong("asOf"))
     }
-    override fun detail(uid: String) = api.call("GET", "/api/admin/permissions/${Uri.encode(uid)}").continueWith {
-        if (!it.isSuccessful) throw requireNotNull(it.exception)
-        AdminUserDetail(it.result.user(), it.result.getString("actor_uid"), it.result.strings("actor_permissions"))
+    override fun detail(uid: String) = api.call("GET", "/api/admin/permissions/${Uri.encode(uid)}").mapAdminResult { json ->
+        AdminUserDetail(json.user(), json.getString("actor_uid"), json.strings("actor_permissions"))
     }
     override fun save(user: AdminUser, grants: Set<String>) = api.call("PUT",
         "/api/admin/permissions/${Uri.encode(user.uid)}",
-        JSONObject().put("revision", user.revision).put("permissions", JSONArray(grants.toList()))).continueWith {
-        if (!it.isSuccessful) throw requireNotNull(it.exception)
-        Unit
-    }
-    override fun rename(name: String) = api.call("PATCH", "/api/profile", JSONObject().put("name", name)).continueWith {
-        if (!it.isSuccessful) throw requireNotNull(it.exception)
-        Unit
-    }
+        JSONObject().put("revision", user.revision).put("permissions", JSONArray(grants.toList()))).mapAdminResult { Unit }
+    override fun rename(name: String) =
+        api.call("PATCH", "/api/profile", JSONObject().put("name", name)).mapAdminResult { Unit }
 }
 
 internal class AdminUsers(private val backend: AdminUsersBackend,
