@@ -12,11 +12,12 @@ include:
   - {api: 37, case: home-and-integrations, seconds: 480, packages: 'atlow.chemi.mymada.home,atlow.chemi.mymada.about,atlow.chemi.mymada.integrations', exclude: atlow.chemi.mymada.integrations.ChatDialogGeometryTest, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
 targets:
   legacy-input: [integrations-legacy-input]
+  dictionary-journal: [legacy-ui, tools-ui]
 sources:
   ui/ActivityContent.kt: [contactChatActivity, codeRequest, codeC, lockPage]
-  integrations/SubmissionAnalytics.kt: [contactChatActivity, codeRequest, codeC]
+  integrations/SubmissionAnalytics.kt: [contactChatActivity, codeRequest, codeC, dictionary-journal]
 checks:
-  integrations/SubmissionAnalytics.kt: [integrations.ChatIntegrationTest, integrations.ActivationIntegrationTest, integrations.AccessRequestFlowTest, integrations.AccessRequestApiTest]
+  integrations/SubmissionAnalytics.kt: [integrations.ChatIntegrationTest, integrations.ActivationIntegrationTest, integrations.AccessRequestFlowTest, integrations.AccessRequestApiTest, dictionary.DictionarySyncTest]
 helpers:
   LocalizedComposeTestActivity.kt: [integrations.IntegrationFieldErrorTest, integrations.ChatDialogGeometryTest, settings.DetectionStateEffectTest]
   integrations/SubmissionAnalyticsFixture.kt: [integrations.ChatIntegrationTest, integrations.ActivationIntegrationTest, integrations.AccessRequestFlowTest, integrations.AccessRequestApiTest]

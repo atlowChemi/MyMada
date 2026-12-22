@@ -15,12 +15,13 @@ import java.util.concurrent.TimeoutException
 
 internal enum class SubmissionFailure { NETWORK, TIMEOUT, AUTH, CLIENT, SERVER, INVALID_RESPONSE, STORAGE, INTERNAL }
 internal enum class SubmissionResult { ATTEMPTED, QUEUED, ACKNOWLEDGED, REJECTED, FAILED, BLOCKED, RESET, RECOVERED }
-internal enum class SubmissionReason { FORM, INCOMPLETE, INVALID_CODE, MISSING_REQUEST, INVALID_LINK, DENIED, RESTORED }
+internal enum class SubmissionReason { FORM, INCOMPLETE, INVALID_CODE, MISSING_REQUEST, INVALID_LINK, DENIED, RESTORED, CONFLICT, DEPENDENCY }
 internal enum class SubmissionPath { CODE, LINK, DIRECT, FALLBACK }
 
 internal enum class Submission {
     ACTIVATION_REQUEST, ACTIVATION_REDEEM, ACTIVATION_HISTORY, ACTIVATION_VALIDATION,
-    CHAT_SEND, CHAT_CONNECT, CHAT_HISTORY, CHAT_FALLBACK, IDENTITY_RECOVERY, IDENTITY_RESET;
+    CHAT_SEND, CHAT_CONNECT, CHAT_HISTORY, CHAT_FALLBACK, IDENTITY_RECOVERY, IDENTITY_RESET,
+    DICTIONARY_ADD, DICTIONARY_EDIT;
 
     fun record(context: Context, result: SubmissionResult, failure: SubmissionFailure? = null,
                path: SubmissionPath? = null, reason: SubmissionReason? = null) {

@@ -2,6 +2,7 @@ package atlow.chemi.mymada.dictionary
 
 import android.content.DialogInterface
 import android.graphics.Typeface
+import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.widget.EditText
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.doAfterTextChanged
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.integrations.SdkAnalytics
 import atlow.chemi.mymada.ui.*
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputLayout
@@ -51,6 +53,21 @@ internal fun DictionaryScreen(model: DictionaryModel, query: String, addRequest:
     var editDefinition by rememberSaveable { mutableStateOf("") }
     var handledAdd by remember { mutableIntStateOf(addRequest) }
     val view = LocalView.current
+    val matches = remember(model.entries, query) { dictionarySearch(model.entries, query) }
+    val matchCount by rememberUpdatedState(matches.size)
+    // The initial (possibly restored) query and opening a result both consume the search.
+    var consumed by remember { mutableStateOf(query) }
+    LaunchedEffect(query, mode) {
+        if (query.isBlank() || mode.isNotEmpty()) consumed = query
+        if (query.equals(consumed, ignoreCase = true)) return@LaunchedEffect
+        kotlinx.coroutines.delay(2_000)
+        if (mode.isNotEmpty() || !view.isShown) return@LaunchedEffect
+        consumed = query
+        SdkAnalytics.event(view.context, "dictionary_search", Bundle().apply {
+            putString("result", model.searchResult(matchCount))
+            putString("reason", model.searchReason())
+        })
+    }
     LaunchedEffect(addRequest) {
         if (handledAdd != addRequest) {
             handledAdd = addRequest
@@ -109,7 +126,7 @@ internal fun DictionaryScreen(model: DictionaryModel, query: String, addRequest:
             if (status != null) Text(stringResource(status), Modifier.padding(8.dp), color = Color.Black)
             if (model.readError) TextButton(onClick = model::retry) { Text(stringResource(R.string.retry)) }
             LazyColumn(Modifier.weight(1f)) {
-                items(dictionarySearch(model.entries, query), key = { it.key }) { entry ->
+                items(matches, key = { it.key }) { entry ->
                     Column(Modifier.fillMaxWidth().background(Color.White).clickable {
                         model.clearWriteError()
                         key = entry.key; originalName = entry.name; originalDefinition = entry.definition

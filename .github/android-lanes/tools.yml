@@ -14,4 +14,4 @@ sources:
 references:
   ToolsWindow: [tools/ToolsWindow.kt, SettingsPage.kt, UtillitiesAndTools.kt]
 helpers:
-  ToolAnalyticsFixture.kt: [ToolsBackNavigationTest, oxygen.OxygenTest, dictionary.DictionaryScreenTest, settings.ContractionRecoveryTest, documents.DocumentsTest]
+  ToolAnalyticsFixture.kt: [ToolsBackNavigationTest, oxygen.OxygenTest, dictionary.DictionaryScreenTest, dictionary.DictionarySyncTest, settings.ContractionRecoveryTest, documents.DocumentsTest]
