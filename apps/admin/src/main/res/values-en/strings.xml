@@ -92,7 +92,16 @@
     <string name="chat_admin">Chats</string>
     <string name="dictionary_admin">Medical dictionary</string>
     <string name="logout">Log out!</string>
-    <string name="not_implemented">Not implemented yet</string>
+    <string name="dict_search">Search terms and definitions</string>
+    <string name="dict_creations">Pending creation</string>
+    <string name="dict_creation">Pending creation</string>
+    <string name="dict_edits">Pending edits</string>
+    <string name="dict_published">Published</string>
+    <string name="dict_retired">Retired</string>
+    <string name="dict_retired_term">Retired</string>
+    <string name="dict_denied">You need permission to view dictionary submissions.</string>
+    <string name="dict_empty">No matching terms</string>
+    <string name="dict_failed">Could not load the dictionary.</string>
     <string name="sim_done">Done</string>
     <string name="sim_responder">First responder</string>
     <string name="sim_group">Team alert group</string>

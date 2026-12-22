@@ -3,6 +3,7 @@ export { default as completeOperation } from './dictionary/complete-operation.sq
 export { default as importRevision } from './dictionary/import-revision.sql';
 export { default as importTerm } from './dictionary/import-term.sql';
 export { default as listPending } from './dictionary/list-pending.sql';
+export { default as listDirectory } from './dictionary/list-directory.sql';
 export { default as listReview } from './dictionary/list-review.sql';
 export { default as listRetired } from './dictionary/list-retired.sql';
 export { default as retireOperation } from './dictionary/retire-operation.sql';

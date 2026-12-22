@@ -50,6 +50,7 @@ internal class AdminNavigation {
     var chats by mutableStateOf<AdminChats?>(null)
     var unread by mutableStateOf<AdminUnread?>(null)
     var vitals by mutableStateOf<AdminVitals?>(null)
+    var dictionary by mutableStateOf<AdminDictionary?>(null)
     fun navigate(destination: AdminDestination?) {
         route = destination
         requests = null
@@ -57,6 +58,7 @@ internal class AdminNavigation {
         invitations = null
         chats = null
         vitals = null
+        dictionary = null
     }
     fun clear() {
         unread = null
@@ -117,6 +119,10 @@ class MainActivity : ComponentActivity() {
                     }, authorized = session.state == LoginState.Ready, users = usersOverride ?: {
                         AdminUsersApi(AdminApi(requireNotNull(session.account())))
                     }, navigation = session.navigation, currentUid = session.uid,
+                        dictionary = if ("dictionary:view" in session.grants) ({
+                            val api = AdminApi(requireNotNull(session.account()))
+                            AdminDictionary { api.call("POST", "/api/dictionary/directory", it) }
+                        }) else null,
                         vitals = if ("vitals:write" in session.grants) ({
                             AdminVitals(AdminApi(requireNotNull(session.account()))::call)
                         }) else null,
@@ -202,9 +208,14 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     users: (() -> AdminUsersBackend)? = null,
     navigation: AdminNavigation = remember { AdminNavigation() }, currentUid: String? = null,
     vitals: (() -> AdminVitals)? = null,
+    dictionary: (() -> AdminDictionary)? = null,
     invitations: (() -> AdminInvitationsBackend)? = null,
     chats: (() -> AdminChatsBackend)? = null) {
     val route = navigation.route
+    if (authorized && route == AdminDestination.dicAdmin && navigation.dictionary == null) {
+        navigation.dictionary = dictionary?.invoke()
+    }
+    val directory = navigation.dictionary
     if (authorized && route == AdminDestination.VitalsAdmin && navigation.vitals == null) {
         navigation.vitals = vitals?.invoke()
     }
@@ -247,6 +258,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         if (navigation.invitations?.let { it.composing || it.selected != null } == true) navigation.invitations?.close()
         else if (navigation.chats?.conversation != null) navigation.chats?.closeConversation()
         else if (chatList?.searchOpen == true) chatList.closeSearch()
+        else if (directory?.searchOpen == true) directory.closeSearch()
         else if (requestStore?.selected != null) requestStore?.closeDetail()
         else if (userStore?.selected != null) userStore?.close()
         else navigation.navigate(null)
@@ -256,12 +268,13 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         TopAppBar(
             title = {
                 if (chatList?.searchOpen == true) ChatSearchField(chatList, authorized)
+                else if (directory?.searchOpen == true) DictionarySearchField(directory, authorized)
                 else Text(stringResource(route?.title ?: R.string.app_name))
             },
             actions = {
-                if (chatList != null && !chatList.searchOpen) {
-                    IconButton(onClick = { chatList.searchOpen = true }, enabled = authorized,
-                        modifier = Modifier.testTag("chat-search")) {
+                if (chatList?.searchOpen == false || directory?.searchOpen == false) {
+                    IconButton(onClick = { chatList?.searchOpen = true; directory?.searchOpen = true }, enabled = authorized,
+                        modifier = Modifier.testTag(if (directory != null) "dictionary-search" else "chat-search")) {
                         Icon(painterResource(android.R.drawable.ic_menu_search),
                             stringResource(R.string.chat_search), tint = Color.White)
                     }
@@ -323,6 +336,8 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             if (navigation.invitations?.let { it.composing || it.selected != null } == true) {
                 AdminInvitationsScreen(requireNotNull(navigation.invitations),
                     Modifier.padding(padding).consumeWindowInsets(padding), authorized)
+            } else if (route == AdminDestination.dicAdmin) {
+                AdminDictionaryScreen(directory, Modifier.padding(padding).consumeWindowInsets(padding), authorized)
             } else if (route == AdminDestination.FakeCall) {
                 FakeCallScreen(Modifier.padding(padding).consumeWindowInsets(padding), authorized)
             } else if (route == AdminDestination.VitalsAdmin) {
@@ -337,7 +352,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             } else
             Box(Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.not_implemented), modifier = Modifier.testTag("placeholder"))
+                Text(stringResource(R.string.login_unavailable))
             }
         }
     }

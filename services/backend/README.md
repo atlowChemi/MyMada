@@ -206,6 +206,14 @@ and retirement immediately bypass older keys. The 91-day TTL only controls clean
 Suggestion changes also advance this sequence.
 KV misses or failures fall back to D1. Use a separate namespace per environment.
 
+`POST /api/dictionary/directory` requires `dictionary:view`. Send `{filter, search?, after?}`
+in the body to keep queries and term names out of URLs. `all` lists published terms
+and pending creations; `creations`, `edits` and `retired` narrow the directory.
+Each term appears once, with a pending edit badge even for competing proposals.
+Literal substring search includes full names, definitions and pending edits.
+`entries` contains up to 50 summaries in SQLite NOCASE name order. Pass `next`
+as `after` until null; restart on search or filter changes.
+
 Authenticated `/api/dictionary/pending[?term_id=…]` returns only the caller's
 pending proposals (100-row `after`/`next` pagination). Reopen those whole-term
 values when present. `POST /api/dictionary/commands` accepts:

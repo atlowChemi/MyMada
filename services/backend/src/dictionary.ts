@@ -10,6 +10,7 @@ import {
   resolveSuggestion,
   completeOperation,
   listTerms,
+  listDirectory,
   pageGeneration,
   listPending,
   listReview,
@@ -232,6 +233,30 @@ privateRoutes.use('*', async (c, next) => {
 privateRoutes.post('/commands', async (c) =>
   c.json(await applyDictionaryCommand(c.env.DB, c.get('uid'), await c.req.json())),
 );
+privateRoutes.post('/directory', async (c) => {
+  const uid = c.get('uid');
+  await requireGrant(c.env.DB, uid, 'dictionary:view');
+  const input = object(await c.req.json(), ['filter', 'search', 'after']);
+  const filter = text(input.filter, 16);
+  if (!['all', 'creations', 'edits', 'retired'].includes(filter)) fail(400, 'invalid_filter');
+  const search = input.search == null || input.search === '' ? '' : text(input.search, 200);
+  const after = input.after == null ? null : object(input.after, ['name', 'id', 'source']);
+  const source = after ? text(after.source, 16) : '';
+  if (after && !['term', 'creation', 'retired'].includes(source)) fail(400, 'invalid_cursor');
+  const rows = await listDirectory.run(c.env.DB, {
+    uid,
+    filter,
+    search,
+    name: after ? text(after.name, 200) : '',
+    id: after ? text(after.id, 200) : '',
+    source,
+  });
+  const last = rows[49];
+  return c.json({
+    entries: rows.slice(0, 50),
+    next: last && rows.length > 50 ? { name: last.name, id: last.id, source: last.source } : null,
+  });
+});
 privateRoutes.get('/pending', async (c) => {
   const after = c.req.query('after') ?? '';
   if (after.length > 36) fail(400, 'invalid_cursor');

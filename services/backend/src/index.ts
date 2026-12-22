@@ -331,7 +331,7 @@ app.all('*', (context) => sync(context.req.raw, context.env, context.executionCt
 export default {
   fetch: async (request: Request, env: Env, ctx: ExecutionContext) => {
     const response = await app.fetch(request, env, ctx);
-    if (request.method === 'POST' && response.ok && getPath(request).startsWith('/api/dictionary/'))
+    if (request.method === 'POST' && response.ok && getPath(request) === '/api/dictionary/commands')
       ctx.waitUntil(wakeDictionarySync(env));
     if (request.method === 'POST' && response.ok && wakesAccessSync(getPath(request)))
       ctx.waitUntil(wakeAccessSync(env));

@@ -92,7 +92,16 @@
     <string name="chat_admin">ניהול צ\'אט</string>
     <string name="dictionary_admin">ניהול מילון</string>
     <string name="logout">התנתקות מהמערכת</string>
-    <string name="not_implemented">עדיין לא מומש</string>
+    <string name="dict_search">חיפוש במונחים ובהגדרות</string>
+    <string name="dict_creations">ממתינים ליצירה</string>
+    <string name="dict_creation">ממתין ליצירה</string>
+    <string name="dict_edits">שינויים ממתינים</string>
+    <string name="dict_published">פורסם</string>
+    <string name="dict_retired">הוסרו מפרסום</string>
+    <string name="dict_retired_term">הוסר מפרסום</string>
+    <string name="dict_denied">נדרשת הרשאה לצפייה בהצעות למילון.</string>
+    <string name="dict_empty">לא נמצאו מונחים מתאימים</string>
+    <string name="dict_failed">טעינת המילון נכשלה.</string>
     <string name="sim_done">אישור</string>
     <string name="sim_responder">כונן</string>
     <string name="sim_group">קבוצת התראה צוות</string>
