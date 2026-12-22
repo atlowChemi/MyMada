@@ -17,6 +17,7 @@ internal interface DictionarySource {
 
 internal class DictionaryModel(private val source: DictionarySource) : ViewModel() {
     var entries by mutableStateOf(emptyList<DictionaryEntry>()); private set
+    private var hasSnapshot = false
     var loading by mutableStateOf(true); private set
     var cached by mutableStateOf(false); private set
     var readError by mutableStateOf(false); private set
@@ -44,6 +45,7 @@ internal class DictionaryModel(private val source: DictionarySource) : ViewModel
                 loading = false
                 readError = error != null
                 if (words != null) {
+                    hasSnapshot = true
                     // Full snapshots correctly clear empty results and removed/unapproved entries.
                     entries = words
                     cached = fromCache
@@ -53,6 +55,18 @@ internal class DictionaryModel(private val source: DictionarySource) : ViewModel
     }
     fun stop() { generation++; removeListener?.invoke(); removeListener = null; removeErrors?.invoke(); removeErrors = null }
     fun retry() { stop(); start() }
+    fun searchResult(matches: Int) = when {
+        !hasSnapshot -> "unavailable"
+        matches == 0 -> "none"
+        matches <= 5 -> "few"
+        else -> "many"
+    }
+
+    fun searchReason() = when {
+        !hasSnapshot -> if (readError) "failed" else "loading"
+        cached || readError || loading -> "cached"
+        else -> "fresh"
+    }
     fun pending(key: String, result: (DictionaryProposal?, Exception?) -> Unit) = source.pending(key, result)
     fun submit(key: String, original: DictionaryEntry?, name: String, definition: String, proposal: DictionaryProposal? = null) {
         if (sending) return

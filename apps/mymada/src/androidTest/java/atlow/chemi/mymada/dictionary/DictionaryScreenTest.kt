@@ -45,29 +45,90 @@ class DictionaryScreenTest {
     @Test fun fixtureSearchEditAddRecoveryAndFailures() = verifyFixture(false)
     @Test fun validationCaptionMetrics() = verifyFixture(true)
 
+    @Test fun onlySettledEditsReportTheVisibleCatalog() {
+        val source = FixtureSource()
+        val model = DictionaryModel(source)
+        launchDictionary(model).use { scenario ->
+            fun edit(value: String) {
+                scenario.onActivity {
+                    (it.supportFragmentManager.findFragmentById(R.id.frame) as DictionaryAdmin).query = value
+                }
+                compose.waitForIdle()
+            }
+            fun settle() {
+                compose.mainClock.advanceTimeBy(2_100)
+                compose.waitForIdle()
+            }
+            fun searches() = analytics.events.filter { it.startsWith("dictionary_search ") }
+            edit("  ")
+            settle()
+            edit("private")
+            compose.mainClock.advanceTimeBy(1_000)
+            edit("private query")
+            compose.mainClock.advanceTimeBy(1_200)
+            assertTrue(searches().isEmpty())
+            settle()
+            scenario.onActivity { source.error() }
+            edit("missing")
+            settle()
+            scenario.onActivity { source.emit(emptyList()) }
+            edit("nothing")
+            settle()
+            scenario.onActivity { source.emit(listOf(alpha), cached = true); source.error() }
+            edit("meaning")
+            settle()
+            edit("MEANING")
+            settle()
+            scenario.onActivity { source.emit(List(6) { alpha.copy(key = "id$it") }) }
+            edit("Al")
+            settle()
+            scenario.recreate()
+            compose.waitForIdle()
+            settle()
+            scenario.onActivity { source.emit(listOf(alpha)) }
+            edit("Alpha")
+            compose.onNodeWithText("Alpha").performClick()
+            compose.onNodeWithTag("dialog-neutral").performClick()
+            settle()
+            assertEquals(listOf(
+                "dictionary_search reason=loading result=unavailable",
+                "dictionary_search reason=failed result=unavailable",
+                "dictionary_search reason=fresh result=none",
+                "dictionary_search reason=cached result=few",
+                "dictionary_search reason=fresh result=many"
+            ), searches())
+            assertTrue(analytics.events.contains("dictionary_entry_opened entry_id=a open_source=search"))
+        }
+    }
+
+    private fun launchDictionary(model: DictionaryModel): ActivityScenario<UtillitiesAndTools> {
+        context.getSharedPreferences("Settings", 0).edit().putBoolean("Mapp", false)
+            .putStringSet("Tools", setOf("dict")).commit()
+        val scenario = ActivityScenario.launch(UtillitiesAndTools::class.java)
+        compose.waitForIdle()
+        scenario.onActivity { activity ->
+            activity.supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
+                override fun onFragmentPreCreated(fm: FragmentManager, fragment: Fragment, state: Bundle?) {
+                    if (fragment is DictionaryAdmin) ViewModelProvider(fragment, object : ViewModelProvider.Factory {
+                        @Suppress("UNCHECKED_CAST")
+                        override fun <T : ViewModel> create(modelClass: Class<T>): T = model as T
+                    })[DictionaryModel::class.java]
+                }
+            }, false)
+            activity.supportFragmentManager.beginTransaction().replace(R.id.frame, DictionaryAdmin()).commitNow()
+        }
+        compose.waitForIdle()
+        return scenario
+    }
+
     private fun verifyFixture(captionsOnly: Boolean) {
         val languages = InstrumentationRegistry.getArguments().getString("language")?.let { listOf(it) } ?: listOf("en", "he")
         for (language in languages) {
             analytics.reset()
             instrumentation.runOnMainSync { LocalHelper.setLocale(context, language) }
-            context.getSharedPreferences("Settings", 0).edit().putBoolean("Mapp", false)
-                .putStringSet("Tools", setOf("dict")).commit()
             val source = FixtureSource()
             val model = DictionaryModel(source)
-            ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
-                compose.waitForIdle()
-                scenario.onActivity { activity ->
-                    activity.supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
-                        override fun onFragmentPreCreated(fm: FragmentManager, fragment: Fragment, state: Bundle?) {
-                            if (fragment is DictionaryAdmin) ViewModelProvider(fragment, object : ViewModelProvider.Factory {
-                                @Suppress("UNCHECKED_CAST")
-                                override fun <T : ViewModel> create(modelClass: Class<T>): T = model as T
-                            })[DictionaryModel::class.java]
-                        }
-                    }, false)
-                    activity.supportFragmentManager.beginTransaction().replace(R.id.frame, DictionaryAdmin()).commitNow()
-                }
-                compose.waitForIdle()
+            launchDictionary(model).use { scenario ->
                 assertTrue(model.loading)
                 if (!captionsOnly) {
                     capture("loading-$language")

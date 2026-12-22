@@ -18,7 +18,7 @@ class ToolAnalyticsFixture : ExternalResource() {
                 documents += name to params
                 error("Analytics unavailable")
             }
-            if (name.startsWith("tool_") || name.startsWith("contraction_") || name == "dictionary_entry_opened") {
+            if (name.startsWith("tool_") || name.startsWith("contraction_") || name.startsWith("dictionary_")) {
                 events += (listOf(name) + params.keySet().sorted().map { "$it=${params.getString(it)}" }).joinToString(" ")
                 error("Analytics unavailable")
             }
