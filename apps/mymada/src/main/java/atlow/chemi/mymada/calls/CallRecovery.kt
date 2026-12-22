@@ -7,6 +7,9 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import atlow.chemi.mymada.integrations.DiagnosticOperation
+import atlow.chemi.mymada.integrations.FailureCategory
+import atlow.chemi.mymada.integrations.SafeDiagnostics
 import atlow.chemi.mymada.permissions.NotificationPermission
 import org.json.JSONArray
 import java.security.MessageDigest
@@ -22,6 +25,10 @@ object CallRecovery {
     private val pending = mutableSetOf<String>()
     private var connectedComponent: ComponentName? = null
     private fun preferences(context: Context) = context.getSharedPreferences("CallRecovery", 0)
+    private fun unsaved(message: String) {
+        Log.e("CallRecovery", message)
+        SafeDiagnostics.shared.failure(DiagnosticOperation.CALL_RECOVERY_WRITE, FailureCategory.STORAGE)
+    }
     private fun boot(context: Context) = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
     private fun grants(context: Context) = ListenerAccess.granted(context).joinToString(":") { it.flattenToString() }
     private fun enabled(context: Context) = context.getSharedPreferences("Settings", 0).getBoolean("Mapp", false)
@@ -41,7 +48,7 @@ object CallRecovery {
         if (!preferences(context).edit().clear().putString("epoch", UUID.randomUUID().toString())
                 .putInt("boot", boot(context)).putString("grants", grants(context)).putLong("floor", wall)
                 .putLong("wall", wall).putLong("elapsed", SystemClock.elapsedRealtime()).commit()) {
-            Log.e("CallRecovery", "Cannot persist recovery baseline")
+            unsaved("Cannot persist recovery baseline")
         }
     }
 
@@ -65,7 +72,9 @@ object CallRecovery {
         require(records.size <= RecoveryWindow.MAX_REVISIONS)
         RecoveryWindow(prefs.getLong("floor", Long.MAX_VALUE), records)
     } catch (error: RuntimeException) {
-        Log.e("CallRecovery", "Invalid recovery state; baseline required", error)
+        // A malformed record can quote a stored revision in its message: report code locations only.
+        Log.e("CallRecovery", "Invalid recovery state; baseline required")
+        SafeDiagnostics.shared.failure(DiagnosticOperation.CALL_RECOVERY_READ, FailureCategory.INVALID_STATE, error)
         null
     }
 
@@ -123,14 +132,14 @@ object CallRecovery {
         window.remember(revision, event.getLongExtra(POSTED, 0), now(context))
         if (!prefs.edit().putLong("floor", window.excludedThrough)
                 .putStringSet("handled", window.handled.map { "${it.value}:${it.key}" }.toSet()).commit()) {
-            Log.e("CallRecovery", "Cannot persist handled revision")
+            unsaved("Cannot persist handled revision")
         } else if (dispatched && event.getBooleanExtra(RECOVERED, false)) {
-            Log.i("CallRecovery", "Dispatched recovered revision=$revision")
+            Log.i("CallRecovery", "Dispatched recovered call")
         }
     }
 
     fun stop(context: Context) {
         pending.clear()
-        if (!preferences(context).edit().clear().commit()) Log.e("CallRecovery", "Cannot clear recovery epoch")
+        if (!preferences(context).edit().clear().commit()) unsaved("Cannot clear recovery epoch")
     }
 }

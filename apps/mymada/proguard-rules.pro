@@ -14,5 +14,9 @@
 # invoked by Room.getGeneratedImplementation. WorkManager initializes it at boot.
 -keep class androidx.work.impl.WorkDatabase_Impl { public <init>(); }
 
+# Crashlytics labels sanitized nonfatals by this type. Without a rule, R8 merges it
+# into com.google.firebase.FirebaseException, which has the same shape.
+-keep class atlow.chemi.mymada.integrations.SanitizedFailure
+
 # Framework/XML entry points, SDK reflection and Gson adapters are covered by
 # proguard-android-optimize.txt, AAPT-generated rules and dependency consumer rules.

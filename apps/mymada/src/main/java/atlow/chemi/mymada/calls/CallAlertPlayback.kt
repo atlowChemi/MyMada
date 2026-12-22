@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.annotation.MainThread
+import atlow.chemi.mymada.BuildConfig
 import atlow.chemi.mymada.R
 
 internal fun callAlertAudioAttributes(): AudioAttributes = AudioAttributes.Builder()
@@ -49,7 +50,8 @@ internal class CallAlertPlayback(context: Context) : MediaPlayer.OnCompletionLis
             next.prepare()
             next.start()
         } catch (error: Exception) {
-            Log.w("CallAlertPlayback", "Cannot play call alert", error)
+            // Player errors can quote the selected ringtone URI.
+            Log.w("CallAlertPlayback", "Cannot play call alert", error.takeIf { BuildConfig.DEBUG })
             failedPlayback()
         }
     }
