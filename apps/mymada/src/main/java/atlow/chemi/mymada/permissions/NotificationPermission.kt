@@ -4,11 +4,9 @@ import android.Manifest
 import android.app.Dialog
 import android.content.Context
 import android.content.DialogInterface
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -61,10 +59,12 @@ object NotificationPermission {
                 AppDialogButton(R.string.dialog_no, "dialog-negative") { finish(false) }
                 AppDialogButton(if (denied || Build.VERSION.SDK_INT < 33) R.string.notification_permission_settings
                     else R.string.notification_permission_allow, "dialog-positive") {
-                    if (denied || Build.VERSION.SDK_INT < 33) {
-                        settings.launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                            .putExtra(Settings.EXTRA_APP_PACKAGE, requireContext().packageName))
-                    } else permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    val launched = PermissionGuide.tryPermissionLaunch {
+                        if (denied || Build.VERSION.SDK_INT < 33) {
+                            settings.launch(PermissionGuide.settingsIntent(requireContext(), PermissionStep.NOTIFICATIONS))
+                        } else permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    if (!launched) finish(false)
                 }
             }) {
                 Text(getString(if (denied) R.string.notification_permission_denied else R.string.notification_permission_explain),

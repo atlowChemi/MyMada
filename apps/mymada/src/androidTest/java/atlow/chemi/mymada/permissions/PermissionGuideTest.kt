@@ -26,6 +26,16 @@ class PermissionGuideTest {
     private fun shell(command: String) =
         ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
 
+    @Test fun notificationSettingsTargetsCurrentAppAndHandlesUnavailableSystemUi() {
+        val intent = PermissionGuide.settingsIntent(context, PermissionStep.NOTIFICATIONS)
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, intent.action)
+        assertEquals(context.packageName, intent.getStringExtra(Settings.EXTRA_APP_PACKAGE))
+        assertEquals(context.packageName, intent.getStringExtra("app_package"))
+        assertEquals(context.applicationInfo.uid, intent.getIntExtra("app_uid", -1))
+        assertFalse(PermissionGuide.tryPermissionLaunch { throw android.content.ActivityNotFoundException() })
+        assertFalse(PermissionGuide.tryPermissionLaunch { throw SecurityException() })
+    }
+
     @Test fun optionalAudioRequestsRuntimeAccessAndReturnsActualGrant() {
         shell("pm revoke ${context.packageName} ${PermissionGuide.audioPermission()}")
         context.getSharedPreferences("permissionStatus", 0).edit().remove(PermissionGuide.audioPermission()).commit()

@@ -83,7 +83,7 @@ class PermissionGuide : DialogFragment() {
         val step = missing.firstOrNull() ?: return finish(true)
         interrupted = false
         pending = step.name
-        try {
+        val launched = tryPermissionLaunch {
             val permission = when (step) {
                 PermissionStep.NOTIFICATIONS -> if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null
                 PermissionStep.AUDIO -> audioPermission()
@@ -98,10 +98,8 @@ class PermissionGuide : DialogFragment() {
                 }
             }
             settings.launch(settingsIntent(requireContext(), step))
-        } catch (_: ActivityNotFoundException) {
-            pending = null
-            interrupted = true
-        } catch (_: SecurityException) {
+        }
+        if (!launched) {
             pending = null
             interrupted = true
         }
@@ -161,6 +159,15 @@ class PermissionGuide : DialogFragment() {
     }
 
     companion object {
+        internal inline fun tryPermissionLaunch(launch: () -> Unit): Boolean = try {
+            launch()
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+
         internal fun audioPermission() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
 
         internal fun granted(context: Context, step: PermissionStep): Boolean = when (step) {
