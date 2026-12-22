@@ -11,6 +11,9 @@ import {
   completeOperation,
   listTerms,
   listDirectory,
+  detail,
+  edits,
+  history,
   pageGeneration,
   listPending,
   listReview,
@@ -238,7 +241,8 @@ privateRoutes.on(['QUERY', 'POST'], '/directory', async (c) => {
   await requireGrant(c.env.DB, uid, 'dictionary:view');
   const input = object(await c.req.json(), ['filter', 'search', 'after']);
   const filter = text(input.filter, 16);
-  if (!['all', 'creations', 'edits', 'retired'].includes(filter)) fail(400, 'invalid_filter');
+  if (!['all', 'creations', 'edits', 'retired', 'pending'].includes(filter))
+    fail(400, 'invalid_filter');
   const search = input.search == null || input.search === '' ? '' : text(input.search, 200);
   const after = input.after == null ? null : object(input.after, ['name', 'id', 'source']);
   const source = after ? text(after.source, 16) : '';
@@ -255,6 +259,39 @@ privateRoutes.on(['QUERY', 'POST'], '/directory', async (c) => {
   return c.json({
     entries: rows.slice(0, 50),
     next: last && rows.length > 50 ? { name: last.name, id: last.id, source: last.source } : null,
+  });
+});
+privateRoutes.on(['QUERY', 'POST'], '/detail', async (c) => {
+  const uid = c.get('uid');
+  await requireGrant(c.env.DB, uid, 'dictionary:view');
+  const input = object(await c.req.json(), ['source', 'id', 'after']);
+  const source = text(input.source, 16);
+  const id = text(input.id, 200);
+  const cursor = input.after == null ? null : object(input.after, ['id', 'time']);
+  const after = cursor ? text(cursor.id, 200) : '';
+  // Keep full definitions below the Admin client's 512 KiB response limit.
+  if (source === 'history') {
+    const time = cursor ? cursor.time : Number.MAX_SAFE_INTEGER;
+    if (typeof time !== 'number' || !Number.isSafeInteger(time) || time < 0)
+      fail(400, 'invalid_cursor');
+    const rows = await history.run(c.env.DB, { uid, id, time, after });
+    const last = rows[14];
+    return c.json({
+      items: rows.slice(0, 15),
+      next: last && rows.length > 15 ? { time: last.published_at, id: last.id } : null,
+    });
+  }
+  if (!['term', 'creation', 'retired'].includes(source)) fail(400, 'invalid_source');
+  const query = detail.bindParams({ uid, id, source });
+  const [entry, rows] =
+    source === 'term'
+      ? await batch(c.env.DB, [query, edits.bindParams({ uid, id, after })])
+      : [await detail.run(c.env.DB, { uid, id, source }), []];
+  if (!entry) fail(404, 'not_found');
+  return c.json({
+    entry,
+    items: rows.slice(0, 15),
+    next: rows.length > 15 ? { id: rows[14]!.id } : null,
   });
 });
 privateRoutes.get('/pending', async (c) => {

@@ -4,13 +4,13 @@ WITH entries AS (
   WHERE :filter='all' AND retired_operation_id IS NULL
   UNION ALL
   SELECT id,name COLLATE NOCASE AS name,definition,'term' FROM dictionary_terms
-  WHERE :filter='edits' AND retired_operation_id IS NULL AND id IN (
+  WHERE :filter IN ('edits','pending') AND retired_operation_id IS NULL AND id IN (
     SELECT term_id FROM dictionary_suggestions INDEXED BY dictionary_one_pending
     WHERE status='pending' AND term_id IS NOT NULL
   )
   UNION ALL
   SELECT id,name COLLATE NOCASE AS name,definition,'creation' FROM dictionary_suggestions INDEXED BY dictionary_directory_creations
-  WHERE :filter IN ('all','creations') AND status='pending' AND term_id IS NULL
+  WHERE :filter IN ('all','creations','pending') AND status='pending' AND term_id IS NULL
   UNION ALL
   SELECT id,name COLLATE NOCASE AS name,definition,'retired' FROM dictionary_terms
   WHERE :filter='retired' AND retired_operation_id IS NOT NULL

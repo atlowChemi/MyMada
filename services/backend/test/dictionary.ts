@@ -542,7 +542,18 @@ export async function testDictionary(
       };
       assert.equal((await api('dict-owner', '/directory', { filter: 'all' }, 'QUERY')).status, 403);
       assert.equal((await api('dict-reviewer', '/directory', { filter: 'invalid' })).status, 400);
-      for (const filter of ['all', 'edits']) {
+      const key = { source: 'term', id: target };
+      assert.equal((await api('dict-owner', '/detail', key)).status, 403);
+      const detail = (await (await api('dict-reviewer', '/detail', key, 'QUERY')).json()) as {
+        entry: { definition: string; current_revision_id: string };
+        items: { id: string; version: string }[];
+      };
+      assert.equal(detail.entry.definition, 'updated sync term');
+      assert.equal(detail.entry.current_revision_id, updated.revision_id);
+      assert.deepEqual(detail.items.map((row) => row.version).sort(), [edit.id, other.id].sort());
+      assert.deepEqual(await (await api('dict-reviewer', '/detail', key)).json(), detail);
+      assert.ok(!JSON.stringify(detail).includes('dict-owner'));
+      for (const filter of ['all', 'edits', 'pending']) {
         const matches = (await directory(filter, 'FULL TEXT')).filter((row) => row.id === target);
         assert.deepEqual(
           matches.map((row) => row.state),
@@ -572,6 +583,24 @@ export async function testDictionary(
       assert.equal(receipt.result, 'accepted');
       assert.deepEqual(await command('dict-admin', request), receipt);
       assert.equal((await command('dict-admin', retire)).result, 'revision_conflict');
+      assert.equal((await api('dict-reviewer', '/detail', key)).status, 404);
+      const retired = (await (
+        await api('dict-reviewer', '/detail', { ...key, source: 'retired' })
+      ).json()) as { entry: { retired_at: number }; items: unknown[] };
+      assert.ok(retired.entry.retired_at);
+      assert.deepEqual(retired.items, []);
+      const versions = (await (
+        await api('dict-reviewer', '/detail', { ...key, source: 'history' })
+      ).json()) as { items: { id: string; published_at: number }[] };
+      assert.deepEqual(
+        versions.items.map((row) => row.id),
+        [updated.id, target],
+      );
+      const after = { id: updated.id, time: versions.items[0]!.published_at };
+      assert.deepEqual(
+        await (await api('dict-reviewer', '/detail', { ...key, source: 'history', after })).json(),
+        { items: versions.items.slice(1), next: null },
+      );
       assert.deepEqual(await directory('all', 'updated sync term'), []);
       assert.deepEqual(await directory('edits', 'updated sync term'), []);
       assert.deepEqual(
@@ -626,6 +655,14 @@ export async function testDictionary(
       };
     };
     const first = await page('all', 'literal%_');
+    const creation = (await (
+      await api('dict-reviewer', '/detail', { source: 'creation', id: ids[0] })
+    ).json()) as {
+      entry: { version: string; definition: string; current_revision_id: string | null };
+    };
+    assert.equal(creation.entry.version, ids[0]);
+    assert.equal(creation.entry.current_revision_id, null);
+    assert.ok(creation.entry.definition.endsWith('literal%_0'));
     const fallback = await api('dict-reviewer', '/directory', {
       filter: 'all',
       search: 'literal%_',
