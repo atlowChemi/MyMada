@@ -1,23 +1,20 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
+import { migrationUnderTest } from './database.ts';
+
+const { migration, replayBefore } = migrationUnderTest('0011_admin_invitations.sql');
 
 await test('invite catalog upgrade preserves grants and default chat access without granting invitation authority broadly', () => {
   const db = new DatabaseSync(':memory:');
-  const directory = `${import.meta.dirname}/../../../packages/db/migrations`;
   try {
-    db.exec('PRAGMA foreign_keys=ON');
-    for (const file of readdirSync(directory)
-      .filter((file) => file.endsWith('.sql') && file < '0011')
-      .sort())
-      db.exec(readFileSync(`${directory}/${file}`, 'utf8'));
+    replayBefore(db);
     db.exec(`INSERT INTO users(firebase_uid) VALUES ('existing'),('limited');
       INSERT INTO user_permissions VALUES ('existing','admin_permissions:view'),('existing','admin_permissions:add'),
         ('existing','codes:view'),('existing','codes:approve'),('limited','dispatch:read');`);
     const before = db.prepare('SELECT * FROM user_permissions ORDER BY user_uid,permission').all();
-    db.exec(readFileSync(`${directory}/0011_admin_invitations.sql`, 'utf8'));
+    db.exec(migration);
     assert.deepEqual(
       db.prepare('SELECT * FROM user_permissions ORDER BY user_uid,permission').all(),
       before,
@@ -68,8 +65,6 @@ await test('invite catalog upgrade preserves grants and default chat access with
 
 await test('bootstrap seeds exactly the verified three, audits changes and never restores a later revocation', () => {
   const db = new DatabaseSync(':memory:');
-  const directory = `${import.meta.dirname}/../../../packages/db/migrations`;
-  const migration = readFileSync(`${directory}/0011_admin_invitations.sql`, 'utf8');
   // Replay only the bootstrap DML/temporary table, not the one-time schema creation.
   const seed = migration.slice(migration.indexOf('-- Exact legacy bootstrap identities'));
   const identities = [...seed.matchAll(/\('([A-Za-z0-9]{28})','00110000/g)].map((m) => m[1]!);
@@ -84,11 +79,7 @@ await test('bootstrap seeds exactly the verified three, audits changes and never
     ],
   );
   try {
-    db.exec('PRAGMA foreign_keys=ON');
-    for (const file of readdirSync(directory)
-      .filter((file) => file.endsWith('.sql') && file < '0011')
-      .sort())
-      db.exec(readFileSync(`${directory}/${file}`, 'utf8'));
+    replayBefore(db);
     const add = (uid: string) => {
       db.prepare('INSERT INTO users(firebase_uid) VALUES (?)').run(uid);
       db.prepare("INSERT INTO user_permissions VALUES (?,'admin_permissions:view')").run(uid);

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { Miniflare } from 'miniflare';
 import { emailMessage } from '@mymada/common/activation';
+import { migrationStatements } from '@mymada/db/migrations';
+import { emptyD1, migrationUnderTest } from './database.ts';
 
 await test('email expiry separates language labels and isolates the timestamp after Hebrew', () => {
   const message = JSON.parse(
@@ -20,10 +20,7 @@ await test('email expiry separates language labels and isolates the timestamp af
   assert.ok(message.text.includes('\nExpires: 2026-12-15 22:36:17.236 UTC\n'));
 });
 
-const migration = readFileSync(
-  `${import.meta.dirname}/../../../packages/db/migrations/0001_access_requests.sql`,
-  'utf8',
-);
+const { migration, migrationFile } = migrationUnderTest('0001_access_requests.sql');
 const ttl = 72 * 60 * 60 * 1000;
 
 await test('activation SQL lifecycle', { concurrency: true }, async (t) => {
@@ -265,56 +262,25 @@ await test('activation SQL lifecycle', { concurrency: true }, async (t) => {
   await Promise.all(arr);
 });
 
-await test('D1 accepts the migration and rolls back conflicting batched requests', async () => {
-  const mf = new Miniflare({
-    workers: [
-      {
-        config: {
-          name: 'activation-schema-test',
-          compatibilityDate: '2026-12-08',
-          env: { DB: { type: 'd1', name: 'activation-test' } },
-          manifest: {
-            mainModule: 'index.js',
-            modules: {
-              'index.js': {
-                type: 'esm',
-                contents: 'export default { fetch() { return new Response("ok"); } };',
-              },
-            },
-          },
-        },
-      },
-    ],
-  });
-  try {
-    const db = await mf.getD1Database('DB');
-    // Each blank-line-delimited migration block is one complete SQL statement,
-    // including trigger bodies. Do not split at their internal semicolons.
-    for (const statement of migration
-      .replace(/^--.*$/gm, '')
-      .trim()
-      .split(/\n\s*\n/)) {
-      await db.prepare(statement).run();
-    }
-    const insert = (id: string) =>
-      db
-        .prepare(`INSERT INTO access_requests
-      (id,installation_uid,name,email,reason,status,created_at)
-      VALUES (?, 'same-installation', 'Test', 'a@example.test', 'Test', 'pending', ?)`)
-        .bind(id, Date.now());
-    await assert.rejects(db.batch([insert('first'), insert('second')]), /active_request_exists/);
-    assert.equal(await db.prepare('SELECT count(*) FROM access_requests').first('count(*)'), 0);
-    const results = await Promise.allSettled([insert('first').run(), insert('second').run()]);
-    assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
-    assert.equal(results.filter((result) => result.status === 'rejected').length, 1);
-    const winner = await db.prepare('SELECT id FROM access_requests').first<string>('id');
-    await assert.rejects(
-      db.prepare('UPDATE access_requests SET activated_at=0 WHERE id=?').bind(winner).run(),
-      /invalid_request_transition/,
-    );
-  } finally {
-    await mf.dispose();
-  }
+await test('D1 accepts the migration and rolls back conflicting batched requests', async (t) => {
+  const db = await emptyD1(t);
+  for (const sql of migrationStatements([migrationFile])) await db.prepare(sql).run();
+  const insert = (id: string) =>
+    db
+      .prepare(`INSERT INTO access_requests
+    (id,installation_uid,name,email,reason,status,created_at)
+    VALUES (?, 'same-installation', 'Test', 'a@example.test', 'Test', 'pending', ?)`)
+      .bind(id, Date.now());
+  await assert.rejects(db.batch([insert('first'), insert('second')]), /active_request_exists/);
+  assert.equal(await db.prepare('SELECT count(*) FROM access_requests').first('count(*)'), 0);
+  const results = await Promise.allSettled([insert('first').run(), insert('second').run()]);
+  assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
+  assert.equal(results.filter((result) => result.status === 'rejected').length, 1);
+  const winner = await db.prepare('SELECT id FROM access_requests').first<string>('id');
+  await assert.rejects(
+    db.prepare('UPDATE access_requests SET activated_at=0 WHERE id=?').bind(winner).run(),
+    /invalid_request_transition/,
+  );
 });
 
 await test('legacy rows are rejected, unowned, lossless and keyed for idempotent import', () => {

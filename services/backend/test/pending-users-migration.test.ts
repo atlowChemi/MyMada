@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { Miniflare } from 'miniflare';
+import { migrationStatements } from '@mymada/db/migrations';
+import { emptyD1, migrationUnderTest } from './database.ts';
 
-const directory = `${import.meta.dirname}/../../../packages/db/migrations`;
-const migration = readFileSync(`${directory}/0012_pending_users.sql`, 'utf8');
+const { migration, migrationFile, preceding, replayBefore } =
+  migrationUnderTest('0012_pending_users.sql');
 const fixture = `
 INSERT INTO users(firebase_uid,name,email) VALUES ('owner','Original','edited@example.test'),('admin','Admin','admin@example.test');
 INSERT INTO user_permissions VALUES ('admin','admin_permissions:view'),('owner','dispatch:read');
@@ -37,11 +37,7 @@ const preserved = [
 await test('pending user migration preserves all UID ownership and backfills invitation identities without trusting contact email', () => {
   const db = new DatabaseSync(':memory:');
   try {
-    db.exec('PRAGMA foreign_keys=ON');
-    for (const file of readdirSync(directory)
-      .filter((f) => f.endsWith('.sql') && f < '0012')
-      .sort())
-      db.exec(readFileSync(`${directory}/${file}`, 'utf8'));
+    replayBefore(db);
     db.exec(fixture);
     const before = preserved.map((table) => db.prepare(`SELECT * FROM ${table}`).all());
     db.exec('BEGIN');
@@ -85,59 +81,38 @@ await test('pending user migration preserves all UID ownership and backfills inv
   }
 });
 
-await test('populated D1 migration commits with foreign keys retained', async () => {
-  const mf = new Miniflare({
-    workers: [
-      {
-        config: {
-          name: 'pending-users-migration',
-          compatibilityDate: '2026-12-08',
-          env: { DB: { type: 'd1', name: 'pending-users' } },
-          manifest: {
-            mainModule: 'index.js',
-            modules: {
-              'index.js': {
-                type: 'esm',
-                contents: 'export default { fetch() { return new Response("ok") } }',
-              },
-            },
-          },
-        },
-      },
-    ],
-  });
-  try {
-    const db = await mf.getD1Database('DB');
-    const statements = (sql: string) =>
-      sql
-        .replace(/^--.*$/gm, '')
-        .trim()
-        .split(/\n\s*\n/)
-        .map((s) => db.prepare(s));
-    for (const file of readdirSync(directory)
-      .filter((f) => f.endsWith('.sql') && f < '0012')
-      .sort())
-      await db.batch(statements(readFileSync(`${directory}/${file}`, 'utf8')));
-    for (const sql of fixture
-      .trim()
-      .split(/;\s*\n/)
-      .filter(Boolean))
-      await db.prepare(sql).run();
-    const before = await db
-      .prepare('SELECT * FROM user_permissions ORDER BY user_uid,permission')
-      .all();
-    await db.batch(statements(migration));
-    assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results, []);
-    assert.deepEqual(
-      (await db.prepare('SELECT * FROM user_permissions ORDER BY user_uid,permission').all())
-        .results,
-      before.results,
-    );
-    assert.equal(
-      await db.prepare("SELECT count(*) n FROM users WHERE state='pending'").first('n'),
-      1,
-    );
-  } finally {
-    await mf.dispose();
+await test('populated D1 migration commits with foreign keys retained', async (t) => {
+  const db = await emptyD1(t);
+  // SQLite needs the preceding schema to parse each file. Keep one D1 batch per file.
+  const prefix: string[] = [];
+  let applied = 0;
+  for (const file of preceding) {
+    prefix.push(file);
+    const statements = [...migrationStatements(prefix)];
+    await db.batch(statements.slice(applied).map((sql) => db.prepare(sql)));
+    applied = statements.length;
   }
+  for (const sql of fixture
+    .trim()
+    .split(/;\s*\n/)
+    .filter(Boolean))
+    await db.prepare(sql).run();
+  const before = await db
+    .prepare('SELECT * FROM user_permissions ORDER BY user_uid,permission')
+    .all();
+  assert.equal(
+    await db.prepare("SELECT name FROM pragma_table_info('users') WHERE name='state'").first(),
+    null,
+  );
+  const changes = [...migrationStatements([...preceding, migrationFile])].slice(applied);
+  await db.batch(changes.map((sql) => db.prepare(sql)));
+  assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results, []);
+  assert.deepEqual(
+    (await db.prepare('SELECT * FROM user_permissions ORDER BY user_uid,permission').all()).results,
+    before.results,
+  );
+  assert.equal(
+    await db.prepare("SELECT count(*) n FROM users WHERE state='pending'").first('n'),
+    1,
+  );
 });
