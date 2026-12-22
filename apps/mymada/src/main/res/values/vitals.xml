@@ -12,7 +12,7 @@
     <string name="breathing">נשימות בדקה</string>
     <string name="systolic">סיסטולי</string>
     <string name="diastolic">דיאסטולי</string>
-    <string name="vitalsAlert">טווח המדדים המופיעים כאן הינו על פי הנתונים מספרי מד\\\"א ואינו מדויק אצל מטופלים בעלי רקע רפואי. האמור כאן אינו מהווה ייעוץ רפואי.</string>
+    <string name="vitalsAlert">טווח המדדים המופיעים כאן הינו על פי הנתונים מספרי מד\"א ואינו מדויק אצל מטופלים בעלי רקע רפואי. האמור כאן אינו מהווה ייעוץ רפואי.</string>
     <string name="vitalsTakin">תקין</string>
     <string name="vitalsNotTakin">לא תקין</string>
 </resources>
