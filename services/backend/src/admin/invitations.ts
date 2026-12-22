@@ -1,4 +1,5 @@
 import { listGrants } from '@mymada/db/permissions';
+import { publishEmail } from '../notifications.ts';
 import {
   list,
   detail,
@@ -172,6 +173,7 @@ invitations.post('/', async (c) => {
     recordOperation.bindParams({ op: id, id, actor, action: 'create', now }),
   ]);
   if (!created && !(await existing())) fail(409, 'invitation_conflict');
+  if (created) publishEmail(c, { type: 'email', event: 'invitation', invitationId: id });
   return c.json({ id }, 202);
 });
 invitations.post('/:id/resend', async (c) => {
@@ -208,6 +210,7 @@ invitations.post('/:id/resend', async (c) => {
     recordOperation.bindParams({ op, id, actor, action: 'resend', now }),
   ]);
   if (!rotated && !(await receipt())) fail(409, 'resend_unavailable');
+  if (rotated) publishEmail(c, { type: 'email', event: 'invitation', invitationId: id });
   return c.json({ id }, 202);
 });
 invitations.post('/:id/revoke', async (c) => {

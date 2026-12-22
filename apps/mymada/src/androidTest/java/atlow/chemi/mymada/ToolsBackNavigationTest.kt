@@ -12,6 +12,10 @@ import androidx.test.espresso.Espresso.pressBackUnconditionally
 import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.fragments.*
 import atlow.chemi.mymada.helpers.LocalHelper
+import atlow.chemi.mymada.integrations.SdkAnalytics
+import atlow.chemi.mymada.tools.Tool
+import atlow.chemi.mymada.tools.ToolAnalytics
+import atlow.chemi.mymada.tools.Usage
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -36,6 +40,54 @@ class ToolsBackNavigationTest {
             }
             bitmap.recycle()
         }
+    }
+
+    @Test fun stoppedReturnRecountsShellAndRestoredLeafButRecreationDoesNot() {
+        prefs.edit().putBoolean("Mapp", false).putStringSet("Tools", setOf("pulse", "apgar")).commit()
+        val views = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val app = context.applicationContext as android.app.Application
+        val observer = SdkAnalytics { name, params ->
+            views += "$name:${params.getString("tracking_source")}:${params.getString("screen_level")}:${params.getString("screen_name")}"
+            error("Analytics unavailable")
+        }
+        app.registerActivityLifecycleCallbacks(observer)
+        try {
+            ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
+                compose.waitForIdle()
+                compose.selectShellDestination(R.id.apgarCalc)
+                compose.waitForIdle()
+                scenario.recreate()
+                compose.waitForIdle()
+                val shell = "screen_view:manual:shell:Tools"
+                val restored = "screen_view:manual:leaf:ApgarCalculator"
+                val initial = listOf(shell, "screen_view:manual:leaf:PulseCalculator", restored)
+                assertEquals(initial, views)
+                scenario.moveToState(Lifecycle.State.CREATED)
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                compose.waitForIdle()
+                assertEquals(initial + listOf(shell, restored), views)
+                assertEquals(listOf("tool_selected previous_tool=pulse_calculator tool_name=apgar"), analytics.events)
+            }
+        } finally { app.unregisterActivityLifecycleCallbacks(observer) }
+    }
+
+    @Test fun cooldownKeepsDistinctSettledActionsAndSuppressesRepeats() {
+        instrumentation.runOnMainSync {
+            repeat(2) {
+                ToolAnalytics.edited(context, Tool.DICTIONARY, valid = true)
+                ToolAnalytics.used(context, Tool.PULSE_CALCULATOR, Usage.TIMER)
+                ToolAnalytics.edited(context, Tool.PULSE_CALCULATOR, valid = true)
+            }
+            assertEquals(1, analytics.events.size)
+        }
+        compose.waitUntil(6_000) { analytics.events.size >= 3 }
+        instrumentation.runOnMainSync {
+            repeat(2) { ToolAnalytics.used(context, Tool.DICTIONARY, Usage.OPEN) }
+        }
+        assertEquals(listOf("tool_used tool_name=pulse_calculator usage_type=timer",
+            "tool_used tool_name=dictionary usage_type=search",
+            "tool_used tool_name=pulse_calculator usage_type=calculation",
+            "tool_used tool_name=dictionary usage_type=open"), analytics.events)
     }
 
     @Test fun deliberateToolChangesAndSettledEditsAreDistinctFromRestoration() {

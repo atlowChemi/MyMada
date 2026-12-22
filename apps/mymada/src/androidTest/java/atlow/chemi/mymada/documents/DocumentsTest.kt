@@ -105,9 +105,9 @@ class DocumentsTest {
             assertEquals(original.size.toLong(), events.last().second.getLong("bytes"))
             for (cancel in listOf(false, true)) {
                 try {
-                    store.load(kind, true) { _, output ->
+                    store.load(kind, if (cancel) DocumentAction.RETRY else DocumentAction.REFRESH) { _, output ->
                         output.writeText("partial PDF")
-                        if (cancel) throw CancellationException("left screen") else throw IOException("offline")
+                        if (cancel) throw CancellationException("left screen") else throw DownloadFailure(DownloadCategory.TIMEOUT)
                     }
                     fail("Failed download must propagate")
                 } catch (_: IOException) { } catch (_: CancellationException) { }
@@ -115,7 +115,7 @@ class DocumentsTest {
                 assertFalse(root.listFiles()!!.any { it.name.startsWith("download-") })
             }
             try {
-                store.load(kind, true) { _, output -> output.writeText("not a PDF") }
+                store.load(kind, DocumentAction.REFRESH) { _, output -> output.writeText("not a PDF") }
                 fail("Invalid replacement must fail")
             } catch (error: IOException) {
                 assertEquals("Missing PDF header", error.message)
@@ -126,15 +126,27 @@ class DocumentsTest {
             val downloads = events.filter { it.first == "document_download" }.map { it.second }
             assertEquals(listOf("success", "failure", "cancelled", "failure", "success"),
                 downloads.map { it.getString("result") })
-            assertEquals(listOf("missing", "refresh", "refresh", "refresh", "corrupt_cache"),
+            assertEquals(listOf("missing", "refresh", "retry", "refresh", "corrupt_cache"),
                 downloads.map { it.getString("reason") })
-            assertEquals(listOf(null, "transfer", null, "validation", null),
+            assertEquals(listOf(null, "timeout", null, "validation", null),
                 downloads.map { it.getString("failure_category") })
+            val keys = setOf("file_name", "result", "reason", "bytes", "duration_ms")
+            downloads.forEach {
+                assertEquals(if (it.getString("result") == "failure") keys + "failure_category" else keys, it.keySet())
+            }
             assertEquals(6, events.size)
             assertTrue(events.all { it.second.getString("file_name") == kind.objectName })
             assertTrue(downloads.all { it.getLong("duration_ms") >= 0 })
         }
         root.deleteRecursively()
+        root.writeText("not a directory")
+        events.clear()
+        try {
+            store.load(DocumentKind.BLS) { _, _ -> fail("Storage failed before transfer") }
+            fail("Expected storage failure")
+        } catch (_: IllegalStateException) {
+            assertEquals("storage", events.single().second.getString("failure_category"))
+        } finally { root.delete() }
     }
 
     private fun assertRender(kind: DocumentKind, failure: String? = null) {
@@ -168,13 +180,14 @@ class DocumentsTest {
         prepare()
         val pending = CompletableDeferred<StoredDocument>()
         val file = File(context.cacheDir, "documents-ui.pdf").also { fixture(it) }
-        var calls = 0
+        val calls = mutableListOf<DocumentAction>()
         ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
             compose.waitForIdle()
             scenario.onActivity { activity ->
                 activity.setContent {
                     DocumentsScreen(DocumentKind.BLS) {
-                        when (++calls) {
+                        calls += it
+                        when (calls.size) {
                             1 -> pending.await()
                             2 -> StoredDocument(file, 3, true)
                             else -> throw IOException("offline refresh")
@@ -199,7 +212,7 @@ class DocumentsTest {
             compose.onNodeWithText("Refresh").performClick()
             compose.onNodeWithTag("documentError").assertIsDisplayed()
             compose.onNodeWithText("Page 3 of 3").assertIsDisplayed()
-            assertEquals(3, calls)
+            assertEquals(listOf(DocumentAction.INITIAL, DocumentAction.RETRY, DocumentAction.REFRESH), calls)
             assertRender(DocumentKind.BLS)
         }
     }

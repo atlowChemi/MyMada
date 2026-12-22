@@ -222,7 +222,6 @@ const wakeChatSync = async (env: Env) => {
     env.COORDINATOR.idFromName(adminChatPartition),
   ).fetch('https://coordinator/_internal/admin-chat-drain');
   if (!adminResult.ok) throw new Error('Admin chat sync maintenance failed');
-  await publishChat(env);
 };
 const adminRequestSync = syncHandler(adminRequestPartition);
 const adminChatSync = syncHandler(adminChatPartition);
@@ -345,11 +344,14 @@ export default {
     return response;
   },
   scheduled: async (event: ScheduledController, env: Env, ctx: ExecutionContext) => {
-    ctx.waitUntil(publishPending(env));
+    // Recovery only. Producers publish committed work; the consumer schedules retries.
+    if (Math.floor(event.scheduledTime / 60_000) % 60 === 0) {
+      ctx.waitUntil(publishPending(env));
+      ctx.waitUntil(publishChat(env));
+    }
     const work = await scheduledSync(env.DB, event.scheduledTime);
     if (work.access) ctx.waitUntil(wakeAccessSync(env));
     if (work.chat) ctx.waitUntil(wakeChatSync(env));
-    else ctx.waitUntil(publishChat(env));
     if (work.dictionary) ctx.waitUntil(wakeDictionarySync(env));
   },
 };

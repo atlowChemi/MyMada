@@ -4,6 +4,7 @@ import type { Email } from '@mymada/notification-types';
 import { activationKeys, encrypt, decrypt, emailMessage } from '@mymada/common/activation';
 import { email as handleEmail } from '../src/email.ts';
 import { push } from '../src/push.ts';
+import { consume } from '../src/consume.ts';
 import { fixture } from './fixture.ts';
 
 async function seedInvitation(t: TestContext) {
@@ -68,6 +69,35 @@ async function checkRetryClaims(
 await test('invitation claims stop at exactly 23 hours', async (t) => {
   const { env, id } = await seedInvitation(t);
   await checkRetryClaims(t, env, { type: 'email', event: 'invitation', invitationId: id });
+});
+
+await test('provider retry waits for Retry-After and preserves the job on queue failure', async (t) => {
+  const { env, id } = await seedInvitation(t);
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const body = { type: 'email', event: 'invitation', invitationId: id } as const;
+  const results: unknown[] = [];
+  const message = {
+    body,
+    ack: () => results.push('ack'),
+    retry: (options?: QueueRetryOptions) => results.push(options),
+  };
+  const request = async () =>
+    new Response(null, { status: 429, headers: { 'retry-after': '600' } });
+  await env.DB.prepare('UPDATE admin_invitations SET expires_at=?')
+    .bind(now + 3_600_000)
+    .run();
+  await consume([message], env, request);
+  assert.deepEqual([...env.published], [{ body, delaySeconds: 600 }]);
+  await env.DB.prepare('UPDATE invitation_emails SET next_attempt_at=0').run();
+  env.NOTIFICATIONS.sendBatch = async () => {
+    throw new Error('Queue unavailable');
+  };
+  await consume([message], env, request);
+  assert.deepEqual(results, ['ack', { delaySeconds: 600 }]);
+  await env.DB.prepare('UPDATE invitation_emails SET next_attempt_at=0').run();
+  await consume([message], env, async () => new Response(null, { status: 422 }));
+  assert.equal(results.at(-1), 'ack');
 });
 
 await test('invitation retries preserve bytes and key, resend rotates both, revocation stops sends', async (t) => {
@@ -160,7 +190,13 @@ await test('chat rechecks app and grants, retries transient failures and preserv
       android: { ttl: '3600s', collapse_key: 'admin_chat' },
     },
   ]);
-  await send('reply', phone);
+  const retryAt = await send('reply', phone);
+  assert.equal(
+    retryAt,
+    await DB.prepare(
+      "SELECT next_attempt_at FROM chat_notifications WHERE message_id='reply'",
+    ).first('next_attempt_at'),
+  );
   assert.equal(
     await DB.prepare("SELECT completed_at FROM chat_notifications WHERE message_id='reply'").first(
       'completed_at',

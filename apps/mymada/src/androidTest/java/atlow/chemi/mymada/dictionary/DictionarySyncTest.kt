@@ -15,6 +15,8 @@ import java.util.concurrent.TimeUnit
 
 /** Real pinned JNI/schema/subscriptions/mutations; synthetic receipts test client decisions only. */
 class DictionarySyncTest {
+    @get:org.junit.Rule val analytics = atlow.chemi.mymada.ToolAnalyticsFixture()
+
     @Test fun editorUsesCompleteLocalStateWithinOneSecondEvenWhenRefreshStalls() {
         val edit = DictionaryProposal("Edited", "Pending definition", "suggestion")
         val network = TaskCompletionSource<Boolean>()
@@ -64,7 +66,7 @@ class DictionarySyncTest {
         val events = mutableListOf<Pair<String, Map<String, String>>>()
         var foreground = true
         fun queue() = DictionaryQueue({ if (journal.exists()) journal.readText() else "[]" }, journal::writeText,
-            SyncMetrics({ foreground }, { false }, { name, params -> events += name to params }))
+            SyncMetrics({ foreground }, { false }, { name, params -> events += name to params }), app)
         fun open() = SyncReplica(File(directory, "dictionary.db"),
             JSONObject(app.assets.open(DictionarySync.spec.schemaAsset).bufferedReader().use { it.readText() }),
             "dictionary-fixture", JSONObject(), { null }, {}).also { DictionarySync.spec.subscribe(it, "owner") }
@@ -109,6 +111,11 @@ class DictionarySyncTest {
                     "sync_backlog" to mapOf("replica" to "dictionary", "delivery_path" to "foreground", "result" to "queued"),
                     "sync_backlog" to (labels + ("result" to "rejected")),
                     "sync_backlog" to (labels + ("result" to "drained"))), events)
+                assertEquals(listOf(
+                    "dictionary_edit result=attempted", "dictionary_edit result=queued",
+                    "dictionary_edit result=attempted", "dictionary_edit result=queued",
+                    "dictionary_edit result=acknowledged", "dictionary_edit reason=conflict result=rejected"
+                ), analytics.events)
                 assertFalse(queue().hasPending())
                 assertEquals(mapOf(second to DictionaryRejected("Two", "suggestion_conflict")), queue().errors())
                 assertNull("Reopening must reread authority after a decision", queue().pending("term", replica))
@@ -124,7 +131,11 @@ class DictionarySyncTest {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(app.cacheDir, "dictionary-${UUID.randomUUID()}").apply { mkdirs() }
         var journal = "[]"
-        val queue = DictionaryQueue({ journal }, { journal = it })
+        var writable = true
+        val queue = DictionaryQueue({ journal }, {
+            if (!writable) throw java.io.IOException("fixture")
+            journal = it
+        }, SyncMetrics({ true }, { false }, { _, _ -> }), app)
         try {
             SyncReplica(File(directory, "dictionary.db"),
                 JSONObject(app.assets.open(DictionarySync.spec.schemaAsset).bufferedReader().use { it.readText() }),
@@ -138,17 +149,44 @@ class DictionarySyncTest {
                 val suggestion = UUID.randomUUID().toString()
                 val receipt = JSONObject().put("id", first).put("result", JSONObject()
                     .put("id", first).put("result", "accepted").put("suggestion_id", suggestion).toString())
+                writable = false
+                assertThrows(java.io.IOException::class.java) {
+                    queue.drain("owner", replica, commands = mapOf(first to receipt))
+                }
+                writable = true
                 queue.drain("owner", replica, commands = mapOf(first to receipt))
                 assertEquals(suggestion, queue.pending("new-a", replica)!!.suggestionId)
                 // A restored editor retains the accepted proposal identity even without a
                 // pending-row snapshot; moderation between these saves cannot reopen it.
                 val late = queue.submit("new-a", null, mapOf("name" to "Same", "definition" to "Revised A"), null)
                 queue.drain("owner", replica, rejected = setOf(second))
+                queue.drain("owner", replica, rejected = setOf(second))
+                assertEquals(listOf(
+                    "dictionary_add result=attempted", "dictionary_add result=queued",
+                    "dictionary_add result=attempted", "dictionary_add result=queued",
+                    "dictionary_add result=acknowledged",
+                    "dictionary_add result=attempted", "dictionary_add result=queued",
+                    "dictionary_add result=rejected"
+                ), analytics.events)
                 assertEquals(suggestion, replica.rowValues("dictionary_commands")
                     .single { it.getString("id") == late }.getString("suggestion_id"))
                 assertEquals(mapOf(second to DictionaryRejected("Same", "rejected")), queue.errors())
                 assertEquals("B", queue.pending("new-b", replica)!!.definition)
                 assertTrue(replica.rowValues("dictionary_term_rows").isEmpty())
+                analytics.reset()
+                val changed = mapOf("name" to "Same", "definition" to "Another change")
+                writable = false
+                assertThrows(java.io.IOException::class.java) { queue.submit("new-a", null, changed, null) }
+                assertEquals(listOf("dictionary_add result=attempted"), analytics.events)
+                writable = true
+                queue.submit("new-a", null, changed, null)
+                queue.drain("owner", replica, rejected = setOf(late))
+                queue.drain("owner", replica, rejected = setOf(late))
+                assertEquals(listOf(
+                    "dictionary_add result=attempted",
+                    "dictionary_add result=attempted", "dictionary_add result=queued",
+                    "dictionary_add result=rejected", "dictionary_add reason=dependency result=blocked"
+                ), analytics.events)
             }
         } finally { directory.deleteRecursively() }
     }

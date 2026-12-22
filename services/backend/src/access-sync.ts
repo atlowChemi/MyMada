@@ -12,6 +12,7 @@ import {
 } from '@syncular/server';
 import { text, uuid } from './http.ts';
 import { schemaReady } from './sync-maintenance.ts';
+import { publisherClientIds } from './sync-publishers.ts';
 import { publishReview } from './review-notifications.ts';
 import type { NotificationBindings } from './notifications.ts';
 import { submissionFields, submitRequest } from './requests.ts';
@@ -151,7 +152,7 @@ export async function drainAccessSync(env: NotificationBindings, config: SyncSer
           {
             partition: accessPartition,
             actorId: 'access-publisher',
-            clientId: 'access-receipts',
+            clientId: publisherClientIds.accessReceipts,
             commitId: idempotencyKey,
           },
           [{ table: 'access_submissions', op: 'upsert', values: { ...payload, result: null } }],
@@ -167,7 +168,7 @@ export async function drainAccessSync(env: NotificationBindings, config: SyncSer
         {
           partition: accessPartition,
           actorId: 'access-publisher',
-          clientId: 'access-history',
+          clientId: publisherClientIds.accessHistory,
           commitId: String(row.seq),
         },
         [

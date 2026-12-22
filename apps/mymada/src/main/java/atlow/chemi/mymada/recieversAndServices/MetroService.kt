@@ -31,6 +31,9 @@ class MetroService : Service() {
     var timestamp = 0L
         private set
     private var engine: Metronome? = null
+    @androidx.annotation.VisibleForTesting
+    internal var play: (Metronome) -> Unit = Metronome::play
+    private enum class End { STOPPED, DESTROYED, PLAYBACK_ERROR, SERVICE_ERROR }
     private val main = Handler(Looper.getMainLooper())
     private val session by lazy { getSharedPreferences("metronome", MODE_PRIVATE) }
     private val audioManager by lazy { getSystemService(AudioManager::class.java) }
@@ -49,7 +52,8 @@ class MetroService : Service() {
             return START_NOT_STICKY
         }
         // Sticky restarts and commands for a running engine are not user starts.
-        val source = if (engine == null && flags and (START_FLAG_RETRY or START_FLAG_REDELIVERY) == 0) {
+        val alreadyPlaying = engine != null
+        val source = if (!alreadyPlaying && flags and (START_FLAG_RETRY or START_FLAG_REDELIVERY) == 0) {
             val name = intent?.getStringExtra(SOURCE)
             MetroSource.entries.firstOrNull { it.name == name }
         } else null
@@ -91,12 +95,13 @@ class MetroService : Service() {
             publishState()
             MetronomeStartEvent.listeners().forEach { it.metronomeEventHandler(timestamp) }
             Thread({
-                try { player.play() }
+                try { play(player) }
                 catch (error: Exception) { Log.e("MetroService", "Playback failed", error) }
                 finally {
                     main.post {
                         if (engine === player) {
-                            metroStop()
+                            // Normal stop already detached this player. Never end a newer engine.
+                            finishEngine(End.PLAYBACK_ERROR)
                             stopSelf()
                         }
                     }
@@ -107,15 +112,22 @@ class MetroService : Service() {
         } catch (error: Exception) {
             Log.e("MetroService", "Cannot start metronome", error)
             if (source != null) SdkAnalytics.metronomeStart(this, source, MetroResult.FAILED)
-            metroStop()
+            finishEngine(if (alreadyPlaying) End.SERVICE_ERROR else null)
             stopSelf()
             return START_NOT_STICKY
         }
     }
 
-    fun metroStop() {
+    fun metroStop() = finishEngine(End.STOPPED)
+
+    private fun finishEngine(reason: End?) {
         val player = engine
         engine = null
+        if (player != null && reason != null) {
+            SdkAnalytics.event(this, "metronome_end", Bundle().apply {
+                putString("reason", reason.name.lowercase())
+            })
+        }
         val wasRunning = running
         running = false
         timestamp = 0
@@ -141,7 +153,7 @@ class MetroService : Service() {
     }
 
     override fun onDestroy() {
-        metroStop()
+        finishEngine(End.DESTROYED)
         main.removeCallbacksAndMessages(null)
         super.onDestroy()
     }

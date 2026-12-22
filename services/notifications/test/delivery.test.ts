@@ -99,7 +99,11 @@ await test('mixed delivery isolates retries and rechecks current recipients', as
     installationId: phone,
     requestId,
   } as const;
+  assert.deepEqual([...env.published], [{ body: approved }]);
   assert.deepEqual(await run(approved, approved), ['ack', 'ack']);
+  assert.equal(env.published.length, 2);
+  assert.deepEqual(env.published[1]!.body, approved);
+  assert.ok(env.published[1]!.delaySeconds! > 0);
   assert.equal(sends.length, 4);
   assert.deepEqual(
     await DB.prepare(

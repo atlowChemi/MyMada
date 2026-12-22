@@ -121,6 +121,7 @@ class MetronomeControlTest {
                 analytics.expect("screen:requested", "screen:started")
             } finally { stop() }
         }
+        instrumentation.runOnMainSync { analytics.expectEnds("stopped") }
     }
 
     @Test fun notificationAndWidgetActionsStopWhileUiBound() {
@@ -180,11 +181,15 @@ class MetronomeControlTest {
             }
             override fun onServiceDisconnected(name: ComponentName) = Unit
         }
-        scenario().use {
+        // Keep the Activity foreground without a second binding from MetroActivity.
+        context.getSharedPreferences("Settings", 0).edit().putBoolean("Mapp", false)
+            .putStringSet("Tools", setOf("pulse")).commit()
+        ActivityScenario.launch(UtillitiesAndTools::class.java).use {
             assertTrue(context.bindService(Intent(context, MetroService::class.java), connection, Context.BIND_AUTO_CREATE))
             try {
                 val service = bound.get(8, TimeUnit.SECONDS)
                 val attempted = CountDownLatch(1)
+                val playback = CountDownLatch(1)
                 instrumentation.runOnMainSync {
                     service.MetronomeStartEvent.addListener("failure") {
                         attempted.countDown()
@@ -198,15 +203,31 @@ class MetronomeControlTest {
                     assertFalse(MetroService.running)
                     assertFalse(context.getSharedPreferences("metronome", 0).contains("start"))
                     analytics.expect("widget:requested", "widget:failed")
+                    analytics.expectEnds()
                     assertEquals(android.app.Service.START_STICKY, service.onStartCommand(null, 0, 1))
                     assertTrue(MetroService.running)
                     service.metroStop()
                     analytics.expect("widget:requested", "widget:failed")
+                    analytics.expectEnds("stopped")
+                    service.play = { playback.countDown(); error("Private audio fixture") }
+                    val command = Intent(context, MetroService::class.java).putExtra("start_source", "SCREEN")
+                    repeat(2) { service.onStartCommand(command, 0, it + 2) }
+                }
+                assertTrue(playback.await(8, TimeUnit.SECONDS))
+                await("Failed playback stops and detaches") { !MetroService.running }
+                instrumentation.runOnMainSync {
+                    analytics.expect("widget:requested", "widget:failed", "screen:started")
+                    analytics.expectEnds("stopped", "playback_error")
+                    service.play = atlow.chemi.mymada.classes.Metronome::play
+                    service.onStartCommand(null, 0, 4)
+                    assertTrue(MetroService.running)
                 }
             } finally {
-                stop()
                 context.unbindService(connection)
+                context.stopService(Intent(context, MetroService::class.java))
             }
         }
+        await("Service destruction stops playback") { !MetroService.running }
+        analytics.expectEnds("stopped", "playback_error", "destroyed")
     }
 }

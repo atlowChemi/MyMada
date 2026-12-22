@@ -1,5 +1,6 @@
 import { listAuthority, listRequests, detail, reviewState, review } from '@mymada/db/admin-codes';
 import { issue, queueEmail } from '@mymada/db/activation';
+import { publishEmail } from '../notifications.ts';
 import { authenticatedRoutes, fail, object, text } from '../http.ts';
 import { batch } from 'reylo';
 import { requireGrant } from '../access.ts';
@@ -142,6 +143,7 @@ codes.post('/:id/review', async (c) => {
     }
     fail(409, 'already_reviewed');
   }
+  if (issued) publishEmail(c, { type: 'email', event: 'activation', requestId: id });
   const updated = await reviewState.run(c.env.DB, { id });
   return c.json(publicRequest(updated!));
 });

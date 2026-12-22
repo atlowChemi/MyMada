@@ -20,9 +20,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.DateFormat
 import java.util.Date
@@ -44,20 +41,8 @@ internal fun ChatSearchField(store: AdminChats, authorized: Boolean) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AdminChatsScreen(store: AdminChats, modifier: Modifier = Modifier, authorized: Boolean = true) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    AdminObservationEffect(store, authorized = authorized, start = store::start, observe = store::observe)
     val list = store.listState
-    LaunchedEffect(store, authorized) { if (authorized) store.start() }
-    DisposableEffect(store, lifecycle, authorized) {
-        var connection: java.io.Closeable? = null
-        fun start() { if (authorized && connection == null) connection = store.observe() }
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) start()
-            if (event == Lifecycle.Event.ON_STOP) { connection?.close(); connection = null }
-        }
-        lifecycle.addObserver(observer)
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) start()
-        onDispose { lifecycle.removeObserver(observer); connection?.close() }
-    }
     store.conversation?.let { thread ->
         AdminConversationScreen(thread, modifier, authorized = authorized, offline = store.liveUnavailable)
         return

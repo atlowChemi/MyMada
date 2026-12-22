@@ -66,14 +66,18 @@ The existing Firebase Analytics SDK receives:
 | Event | Parameters |
 | --- | --- |
 | `document_cache_hit` | `file_name`, `bytes` |
-| `document_download` | `file_name`, `result` (`success`, `failure`, `cancelled`), `reason` (`missing`, `corrupt_cache`, `refresh`), `bytes`, `duration_ms` |
+| `document_download` | `file_name`, `result` (`success`, `failure`, `cancelled`), `reason` (`missing`, `corrupt_cache`, `retry`, `refresh`), `bytes`, `duration_ms`, failure-only `failure_category` (`timeout`, `network`, `http`, `incomplete`, `storage`, `validation`) |
+| `document_render` | `file_name`, `result` (`success`, `failure`), `duration_ms`, failure-only `failure_category` (`io`, `renderer`) |
 
 A successful download event is recorded only after PDF validation and cache
 replacement. Failed/cancelled attempts report bytes written before cleanup.
+Retry and Refresh identify the button used, even when a saved copy remains visible.
+Render measures the first completed page-zero raster attempt per loaded copy,
+not reading or visibility. Page retries, scrolling and zoom add no events.
 These events cover PDF reads, not WebView HTML/subresource requests. Telemetry
 errors cannot prevent reading or saving documents.
 
-Use Analytics custom dimensions for `file_name`, `result`, `reason` and custom
+Use Analytics custom dimensions for `file_name`, `result`, `reason`, `failure_category` and custom
 metrics for `bytes`/`duration_ms` if needed in reports. Analytics supplies device,
 app-version and pseudonymous app-instance context; no hardware ID, FCM token,
 contact details or full URL is added. BigQuery's `user_pseudo_id` supports

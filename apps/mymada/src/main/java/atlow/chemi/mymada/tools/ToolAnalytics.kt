@@ -12,7 +12,7 @@ internal enum class Usage { CALCULATION, TIMER, SEARCH, OPEN }
 /** Main-thread callbacks only. Pending edits retain neither the screen nor its input. */
 internal object ToolAnalytics {
     private val handler = Handler(Looper.getMainLooper())
-    private val lastUse = mutableMapOf<Tool, Long>()
+    private val lastUse = mutableMapOf<Pair<Tool, Usage>, Long>()
 
     @androidx.annotation.VisibleForTesting
     fun reset() {
@@ -42,8 +42,9 @@ internal object ToolAnalytics {
     fun used(context: Context, tool: Tool, usage: Usage) {
         handler.removeCallbacksAndMessages(tool)
         val now = SystemClock.elapsedRealtime()
-        lastUse[tool]?.let { if (now - it < 30_000) return }
-        lastUse[tool] = now
+        val episode = tool to usage
+        lastUse[episode]?.let { if (now - it < 30_000) return }
+        lastUse[episode] = now
         SdkAnalytics.event(context, "tool_used", Bundle().apply {
             putString("tool_name", tool.name.lowercase())
             putString("usage_type", usage.name.lowercase())

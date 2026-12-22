@@ -1,7 +1,11 @@
 package atlow.chemi.mymada.dictionary
 
 import android.app.Application
+import android.content.Context
 import atlow.chemi.mymada.integrations.InstallationIdentity
+import atlow.chemi.mymada.integrations.Submission
+import atlow.chemi.mymada.integrations.SubmissionReason
+import atlow.chemi.mymada.integrations.SubmissionResult
 import atlow.chemi.mymada.sync.AppSync
 import atlow.chemi.mymada.sync.ReplicaSpec
 import atlow.chemi.mymada.sync.SyncMetrics
@@ -38,7 +42,7 @@ internal object DictionarySync {
         return DictionaryQueue(
             { preferences.getString(uid, "[]")!! },
             { check(preferences.edit().putString(uid, it).putString("source:$uid", marker).commit()) {
-                "Cannot persist dictionary draft" } }, AppSync.metrics)
+                "Cannot persist dictionary draft" } }, AppSync.metrics, app)
     }
 
     fun failures(replica: SyncReplica): Set<String> =
@@ -51,7 +55,10 @@ internal object DictionarySync {
  * that ID could reopen a decided proposal or overwrite a different pending proposal.
  */
 internal class DictionaryQueue(private val load: () -> String, private val persist: (String) -> Unit,
-                               private val metrics: SyncMetrics? = null) {
+                               private val metrics: SyncMetrics, private val context: Context) {
+    private fun JSONObject.submission() =
+        if (isNull("term_id")) Submission.DICTIONARY_ADD else Submission.DICTIONARY_EDIT
+
     private fun records(): List<JSONObject> = JSONArray(load()).let { array ->
         (0 until array.length()).map(array::getJSONObject)
     }
@@ -76,8 +83,10 @@ internal class DictionaryQueue(private val load: () -> String, private val persi
             .put("after", previous?.getString("id") ?: sameEditor?.takeIf { it.getString("state") == "accepted" }?.getString("id")
                 ?: proposal?.commandId ?: JSONObject.NULL)
             .put("state", "waiting")
+        record.submission().record(context, SubmissionResult.ATTEMPTED)
         save(records + record)
-        metrics?.backlog("dictionary", wasPending = records.any { isPending(it.optString("state")) },
+        record.submission().record(context, SubmissionResult.QUEUED)
+        metrics.backlog("dictionary", wasPending = records.any { isPending(it.optString("state")) },
             pending = true, rejected = false)
         return id
     }
@@ -116,6 +125,12 @@ internal class DictionaryQueue(private val load: () -> String, private val persi
         var queued = false
         var wasPending = false
         var newError = false
+        // Only report new terminal transitions once the entire checkpoint succeeds.
+        val outcomes = mutableListOf<() -> Unit>()
+        fun JSONObject.terminal(result: SubmissionResult, reason: SubmissionReason? = null) {
+            val event = submission()
+            outcomes += { event.record(context, result, reason = reason) }
+        }
         fun JSONObject.reject(reason: String) {
             put("state", "error").put("error", reason)
             newError = true
@@ -130,14 +145,21 @@ internal class DictionaryQueue(private val load: () -> String, private val persi
             val command = commands[id]
             if (id in rejected) {
                 record.reject("rejected")
+                record.terminal(SubmissionResult.REJECTED)
                 continue
             }
             if (command != null && !command.isNull("result")) {
                 val receipt = JSONObject(command.getString("result"))
                 require(receipt.getString("id") == id)
-                val accepted = receipt.getString("result") == "accepted"
-                if (accepted) record.put("state", "accepted").put("suggestion_id", receipt.getString("suggestion_id"))
-                else record.reject(receipt.getString("result"))
+                val result = receipt.getString("result")
+                if (result == "accepted") {
+                    record.put("state", "accepted").put("suggestion_id", receipt.getString("suggestion_id"))
+                    record.terminal(SubmissionResult.ACKNOWLEDGED)
+                } else {
+                    record.reject(result)
+                    record.terminal(SubmissionResult.REJECTED,
+                        reason = if (result == "suggestion_conflict") SubmissionReason.CONFLICT else null)
+                }
                 if (record.nullable("suggestion_id") in pendingIds) record.put("observed", true)
                 continue
             }
@@ -154,6 +176,7 @@ internal class DictionaryQueue(private val load: () -> String, private val persi
                         val expected = record.nullable("suggestion_id")
                         if (expected != null && expected != actual) {
                             record.reject("suggestion_conflict")
+                            record.terminal(SubmissionResult.BLOCKED, SubmissionReason.CONFLICT)
                             continue
                         }
                         record.put("suggestion_id", actual)
@@ -162,6 +185,7 @@ internal class DictionaryQueue(private val load: () -> String, private val persi
                         if (previous != null && record.isNull("suggestion_id"))
                             record.put("suggestion_id", previous.get("suggestion_id"))
                         record.reject(previous?.optString("error", "rejected") ?: "rejected")
+                        record.terminal(SubmissionResult.BLOCKED, SubmissionReason.DEPENDENCY)
                         continue
                     }
                     else -> continue
@@ -178,7 +202,8 @@ internal class DictionaryQueue(private val load: () -> String, private val persi
         // The intent is durable before mutate; a crash between mutate and this checkpoint
         // recovers by the same command UUID instead of creating another suggestion.
         save(records)
-        if (wasPending) metrics?.backlog("dictionary", wasPending = true,
+        outcomes.forEach { it() }
+        if (wasPending) metrics.backlog("dictionary", wasPending = true,
             pending = records.any { isPending(it.optString("state")) }, rejected = newError)
         return queued
     }
