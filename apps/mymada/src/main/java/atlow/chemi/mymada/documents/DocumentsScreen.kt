@@ -1,6 +1,7 @@
 package atlow.chemi.mymada.documents
 
 import android.graphics.Bitmap
+import android.os.Bundle
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -26,10 +27,12 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.integrations.SdkAnalytics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 // A cancelled gesture render finishes before the newest one starts, bounding transient bitmap memory too.
 private val rasterDispatcher = Dispatchers.IO.limitedParallelism(1)
@@ -40,9 +43,8 @@ internal fun DocumentsScreen(kind: DocumentKind,
     load: (suspend (Boolean) -> StoredDocument)? = null) {
     val context = LocalContext.current
     val store = remember {
-        val analytics = com.google.firebase.analytics.FirebaseAnalytics.getInstance(context)
         DocumentStore(File(context.filesDir, "documents")) { event, parameters ->
-            analytics.logEvent(event, parameters)
+            SdkAnalytics.event(context, event, parameters)
         }
     }
     var attempt by remember { mutableIntStateOf(0) }
@@ -99,9 +101,21 @@ internal fun DocumentsScreen(kind: DocumentKind,
                 }
                 // Key a refreshed file separately so visible page rasters are replaced too.
                 key(ready) {
+                    // Keep the first outcome even if LazyColumn disposes and recreates page zero.
+                    var reported by remember { mutableStateOf(false) }
                     LazyColumn(Modifier.fillMaxSize().testTag("documentPages")) {
                         items((0 until ready.pageCount).toList(), key = { it }) { index ->
-                            DocumentPage(ready, index)
+                            DocumentPage(ready, index) { duration, failure ->
+                                if (!reported) {
+                                    reported = true
+                                    SdkAnalytics.event(context, "document_render", Bundle().apply {
+                                        putString("file_name", kind.objectName)
+                                        putString("result", if (failure == null) "success" else "failure")
+                                        putLong("duration_ms", duration)
+                                        if (failure != null) putString("failure_category", failure)
+                                    })
+                                }
+                            }
                         }
                     }
                 }
@@ -111,7 +125,7 @@ internal fun DocumentsScreen(kind: DocumentKind,
 }
 
 @Composable
-private fun DocumentPage(document: StoredDocument, index: Int) {
+private fun DocumentPage(document: StoredDocument, index: Int, onRender: (Long, String?) -> Unit) {
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var renderedZoom by remember { mutableFloatStateOf(1f) }
     var failed by remember { mutableStateOf(false) }
@@ -123,6 +137,8 @@ private fun DocumentPage(document: StoredDocument, index: Int) {
         val width = constraints.maxWidth
         LaunchedEffect(document, index, width, retry, zoom, offset) {
             failed = false
+            val started = System.nanoTime()
+            var failure: String? = null
             try {
                 val height = bitmap?.let { width.toFloat() * it.height / it.width } ?: 1f
                 bitmap = withContext(rasterDispatcher) {
@@ -130,7 +146,11 @@ private fun DocumentPage(document: StoredDocument, index: Int) {
                 }
                 renderedZoom = zoom
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { failed = true }
+            catch (error: Exception) {
+                failed = true
+                failure = if (error is IOException) "io" else "renderer"
+            }
+            if (index == 0) onRender((System.nanoTime() - started) / 1_000_000, failure)
         }
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

@@ -45,12 +45,15 @@ internal class DocumentStore(private val directory: File,
         val started = System.nanoTime()
         val reason = if (refresh) "refresh" else if (destination.exists()) "corrupt_cache" else "missing"
         var result = "failure"
+        var stage = "transfer"
         var bytes = 0L
         try {
             download(kind.objectName, temporary)
             ensureActive()
+            stage = "validation"
             val pages = pageCount(temporary)
             bytes = temporary.length()
+            stage = "save"
             check(temporary.renameTo(destination)) { "Cannot save document" }
             result = "success"
             StoredDocument(destination, pages, false)
@@ -61,6 +64,7 @@ internal class DocumentStore(private val directory: File,
             record("document_download", kind, Bundle().apply {
                 putString("result", result)
                 putString("reason", reason)
+                if (result == "failure") putString("failure_category", stage)
                 putLong("bytes", if (result == "success") bytes else temporary.length())
                 putLong("duration_ms", (System.nanoTime() - started) / 1_000_000)
             })
