@@ -145,11 +145,13 @@ internal fun FakeCallScreen(modifier: Modifier, authorized: Boolean,
             },
             modifier = Modifier.align(Alignment.BottomEnd).onSizeChanged { actionHeight = it.height }
                 .testTag("sim-send").semantics { if (!canSend) disabled() },
-            icon = { Icon(painterResource(dev.mymada.ui.R.drawable.ic_send), contentDescription = null) },
-            text = { Text(stringResource(R.string.sim_send)) },
             containerColor = if (canSend) colors.primaryContainer else colors.surfaceVariant,
             contentColor = if (canSend) colors.onPrimaryContainer else colors.onSurfaceVariant,
-        )
+        ) {
+            Text(stringResource(R.string.sim_send))
+            Spacer(Modifier.width(12.dp))
+            Icon(painterResource(dev.mymada.ui.R.drawable.ic_send), contentDescription = null)
+        }
     }
     picker?.let { label ->
         val resources = LocalResources.current
