@@ -2,6 +2,7 @@ package atlow.chemi.mymada.integrations
 
 import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.sync.pendingCommands
+import atlow.chemi.mymada.sync.SyncMetrics
 import dev.mymada.syncular.SyncReplica
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -19,22 +20,26 @@ class AccessSyncOfflineTest {
         val id = UUID.randomUUID().toString()
         val prefs = app.getSharedPreferences("PendingCommands", 0)
         val key = "access_submissions:$uid"
+        val events = mutableListOf<Pair<String, Map<String, String>>>()
+        fun metrics() = SyncMetrics({ true }, { false }, { name, params -> events += name to params })
         try {
             SyncReplica(File(directory, "old.db"), schema, "old", JSONObject(), { null }, {}).use {
                 AccessSync.spec.subscribe(it, uid)
                 AccessSync.enqueue(it, uid, ActivationContract.request(id, "offline@example.test", "Name", "Reason"))
-                assertFalse(pendingCommands(app, "access", uid, it))
+                assertFalse(pendingCommands(app, "access", uid, it, metrics()))
             }
             val saved = prefs.getString(key, null)!!
             assertEquals(id, org.json.JSONArray(saved).getJSONObject(0).getString("id"))
             for (owner in listOf(uid, "different-$uid")) {
                 SyncReplica(File(directory, "$owner.db"), schema, owner, JSONObject(), { null }, {}).use {
                     AccessSync.spec.subscribe(it, owner)
-                    assertFalse(pendingCommands(app, "access", owner, it))
+                    assertFalse(pendingCommands(app, "access", owner, it, metrics()))
                     assertTrue(AccessSync.history(it).isEmpty())
                     assertEquals(saved, prefs.getString(key, null))
                 }
             }
+            assertEquals(listOf("sync_backlog" to mapOf("replica" to "access",
+                "delivery_path" to "foreground", "result" to "queued")), events)
         } finally {
             prefs.edit().remove(key).commit()
             directory.deleteRecursively()

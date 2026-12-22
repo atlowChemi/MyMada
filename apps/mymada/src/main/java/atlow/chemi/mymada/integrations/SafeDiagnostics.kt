@@ -2,7 +2,7 @@ package atlow.chemi.mymada.integrations
 
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 
-internal enum class DiagnosticOperation { CALL_RECOVERY_READ, CALL_RECOVERY_WRITE }
+internal enum class DiagnosticOperation { CALL_RECOVERY_READ, CALL_RECOVERY_WRITE, SYNC_REPLICA }
 internal enum class FailureCategory { INVALID_STATE, STORAGE }
 
 /** Fixed labels and code locations only: no source message, cause, suppressed error or class name. */

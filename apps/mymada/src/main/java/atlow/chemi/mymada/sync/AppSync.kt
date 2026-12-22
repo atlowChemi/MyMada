@@ -6,6 +6,7 @@ import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import atlow.chemi.mymada.BuildConfig
@@ -14,6 +15,7 @@ import atlow.chemi.mymada.integrations.InstallationIdentity
 import atlow.chemi.mymada.integrations.ChatSync
 import atlow.chemi.mymada.integrations.AccessSync
 import atlow.chemi.mymada.integrations.DispatchConfiguration
+import atlow.chemi.mymada.integrations.SdkAnalytics
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.TaskCompletionSource
 import com.google.android.gms.tasks.Tasks
@@ -50,7 +52,8 @@ internal fun complete(replica: SyncReplica, variable: String): Boolean {
 }
 
 /** Back up only unacknowledged user commands, never a replica's client ID, cursors or receipts. */
-internal fun pendingCommands(app: Application, name: String, uid: String, replica: SyncReplica): Boolean {
+internal fun pendingCommands(app: Application, name: String, uid: String, replica: SyncReplica,
+                             metrics: SyncMetrics = AppSync.metrics): Boolean {
     val table = when (name) {
         "access" -> "access_submissions"
         "chat" -> "chat_commands"
@@ -65,10 +68,19 @@ internal fun pendingCommands(app: Application, name: String, uid: String, replic
         else AccessSync.failedRows(replica).map { it.getString("id") }.toSet()
     val pending = linkedMapOf<String, JSONObject>()
     val previous = JSONArray(saved ?: "[]")
+    var wasPending = false
+    var rejected = false
     for (i in 0 until previous.length()) {
         val row = previous.getJSONObject(i)
         val id = row.getString("id")
-        if (row.getString("owner_id") == uid && id !in rows && id !in failed) pending[id] = row
+        if (row.getString("owner_id") != uid) continue
+        wasPending = true
+        val receipt = rows[id]
+        // An authoritative receipt supersedes a rejected replay of the same command.
+        if (receipt != null && !receipt.isNull("result")) {
+            if (receipt.optString("result") != "accepted") rejected = true
+        } else if (id in failed) rejected = true
+        else if (receipt == null) pending[id] = row
     }
     // A backup may predate a successful send on the old phone. Pull receipts first.
     val replay = pending.isNotEmpty() && complete(replica, "owner_id")
@@ -87,7 +99,8 @@ internal fun pendingCommands(app: Application, name: String, uid: String, replic
         pending[id] = row
     }
     val updated = if (pending.isEmpty()) null else JSONArray(pending.values).toString()
-    if (updated != saved) check(prefs.edit().putString(key, updated).commit())
+    if (updated != saved) SyncMetrics.local { check(prefs.edit().putString(key, updated).commit()) }
+    metrics.backlog(name, wasPending = wasPending, pending = pending.isNotEmpty(), rejected = rejected)
     return replay
 }
 
@@ -104,6 +117,8 @@ internal object AppSync {
     private val replicas = ConcurrentHashMap<String, Pair<String, SyncReplica>>()
     private val observers = CopyOnWriteArrayList<Pair<String, () -> Unit>>()
     @Volatile private var foreground = false
+    lateinit var metrics: SyncMetrics
+        private set
     private const val JOB = 3001
     private var reconciling: Task<Boolean>? = null
     private var settingsListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
@@ -126,6 +141,9 @@ internal object AppSync {
     }
 
     fun install(app: Application) {
+        metrics = SyncMetrics({ foreground }, { online(app) }, { name, labels ->
+            SdkAnalytics.event(app, name, Bundle().apply { labels.forEach { (key, value) -> putString(key, value) } })
+        })
         if (DispatchConfiguration.eligible(app)) schedule(app)
         settingsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == "realM" && DispatchConfiguration.eligible(app)) {
@@ -186,8 +204,11 @@ internal object AppSync {
 
     fun <T> local(app: Application, name: String, work: (String, SyncReplica) -> T): Task<T> =
         Tasks.call(worker(name)) {
-            val (uid, replica) = open(app, name)
-            synchronized(this) { requireNotNull(specs[name]) }.prepare(app, uid, replica)
+            val (uid, replica) = SyncMetrics.local {
+                open(app, name).also { (owner, db) ->
+                    synchronized(this) { requireNotNull(specs[name]) }.prepare(app, owner, db)
+                }
+            }
             work(uid, replica)
         }
 
@@ -227,6 +248,10 @@ internal object AppSync {
     /** Called on the local owner: only the exchange leaves this executor. */
     private fun syncRound(app: Application, name: String): CompletableFuture<Boolean> {
         if (!online(app)) return CompletableFuture.completedFuture(false)
+        return metrics.round(name) { exchange(app, name) }
+    }
+
+    private fun exchange(app: Application, name: String): CompletableFuture<String?> {
         val started = android.os.SystemClock.elapsedRealtime()
         val (uid, replica) = open(app, name)
         val spec = synchronized(this) { requireNotNull(specs[name]) }
@@ -234,7 +259,7 @@ internal object AppSync {
         val network = networkWorkers.getOrPut(name) { Executors.newSingleThreadExecutor() }
         return replica.syncAsync(network, realtime = { foreground },
             captured = { refreshes[name]?.captured() }).handleAsync({ outcome, error ->
-            if (replicas[name]?.second !== replica) return@handleAsync false
+            if (replicas[name]?.second !== replica) return@handleAsync "client.round_cancelled"
             val result = outcome ?: JSONObject().put("ok", false)
             // Receipts may enqueue follow-up work. A dirty request gets another round,
             // rather than being swallowed by the in-flight refresh.
@@ -247,16 +272,12 @@ internal object AppSync {
             if (followup || bootstrapping) refreshes[name]?.request()
             if (BuildConfig.DEBUG) android.util.Log.d("SyncTiming",
                 "replica=$name round_ms=${android.os.SystemClock.elapsedRealtime() - started} " +
-                    "ok=${result.optBoolean("ok")} code=${result.optString("errorCode")} " +
-                    "cause=${result.optJSONObject("details")?.optString("causeKind").orEmpty()} " +
+                    "ok=${result.optBoolean("ok")} " +
                     "transport=${result.optString("hostTransport")} " +
                     "exchange_ms=${result.optLong("hostExchangeMillis")}")
-            result.optBoolean("ok")
-        }, worker(name)).exceptionally {
-            if (BuildConfig.DEBUG) android.util.Log.d("SyncTiming",
-                "replica=$name round_ms=${android.os.SystemClock.elapsedRealtime() - started} failed=true")
-            false
-        }
+            if (error != null) throw error
+            if (result.optBoolean("ok")) null else result.optString("errorCode")
+        }, worker(name))
     }
 
     fun refreshDispatch(app: Application) = Tasks.call(executor) { online(app) && DispatchConfiguration.refresh(app) }
