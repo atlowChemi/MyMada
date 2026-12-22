@@ -22,11 +22,15 @@ pnpm exec cf deploy --mode "$mode" --secrets-file "$SECRETS_FILE"
 ```
 
 Deploy the consumer before the backend producer for each environment.
-Queue failures retry independently, then move to the dead-letter queue after
-three retries. Dead letters expire under queue retention.
+The consumer also binds its own queue as `NOTIFICATIONS` to publish activation
+pushes and delayed retries. Queue transport failures retry independently, then
+move to the dead-letter queue after three retries. Dead letters expire under queue retention.
 
 Use `Notification` from `@mymada/notification-types` for record references only. Email events
 reference an existing delivery job. Each FCM event targets one installation so
 retrying one device does not resend to others. Chat and activation delivery reuse
-the backend's D1 claims and durable retry schedule. Admin review hints use queue
+the backend's D1 claims and durable retry schedule. After a transient failure
+the consumer publishes a fresh delayed reference before acknowledging the
+original. If that publish fails it retries the original with the same delay.
+The backend reconciles missed handoffs hourly. Admin review hints use queue
 retries and check the current owner, grant and pending record at send time.

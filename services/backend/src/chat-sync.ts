@@ -18,6 +18,7 @@ import { HTTPException } from 'hono/http-exception';
 import { applyChatCommand, chatCommand, purgeChat, type ChatCommand } from './chat.ts';
 import { newCommandRow } from './sync-command.ts';
 import { schemaReady } from './sync-maintenance.ts';
+import { publishMessage, type NotificationBindings } from './notifications.ts';
 
 export const chatPartition = 'chat-v1';
 export const chatTables: ServerSchema['tables'] = [
@@ -139,7 +140,7 @@ const publishChatRow = registerRemoteCommand(
   },
 );
 
-export async function drainChatSync(env: { DB: D1Database }, config: SyncServerConfig) {
+export async function drainChatSync(env: NotificationBindings, config: SyncServerConfig) {
   const { storage } = config;
   if (!(await schemaReady(config))) return;
   // In-process commands do not perform the wire handshake that seeds used to do.
@@ -207,6 +208,14 @@ export async function drainChatSync(env: { DB: D1Database }, config: SyncServerC
     );
     if (published.kind !== 'command' || published.status === 'rejected')
       throw new Error('Chat projection rejected');
+    if (!room && row) {
+      try {
+        await publishMessage(env, event.row_id);
+      } catch {
+        console.error('Chat notification publish failed; retaining sync event');
+        continue;
+      }
+    }
     await ackEvent.run(env.DB, { seq: event.seq });
   }
   await pruneReactions({ storage, partition: chatPartition, nowMs: Date.now() });

@@ -160,7 +160,7 @@ await test('failed publishes leave claims to the consumer and retry only record 
   await publishChat(env);
   const scheduled = [
     ...invites
-      .slice(1, 11)
+      .slice(1)
       .map((invitationId) => ({ body: { type: 'email', event: 'invitation', invitationId } })),
     { body: { type: 'email', event: 'activation', requestId: 'request' } },
     {

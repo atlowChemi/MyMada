@@ -598,9 +598,11 @@ strict 48-hour erasure guarantee.
 Replies atomically enqueue one notification per registered MyMada device.
 Incoming installation messages enqueue a generic `admin_chat` event only for
 Admin devices of active users with `chat:view_all`. Delivery rechecks the app,
-grant and unread state; the admin hint carries no room or message identifiers. The cron
-and post-command wake use leases and up to ten retry attempts, reading the latest
-token each time. `chat_notifications` records attempts, outcome and completion.
+grant and unread state; the admin hint carries no room or message identifiers.
+The chat outbox publishes unattempted device references for each message during
+sync, including socket sends. Notifications uses delayed queue messages for retries
+and rechecks the latest token on each of up to ten leased attempts.
+`chat_notifications` records attempts, outcome and completion.
 The MyMada FCM hint contains room/message IDs and generic text, never message content.
 Clients deduplicate on `message_id` and sync the authoritative conversation.
 FCM has no exactly-once send key: an ambiguous provider response can produce a
@@ -706,9 +708,14 @@ Up to three resends are allowed, at least one minute apart, after provider accep
 or exhaustion of the automatic retry window. Retries of the same UUID do not enqueue
 again. Resends preserve both credential expiry and the failed-attempt counter.
 
-A minute cron publishes up to ten due references per job type. Notifications
-claims and sends them. A successful email creates per-device push intents for
-the next sweep.
+Approvals, invitations and explicit resends publish email references after their
+D1 transaction commits. Notifications claims and sends them. Activation email
+acceptance atomically creates per-device push intents and immediately queues
+the new references. The consumer schedules transient retries with delayed queue
+messages after saving the due time. The backend's hourly recovery sweep republishes
+up to 100 due references per category (activation email, invitation email, activation
+push and chat push) and closes expired retry windows. A missed handoff may wait
+until that sweep, or longer if there is a backlog.
 Database leases recover interrupted work. Email retries preserve the encrypted
 message bytes and provider idempotency key; automatic retries stop after 23 hours,
 before Resend's 24-hour deduplication window ends. Inspect `activation_emails`

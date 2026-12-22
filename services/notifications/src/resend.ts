@@ -77,11 +77,15 @@ export async function deliverEmail(
       if (typeof accepted.id !== 'string' || !accepted.id) throw new Error('Invalid acceptance');
       const sent = { id, lease, sent: Date.now(), provider: accepted.id };
       if (invitation) await invitationSent.run(env.DB, sent);
-      else
-        await batch(env.DB, [
+      else {
+        const [, devices] = await batch(env.DB, [
           activationSent.bindParams(sent),
           queueNotifications.bindParams({ id, lease }),
         ]);
+        // Publication is separate from provider acceptance. A queue failure leaves
+        // durable push intents for recovery, never a reason to resend the email.
+        return publishActivationPushes(env, id, devices);
+      }
       return;
     }
     error = `resend_http_${response.status}`;
@@ -93,5 +97,36 @@ export async function deliverEmail(
   } catch {
     // Includes ambiguous provider acceptance and database failures: same key, same bytes.
   }
-  await (invitation ? invitationFailed : activationFailed).run(env.DB, { id, lease, error, next });
+  const saved = await (invitation ? invitationFailed : activationFailed).run(env.DB, {
+    id,
+    lease,
+    error,
+    next,
+  });
+  if (
+    saved?.first_attempt_at != null &&
+    next < row.expires_at &&
+    next < saved.first_attempt_at + emailRetryWindowMs
+  )
+    return next;
+}
+
+async function publishActivationPushes(
+  env: DeliveryBindings,
+  requestId: string,
+  devices: { installation_id: string }[],
+) {
+  for (let i = 0; i < devices.length; i += 100) {
+    await env.NOTIFICATIONS.sendBatch(
+      devices.slice(i, i + 100).map(({ installation_id }) => ({
+        body: {
+          type: 'fcm',
+          event: 'activation_approved',
+          requestId,
+          installationId: installation_id,
+        },
+      })),
+    );
+  }
+  return undefined;
 }

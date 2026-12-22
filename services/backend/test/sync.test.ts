@@ -47,6 +47,8 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     await readFile('.cloudflare/output/v1/workers/default/worker.config.json', 'utf8'),
   );
   const emails = new Set<string>();
+  const invitations = new Set<string>();
+  const chatPushes = new Set<string>();
   const mf = new Miniflare({
     workers: [
       {
@@ -157,7 +159,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
           outboundService: {
             type: 'fetcher',
             handler: async (request) => {
-              for (const job of (await request.json()) as { event: string; requestId: string }[]) {
+              for (const job of (await request.json()) as import('@mymada/notification-types').Notification[]) {
                 if (job.event === 'activation') {
                   assert.deepEqual(job, {
                     type: 'email',
@@ -165,6 +167,21 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
                     requestId: job.requestId,
                   });
                   emails.add(job.requestId);
+                } else if (job.event === 'invitation') {
+                  assert.deepEqual(job, {
+                    type: 'email',
+                    event: 'invitation',
+                    invitationId: job.invitationId,
+                  });
+                  invitations.add(job.invitationId);
+                } else if (job.event === 'chat_message') {
+                  assert.deepEqual(job, {
+                    type: 'fcm',
+                    event: 'chat_message',
+                    messageId: job.messageId,
+                    installationId: job.installationId,
+                  });
+                  chatPushes.add(job.messageId);
                 }
               }
               return new MiniflareResponse(null);
@@ -534,6 +551,22 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     await testAdminChats(t, mf, token);
     await testDispatch(t, mf, token);
     await testChat(t, mf, token);
+    await t.test(
+      'committed invitations, approvals and chat replies reach the queue without cron',
+      async () => {
+        const id = await db
+          .prepare("SELECT message_id FROM chat_notifications WHERE owner_uid='chat-push'")
+          .first<string>('message_id');
+        await t.waitFor(
+          () => {
+            assert.ok(invitations.size);
+            assert.ok(emails.has('page-001'));
+            assert.ok(id && chatPushes.has(id));
+          },
+          { timeout: 5000 },
+        );
+      },
+    );
     await testDictionary(t, mf, token);
     await t.test('public Vitals and atomic admin publication', () => testVitals(mf, token));
     if (process.env.NATIVE_SYNC_SERIAL)
