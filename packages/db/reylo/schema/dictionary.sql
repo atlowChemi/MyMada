@@ -2,7 +2,8 @@ CREATE TABLE dictionary_terms (
   id TEXT PRIMARY KEY NOT NULL CHECK(length(id) BETWEEN 1 AND 200),
   name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 200),
   definition TEXT NOT NULL CHECK(length(trim(definition)) BETWEEN 1 AND 4000),
-  current_revision_id TEXT NOT NULL REFERENCES dictionary_revisions(id)
+  current_revision_id TEXT NOT NULL REFERENCES dictionary_revisions(id),
+  retired_operation_id TEXT REFERENCES dictionary_operations(id)
 ) STRICT;
 
 CREATE TABLE dictionary_revisions (
@@ -48,6 +49,9 @@ CREATE INDEX dictionary_suggestions_decider ON dictionary_suggestions(decided_by
 CREATE INDEX dictionary_suggestions_resolution ON dictionary_suggestions(resolution_revision_id) WHERE resolution_revision_id IS NOT NULL;
 
 CREATE INDEX dictionary_terms_revision ON dictionary_terms(current_revision_id);
+CREATE INDEX dictionary_public ON dictionary_terms(id) WHERE retired_operation_id IS NULL;
+CREATE INDEX dictionary_retired ON dictionary_terms(id) WHERE retired_operation_id IS NOT NULL;
+CREATE UNIQUE INDEX dictionary_retirement ON dictionary_terms(retired_operation_id) WHERE retired_operation_id IS NOT NULL;
 CREATE INDEX dictionary_term_history ON dictionary_revisions(term_id,published_at,id);
 CREATE INDEX dictionary_revisions_approver ON dictionary_revisions(approved_by) WHERE approved_by IS NOT NULL;
 CREATE INDEX dictionary_revisions_suggestion ON dictionary_revisions(suggestion_id) WHERE suggestion_id IS NOT NULL;
@@ -96,6 +100,13 @@ END;
 
 CREATE TRIGGER dictionary_term_update_sync AFTER UPDATE ON dictionary_terms BEGIN
   INSERT INTO dictionary_sync_outbox(table_name,row_id) VALUES('dictionary_terms',NEW.id);
+END;
+
+CREATE TRIGGER dictionary_retire AFTER UPDATE OF retired_operation_id ON dictionary_terms
+WHEN NEW.retired_operation_id IS NOT NULL BEGIN
+  UPDATE dictionary_suggestions SET status='rejected',reason='rejected',
+    (decided_by,decided_at)=(SELECT actor_uid,created_at FROM dictionary_operations WHERE id=NEW.retired_operation_id)
+    WHERE term_id=NEW.id AND status='pending';
 END;
 
 CREATE TRIGGER dictionary_suggestion_insert_sync AFTER INSERT ON dictionary_suggestions BEGIN

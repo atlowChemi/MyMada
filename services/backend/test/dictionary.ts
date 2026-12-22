@@ -379,7 +379,7 @@ export async function testDictionary(
     assert.equal((await api('dict-reviewer', '/review')).status, 403);
   });
   await t.test(
-    'dictionary v6 local-first commands, scope isolation, publication and pending removal',
+    'dictionary v6 local-first commands, scope isolation, publication and retirement',
     async () => {
       const storage = new D1ServerStorage(DB);
       const namespace = await mf.getDurableObjectNamespace('COORDINATOR');
@@ -519,6 +519,60 @@ export async function testDictionary(
       );
       assert.ok(publicRows.includes('private sync proposal'));
       assert.ok(!publicRows.includes('dict-sync'));
+      const target = published.revision_id!;
+      await grant('dict-reviewer', ['dictionary:view']);
+      const change = await save('dict-sync', { term_id: target, definition: 'updated sync term' });
+      const updated = await approve(change.suggestion_id, change.id, target);
+      assert.equal(updated.result, 'accepted');
+      const edit = await save('dict-owner', { term_id: target });
+      const other = await save('dict-other', { term_id: target });
+      const retire = { kind: 'retire', term_id: target, current_revision_id: updated.revision_id };
+      for (const fields of [
+        { current_revision_id: null },
+        { term_id: '' },
+        { suggestion_id: edit.suggestion_id },
+      ])
+        assert.equal(
+          (await api('dict-admin', '/commands', { ...retire, id: crypto.randomUUID(), ...fields }))
+            .status,
+          400,
+        );
+      assert.equal((await command('dict-reviewer', retire)).result, 'forbidden');
+      assert.equal((await api('dict-owner', '/retired')).status, 403);
+      assert.equal(
+        (await command('dict-admin', { ...retire, current_revision_id: target })).result,
+        'revision_conflict',
+      );
+      assert.match(await (await api(null, '/terms')).text(), /updated sync term/);
+      const request = { ...retire, id: crypto.randomUUID() };
+      const receipt = await command('dict-admin', request);
+      assert.equal(receipt.result, 'accepted');
+      assert.deepEqual(await command('dict-admin', request), receipt);
+      assert.equal((await command('dict-admin', retire)).result, 'revision_conflict');
+      assert.doesNotMatch(await (await api(null, '/terms')).text(), /updated sync term/);
+      assert.match(await (await api('dict-reviewer', '/retired')).text(), /updated sync term/);
+      const history = await (await api('dict-reviewer', `/revisions/${target}`)).text();
+      assert.match(history, /private sync proposal/);
+      assert.match(history, /updated sync term/);
+      for (const proposal of [edit, other]) {
+        const decision = await DB.prepare(
+          'SELECT status,decided_by FROM dictionary_suggestions WHERE id=?',
+        )
+          .bind(proposal.suggestion_id)
+          .first();
+        assert.deepEqual(decision, { status: 'rejected', decided_by: 'dict-admin' });
+      }
+      assert.equal((await save('dict-owner', { term_id: target })).result, 'term_not_found');
+      assert.equal(
+        (await approve(edit.suggestion_id, edit.id, target)).result,
+        'suggestion_conflict',
+      );
+      await drain();
+      const remaining = JSON.stringify(
+        rows(await pull('dict-intruder', { public_scope: 'published' })),
+      );
+      assert.ok(remaining.includes(term));
+      assert.ok(!remaining.includes(target));
     },
   );
 }

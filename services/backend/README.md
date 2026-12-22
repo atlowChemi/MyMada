@@ -202,7 +202,7 @@ releases continue reading their existing Firebase reference.
 pass the returned `next` as `after` until null. Pagination is live, not a snapshot.
 With `DICTIONARY_KV_ID` configured, only these public pages are cached in KV.
 The D1 outbox sequence selects the generation on every request, so publication
-immediately bypasses older keys. The 91-day TTL only controls cleanup.
+and retirement immediately bypass older keys. The 91-day TTL only controls cleanup.
 Suggestion changes also advance this sequence.
 KV misses or failures fall back to D1. Use a separate namespace per environment.
 
@@ -224,6 +224,14 @@ values when present. `POST /api/dictionary/commands` accepts:
   `superseded`, with the same resolution revision and server decision actor/time.
 - Reject: `{id, kind:"reject", suggestion_id, suggestion_version}`. Records actor/time
   and reason `rejected`, with no publication or resolution revision.
+- Retire: `{id, kind:"retire", term_id, current_revision_id}`. Requires both
+  moderation grants and the exact published revision. Removes the term from public
+  pages and queues its replica deletion, rejects pending edits, and retains the
+  decision and revisions. `/api/dictionary/retired` requires `dictionary:view`
+  and returns `terms` with `retired_at` (50-row `after`/`next` pages).
+
+Once any term is retired, roll back only to a Worker that filters retired terms
+from public pages and sync projections. Older readers expose retained snapshots.
 
 `dictionary:view` permits `/review` and `/revisions/:term` (50-row `after`/`next`
 pages). Decisions require both `dictionary:view` and `dictionary:approve`, checked

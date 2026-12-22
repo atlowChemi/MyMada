@@ -1,6 +1,6 @@
 # On a conflict, keep main's and run reylo migrate dev
 version: 1
-schema: 15c3b7ff
+schema: a7855d9a
 migrations:
   - name: init.sql
     checksum: 4c689f08
@@ -24,3 +24,5 @@ migrations:
     checksum: ea2902cb
   - name: 20261221210736_chat_activation_pages.sql
     checksum: 3ca3fb0c
+  - name: 20261222052653_dictionary_retirement.sql
+    checksum: 21c520b0

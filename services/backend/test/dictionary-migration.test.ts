@@ -158,6 +158,16 @@ await test('dictionary migration preserves identity/grant triggers and requires 
       /immutable_dictionary_resolution/,
     );
     insert.run('b', 'legacy');
+    db.exec(migrationUnderTest('20261222052653_dictionary_retirement.sql').migration);
+    assert.equal(
+      db.prepare("SELECT retired_operation_id FROM dictionary_terms WHERE id='legacy'").get()!
+        .retired_operation_id,
+      null,
+    );
+    assert.equal(
+      db.prepare("SELECT status FROM dictionary_suggestions WHERE id='b'").get()!.status,
+      'pending',
+    );
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   } finally {
     db.close();
