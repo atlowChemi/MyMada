@@ -1,3 +1,6 @@
+// Stop automatic retries before Resend's 24-hour idempotency window ends.
+export const emailRetryWindowMs = 23 * 60 * 60 * 1000;
+
 export class ActivationConfigurationError extends Error {
   readonly status = 503;
 }
