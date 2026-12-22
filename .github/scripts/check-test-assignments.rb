@@ -14,7 +14,7 @@ if ARGV == ['--self-test']
 end
 abort 'Usage: check-test-assignments.rb [--self-test]' unless ARGV.empty?
 
-jobs = YAML.load_file('.github/android-lanes.yml').fetch('include')
+jobs = LANES
 tests = Dir['{apps/mymada,apps/admin,packages/ui-android}/src/androidTest/java/**/*.kt'].flat_map do |path|
   source = File.read(path)
   annotations = source.scan(/^\s*@(?:org\.junit\.)?Test\b/).length

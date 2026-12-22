@@ -1,0 +1,17 @@
+include:
+  - {api: 37, case: oxygen-hebrew, tests: atlow.chemi.mymada.oxygen.OxygenTest, language: he, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 24, case: legacy-ui, tests: 'atlow.chemi.mymada.tools.vitals.VitalsScreenTest#captionAndTintMetrics,atlow.chemi.mymada.helpers.SharedHelpersTest#xmlInputConstructorsAndStaticBridgesRetainBehavior,atlow.chemi.mymada.dictionary.DictionarySyncTest', image: '24', target: google_apis, page-size: '', font: '1.0'}
+  - {api: 37, case: tools-ui, seconds: 360, packages: 'atlow.chemi.mymada.tools.apgar,atlow.chemi.mymada.tools.glasgow,atlow.chemi.mymada.tools.pulse,atlow.chemi.mymada.oxygen,atlow.chemi.mymada.dictionary,atlow.chemi.mymada.helpers', image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 24, case: pulse-audio-compatibility, tests: 'atlow.chemi.mymada.tools.pulse.PulseScreenTest#timerAndSingleBeepSurviveSwitchingToolsAndRecreatingTheOtherTool', image: '24', target: google_apis, page-size: '', font: '1.0'}
+  - {api: 37, case: vitals-alone, tests: atlow.chemi.mymada.tools.vitals.VitalsScreenTest, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+targets:
+  UtillitiesAndTools: [metronome-call-visuals, metronome-notifications-granted, metronome-notifications-denied, integrations-hebrew, oxygen-hebrew, metronome-permission-grant, metronome-permission-deny, settings-and-history, legacy-settings, navigation-and-compatibility, legacy-ui, tools-ui, pulse-audio-compatibility, home-and-integrations, document-policy-fixtures, platform-alone, platform-after-metronome, audio-and-notification, vitals-alone, widget-reinstall]
+sources:
+  UtillitiesAndTools.kt: [UtillitiesAndTools]
+  tools/ToolsWindow.kt: [UtillitiesAndTools, SettingsPage]
+  tools/ToolCatalog.kt: [UtillitiesAndTools, SettingsPage]
+  tools/ToolAnalytics.kt: [UtillitiesAndTools]
+references:
+  ToolsWindow: [tools/ToolsWindow.kt, SettingsPage.kt, UtillitiesAndTools.kt]
+helpers:
+  ToolAnalyticsFixture.kt: [ToolsBackNavigationTest, oxygen.OxygenTest, dictionary.DictionaryScreenTest, settings.ContractionRecoveryTest, documents.DocumentsTest]

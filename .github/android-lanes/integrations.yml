@@ -1,0 +1,19 @@
+include:
+  - {api: 24, case: integrations-legacy-input, tests: 'atlow.chemi.mymada.integrations.ChatIntegrationTest#keyboardKeepsHeaderAndWholeSendVisibleWithoutWrites,atlow.chemi.mymada.integrations.ChatNameFieldAccessibilityTest,atlow.chemi.mymada.integrations.IntegrationFieldErrorTest#nativeEditsRespectControlledValuesAndExposeChatErrorSemantics,atlow.chemi.mymada.integrations.IntegrationFieldErrorTest#nativeTypingIsNotReplayedFromAnOlderComposition,atlow.chemi.mymada.integrations.IntegrationFieldErrorTest#nativeNextDefaultActionMovesFocusForward,atlow.chemi.mymada.integrations.IntegrationFieldErrorTest#hostRetainsSelectedLocaleAfterRecreation', language: he, image: '24', target: google_apis, font: '1.0'}
+  - api: 37
+    case: integrations-hebrew
+    seconds: 240
+    tests: atlow.chemi.mymada.integrations.ActivationComposeTest,atlow.chemi.mymada.integrations.ActivationIntegrationTest#requestValidationAndConfirmationSurviveRecreationWithoutSending,atlow.chemi.mymada.integrations.ActivationIntegrationTest#capturePublishedLayoutStates,atlow.chemi.mymada.integrations.ChatIntegrationTest#keyboardKeepsHeaderAndWholeSendVisibleWithoutWrites,atlow.chemi.mymada.integrations.ChatIntegrationTest#recreationRetainsPendingSendAndPublishedChatLayout,atlow.chemi.mymada.integrations.ChatIntegrationTest#blankNameOpensAboveDisclaimerAndRestoresOrder,atlow.chemi.mymada.integrations.ChatNameFieldAccessibilityTest,atlow.chemi.mymada.integrations.DispatchIntegrationTest#previewUsesEachParagraphDirectionWithoutChangingPayload,atlow.chemi.mymada.integrations.DispatchIntegrationTest#hostTabsFollowPagerAndRetainSelectionAfterRecreation,atlow.chemi.mymada.integrations.DispatchIntegrationTest#customValidationConfirmationSnapshotRotationAndInterceptedApproval,atlow.chemi.mymada.integrations.TeamIntegrationTest#realTeamDialogDraftAndMembersSurviveRecreationAndPreviewIsLiteral,atlow.chemi.mymada.integrations.MedicalPickerTest#realFormOpensCatalogAndRetainsSelectionAcrossSearch,atlow.chemi.mymada.integrations.IntegrationGeometryTest
+    language: he
+    image: '37.0'
+    target: google_apis_ps16k
+    page-size: '16384'
+    font: '1.3'
+  - {api: 37, case: home-and-integrations, seconds: 480, packages: 'atlow.chemi.mymada.home,atlow.chemi.mymada.about,atlow.chemi.mymada.integrations', exclude: atlow.chemi.mymada.integrations.ChatDialogGeometryTest, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+targets:
+  legacy-input: [integrations-legacy-input]
+sources:
+  ui/ActivityContent.kt: [contactChatActivity, codeRequest, codeC, lockPage]
+helpers:
+  LocalizedComposeTestActivity.kt: [integrations.IntegrationFieldErrorTest, integrations.ChatDialogGeometryTest, settings.DetectionStateEffectTest]
+  integrations/SubmissionAnalyticsFixture.kt: [integrations.ChatIntegrationTest, integrations.ActivationIntegrationTest, integrations.AccessRequestFlowTest]

@@ -33,9 +33,14 @@
 
 ## Verification and device work
 
-- New shared UI components and added/changed consumers require explicit affected-lane
-  mappings in `.github/scripts/select-android-lanes.rb` and selector regression checks
-  in the same PR. Map actual consumers; retain full coverage for unknown paths.
+- Verify affected Android lanes with `git diff --name-only --no-renames -z origin/master...HEAD |
+  ruby .github/scripts/select-android-lanes.rb --paths origin/master` (use the PR parent for stacks).
+  For new shared components, changed consumers or new test assignments, update the owning
+  `.github/android-lanes/<feature>.yml` with `sources` → `targets`, `helpers` → test
+  classes, `checks` → expected test consumers, `references` → definition and caller
+  files for shared symbols, or `include` for device groups. Reuse
+  existing mappings when coverage already fits. Run selector `--self-test` and
+  `ruby .github/scripts/check-test-assignments.rb`. Unknown paths require full coverage.
 - Investigate failed PR checks proactively: inspect the failed job and available
   reports before retrying. Record the failure and retry outcome rather than
   presenting a green rerun as evidence that the original failure was fixed.

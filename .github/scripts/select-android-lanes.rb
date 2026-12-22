@@ -34,78 +34,17 @@ DOMAIN_LANES = {
   'home-ui' => /\A(shared-home-ui|home-and-integrations|settings-and-history|admin-home)\z/,
   'volunteer-backdrop' => /\A(home-and-integrations|integrations-hebrew|navigation-and-compatibility)\z/,
   'admin' => /\Aadmin-home\z/,
-  'ui-tests' => /\Ashared-home-ui\z/,
-  # Call delivery and audio share settings, permissions, overlays and entry points.
-  'calls' => /\A(call-|listener-|monitor-|overlay-|notification-|detection-|metronome-|audio-|sound-|external-|platform-after-|home-|integrations-|chat-|widget-|startup-|settings-|legacy-settings|navigation-and-compatibility)/
+  'ui-tests' => /\Ashared-home-ui\z/
 }.freeze
 
 # Verified activity consumers, including tests which use an activity as a host.
 # Case names select every canonical API/font/image variant, never just one job.
-HOST_LANES = {
-  'HomePage' => %w[metronome-notifications-granted metronome-notifications-denied
-    integrations-platform monitor-lifecycle
-    integrations-hebrew settings-and-history legacy-settings navigation-and-compatibility home-and-integrations
-    platform-alone platform-after-metronome],
-  'InfoActivityKt' => %w[integrations-hebrew listener-native listener-rn listener-both
-    monitor-lifecycle overlay-allowed overlay-denied notification-grant notification-deny
-    notification-dismiss notification-settings listener-settings-route detection-permission-cancel
-    home-and-integrations],
-  'PrivacyActivity' => %w[integrations-hebrew home-and-integrations document-policy-fixtures],
-  'UtillitiesAndTools' => %w[metronome-call-visuals metronome-notifications-granted
-    metronome-notifications-denied integrations-hebrew oxygen-hebrew metronome-permission-grant
-    metronome-permission-deny settings-and-history legacy-settings navigation-and-compatibility legacy-ui tools-ui pulse-audio-compatibility
-    home-and-integrations document-policy-fixtures platform-alone platform-after-metronome
-    audio-and-notification vitals-alone widget-reinstall],
-  'SettingsPage' => %w[integrations-hebrew settings-and-history legacy-settings navigation-and-compatibility
-    sound-settings home-and-integrations document-policy-fixtures platform-alone platform-after-metronome],
-  'MokedPage' => %w[integrations-hebrew home-and-integrations navigation-and-compatibility call-regressions],
-  'contactChatActivity' => %w[integrations-legacy-input integrations-platform integrations-hebrew navigation-and-compatibility home-and-integrations chat-theme-alone],
-  'codeRequest' => %w[integrations-platform integrations-hebrew home-and-integrations navigation-and-compatibility],
-  'codeC' => %w[integrations-platform integrations-hebrew home-and-integrations navigation-and-compatibility],
-  'lockPage' => %w[integrations-platform integrations-hebrew home-and-integrations navigation-and-compatibility]
-}.freeze
-SOURCE_HOSTS = {
-  'HomePage.kt' => %w[HomePage],
-  'home/HomeContent.kt' => %w[HomePage],
-  'InfoActivityKt.kt' => %w[InfoActivityKt],
-  'about/AboutScreen.kt' => %w[InfoActivityKt],
-  'privacy/PrivacyActivity.kt' => %w[PrivacyActivity],
-  'UtillitiesAndTools.kt' => %w[UtillitiesAndTools],
-  'SettingsPage.kt' => %w[SettingsPage],
-  'settings/SettingsContent.kt' => %w[SettingsPage],
-  'fragments/SettingsAdvanced.kt' => %w[SettingsPage],
-  'tools/ToolsWindow.kt' => %w[UtillitiesAndTools SettingsPage],
-  'tools/ToolCatalog.kt' => %w[UtillitiesAndTools SettingsPage],
-  'tools/ToolAnalytics.kt' => %w[UtillitiesAndTools],
-  'settings/ToolSettingsScreen.kt' => %w[SettingsPage],
-  'fragments/BlsProtocoles.kt' => %w[UtillitiesAndTools],
-  'documents/DocumentsScreen.kt' => %w[UtillitiesAndTools],
-  'MokedPage.kt' => %w[MokedPage],
-  'integrations/DispatchConfirmation.kt' => %w[MokedPage],
-  'contactChatActivity.kt' => %w[contactChatActivity],
-  'integrations/ChatScreen.kt' => %w[contactChatActivity],
-  'integrations/ChatModel.kt' => %w[contactChatActivity],
-  'integrations/ChatDelivery.kt' => %w[contactChatActivity],
-  'integrations/AccessSync.kt' => %w[codeRequest],
-  'codeRequest.kt' => %w[codeRequest],
-  'ui/ActivityContent.kt' => %w[contactChatActivity codeRequest codeC lockPage],
-  'settings/DetectionMenuActivity.kt' => %w[HomePage InfoActivityKt PrivacyActivity contactChatActivity codeRequest],
-  'privacy/PrivacyDetectionActivity.kt' => %w[PrivacyActivity],
-  # Include the native-menu observers and shared actions introduced by #224/#225.
-  'settings/DetectionStateEffect.kt' => HOST_LANES.keys - %w[codeC lockPage],
-  'settings/DetectionControls.kt' => HOST_LANES.keys - %w[codeC lockPage],
-  'ui/ScreenToolbar.kt' => %w[HomePage InfoActivityKt PrivacyActivity UtillitiesAndTools SettingsPage MokedPage]
-}.freeze
-HELPER_TESTS = {
-  'ToolAnalyticsFixture.kt' => %w[ToolsBackNavigationTest oxygen.OxygenTest dictionary.DictionaryScreenTest
-    settings.ContractionRecoveryTest documents.DocumentsTest],
-  'calls/CallAlertAnalyticsFixture.kt' => %w[calls.CallRouteTest calls.OverlayLifecycleTest],
-  'MetroAnalyticsFixture.kt' => %w[MetronomeControlTest MetronomePermissionTest RemainingBridgeTest],
-  'LocalizedComposeTestActivity.kt' => %w[integrations.IntegrationFieldErrorTest integrations.ChatDialogGeometryTest settings.DetectionStateEffectTest],
-  'integrations/NativeDetectionAssertions.kt' => %w[integrations.ChatIntegrationTest integrations.ActivationIntegrationTest],
-  'integrations/SubmissionAnalyticsFixture.kt' => %w[integrations.ChatIntegrationTest integrations.ActivationIntegrationTest integrations.AccessRequestFlowTest],
-  'integrations/DispatchConfigFixture.kt' => %w[integrations.DispatchIntegrationTest integrations.TeamIntegrationTest integrations.MedicalPickerTest integrations.AccessRequestApiTest]
-}.freeze
+require_relative 'android-lane-data'
+FEATURES = Dir['.github/android-lanes/*.yml'].sort.to_h { |file| [file, read_feature(File.read(file), file)] }
+LANES = FEATURES.values.flat_map { |feature| feature.fetch('include', []) }
+HOST_LANES = feature_map(FEATURES, 'targets')
+SOURCE_HOSTS = feature_map(FEATURES, 'sources')
+HELPER_TESTS = feature_map(FEATURES, 'helpers')
 
 def test_lanes(lanes, klass)
   lanes.select do |lane|
@@ -126,6 +65,10 @@ def domain(path)
     apps/mymada/src/main/java/atlow/chemi/mymada/integrations/ChatContract.kt
     apps/mymada/src/main/java/atlow/chemi/mymada/integrations/InputValidation.kt
     apps/mymada/src/main/java/atlow/chemi/mymada/integrations/AccessRequestBackend.kt
+    apps/mymada/src/main/java/atlow/chemi/mymada/integrations/ActivationContract.kt
+    apps/mymada/src/main/java/atlow/chemi/mymada/integrations/DispatchContract.kt
+    apps/mymada/src/main/java/atlow/chemi/mymada/integrations/DispatchConfiguration.kt
+    apps/mymada/src/main/java/atlow/chemi/mymada/integrations/InstallationIdentity.kt
     apps/mymada/src/main/java/atlow/chemi/mymada/sync/AppSync.kt
   ].include?(path)
   return 'back-icon' if %w[
@@ -181,14 +124,14 @@ def domain(path)
   when %r{\A(?:contractions/|fragments/ContracTimer\.kt\z)} then 'tools'
   when %r{\A(?:documents/|privacy/|PrivacyActivity\.kt\z)} then 'documents'
   when %r{\Aabout/} then 'home'
-  when %r{\A(?:home/|integrations/|calls/|permissions/|recieversAndServices/|(?:NotificationService|smsRes)\.kt\z|classes/(?:AudioGenerator|Metronome)\.kt\z|fragments/MetroActivity\.kt\z)} then 'calls'
   end
 end
 
-def select_lanes(lanes, paths, full_reason: nil)
+def select_lanes(lanes, paths, full_reason: nil, changes: {})
   return [lanes, full_reason] if full_reason
   uncovered = lanes.find do |lane|
     !BASELINE.include?(lane.fetch('case')) &&
+      HOST_LANES.values.none? { |cases| cases.include?(lane.fetch('case')) } &&
       DOMAIN_LANES.values.none? { |pattern| lane.fetch('case').match?(pattern) }
   end
   return [lanes, "Unmapped lane #{uncovered.fetch('case')}: full coverage"] if uncovered
@@ -197,6 +140,14 @@ def select_lanes(lanes, paths, full_reason: nil)
   consumers = []
   code_changed = false
   paths.each do |path|
+    if changes.key?(path)
+      cases = changes.fetch(path)
+      return [lanes, "Lane infrastructure or unavailable baseline #{path}: full coverage"] unless cases
+      selected.concat(lanes.select { |lane| cases.include?(lane['case']) })
+      consumers << path
+      code_changed = true
+      next
+    end
     # Both apps inherit this family in Compose/native text. Every MyMada activity
     # (including test hosts) is a consumer; the standalone UI test uses it too.
     return [lanes, 'Shared typography: all MyMada activity, admin and standalone UI consumers'] if domain(path) == 'typography'
@@ -239,15 +190,15 @@ def select_lanes(lanes, paths, full_reason: nil)
       cases = %w[MokedPage UtillitiesAndTools SettingsPage].flat_map { |host| HOST_LANES.fetch(host) } + ['admin-home']
       selected.concat(lanes.select { |lane| cases.include?(lane.fetch('case')) })
       consumers.concat(%w[MokedPage UtillitiesAndTools SettingsPage admin])
+    elsif domain(path) == 'app-startup'
+      # Startup chat preparation and FCM token preservation run in every volunteer process.
+      selected.concat(lanes.reject { |lane| %w[admin ui-android].include?(lane['module']) })
     elsif (hosts = SOURCE_HOSTS[source])
       cases = hosts.flat_map { |host| HOST_LANES.fetch(host) }.uniq
       return [lanes, "Missing mapped consumer lane for #{path}: full coverage"] unless
         (cases - lanes.map { |lane| lane.fetch('case') }).empty?
       selected.concat(lanes.select { |lane| cases.include?(lane.fetch('case')) })
       consumers.concat(hosts)
-    elsif domain(path) == 'app-startup'
-      # Startup chat preparation and FCM token preservation run in every volunteer process.
-      selected.concat(lanes.reject { |lane| %w[admin ui-android].include?(lane['module']) })
     elsif domain(path) == 'sync'
       # The native runtime now also opens chat from Application, before any screen is entered.
       selected.concat(lanes.reject { |lane| lane['module'] == 'ui-android' })
@@ -504,7 +455,7 @@ def self_test(lanes)
       "Medical integration consumer lost after batch split: #{path}")
   end
   check.call(select_lanes(lanes, [main + 'tools/ScoreControls.kt', '.github/scripts/select-android-lanes.rb']).first == lanes,
-    'Mapping edits themselves must retain global coverage')
+    'Selector engine edits must retain global coverage')
   # Real diffs from #221/#222/#224/#225, independent of those branches existing.
   slices = {
     221 => %w[InfoActivityKt.kt home/HomeContent.kt privacy/PrivacyActivity.kt settings/DetectionStateEffect.kt],
@@ -570,25 +521,38 @@ def self_test(lanes)
   # Keep the verified mapping honest as callers and instrumentation evolve.
   check.call(Dir.glob("#{main}**/*.kt").select { |file| File.read(file).match?(/^\s*activityContent\b/) }
     .map { |file| File.basename(file, '.kt') }.sort == activity_hosts.sort, 'Unmapped activityContent caller')
-  HOST_LANES.each do |host, cases|
-    Dir.glob("#{android_test}**/*Test.kt").each do |file|
-      next unless File.read(file).match?(/\b#{Regexp.escape(host)}\b/)
-      klass = file.delete_prefix('apps/mymada/src/androidTest/java/').delete_suffix('.kt').tr('/', '.')
-      test_lanes(lanes, klass).each do |lane|
-        check.call(cases.include?(lane.fetch('case')), "Unmapped #{host} consumer: #{file} in #{lane['case']}")
-      end
-    end
+  check_feature_data(lanes, main, android_test)
+  oxygen, = select_lanes(lanes, [main + 'oxygen/OxygenCalculation.kt'])
+  feature_path = '.github/android-lanes/alerts.yml'
+  feature = FEATURES.fetch(feature_path)
+  overlay = feature.fetch('include').find { |lane| lane['case'] == 'overlay-allowed' }
+  amended = lambda do |fields|
+    updated = feature.merge('include' => feature['include'].map { |lane| lane == overlay ? lane.merge(fields) : lane })
+    {feature_path => changed_cases(feature, updated, HOST_LANES, lanes)}
+  end
+  assignment = amended.call('tests' => overlay.fetch('tests') + ',fixture.ExampleTest')
+  affected = select_lanes(lanes, [feature_path, main + 'oxygen/OxygenScreen.kt'], changes: assignment).first
+  check.call(affected == lanes.select { |lane| lane['case'] == 'overlay-allowed' || oxygen.include?(lane) },
+    'Adding an overlay test must retain both APIs, smoke and other changed consumers')
+  before = {'helpers' => {'Fixture.kt' => ['calls.OverlayLifecycleTest']}}
+  after = {'helpers' => {'Fixture.kt' => ['calls.CallRecoveryTest']}}
+  check.call(changed_cases(before, after, HOST_LANES, lanes).sort == %w[call-recovery overlay-allowed overlay-denied],
+    'Reassigned helpers must retain both old and new test owners')
+  begin
+    read_feature("sources: {}\nsources: {}\n", feature_path)
+    raise 'Duplicate feature keys silently replaced coverage'
+  rescue RuntimeError => error
+    raise unless error.message.include?('Duplicate YAML key')
+  end
+  infrastructure = amended.call('overlay' => 'deny')
+  check.call(select_lanes(lanes, [feature_path], changes: infrastructure).first == lanes &&
+    select_lanes(lanes, [feature_path]).first == lanes &&
+    select_lanes(lanes, [feature_path, '.github/scripts/android-lane-data.rb'], changes: assignment).first == lanes,
+    'Device settings, unavailable baseline or engine changes must retain full coverage')
+  %w[calls/Unknown.kt integrations/Unknown.kt recieversAndServices/Unknown.kt].each do |source|
+    check.call(select_lanes(lanes, [main + source]).first == lanes, "Unreviewed source narrowed: #{source}")
   end
   {
-    'DetectionMenuActivity' => ['settings/DetectionMenuActivity.kt',
-      %w[HomePage.kt InfoActivityKt.kt privacy/PrivacyActivity.kt contactChatActivity.kt codeRequest.kt]],
-    'DetectionStateEffect' => ['settings/DetectionStateEffect.kt',
-      %w[InfoActivityKt.kt home/HomeContent.kt privacy/PrivacyActivity.kt MokedPage.kt
-        tools/ToolsWindow.kt contactChatActivity.kt codeRequest.kt]],
-    'DetectionActions' => ['ui/ScreenToolbar.kt', %w[home/HomeContent.kt tools/ToolsWindow.kt MokedPage.kt]],
-    'ScreenToolbar' => ['ui/ScreenToolbar.kt', %w[about/AboutScreen.kt privacy/PrivacyActivity.kt]],
-    'ToolsWindow' => ['tools/ToolsWindow.kt', %w[SettingsPage.kt UtillitiesAndTools.kt]],
-    'ChatScreen' => ['integrations/ChatScreen.kt', %w[contactChatActivity.kt]],
     'ScoreChoice' => ['tools/ScoreControls.kt', %w[tools/apgar/ApgarScreen.kt tools/glasgow/GlasgowScreen.kt]],
     'ScoreInfoCard' => ['tools/ScoreControls.kt', %w[tools/apgar/ApgarScreen.kt tools/glasgow/GlasgowScreen.kt]],
     'HomeLayout' => [nil, %w[home/HomeContent.kt]],
@@ -642,7 +606,6 @@ def self_test(lanes)
     check.call(!owners.empty? && (owners - metro).empty? && metro.size < lanes.size,
       "Metronome analytics fixture must cover #{test}")
   end
-  oxygen, = select_lanes(lanes, [main + 'oxygen/OxygenCalculation.kt'])
   check.call(oxygen.size < lanes.size, 'Feature changes must reduce lanes')
   check.call(oxygen.any? { |lane| lane['case'] == 'oxygen-hebrew' }, 'Hebrew variant lost')
   BASELINE.each { |name| check.call(oxygen.any? { |lane| lane['case'] == name }, "Baseline lost: #{name}") }
@@ -829,9 +792,10 @@ def self_test(lanes)
     check.call(event_diff('pull_request', pr, dir).last.sort == ['new name.kt', 'old name.kt'],
       'Stack-parent PR event must retain merge-base semantics')
     # Exercise the actual CLI/report path without external API access.
-    File.symlink(File.expand_path('.github'), File.join(dir, '.github'))
-    file = 'apps/mymada/src/main/java/atlow/chemi/mymada/oxygen/OxygenScreen.kt'
     require 'fileutils'
+    FileUtils.mkdir_p(File.join(dir, '.github'))
+    FileUtils.cp_r('.github/android-lanes', File.join(dir, '.github'))
+    file = 'apps/mymada/src/main/java/atlow/chemi/mymada/oxygen/OxygenScreen.kt'
     FileUtils.mkdir_p(File.dirname(File.join(dir, file)))
     File.write(File.join(dir, file), '// fixture')
     git.call('add', file)
@@ -849,6 +813,22 @@ def self_test(lanes)
     check.call(report.fetch('base') == pr_base && report.fetch('head') == push_head &&
       report.fetch('paths') == [file] && report.fetch('causes').first.fetch('lanes').sort == %w[api37/oxygen-hebrew api37/tools-ui],
       'PR report lost provenance or per-file causes')
+
+    feature = '.github/android-lanes/example.yml'
+    fixture = File.join(dir, feature)
+    File.write(fixture, "sources:\n  Example.kt: [codeRequest]\n")
+    git.call('add', '.github/android-lanes')
+    git.call('commit', '-qm', 'lane inventory')
+    parent = git.call('rev-parse', 'HEAD')
+    File.write(fixture, "sources:\n  Example.kt: [MokedPage]\n")
+    git.call('commit', '-qam', 'change consumer')
+    File.write(payload, JSON.generate({'pull_request' => {'base' => {'sha' => parent},
+      'head' => {'sha' => git.call('rev-parse', 'HEAD')}}}))
+    output, error, status = Open3.capture3(env, 'ruby', File.expand_path(__FILE__), chdir: dir)
+    check.call(status.success?, "Feature selector CLI failed: #{error}")
+    expected = select_lanes(lanes, [main + 'codeRequest.kt', main + 'MokedPage.kt']).first
+    check.call(JSON.parse(output)['selected'].sort == expected.map { |l| "api#{l['api']}/#{l['case']}" }.sort,
+      'Mapping edits must include old and new consumers without a full run')
   end
 
   Dir.mktmpdir('verified-base') do |dir|
@@ -952,17 +932,25 @@ def self_test(lanes)
 end
 
 if $PROGRAM_NAME == __FILE__
-  lanes = YAML.load_file('.github/android-lanes.yml').fetch('include')
+  lanes = LANES
   if ARGV == ['--self-test']
     self_test(lanes)
     exit
   end
-  abort 'Usage: select-android-lanes.rb [--self-test|--paths|--full]' unless [[], ['--paths'], ['--full']].include?(ARGV)
+  abort 'Usage: select-android-lanes.rb [--self-test|--paths [base]|--full]' unless
+    [[], ['--full']].include?(ARGV) || (ARGV.first == '--paths' && ARGV.size <= 2)
   paths = nil
   base = head = nil
   full_reason = nil
-  if ARGV == ['--paths']
+  if ARGV.first == '--paths'
     paths = STDIN.read.split("\0")
+    if ARGV[1]
+      base, head = [ARGV[1], 'HEAD'].map do |ref|
+        sha, _, status = Open3.capture3('git', 'rev-parse', '--verify', '--end-of-options', "#{ref}^{commit}")
+        abort "Unknown revision: #{ref}" unless status.success?
+        sha.strip
+      end
+    end
   elsif ARGV == ['--full'] || !%w[pull_request push].include?(ENV['GITHUB_EVENT_NAME'])
     full_reason = 'Full sweep (manual, weekly schedule or explicit --full)'
   else
@@ -973,7 +961,9 @@ if $PROGRAM_NAME == __FILE__
       full_reason = "Cannot determine change diff: full coverage (#{error.message})"
     end
   end
-  selected, reason = select_lanes(lanes, paths, full_reason: full_reason)
+  changes = feature_changes(paths, base, head) unless full_reason
+  changes ||= {}
+  selected, reason = select_lanes(lanes, paths, full_reason: full_reason, changes: changes)
   android_required = android_required?(paths, full_reason: full_reason)
   reason = 'Backend-only change: Android build, JVM tests, lint and emulators omitted' unless android_required
   if ENV['GITHUB_EVENT_NAME'] == 'workflow_dispatch' && ENV['CACHE_ONLY'] == 'true'
@@ -989,7 +979,7 @@ if $PROGRAM_NAME == __FILE__
   report[:shards] = shards.map { |s| {name: s['case'], seconds: s['seconds'], groups: names.call(s['groups'])} }
   report[:baseline] = names.call(selected.select { |lane| lane['api'] == 37 && BASELINE.include?(lane.fetch('case')) })
   report[:causes] = (paths || []).map do |path|
-    affected, why = select_lanes(lanes, [path])
+    affected, why = select_lanes(lanes, [path], changes: changes)
     {
       path: path,
       reason: why,

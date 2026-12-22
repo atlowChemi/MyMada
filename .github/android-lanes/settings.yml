@@ -1,0 +1,15 @@
+include:
+  - api: 24
+    case: legacy-settings
+    tests: atlow.chemi.mymada.settings.SettingsTextGeometryTest,atlow.chemi.mymada.settings.SettingsChoiceTest#nativeChoiceFontAndCancelSurviveRecreation,atlow.chemi.mymada.settings.AdvancedSettingsTest#invalidDelayCaptionRetainsNativeSpacingAndCancel,atlow.chemi.mymada.settings.AdvancedSettingsTest#volumeSliderRetainsActivityColorsAndDiscreteStyle,atlow.chemi.mymada.settings.AdvancedSettingsTest#delayFieldRetainsNativeGeometryInBothLanguages,atlow.chemi.mymada.settings.DayNightSettingsTest#modeTitleUsesSharedPresentationInBothLanguages,atlow.chemi.mymada.settings.DayNightSettingsTest#hourClockTouchDragAccessibilityAndKeyboard,atlow.chemi.mymada.settings.DayNightSettingsTest#largeTextHourClockKeepsActionsAndDraftReachable,atlow.chemi.mymada.settings.ContractionRecoveryTest#recoveryDeleteAndEmptyDeleteUseSharedDialog
+    image: '24'
+    target: google_apis
+    font: '1.0'
+  - {api: 37, case: settings-and-history, seconds: 300, packages: atlow.chemi.mymada.settings, exclude: 'atlow.chemi.mymada.settings.StartupUpgradeTest,atlow.chemi.mymada.settings.SoundSettingsTest,atlow.chemi.mymada.settings.ExternalAudioDispatchTest', image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+targets:
+  SettingsPage: [integrations-hebrew, settings-and-history, legacy-settings, navigation-and-compatibility, sound-settings, home-and-integrations, document-policy-fixtures, platform-alone, platform-after-metronome]
+sources:
+  SettingsPage.kt: [SettingsPage]
+  settings/SettingsContent.kt: [SettingsPage]
+  fragments/SettingsAdvanced.kt: [SettingsPage]
+  settings/ToolSettingsScreen.kt: [SettingsPage]

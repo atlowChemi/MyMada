@@ -1,0 +1,25 @@
+targets:
+  alert: [call-regressions, call-recovery, listener-native, listener-rn, listener-both, monitor-lifecycle, overlay-allowed, overlay-denied, external-audio, notification-grant, notification-deny, notification-dismiss, notification-settings, listener-settings-route, detection-permission-cancel, metronome-call-visuals, navigation-and-compatibility, home-and-integrations, sound-settings, settings-and-history]
+  overlay: [overlay-allowed, overlay-denied, listener-native, listener-rn, listener-both, call-regressions, external-audio, navigation-and-compatibility]
+sources:
+  calls/CallAlertAnalytics.kt: [alert]
+  recieversAndServices/GrobootRec.kt: [alert]
+  recieversAndServices/FloatingWidgetService.kt: [overlay]
+  calls/OverlayContent.kt: [overlay]
+  calls/AlertDecision.kt: [alert]
+  calls/CallEvent.kt: [alert]
+  calls/CallText.kt: [alert]
+  calls/CallPopupScreen.kt: [alert]
+  smsRes.kt: [alert]
+checks:
+  smsRes.kt: [calls.CallRouteTest, calls.CallPopupComposeTest, calls.NotificationPermissionTest, calls.SummaryNotificationTest, settings.ExternalAudioDispatchTest, UpgradeEntryPointTest, MetronomeCallVisualTest]
+  recieversAndServices/FloatingWidgetService.kt: [calls.OverlayLifecycleTest, calls.CallRouteTest, settings.ExternalAudioDispatchTest]
+helpers:
+  calls/CallAlertAnalyticsFixture.kt: [calls.CallRouteTest, calls.OverlayLifecycleTest]
+include:
+  - {api: 24, case: overlay-allowed, tests: 'atlow.chemi.mymada.calls.OverlayLifecycleTest#replacementCancelsOldTimerAndCloseRemovesWindows,atlow.chemi.mymada.calls.OverlayLifecycleTest#attachFailureAndRedeliveryDoNotReportAnAttachedAlert,atlow.chemi.mymada.calls.OverlayLifecycleTest#failedPlaybackRestoresAlarmVolumeAndMalformedTimerDoesNotCrash,atlow.chemi.mymada.calls.OverlayLifecycleTest#removalResizesRestoresAndCancelsWithoutDismissing', overlay: allow, image: '24', target: google_apis, font: '1.0'}
+  - {api: 37, case: overlay-allowed, tests: 'atlow.chemi.mymada.calls.OverlayLifecycleTest#replacementCancelsOldTimerAndCloseRemovesWindows,atlow.chemi.mymada.calls.OverlayLifecycleTest#attachFailureAndRedeliveryDoNotReportAnAttachedAlert,atlow.chemi.mymada.calls.OverlayLifecycleTest#failedPlaybackRestoresAlarmVolumeAndMalformedTimerDoesNotCrash,atlow.chemi.mymada.calls.OverlayLifecycleTest#removalResizesRestoresAndCancelsWithoutDismissing', overlay: allow, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 24, case: overlay-denied, tests: 'atlow.chemi.mymada.calls.OverlayLifecycleTest#deniedOverlayStopsWithoutWindows', overlay: deny, image: '24', target: google_apis, font: '1.0'}
+  - {api: 37, case: overlay-denied, tests: 'atlow.chemi.mymada.calls.OverlayLifecycleTest#deniedOverlayStopsWithoutWindows', overlay: deny, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 24, case: call-regressions, tests: 'atlow.chemi.mymada.calls.CallAlertPlaybackTest,atlow.chemi.mymada.calls.CallPopupComposeTest,atlow.chemi.mymada.calls.CallRouteTest#automaticPopupCloseAndTimeoutRetainNotificationsUntilExplicitActions,atlow.chemi.mymada.calls.CallRouteTest#shadeTapSendsEachSourceOnceWithoutRestartingAlertColdAndWarm', image: '24', target: google_apis, font: '1.0'}
+  - {api: 37, case: call-regressions, tests: 'atlow.chemi.mymada.calls.CallAlertPlaybackTest,atlow.chemi.mymada.calls.CallPopupComposeTest,atlow.chemi.mymada.calls.CallRouteTest', image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
