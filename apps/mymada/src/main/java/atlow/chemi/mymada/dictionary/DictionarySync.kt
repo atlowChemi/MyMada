@@ -3,7 +3,9 @@ package atlow.chemi.mymada.dictionary
 import android.app.Application
 import atlow.chemi.mymada.integrations.ChatSync
 import atlow.chemi.mymada.integrations.InstallationIdentity
+import atlow.chemi.mymada.sync.AppSync
 import atlow.chemi.mymada.sync.ReplicaSpec
+import atlow.chemi.mymada.sync.SyncMetrics
 import atlow.chemi.mymada.sync.complete
 import dev.mymada.syncular.SyncReplica
 import org.json.JSONArray
@@ -35,7 +37,7 @@ internal object DictionarySync {
         return DictionaryQueue(
             { preferences.getString(uid, "[]")!! },
             { check(preferences.edit().putString(uid, it).putString("source:$uid", marker).commit()) {
-                "Cannot persist dictionary draft" } })
+                "Cannot persist dictionary draft" } }, AppSync.metrics)
     }
 
     fun rows(replica: SyncReplica, table: String) = ChatSync.rows(replica, table)
@@ -63,17 +65,19 @@ internal object DictionarySync {
  * A second offline save waits for the first receipt's actual suggestion ID. Guessing
  * that ID could reopen a decided proposal or overwrite a different pending proposal.
  */
-internal class DictionaryQueue(private val load: () -> String, private val persist: (String) -> Unit) {
+internal class DictionaryQueue(private val load: () -> String, private val persist: (String) -> Unit,
+                               private val metrics: SyncMetrics? = null) {
     private fun records(): List<JSONObject> = JSONArray(load()).let { array ->
         (0 until array.length()).map(array::getJSONObject)
     }
-    private fun save(records: List<JSONObject>) = persist(JSONArray(records).toString())
+    private fun save(records: List<JSONObject>) = SyncMetrics.local { persist(JSONArray(records).toString()) }
 
-    fun hasPending() = records().any { it.getString("state") in listOf("waiting", "queued") }
+    private fun isPending(state: String) = state == "waiting" || state == "queued"
+    fun hasPending() = records().any { isPending(it.getString("state")) }
 
     fun submit(key: String, termId: String?, fields: Map<String, Any>, proposal: DictionaryProposal?): String {
         val records = records()
-        val previous = records.lastOrNull { it.getString("key") == key && it.getString("state") in listOf("waiting", "queued") }
+        val previous = records.lastOrNull { it.getString("key") == key && isPending(it.getString("state")) }
         val editor = proposal?.editorId ?: key
         val sameEditor = records.lastOrNull { it.optString("editor") == editor && it.getString("key") == key }
         if (sameEditor != null && sameEditor.getString("state") != "error" &&
@@ -88,6 +92,8 @@ internal class DictionaryQueue(private val load: () -> String, private val persi
                 ?: proposal?.commandId ?: JSONObject.NULL)
             .put("state", "waiting")
         save(records + record)
+        metrics?.backlog("dictionary", wasPending = records.any { isPending(it.optString("state")) },
+            pending = true, rejected = false)
         return id
     }
 
@@ -97,7 +103,7 @@ internal class DictionaryQueue(private val load: () -> String, private val persi
             draft.optString("error") != "suggestion_conflict") {
             return DictionaryProposal(draft.getString("name"), draft.getString("definition"),
                 draft.nullable("suggestion_id"),
-                draft.getString("id").takeIf { draft.getString("state") in listOf("waiting", "queued") })
+                draft.getString("id").takeIf { isPending(draft.getString("state")) })
         }
         val row = DictionarySync.rows(replica, "dictionary_pending_rows").firstOrNull {
             it.nullable("term_id") == key || it.getString("id") == draft?.nullable("suggestion_id")
@@ -123,24 +129,30 @@ internal class DictionaryQueue(private val load: () -> String, private val persi
         val records = records()
         val pendingIds = DictionarySync.rows(replica, "dictionary_pending_rows").map { it.getString("id") }.toSet()
         var queued = false
+        var wasPending = false
+        var newError = false
+        fun JSONObject.reject(reason: String) {
+            put("state", "error").put("error", reason)
+            newError = true
+        }
         for (record in records) {
             val id = record.getString("id")
             if (record.getString("state") in listOf("accepted", "error")) {
                 if (record.nullable("suggestion_id") in pendingIds) record.put("observed", true)
                 continue
             }
+            wasPending = true
             val command = commands[id]
             if (id in rejected) {
-                record.put("state", "error").put("error", "rejected")
+                record.reject("rejected")
                 continue
             }
             if (command != null && !command.isNull("result")) {
                 val receipt = JSONObject(command.getString("result"))
                 require(receipt.getString("id") == id)
                 val accepted = receipt.getString("result") == "accepted"
-                record.put("state", if (accepted) "accepted" else "error")
-                if (!accepted) record.put("error", receipt.getString("result"))
-                if (accepted) record.put("suggestion_id", receipt.getString("suggestion_id"))
+                if (accepted) record.put("state", "accepted").put("suggestion_id", receipt.getString("suggestion_id"))
+                else record.reject(receipt.getString("result"))
                 if (record.nullable("suggestion_id") in pendingIds) record.put("observed", true)
                 continue
             }
@@ -156,7 +168,7 @@ internal class DictionaryQueue(private val load: () -> String, private val persi
                         val actual = previous.getString("suggestion_id")
                         val expected = record.nullable("suggestion_id")
                         if (expected != null && expected != actual) {
-                            record.put("state", "error").put("error", "suggestion_conflict")
+                            record.reject("suggestion_conflict")
                             continue
                         }
                         record.put("suggestion_id", actual)
@@ -164,7 +176,7 @@ internal class DictionaryQueue(private val load: () -> String, private val persi
                     "error", null -> {
                         if (previous != null && record.isNull("suggestion_id"))
                             record.put("suggestion_id", previous.get("suggestion_id"))
-                        record.put("state", "error").put("error", previous?.optString("error", "rejected") ?: "rejected")
+                        record.reject(previous?.optString("error", "rejected") ?: "rejected")
                         continue
                     }
                     else -> continue
@@ -181,6 +193,8 @@ internal class DictionaryQueue(private val load: () -> String, private val persi
         // The intent is durable before mutate; a crash between mutate and this checkpoint
         // recovers by the same command UUID instead of creating another suggestion.
         save(records)
+        if (wasPending) metrics?.backlog("dictionary", wasPending = true,
+            pending = records.any { isPending(it.optString("state")) }, rejected = newError)
         return queued
     }
 }

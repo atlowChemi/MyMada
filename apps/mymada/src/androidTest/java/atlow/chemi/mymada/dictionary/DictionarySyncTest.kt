@@ -1,6 +1,7 @@
 package atlow.chemi.mymada.dictionary
 
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.sync.SyncMetrics
 import com.google.android.gms.tasks.TaskCompletionSource
 import com.google.android.gms.tasks.Tasks
 import dev.mymada.syncular.SyncReplica
@@ -59,7 +60,10 @@ class DictionarySyncTest {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(app.cacheDir, "dictionary-${UUID.randomUUID()}").apply { mkdirs() }
         val journal = File(directory, "drafts.json")
-        fun queue() = DictionaryQueue({ if (journal.exists()) journal.readText() else "[]" }, journal::writeText)
+        val events = mutableListOf<Pair<String, Map<String, String>>>()
+        var foreground = true
+        fun queue() = DictionaryQueue({ if (journal.exists()) journal.readText() else "[]" }, journal::writeText,
+            SyncMetrics({ foreground }, { false }, { name, params -> events += name to params }))
         fun open() = SyncReplica(File(directory, "dictionary.db"),
             JSONObject(app.assets.open(DictionarySync.spec.schemaAsset).bufferedReader().use { it.readText() }),
             "dictionary-fixture", JSONObject(), { null }, {}).also { DictionarySync.spec.subscribe(it, "owner") }
@@ -83,6 +87,7 @@ class DictionarySyncTest {
                 assertEquals(1, replica.command("pendingCommitIds").getJSONArray("ids").length())
                 assertTrue(DictionarySync.rows(replica, "dictionary_term_rows").isEmpty())
             }
+            foreground = false
             open().use { replica ->
                 assertEquals("Full two", queue().pending("term", replica)!!.definition)
                 assertTrue(queue().hasPending())
@@ -97,6 +102,12 @@ class DictionarySyncTest {
                 assertEquals("Full two", command.getString("definition"))
                 assertTrue(command.isNull("current_revision_id"))
                 queue().drain("owner", replica, mapOf(second to receipt(second, "suggestion_conflict")))
+                queue().drain("owner", replica)
+                val labels = mapOf("replica" to "dictionary", "delivery_path" to "background")
+                assertEquals(listOf(
+                    "sync_backlog" to mapOf("replica" to "dictionary", "delivery_path" to "foreground", "result" to "queued"),
+                    "sync_backlog" to (labels + ("result" to "rejected")),
+                    "sync_backlog" to (labels + ("result" to "drained"))), events)
                 assertFalse(queue().hasPending())
                 assertEquals(mapOf(second to DictionaryRejected("Two", "suggestion_conflict")), queue().errors())
                 assertNull("Reopening must reread authority after a decision", queue().pending("term", replica))
