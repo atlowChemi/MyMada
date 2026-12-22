@@ -12,11 +12,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.mymada.ui.CodePicker
 import dev.mymada.ui.MedicalCatalog
@@ -74,43 +79,53 @@ internal fun FakeCallScreen(modifier: Modifier, authorized: Boolean,
     var picker by rememberSaveable { mutableStateOf<Int?>(null) }
     var posted by remember(mode, address, dispatch, medical, free, admin) { mutableStateOf<Boolean?>(null) }
     val message = if (mode == Simulation.Administrative) admin else free
-    Column(modifier.fillMaxSize().testTag("simulation-screen").imePadding()
-        .verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.sim_info))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Simulation.entries.forEach { option ->
-                FilterChip(mode == option, { mode = option }, enabled = authorized,
-                    label = { Text(stringResource(option.label)) })
-            }
-        }
-        if (mode.prefix != null) {
-            OutlinedTextField(address, { address = it.take(500) }, Modifier.fillMaxWidth(), enabled = authorized,
-                label = { Text(stringResource(R.string.sim_address)) })
-            for ((label, value) in listOf(R.string.sim_dispatch to dispatch, R.string.sim_medical to medical)) {
-                OutlinedButton({ picker = label }, Modifier.fillMaxWidth()
-                    .testTag(if (label == R.string.sim_dispatch) "sim-dispatch" else "sim-medical"), enabled = authorized) {
-                    Text(listOf(stringResource(label), value).filter(String::isNotEmpty).joinToString(": "))
+    val canSend = authorized && (mode.prefix != null || message.isNotBlank())
+    var actionHeight by remember { mutableIntStateOf(0) }
+    Box(modifier.fillMaxSize().testTag("simulation-screen").imePadding().padding(16.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(bottom = with(LocalDensity.current) { actionHeight.toDp() } + 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Simulation.entries.forEach { option ->
+                    FilterChip(mode == option, { mode = option }, enabled = authorized,
+                        label = { Text(stringResource(option.label)) })
                 }
             }
-        } else {
-            OutlinedTextField(message, {
-                if (mode == Simulation.Administrative) admin = it.take(4000) else free = it.take(4000)
-            }, Modifier.fillMaxWidth(), enabled = authorized, minLines = 3,
-                label = { Text(stringResource(R.string.sim_message)) })
+            if (mode.prefix != null) {
+                OutlinedTextField(address, { address = it.take(500) }, Modifier.fillMaxWidth(), enabled = authorized,
+                    label = { Text(stringResource(R.string.sim_address)) })
+                for ((label, value) in listOf(R.string.sim_dispatch to dispatch, R.string.sim_medical to medical)) {
+                    OutlinedButton({ picker = label }, Modifier.fillMaxWidth()
+                        .testTag(if (label == R.string.sim_dispatch) "sim-dispatch" else "sim-medical"), enabled = authorized) {
+                        Text(listOf(stringResource(label), value).filter(String::isNotEmpty).joinToString(": "))
+                    }
+                }
+            } else {
+                OutlinedTextField(message, {
+                    if (mode == Simulation.Administrative) admin = it.take(4000) else free = it.take(4000)
+                }, Modifier.fillMaxWidth(), enabled = authorized, minLines = 3,
+                    label = { Text(stringResource(R.string.sim_message)) })
+            }
+            if (posted == true) Text(stringResource(R.string.sim_posted))
+            if (posted == false) TextButton({
+                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+            }) { Text(stringResource(R.string.sim_blocked)) }
         }
-        Button({
-            val time = LocalTime.now().format(DateTimeFormatter.ofPattern("H:mm", Locale.ROOT))
-            val (title, body) = simulatedCall(mode, address.trim(), dispatch.substringAfter(' ').trim(),
-                medical.substringAfter(' ').trim(), message.trim(), time, Random.nextInt(10, 10000))
-            posted = post(context, title, body)
-        }, Modifier.testTag("sim-send"), enabled = authorized && (mode.prefix != null || message.isNotBlank())) {
-            Text(stringResource(R.string.sim_send))
-        }
-        if (posted == true) Text(stringResource(R.string.sim_posted))
-        if (posted == false) TextButton({
-            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-        }) { Text(stringResource(R.string.sim_blocked)) }
+        ExtendedFloatingActionButton(
+            onClick = {
+                if (canSend) {
+                    val time = LocalTime.now().format(DateTimeFormatter.ofPattern("H:mm", Locale.ROOT))
+                    val (title, body) = simulatedCall(mode, address.trim(), dispatch.substringAfter(' ').trim(),
+                        medical.substringAfter(' ').trim(), message.trim(), time, Random.nextInt(10, 10000))
+                    posted = post(context, title, body)
+                }
+            },
+            modifier = Modifier.align(Alignment.BottomEnd).onSizeChanged { actionHeight = it.height }
+                .testTag("sim-send").semantics { if (!canSend) disabled() },
+            containerColor = if (canSend) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = if (canSend) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        ) { Text(stringResource(R.string.sim_send)) }
     }
     picker?.let { label ->
         val resources = LocalResources.current

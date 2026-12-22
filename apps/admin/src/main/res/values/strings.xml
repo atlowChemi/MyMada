@@ -94,7 +94,6 @@
     <string name="logout">התנתקות מהמערכת</string>
     <string name="not_implemented">עדיין לא מומש</string>
     <string name="sim_done">אישור</string>
-    <string name="sim_info">הדמיה במכשיר זה בלבד. יש להפעיל זיהוי אירועים וגישה להתראות ביישומון דיווחי מד״א.</string>
     <string name="sim_responder">כונן</string>
     <string name="sim_group">קבוצת התראה צוות</string>
     <string name="sim_crew">צוות משמרת</string>
@@ -104,7 +103,7 @@
     <string name="sim_dispatch">קוד הזנקה</string>
     <string name="sim_medical">קוד רפואי</string>
     <string name="sim_message">תוכן ההודעה</string>
-    <string name="sim_send">שליחת התראה מקומית</string>
+    <string name="sim_send">שליחה</string>
     <string name="sim_posted">ההתראה פורסמה במכשיר.</string>
     <string name="sim_blocked">ההתראות חסומות. פתיחת הגדרות ההתראות</string>
     <!-- Source notification vocabulary; the listener consumes the Hebrew labels. -->

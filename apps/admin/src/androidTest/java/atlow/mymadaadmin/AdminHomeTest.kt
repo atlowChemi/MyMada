@@ -181,7 +181,7 @@ class AdminHomeTest {
         choose("sim-dispatch", "11", "12")
         choose("sim-medical", "2000", "2003")
         compose.runOnIdle { assertTrue(posts.isEmpty()) }
-        compose.onNodeWithTag("sim-send").performScrollTo().performClick()
+        compose.onNodeWithTag("sim-send").assertIsDisplayed().performClick()
         compose.runOnIdle {
             val (title, body) = posts.single()
             assertTrue(title.startsWith("*אירוע חדש*"))

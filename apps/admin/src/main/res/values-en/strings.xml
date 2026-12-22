@@ -94,7 +94,6 @@
     <string name="logout">Log out!</string>
     <string name="not_implemented">Not implemented yet</string>
     <string name="sim_done">Done</string>
-    <string name="sim_info">Simulation on this device only. Enable call detection and notification access in MyMada.</string>
     <string name="sim_responder">First responder</string>
     <string name="sim_group">Team alert group</string>
     <string name="sim_crew">Shift crew</string>
@@ -104,7 +103,7 @@
     <string name="sim_dispatch">Dispatch code</string>
     <string name="sim_medical">Medical code</string>
     <string name="sim_message">Message</string>
-    <string name="sim_send">Post local notification</string>
+    <string name="sim_send">Send</string>
     <string name="sim_posted">Notification posted on this device.</string>
     <string name="sim_blocked">Notifications blocked. Open notification settings</string>
     <string name="back">Back</string>
