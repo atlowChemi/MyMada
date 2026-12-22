@@ -51,7 +51,7 @@ class AdminHomeTest {
                 }
             }
         }
-        override fun after() { MainActivity.traceOverride = null; MainActivity.sessionOverride = null; MainActivity.requestsOverride = null; MainActivity.usersOverride = null; MainActivity.chatsOverride = null }
+        override fun after() { MainActivity.traceOverride = null; MainActivity.sessionOverride = null; MainActivity.requestsOverride = null; MainActivity.usersOverride = null; MainActivity.chatsOverride = null; MainActivity.dictionaryOverride = null }
     }
     @get:Rule val rules: RuleChain = RuleChain.outerRule(trace).around(compose)
 
@@ -65,7 +65,7 @@ class AdminHomeTest {
         compose.onNodeWithText("Copyright 2008 Google Inc.", substring = true).assertIsDisplayed()
     }
 
-    @Test fun reviewAlertsOpenPendingRequestsAndHomeUsingDistinctActions() {
+    @Test fun reviewAlertsOpenPendingRequestsAndDictionaryUsingDistinctActions() {
         compose.onNodeWithTag("home-grid").assertExists()
         fun tap(event: String, destination: AdminDestination?) {
             val data = mapOf("event" to event)
@@ -82,8 +82,19 @@ class AdminHomeTest {
         }
         tap("admin_activation", AdminDestination.AdminCodes)
         compose.onNodeWithTag("filter-pending").assertIsSelected()
-        tap("admin_dictionary", null)
-        compose.onNodeWithTag("home-grid").assertIsDisplayed()
+        compose.runOnIdle {
+            MainActivity.dictionaryOverride = {
+                AdminDictionary { _, _, body ->
+                    assertEquals("pending", body.getString("filter"))
+                    Tasks.forResult(JSONObject().put("entries", org.json.JSONArray()))
+                }
+            }
+            auth.grants = setOf("dictionary:view")
+            auth.session.refresh()
+        }
+        compose.waitUntil(5_000) { auth.session.state == LoginState.Ready }
+        tap("admin_dictionary", AdminDestination.dicAdmin)
+        compose.onNodeWithTag("dict-filter-pending").assertIsSelected()
         tap("admin_chat", AdminDestination.ChatAdmin)
         compose.onNodeWithTag("chats-screen").assertIsDisplayed()
     }
@@ -209,7 +220,7 @@ class AdminHomeTest {
         }
         compose.runOnIdle {
             auth.session.navigation.navigate(AdminDestination.dicAdmin)
-            auth.session.navigation.dictionary = AdminDictionary { body ->
+            auth.session.navigation.dictionary = AdminDictionary { _, _, body ->
                 calls += body
                 when {
                     body.getString("search").isNotEmpty() -> Tasks.forResult(page("Match"))
@@ -241,6 +252,92 @@ class AdminHomeTest {
         compose.waitUntil(5_000) { auth.session.navigation.dictionary == null }
         compose.onNodeWithText("Match").assertDoesNotExist()
         compose.onNodeWithTag("dictionary-search").assertDoesNotExist()
+    }
+
+    @Test fun dictionaryReviewsFullDefinitionsAndRetriesExactDecision() {
+        val commands = mutableListOf<String>()
+        val term = JSONObject().put("id", "term").put("name", "Original").put("source", "term")
+            .put("preview", "Short").put("state", "edits").put("current_revision_id", "published")
+            .put("definition", "Complete definition")
+        val proposal = JSONObject().put("id", "change").put("name", "Edited")
+            .put("definition", "Replacement").put("version", "reviewed")
+        compose.runOnIdle {
+            auth.grants = setOf("dictionary:view", "dictionary:approve")
+            MainActivity.dictionaryOverride = {
+                AdminDictionary { _, path, body ->
+                    when (path) {
+                        "/api/dictionary/directory" -> Tasks.forResult(JSONObject().put("entries", org.json.JSONArray().put(term)))
+                        "/api/dictionary/detail" -> if (body.getString("source") == "history")
+                            Tasks.forResult(JSONObject().put("items", org.json.JSONArray().put(JSONObject(term.toString()).put("definition", "Historical"))))
+                        else Tasks.forResult(JSONObject().put("entry", term).put("items", org.json.JSONArray().put(proposal)))
+                        else -> {
+                            assertEquals("/api/dictionary/commands", path)
+                            commands += body.toString()
+                            if (commands.size == 1) Tasks.forException(java.io.IOException())
+                            else Tasks.forResult(JSONObject().put("id", body.getString("id")).put("result", "accepted"))
+                        }
+                    }
+                }
+            }
+            auth.session.refresh()
+        }
+        compose.waitUntil(5_000) { auth.session.state == LoginState.Ready }
+        compose.runOnIdle { auth.session.navigation.navigate(AdminDestination.dicAdmin) }
+        compose.onNodeWithTag("dict-term:term").performClick()
+        compose.onNodeWithText("Complete definition").assertExists()
+        compose.onNodeWithTag("dict-history").performScrollTo().performClick()
+        compose.onNodeWithText("Historical").assertExists()
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-approve-change"))
+        compose.onNodeWithTag("dict-approve-change").performClick()
+        compose.onNodeWithTag("dict-confirm").performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.retry)).performClick()
+        compose.onNodeWithTag("dictionary-list").assertExists()
+        compose.runOnIdle {
+            assertEquals(2, commands.size)
+            assertEquals(commands.first(), commands.last())
+            val body = JSONObject(commands.first())
+            assertEquals("approve", body.getString("kind"))
+            assertEquals("reviewed", body.getString("suggestion_version"))
+            assertEquals("published", body.getString("current_revision_id"))
+        }
+    }
+
+    @Test fun dictionaryViewerEditsOwnProposalWithoutModerationAndKeepsDraftAfterRateLimit() {
+        val commands = mutableListOf<JSONObject>()
+        val creation = JSONObject().put("id", "new").put("name", "Term").put("source", "creation")
+            .put("state", "creation").put("preview", "Short").put("version", "v1")
+            .put("definition", "Existing proposal").put("own_id", "new")
+        compose.runOnIdle {
+            auth.session.navigation.navigate(AdminDestination.dicAdmin)
+            auth.session.navigation.dictionary = AdminDictionary { _, path, body ->
+                Tasks.forResult(when (path) {
+                    "/api/dictionary/directory" -> JSONObject().put("entries", org.json.JSONArray().put(creation))
+                    "/api/dictionary/detail" -> JSONObject().put("entry", creation).put("items", org.json.JSONArray())
+                    else -> {
+                        commands += body
+                        JSONObject().put("id", body.getString("id")).put("result", "rate_limited")
+                    }
+                })
+            }
+        }
+        compose.onNodeWithTag("dict-creation:new").performClick()
+        compose.onNodeWithTag("dict-approve-new").assertDoesNotExist()
+        compose.onNodeWithTag("dict-reject-new").assertDoesNotExist()
+        compose.onNodeWithTag("dict-edit").performScrollTo().performClick()
+        compose.onNodeWithTag("dict-definition").assertTextContains("Existing proposal").performTextReplacement("Updated")
+        compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-submit"))
+        compose.onNodeWithTag("dict-submit").performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.dict_rate)).assertExists()
+        compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-definition"))
+        compose.onNodeWithTag("dict-definition").assertTextContains("Updated").assertIsEnabled()
+        compose.runOnIdle {
+            val save = commands.single()
+            assertEquals("save", save.getString("kind"))
+            assertEquals("new", save.getString("suggestion_id"))
+            assertTrue(save.isNull("term_id"))
+            assertEquals("Updated", save.getString("definition"))
+        }
     }
 
     @Test fun everyRecoveredTileTracesClickAndBack() {
@@ -327,7 +424,7 @@ class AdminHomeTest {
                         LocalLayoutDirection provides if (language == "he") LayoutDirection.Rtl else LayoutDirection.Ltr) {
                         MaterialTheme(typography = AppTypography) {
                             AdminHome(MainActivity.traceOverride!!, dictionary = {
-                                AdminDictionary { Tasks.forResult(JSONObject().put("entries", org.json.JSONArray())) }
+                                AdminDictionary { _, _, _ -> Tasks.forResult(JSONObject().put("entries", org.json.JSONArray())) }
                             })
                         }
                     }

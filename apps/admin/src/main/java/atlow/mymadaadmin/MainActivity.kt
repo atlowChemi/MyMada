@@ -110,8 +110,11 @@ class MainActivity : ComponentActivity() {
                         val alert = pendingAlert ?: return@LaunchedEffect
                         if (session.state == LoginState.Ready) {
                             pendingAlert = null
-                            if (session.navigation.route != alert.destination || alert == AdminAlert.Activation)
+                            if (session.navigation.route != alert.destination || alert != AdminAlert.Chat)
                                 session.navigation.navigate(alert.destination)
+                            if (alert == AdminAlert.Dictionary && "dictionary:view" in session.grants) {
+                                session.navigation.dictionary = dictionaryStore().apply { select(DictionaryFilter.Pending) }
+                            }
                         }
                     }
                     AdminHome(log, { session.logout() }, requestsOverride ?: {
@@ -119,10 +122,8 @@ class MainActivity : ComponentActivity() {
                     }, authorized = session.state == LoginState.Ready, users = usersOverride ?: {
                         AdminUsersApi(AdminApi(requireNotNull(session.account())))
                     }, navigation = session.navigation, currentUid = session.uid,
-                        dictionary = if ("dictionary:view" in session.grants) ({
-                            val api = AdminApi(requireNotNull(session.account()))
-                            AdminDictionary { api.call("QUERY", "/api/dictionary/directory", it) }
-                        }) else null,
+                        dictionary = if ("dictionary:view" in session.grants) ::dictionaryStore else null,
+                        dictionaryApprove = "dictionary:approve" in session.grants,
                         vitals = if ("vitals:write" in session.grants) ({
                             AdminVitals(AdminApi(requireNotNull(session.account()))::call)
                         }) else null,
@@ -150,6 +151,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun dictionaryStore() = dictionaryOverride?.invoke()
+        ?: AdminDictionary(AdminApi(requireNotNull(session.account()))::call)
 
     private fun receiveIntent(intent: android.content.Intent) {
         AdminAlert.entries.find { it.action == intent.action }?.let {
@@ -198,6 +202,7 @@ class MainActivity : ComponentActivity() {
         internal var usersOverride: (() -> AdminUsersBackend)? = null
         internal var invitationsOverride: (() -> AdminInvitationsBackend)? = null
         internal var chatsOverride: (() -> AdminChatsBackend)? = null
+        internal var dictionaryOverride: (() -> AdminDictionary)? = null
     }
 }
 
@@ -209,13 +214,14 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     navigation: AdminNavigation = remember { AdminNavigation() }, currentUid: String? = null,
     vitals: (() -> AdminVitals)? = null,
     dictionary: (() -> AdminDictionary)? = null,
+    dictionaryApprove: Boolean = false,
     invitations: (() -> AdminInvitationsBackend)? = null,
     chats: (() -> AdminChatsBackend)? = null) {
     val route = navigation.route
     if (authorized && route == AdminDestination.dicAdmin && navigation.dictionary == null) {
         navigation.dictionary = dictionary?.invoke()
     }
-    val directory = navigation.dictionary
+    val directory = navigation.dictionary?.takeIf { it.detail == null }
     if (authorized && route == AdminDestination.VitalsAdmin && navigation.vitals == null) {
         navigation.vitals = vitals?.invoke()
     }
@@ -258,6 +264,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         if (navigation.invitations?.let { it.composing || it.selected != null } == true) navigation.invitations?.close()
         else if (navigation.chats?.conversation != null) navigation.chats?.closeConversation()
         else if (chatList?.searchOpen == true) chatList.closeSearch()
+        else if (navigation.dictionary?.detail != null) navigation.dictionary?.back()
         else if (directory?.searchOpen == true) directory.closeSearch()
         else if (requestStore?.selected != null) requestStore?.closeDetail()
         else if (userStore?.selected != null) userStore?.close()
@@ -272,6 +279,13 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
                 else Text(stringResource(route?.title ?: R.string.app_name))
             },
             actions = {
+                if (directory != null && !directory.searchOpen && directory.error != R.string.requests_denied) {
+                    IconButton(onClick = { directory.open(null) }, enabled = authorized,
+                        modifier = Modifier.testTag("dictionary-add")) {
+                        Icon(painterResource(android.R.drawable.ic_menu_add),
+                            stringResource(R.string.dict_add), tint = Color.White)
+                    }
+                }
                 if (chatList?.searchOpen == false || directory?.searchOpen == false) {
                     IconButton(onClick = { chatList?.searchOpen = true; directory?.searchOpen = true }, enabled = authorized,
                         modifier = Modifier.testTag(if (directory != null) "dictionary-search" else "chat-search")) {
@@ -337,7 +351,8 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
                 AdminInvitationsScreen(requireNotNull(navigation.invitations),
                     Modifier.padding(padding).consumeWindowInsets(padding), authorized)
             } else if (route == AdminDestination.dicAdmin) {
-                AdminDictionaryScreen(directory, Modifier.padding(padding).consumeWindowInsets(padding), authorized)
+                AdminDictionaryScreen(navigation.dictionary, Modifier.padding(padding).consumeWindowInsets(padding),
+                    authorized, approve = dictionaryApprove)
             } else if (route == AdminDestination.FakeCall) {
                 FakeCallScreen(Modifier.padding(padding).consumeWindowInsets(padding), authorized)
             } else if (route == AdminDestination.VitalsAdmin) {
