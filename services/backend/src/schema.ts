@@ -8,6 +8,7 @@ import { ownRoom } from './chat.ts';
 import { adminRequestPartition, adminRequestTable } from './admin/request-sync.ts';
 import { adminChatPartition, adminChatTable } from './admin/chat-sync.ts';
 import { dictionaryPartition, dictionaryTables } from './dictionary-sync.ts';
+import { publisherClientIds } from './sync-publishers.ts';
 import { batch } from 'reylo';
 
 export const legacySchema: ServerSchema = {
@@ -52,16 +53,13 @@ export const supportedSchemas = [
   legacySchema,
 ] as const;
 
+const reservedClientIds = new Set<string>(Object.values(publisherClientIds));
+
 export const resolveScopes =
   (config: AuthConfig & { DB?: D1Database }): ResolveScopes =>
   async ({ actorId, partition, context, clientId }) => {
     if (
-      clientId === 'access-receipts' ||
-      clientId === 'access-history' ||
-      clientId === 'chat-publisher' ||
-      clientId === 'admin-request-revision' ||
-      clientId === 'admin-chat-revision' ||
-      clientId === 'dictionary-publisher' ||
+      (clientId !== undefined && reservedClientIds.has(clientId)) ||
       ![
         'synthetic-v1',
         accessPartition,

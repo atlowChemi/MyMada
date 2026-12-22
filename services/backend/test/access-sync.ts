@@ -7,11 +7,9 @@ import {
   encodeSparseRow,
   type RowValue,
   PROTOCOL_WIRE_VERSION,
-  registrationDigest,
-  unitId,
 } from '@syncular/core';
 import { inlineRows, pullFrames, syncFrames } from './sync-wire.ts';
-import { legacySchema as schema } from '../src/schema.ts';
+import { legacySchema as schema, schema as currentSchema } from '../src/schema.ts';
 import { accessPartition, wakesAccessSync } from '../src/access-sync.ts';
 
 export async function testAccessSync(
@@ -89,37 +87,51 @@ export async function testAccessSync(
       JSON.stringify(frames),
     );
   };
-  for (const clientId of ['access-receipts', 'access-history']) {
-    const response = await mf.dispatchFetch('https://backend/access/sync', {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${await token('publisher-squatter')}`,
-        'content-type': 'application/vnd.syncular.sync.v2',
-      },
-      body: encodeMessage({
-        wireVersion: PROTOCOL_WIRE_VERSION,
-        msgKind: 'request',
-        frames: [
-          { type: 'REQ_HEADER', clientId, schemaVersion: schema.version },
-          { type: 'ADOPT_EPOCH' },
-          {
-            type: 'PULL_HEADER',
-            limitCommits: 100,
-            limitSnapshotRows: 100,
-            maxSnapshotPages: 4,
-            accept: 1,
-            cursor: -1,
-            registrationDigest: registrationDigest([{ owner_id: 'publisher-squatter' }]),
-            echoDigest: new Uint8Array(),
+  await t.test('publisher client IDs are reserved across every sync partition', async () => {
+    // Match trusted actors so existing client bindings cannot mask the scope denial.
+    for (const [path, uid] of [
+      ['', 'publisher-squatter'],
+      ['/access', 'access-publisher'],
+      ['/chat', 'chat-publisher'],
+      ['/dictionary', 'dictionary-publisher'],
+      ['/admin-requests', 'access-publisher'],
+      ['/admin-chats', 'chat-publisher'],
+    ] as const) {
+      const bearer = await token(uid);
+      const pull = (clientId: string) =>
+        mf.dispatchFetch(`https://backend${path}/sync`, {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${bearer}`,
+            'content-type': 'application/vnd.syncular.sync.v2',
           },
-          { type: 'UNIT', scopes: { owner_id: 'publisher-squatter' } },
-          { type: 'PROGRESS', id: unitId({ owner_id: 'publisher-squatter' }), cursor: -1 },
-        ],
-      }),
-    });
-    assert.equal(response.status, 401, await response.text());
-    assert.equal(await storage.getClientRecord(accessPartition, clientId), undefined);
-  }
+          body: encodeMessage({
+            wireVersion: PROTOCOL_WIRE_VERSION,
+            msgKind: 'request',
+            frames: [
+              { type: 'REQ_HEADER', clientId, schemaVersion: currentSchema.version },
+              { type: 'ADOPT_EPOCH' },
+              ...pullFrames({ scopes: { owner_id: uid }, cursor: -1, maxSnapshotPages: 4 }),
+            ],
+          }),
+        });
+      for (const clientId of [
+        'access-receipts',
+        'access-history',
+        'chat-publisher',
+        'dictionary-publisher',
+        'admin-request-revision',
+        'admin-chat-revision',
+      ]) {
+        const response = await pull(clientId);
+        assert.equal(response.status, 401, `${path}/sync ${clientId}: ${await response.text()}`);
+        if (path === '/access')
+          assert.equal(await storage.getClientRecord(accessPartition, clientId), undefined);
+      }
+      const ordinary = await pull('access-publisher');
+      assert.equal(ordinary.status, 200, `${path}/sync: ${await ordinary.text()}`);
+    }
+  });
   await drain();
   const cases: Promise<void>[] = [];
   cases[cases.length] = t.test('HTTP and Syncular enforce the same submission fields', async () => {
@@ -196,6 +208,11 @@ export async function testAccessSync(
         { table: 'access_submissions', op: 'upsert', values },
       ]);
       await drain();
+      for (const clientId of ['access-receipts', 'access-history'])
+        assert.equal(
+          (await storage.getClientRecord(accessPartition, clientId))?.actorId,
+          'access-publisher',
+        );
       assert.equal(
         (await DB.prepare('SELECT count(*) n FROM access_requests WHERE id=?')
           .bind(id)

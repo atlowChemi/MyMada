@@ -18,6 +18,7 @@ import { HTTPException } from 'hono/http-exception';
 import { applyChatCommand, chatCommand, purgeChat, type ChatCommand } from './chat.ts';
 import { newCommandRow } from './sync-command.ts';
 import { schemaReady } from './sync-maintenance.ts';
+import { publisherClientIds } from './sync-publishers.ts';
 
 export const chatPartition = 'chat-v1';
 export const chatTables: ServerSchema['tables'] = [
@@ -121,7 +122,9 @@ const publishChatRow = registerRemoteCommand(
   }>('chat.publish'),
   {
     authorize: ({ actorId, partition, clientId }) =>
-      actorId === 'chat-publisher' && clientId === 'chat-publisher' && partition === chatPartition,
+      actorId === 'chat-publisher' &&
+      clientId === publisherClientIds.chat &&
+      partition === chatPartition,
     run: async (context, { table, rowId, row }) => {
       if (!row) return [{ table, op: 'delete', rowId }];
       const stored = await context.getRow(table, rowId);
@@ -174,7 +177,7 @@ export async function drainChatSync(env: { DB: D1Database }, config: SyncServerC
           {
             partition: chatPartition,
             actorId: 'chat-publisher',
-            clientId: 'chat-publisher',
+            clientId: publisherClientIds.chat,
             commitId: idempotencyKey,
           },
           [
@@ -201,7 +204,7 @@ export async function drainChatSync(env: { DB: D1Database }, config: SyncServerC
     // A stable event ID makes retry after publication/before outbox deletion a no-op.
     const published = await publishChatRow.run(
       { ...internal, partition: chatPartition, actorId: 'chat-publisher' },
-      'chat-publisher',
+      publisherClientIds.chat,
       `projection:${event.seq}`,
       { table: room ? 'chat_room_rows' : 'chat_message_rows', rowId: event.row_id, row },
     );
