@@ -4,13 +4,11 @@ import type { Miniflare } from 'miniflare';
 import { D1ServerStorage } from '@syncular/server';
 import {
   decodeMessage,
-  decodeRowsSegment,
   encodeMessage,
   encodeSparseRow,
   PROTOCOL_WIRE_VERSION,
-  registrationDigest,
-  unitId,
 } from '@syncular/core';
+import { inlineRows, pullFrames, syncFrames } from './sync-wire.ts';
 import { requestSchema as schema } from '../src/schema.ts';
 import { adminRequestPartition } from '../src/admin/request-sync.ts';
 
@@ -216,41 +214,14 @@ export async function testAdminRequests(
       const pull = async (
         uid: string,
         scopes: Record<string, string> = { admin_scope: 'requests' },
-      ) => {
-        const response = await mf.dispatchFetch('https://backend/admin-requests/sync', {
-          method: 'POST',
-          headers: {
-            authorization: `Bearer ${await token(uid)}`,
-            'content-type': 'application/vnd.syncular.sync.v2',
-          },
-          body: encodeMessage({
-            wireVersion: PROTOCOL_WIRE_VERSION,
-            msgKind: 'request',
-            frames: [
-              {
-                type: 'REQ_HEADER',
-                clientId: crypto.randomUUID(),
-                schemaVersion: schema.version,
-                logEpoch: (await storage.getPartitionLogEpoch(adminRequestPartition))!,
-              },
-              {
-                type: 'PULL_HEADER',
-                limitCommits: 100,
-                limitSnapshotRows: 100,
-                maxSnapshotPages: 4,
-                accept: 1,
-                cursor: -1,
-                registrationDigest: registrationDigest([scopes]),
-                echoDigest: new Uint8Array(),
-              },
-              { type: 'UNIT', scopes },
-              { type: 'PROGRESS', id: unitId(scopes), cursor: -1 },
-            ],
-          }),
+      ) =>
+        syncFrames(mf, 'https://backend/admin-requests/sync', {
+          bearer: await token(uid),
+          clientId: crypto.randomUUID(),
+          schemaVersion: schema.version,
+          logEpoch: (await storage.getPartitionLogEpoch(adminRequestPartition))!,
+          frames: pullFrames({ scopes, cursor: -1, maxSnapshotPages: 4 }),
         });
-        assert.equal(response.status, 200, await response.clone().text());
-        return decodeMessage(new Uint8Array(await response.arrayBuffer())).frames;
-      };
       const signal = schema.tables.find((table) => table.name === 'admin_request_revision')!;
       const forged = await mf.dispatchFetch('https://backend/admin-requests/sync', {
         method: 'POST',
@@ -291,9 +262,7 @@ export async function testAdminRequests(
         ),
       );
       const frames = await pull('page-admin');
-      const rows = frames.flatMap((f) =>
-        f.type === 'SEGMENT_INLINE' ? decodeRowsSegment(f.payload).blocks.flat() : [],
-      );
+      const rows = inlineRows(frames);
       assert.equal(rows.length, 1);
       assert.ok(
         rows[0]!.values.includes(

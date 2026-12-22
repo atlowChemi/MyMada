@@ -2,16 +2,8 @@ import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import type { Miniflare } from 'miniflare';
 import { D1ServerStorage } from '@syncular/server';
-import {
-  decodeMessage,
-  decodeRowsSegment,
-  encodeMessage,
-  encodeSparseRow,
-  PROTOCOL_WIRE_VERSION,
-  registrationDigest,
-  unitId,
-  type RequestFrame,
-} from '@syncular/core';
+import { encodeSparseRow, type RequestFrame } from '@syncular/core';
+import { inlineRows, pullFrames, syncFrames } from './sync-wire.ts';
 import { adminChatSchema as schema } from '../src/schema.ts';
 import { adminChatPartition } from '../src/admin/chat-sync.ts';
 
@@ -152,48 +144,15 @@ export async function testAdminChats(
       await publish();
       const storage = new D1ServerStorage(db);
       const scopes = { admin_scope: 'chats' };
-      const wire = async (uid: string, extra?: RequestFrame[]) => {
-        const response = await mf.dispatchFetch('https://backend/admin-chats/sync', {
-          method: 'POST',
-          headers: {
-            authorization: `Bearer ${await token(uid)}`,
-            'content-type': 'application/vnd.syncular.sync.v2',
-          },
-          body: encodeMessage({
-            wireVersion: PROTOCOL_WIRE_VERSION,
-            msgKind: 'request',
-            frames: [
-              {
-                type: 'REQ_HEADER',
-                clientId: crypto.randomUUID(),
-                schemaVersion: schema.version,
-                logEpoch: (await storage.getPartitionLogEpoch(adminChatPartition))!,
-              },
-              ...(extra ??
-                ([
-                  {
-                    type: 'PULL_HEADER',
-                    limitCommits: 100,
-                    limitSnapshotRows: 100,
-                    maxSnapshotPages: 4,
-                    accept: 1,
-                    cursor: -1,
-                    registrationDigest: registrationDigest([scopes]),
-                    echoDigest: new Uint8Array(),
-                  },
-                  { type: 'UNIT', scopes },
-                  { type: 'PROGRESS', id: unitId(scopes), cursor: -1 },
-                ] as RequestFrame[])),
-            ],
-          }),
+      const wire = async (uid: string, extra?: RequestFrame[]) =>
+        syncFrames(mf, 'https://backend/admin-chats/sync', {
+          bearer: await token(uid),
+          clientId: crypto.randomUUID(),
+          schemaVersion: schema.version,
+          logEpoch: (await storage.getPartitionLogEpoch(adminChatPartition))!,
+          frames: extra ?? pullFrames({ scopes, cursor: -1, maxSnapshotPages: 4 }),
         });
-        assert.equal(response.status, 200, await response.clone().text());
-        return decodeMessage(new Uint8Array(await response.arrayBuffer())).frames;
-      };
-      const signalRows = async () =>
-        (await wire('list-admin')).flatMap((f) =>
-          f.type === 'SEGMENT_INLINE' ? decodeRowsSegment(f.payload).blocks.flat() : [],
-        );
+      const signalRows = async () => inlineRows(await wire('list-admin'));
       const signal = await signalRows();
       assert.equal(signal.length, 1);
       assert.deepEqual(signal[0]!.values, ['chats', 'chats', revision]);

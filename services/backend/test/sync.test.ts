@@ -5,12 +5,9 @@ import { Miniflare, Response as MiniflareResponse, type WorkerOptions } from 'mi
 import { exportSPKI, exportPKCS8, generateKeyPair, jwtVerify, SignJWT } from 'jose';
 import {
   decodeMessage,
-  decodeRowsSegment,
   encodeMessage,
   encodeSparseRow,
   PROTOCOL_WIRE_VERSION,
-  registrationDigest,
-  unitId,
   type RequestFrame,
 } from '@syncular/core';
 import { compileSchema, D1ServerStorage } from '@syncular/server';
@@ -20,6 +17,7 @@ import { scheduledSync } from '../src/sync-schedule.ts';
 import { adminChatPartition } from '../src/admin/chat-sync.ts';
 import { adminRequestPartition } from '../src/admin/request-sync.ts';
 import { testAccessApi } from './access.ts';
+import { inlineRows, pullFrames } from './sync-wire.ts';
 import { testInvitations } from './invitations.ts';
 import { testUsers } from './users.ts';
 import { testDispatch } from './dispatch.ts';
@@ -664,32 +662,14 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
       ]),
     );
     assert.ok(deleted.some((frame) => frame.type === 'PUSH_RESULT' && frame.status === 'rejected'));
-    const pull = (owner: string): RequestFrame[] => [
-      {
-        type: 'PULL_HEADER',
-        limitCommits: 100,
-        limitSnapshotRows: 100,
-        maxSnapshotPages: 8,
-        accept: 1,
-        cursor: -1,
-        registrationDigest: registrationDigest([{ owner_id: owner }]),
-        echoDigest: new Uint8Array(),
-      },
-      { type: 'UNIT', scopes: { owner_id: owner } },
-      { type: 'PROGRESS', id: unitId({ owner_id: owner }), cursor: -1 },
-    ];
+    const pull = (owner: string) =>
+      pullFrames({ scopes: { owner_id: owner }, cursor: -1, maxSnapshotPages: 8 });
     for (const [bearer, owner, expected] of [
       [alice, 'alice', ['a', 'alice', 'שלום 🚑']],
       [bob, 'bob', ['b', 'bob', 'private']],
     ] as const) {
       const result = await frames(await send(bearer, `${owner}-reader`, pull(owner)));
-      const rows = result.flatMap((frame) =>
-        frame.type === 'SEGMENT_INLINE'
-          ? decodeRowsSegment(frame.payload)
-              .blocks.flat()
-              .map((row) => row.values)
-          : [],
-      );
+      const rows = inlineRows(result).map((row) => row.values);
       assert.deepEqual(rows, [expected]);
     }
     const denied = await frames(await send(alice, 'intruder', pull('bob')));
