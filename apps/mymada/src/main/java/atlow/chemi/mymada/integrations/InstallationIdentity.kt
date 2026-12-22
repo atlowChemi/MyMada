@@ -27,7 +27,11 @@ internal object InstallationIdentity {
         }
         return try {
             val auth = FirebaseAuth.getInstance()
-            val marker = ensureMarker(File(app.noBackupFilesDir, "installation"), auth::signOut)
+            val marker = ensureMarker(File(app.noBackupFilesDir, "installation")) {
+                val restored = auth.currentUser != null
+                auth.signOut()
+                if (restored) Submission.IDENTITY_RESET.record(app, SubmissionResult.RESET, reason = SubmissionReason.RESTORED)
+            }
             (auth.currentUser?.let { Tasks.forResult(it) } ?: signIn(app, auth, marker)).also { task ->
                 pending = task
                 task.addOnSuccessListener { enroll(app, it) }
@@ -44,24 +48,36 @@ internal object InstallationIdentity {
         val login = if (secret == null || uid == null) auth.signInAnonymously()
         else {
             // A failed exchange (e.g. offline first launch) must not fork the owner's history.
-            FirebaseActivationBackend(app, credentials = { Tasks.forResult(secret) }).recover(uid)
-                .onSuccessTask { response ->
-                    if (response == null) {
-                        check(backup.edit().clear().commit())
-                        auth.signInAnonymously()
-                    } else {
-                        auth.signInWithCustomToken(response.getString("token")).onSuccessTask { result ->
-                            check(result.user?.uid == uid)
-                            if (response.getBoolean("activated"))
-                                app.getSharedPreferences("Settings", 0).edit().putBoolean("realM", true).apply()
-                            Tasks.forResult(result)
-                        }
-                    }
+            val exchange = FirebaseActivationBackend(app, credentials = { Tasks.forResult(secret) }).recover(uid)
+            recover(app, backup, exchange, auth::signInAnonymously) { response ->
+                auth.signInWithCustomToken(response.getString("token")).onSuccessTask { result ->
+                    if (result.user?.uid != uid) throw org.json.JSONException("Unexpected sign-in owner")
+                    if (response.getBoolean("activated"))
+                        app.getSharedPreferences("Settings", 0).edit().putBoolean("realM", true).apply()
+                    Tasks.forResult(result)
                 }
+            }
         }
         return login.continueWith { task ->
             task.exception?.let { throw it }
             requireNotNull(task.result.user)
+        }
+    }
+
+    internal fun <T> recover(app: Application, backup: SharedPreferences, exchange: Task<org.json.JSONObject?>,
+                            anonymous: () -> Task<T>, restore: (org.json.JSONObject) -> Task<T>): Task<T> {
+        var reset = false
+        return exchange.onSuccessTask { response ->
+            if (response != null) restore(response)
+            else {
+                if (!backup.edit().clear().commit()) throw IdentityStorageException()
+                reset = true
+                Submission.IDENTITY_RESET.record(app, SubmissionResult.RESET, reason = SubmissionReason.DENIED)
+                anonymous()
+            }
+        }.addOnCompleteListener { task ->
+            if (!task.isSuccessful) Submission.IDENTITY_RECOVERY.record(app, SubmissionResult.FAILED, submissionFailure(task.exception))
+            else if (!reset) Submission.IDENTITY_RECOVERY.record(app, SubmissionResult.RECOVERED)
         }
     }
 
@@ -104,8 +120,12 @@ internal object InstallationIdentity {
         resetRestoredIdentity()
         val id = UUID.randomUUID().toString()
         val temporary = File(marker.parentFile, "${marker.name}.new")
-        temporary.writeText(id)
-        check(temporary.renameTo(marker)) { "Cannot persist installation identity" }
+        try {
+            temporary.writeText(id)
+            if (!temporary.renameTo(marker)) throw IdentityStorageException()
+        } catch (_: java.io.IOException) {
+            throw IdentityStorageException()
+        }
         return id
     }
 
@@ -118,3 +138,5 @@ internal object InstallationIdentity {
         }
     }
 }
+
+internal class IdentityStorageException : IllegalStateException()

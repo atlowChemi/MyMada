@@ -8,8 +8,8 @@ class SubmissionAnalyticsFixture : ExternalResource() {
 
     override fun before() {
         SdkAnalytics.eventSink = { _, name, params ->
-            if (name.startsWith("activation_") || name == "chat_send") {
-                events += "$name ${params.keySet().sorted()} ${params.getString("result")}"
+            if (name.startsWith("activation_") || name.startsWith("chat_") || name.startsWith("identity_")) {
+                events += "$name " + params.keySet().sorted().joinToString(" ") { "$it=${params.getString(it)}" }
                 error("Analytics unavailable")
             }
         }

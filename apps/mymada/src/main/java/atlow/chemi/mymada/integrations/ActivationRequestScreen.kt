@@ -27,6 +27,7 @@ fun ActivationRequestScreen(busy: Boolean, requests: List<AccessRequest> = empty
     var fields by rememberSaveable { mutableStateOf(listOf("", "", "")) }
     var touched by rememberSaveable { mutableStateOf(listOf(false, false, false)) }
     val font = AppFont
+    val context = androidx.compose.ui.platform.LocalContext.current
     val errors = fields.mapIndexed { index, value ->
         when {
             value.isBlank() -> listOf(R.string.emailNone, R.string.emailNameNone, R.string.emailMsgNone)[index]
@@ -82,6 +83,7 @@ fun ActivationRequestScreen(busy: Boolean, requests: List<AccessRequest> = empty
         if (requests.none { it.active }) Button(onClick = {
             touched = listOf(true, true, true)
             if (errors.all { it == 0 }) confirm(fields[0].trim(), fields[1].trim(), fields[2].trim())
+            else Submission.ACTIVATION_VALIDATION.record(context, SubmissionResult.BLOCKED, reason = SubmissionReason.FORM)
         }, enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = colorResource(R.color.ColorNice)),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp).heightIn(min = 60.dp).testTag("activation-request-submit")) {

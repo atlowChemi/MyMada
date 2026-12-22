@@ -102,8 +102,8 @@ class ActivationIntegrationTest {
             assertEquals("new-identity", preferences.getString(ActivationContract.REQUEST_KEY, ""))
             assertEquals("old-identity", preferences.getString(ActivationContract.KEY, ""))
             assertEquals(R.string.requestGood, model.state.value!!.message)
-            assertEquals(listOf("attempted", "failed", "attempted", "acknowledged")
-                .map { "activation_request [result] $it" }, analytics.events)
+            assertEquals(listOf("activation_request result=attempted", "activation_request failure_category=internal result=failed",
+                "activation_request result=attempted", "activation_request result=acknowledged"), analytics.events)
         }
     }
 
@@ -157,8 +157,8 @@ class ActivationIntegrationTest {
             scenario.onActivity {
                 assertTrue(preferences.getBoolean("realM", false))
                 assertTrue(ViewModelProvider(it)[ActivationModel::class.java].state.value!!.activated)
-                assertEquals(listOf("attempted", "failed", "attempted", "acknowledged")
-                    .map { "activation_redeem [result] $it" }, analytics.events)
+                assertEquals(listOf("result=attempted", "failure_category=internal result=failed", "result=attempted", "result=acknowledged")
+                    .map { "activation_redeem delivery_path=code $it" }, analytics.events)
             }
         }
     }
@@ -320,6 +320,7 @@ class ActivationIntegrationTest {
             compose.onNodeWithTag("activation-request-submit").performClick()
             scenario.recreate()
             assertLocalizedTitle()
+            assertEquals(listOf("activation_validation reason=form result=blocked"), analytics.events)
             val text = compose.onNodeWithTag("activation-request-summary").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single()
             val label = text.text.indexOf(LocalHelper.onAttach(context).getString(R.string.msg))
             assertTrue(text.spanStyles.any { it.start == label && it.item.color == androidx.compose.ui.graphics.Color(0xff238bad) })

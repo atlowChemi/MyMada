@@ -36,6 +36,7 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
     private val handledLinks = mutableSetOf<String>()
     private var historyLoading = false
     private var historyRequested = false
+    private var historyFailure: SubmissionFailure? = null
     private var revision = 0
     private var observation: java.io.Closeable? = null
     private val queuedRequests = mutableSetOf<String>()
@@ -65,18 +66,23 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
     fun submit(code: String) {
         if (state.value?.busy == true) return
         revision++
-        if (code.length < 4) state.value = State(message = R.string.activationCodeIncomplete)
+        if (code.length < 4) blocked(R.string.activationCodeIncomplete, SubmissionReason.INCOMPLETE)
         else activate(code, null)
+    }
+
+    private fun blocked(message: Int, reason: SubmissionReason) {
+        Submission.ACTIVATION_VALIDATION.record(getApplication(), SubmissionResult.BLOCKED, reason = reason)
+        state.value = State(message = message)
     }
 
     fun activate(code: String?, suppliedKey: String?) {
         if (state.value?.busy == true) return
         revision++
         val key = suppliedKey?.takeIf { it.isNotEmpty() } ?: preferences.getString(ActivationContract.REQUEST_KEY, "").orEmpty()
-        if (!ActivationContract.validCode(code)) { state.value = State(message = R.string.codeBad); return }
-        if (!ActivationContract.validRequestId(key)) { state.value = State(message = R.string.codeNotExist); return }
+        if (!ActivationContract.validCode(code)) return blocked(R.string.codeBad, SubmissionReason.INVALID_CODE)
+        if (!ActivationContract.validRequestId(key)) return blocked(R.string.codeNotExist, SubmissionReason.MISSING_REQUEST)
         state.value = State(busy = true)
-        Submission.ACTIVATION_REDEEM.record(getApplication(), SubmissionResult.ATTEMPTED)
+        Submission.ACTIVATION_REDEEM.record(getApplication(), SubmissionResult.ATTEMPTED, path = SubmissionPath.CODE)
         completeActivation(backend.activate(key, code!!), code)
     }
 
@@ -89,10 +95,10 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
 
     private fun redeemLink(value: String) {
         val link = ActivationLink.parse(value, atlow.chemi.mymada.BuildConfig.BACKEND_URL)
-        if (link == null) { state.value = State(message = R.string.codeBad); return }
+        if (link == null) return blocked(R.string.codeBad, SubmissionReason.INVALID_LINK)
         state.value = State(busy = true)
         revision++
-        Submission.ACTIVATION_REDEEM.record(getApplication(), SubmissionResult.ATTEMPTED)
+        Submission.ACTIVATION_REDEEM.record(getApplication(), SubmissionResult.ATTEMPTED, path = SubmissionPath.LINK)
         completeActivation(backend.redeemLink(link.first, link.second), "")
     }
 
@@ -102,7 +108,8 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
                 !task.isSuccessful -> SubmissionResult.FAILED
                 task.result == ActivationContract.Result.READY -> SubmissionResult.ACKNOWLEDGED
                 else -> SubmissionResult.REJECTED
-            })
+            }, failure = if (task.isSuccessful) null else submissionFailure(task.exception),
+                path = if (code.isEmpty()) SubmissionPath.LINK else SubmissionPath.CODE)
             if (!task.isSuccessful) state.value = State(message = R.string.emailBad)
             else when (task.result) {
                 ActivationContract.Result.READY -> {
@@ -128,8 +135,9 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
             preferences.getString("accessSubmissionId", null) ?: UUID.randomUUID().toString()
         else UUID.randomUUID().toString()
         val payload = try { ActivationContract.request(id, email, name, reason) }
-        catch (_: IllegalArgumentException) { state.value = State(message = R.string.accessInvalidRequest); return }
+        catch (_: IllegalArgumentException) { return blocked(R.string.accessInvalidRequest, SubmissionReason.FORM) }
         if (!preferences.edit().putString("accessSubmission", fingerprint).putString("accessSubmissionId", id).commit()) {
+            Submission.ACTIVATION_VALIDATION.record(getApplication(), SubmissionResult.BLOCKED, SubmissionFailure.STORAGE)
             state.value = State(message = R.string.emailBad); return
         }
         state.value = State(busy = true)
@@ -148,7 +156,8 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
             } else {
                 val error = task.exception as? AccessApiException
                 Submission.ACTIVATION_REQUEST.record(getApplication(),
-                    if (error?.error == "active_request_exists") SubmissionResult.REJECTED else SubmissionResult.FAILED)
+                    if (error?.error == "active_request_exists") SubmissionResult.REJECTED else SubmissionResult.FAILED,
+                    submissionFailure(task.exception))
                 if (error?.error == "active_request_exists" && error.request != null) {
                     preferences.edit().remove("accessSubmission").remove("accessSubmissionId").apply()
                     acceptHistory(listOf(error.request))
@@ -167,8 +176,16 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
         backend.history().addOnCompleteListener { task ->
             historyLoading = false
             if (currentRevision == revision) {
-                if (task.isSuccessful) acceptHistory(task.result)
-                else if (state.value?.message == 0) state.value = State(message = R.string.emailBad)
+                if (task.isSuccessful) {
+                    historyFailure = null
+                    acceptHistory(task.result)
+                } else {
+                    val failure = submissionFailure(task.exception)
+                    if (failure != historyFailure)
+                        Submission.ACTIVATION_HISTORY.record(getApplication(), SubmissionResult.FAILED, failure)
+                    historyFailure = failure
+                    if (state.value?.message == 0) state.value = State(message = R.string.emailBad)
+                }
             }
             if (historyRequested) loadHistory()
         }

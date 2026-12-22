@@ -58,12 +58,12 @@ class ChatIntegrationTest {
                         """{"id":"$id","result":"accepted"}""".toByteArray())
                 }
             })
-        val confirmed = deliverChat(id, online = { api.sendChat(id, "Online message") },
+        val confirmed = deliverChat(context, id, online = { api.sendChat(id, "Online message") },
             queue = { error("Successful online delivery must not touch the blocked sync queue") })
         assertEquals(ChatDelivery.CONFIRMED, com.google.android.gms.tasks.Tasks.await(
             confirmed, 5, java.util.concurrent.TimeUnit.SECONDS))
         var queued = false
-        val fallback = deliverChat(id, online = {
+        val fallback = deliverChat(context, id, online = {
             com.google.android.gms.tasks.Tasks.forException(java.io.IOException("Lost response"))
         }, queue = {
             assertEquals(id, ChatSync.command("fixture", "send", "Online message", id).getString("id"))
@@ -76,15 +76,37 @@ class ChatIntegrationTest {
         held.setResult(null)
         assertEquals(ChatDelivery.QUEUED, com.google.android.gms.tasks.Tasks.await(
             fallback, 5, java.util.concurrent.TimeUnit.SECONDS))
-        val denied = deliverChat(id, online = {
+        val denied = deliverChat(context, id, online = {
             com.google.android.gms.tasks.Tasks.forException(AccessApiException(403, "forbidden"))
         }, queue = { error("A terminal denial must not become a silent queued retry") })
         try {
             com.google.android.gms.tasks.Tasks.await(denied, 5, java.util.concurrent.TimeUnit.SECONDS)
             fail("Expected permission denial")
         } catch (error: java.util.concurrent.ExecutionException) {
-            assertTrue(error.cause is AccessApiException)
+            assertEquals(SubmissionFailure.AUTH, (error.cause as ChatRejected).failure)
         }
+        assertEquals(listOf("chat_fallback delivery_path=fallback failure_category=network result=attempted"), analytics.events)
+    }
+
+    @Test fun onlyMatchingTerminalReceiptsAreRejections() {
+        val backend = Backend()
+        val model = ChatModel(context.applicationContext as Application).apply { this.backend = backend }
+        context.getSharedPreferences("Settings", 0).edit().putString("UserName", "fixture").commit()
+        main { model.connect(); backend.token.setResult("fixture-owner") }
+        for (matching in listOf(false, true)) {
+            main { backend.write = TaskCompletionSource(); model.send("private") }
+            val id = backend.lastSendId!!
+            val delivery = deliverChat(context, id, online = {
+                com.google.android.gms.tasks.Tasks.forResult(org.json.JSONObject()
+                    .put("id", if (matching) id else "other").put("result", "forbidden"))
+            }, queue = { error("Unexpected queue write") })
+            val failure = assertThrows(java.util.concurrent.ExecutionException::class.java) {
+                com.google.android.gms.tasks.Tasks.await(delivery, 5, java.util.concurrent.TimeUnit.SECONDS)
+            }
+            main { backend.write.setException(failure.cause as Exception) }
+        }
+        assertEquals(listOf("chat_send result=attempted", "chat_send failure_category=invalid_response result=failed",
+            "chat_send result=attempted", "chat_send delivery_path=direct failure_category=auth result=rejected"), analytics.events)
     }
 
     @Test fun cachedHistoryDoesNotWaitForTheReplicaWorkerAndNeverCrossesIdentities() {
@@ -284,9 +306,9 @@ class ChatIntegrationTest {
         var identity: String? = null
         var lastSendId: String? = null
         lateinit var changed: (String, Any?) -> Unit
-        lateinit var failed: () -> Unit
+        lateinit var failed: (Exception) -> Unit
         override fun identity() = token.task
-        override fun listen(identity: String, changed: (String, Any?) -> Unit, failed: () -> Unit): () -> Unit {
+        override fun listen(identity: String, changed: (String, Any?) -> Unit, failed: (Exception) -> Unit): () -> Unit {
             this.identity = identity; this.changed = changed; this.failed = failed; listens++
             changed("Loading", !snapshotReady)
             return { removals++ }
@@ -452,6 +474,8 @@ class ChatIntegrationTest {
         }
         main {
             assertEquals("valid-token", backend.identity); store.clear()
+            assertEquals(listOf("chat_connect failure_category=internal result=failed",
+                "chat_connect failure_category=invalid_response result=failed"), analytics.events)
             context.getSharedPreferences("Settings", 0).edit().remove("chatIdentity").putString("fcm", "old-token").commit()
             MyFirebaseMessagingService.saveToken(context, "new-delivery-token")
             assertEquals("old-token", MyFirebaseMessagingService.chatIdentity(context))
@@ -534,7 +558,8 @@ class ChatIntegrationTest {
             assertTrue(direct.confirmed)
             assertFalse(direct.failed)
             assertNull(direct.time)
-            backend.failed(); assertFalse(model.state.value!!.ready)
+            repeat(2) { backend.failed(android.database.sqlite.SQLiteException("private")) }
+            assertFalse(model.state.value!!.ready)
             model.connect()
         }
         main {
@@ -548,8 +573,11 @@ class ChatIntegrationTest {
             backend.write.setResult(null)
         }
         main {
-            assertEquals(listOf("attempted", "failed", "attempted", "queued", "acknowledged",
-                "attempted", "acknowledged", "attempted", "rejected").map { "chat_send [result] $it" }, analytics.events)
+            assertEquals(listOf("chat_send result=attempted", "chat_send failure_category=internal result=failed",
+                "chat_send result=attempted", "chat_send result=queued", "chat_send result=acknowledged",
+                "chat_send result=attempted", "chat_send delivery_path=direct result=acknowledged",
+                "chat_history failure_category=storage result=failed",
+                "chat_send result=attempted", "chat_send result=rejected"), analytics.events)
             store.clear()
             assertEquals(2, backend.removals)
         }
@@ -601,7 +629,7 @@ class ChatIntegrationTest {
                 }
                 main { backend.write.setResult(null); backend.changed("SeenByAdmin", true) }
                 compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.chat_waiting_confirmation)).assertExists()
-                assertEquals(listOf("chat_send [result] attempted", "chat_send [result] queued"), analytics.events)
+                assertEquals(listOf("chat_send result=attempted", "chat_send result=queued"), analytics.events)
                 compose.onNodeWithTag("chat-draft").assert(SemanticsMatcher.expectValue(
                     androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
                 compose.onNodeWithTag("chat-seen").assertTextEquals(LocalHelper.onAttach(context).getString(R.string.msgSeen))
