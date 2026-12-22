@@ -43,13 +43,9 @@ internal interface AdminInvitationsBackend {
 }
 internal class AdminInvitationsApi(private val api: AdminApi) : AdminInvitationsBackend {
     private fun JSONArray.strings() = (0 until length()).map { getString(it) }.toSet()
-    private fun post(path: String, body: JSONObject) = api.call("POST", "/api/admin/invitations$path", body).continueWith {
-        if (!it.isSuccessful) throw requireNotNull(it.exception)
-        Unit
-    }
-    override fun detail(id: String) = api.call("GET", "/api/admin/invitations/${Uri.encode(id)}").continueWith {
-        if (!it.isSuccessful) throw requireNotNull(it.exception)
-        val json = it.result
+    private fun post(path: String, body: JSONObject) =
+        api.call("POST", "/api/admin/invitations$path", body).mapAdminResult { Unit }
+    override fun detail(id: String) = api.call("GET", "/api/admin/invitations/${Uri.encode(id)}").mapAdminResult { json ->
         AdminInvitationDetail(json.invitation(), json.getString("actor_uid"), json.getJSONArray("actor_permissions").strings())
     }
     override fun create(id: String, email: String, grants: Set<String>) =

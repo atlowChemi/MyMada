@@ -10,6 +10,17 @@ import java.util.concurrent.TimeUnit
 
 internal class AdminApiException(val status: Int) : Exception("Admin API failed ($status)")
 
+internal fun <T> Task<JSONObject>.mapAdminResult(
+    failureMessage: String? = null,
+    decode: (JSONObject) -> T,
+): Task<T> = continueWith { task ->
+    if (!task.isSuccessful) {
+        if (failureMessage != null) throw task.exception ?: IllegalStateException(failureMessage)
+        throw requireNotNull(task.exception)
+    }
+    decode(task.result)
+}
+
 internal class AdminApi(
     private val account: AdminAccount,
     private val connect: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
@@ -20,9 +31,7 @@ internal class AdminApi(
         private val chatWrites = Executors.newSingleThreadExecutor()
     }
 
-    fun authorize(): Task<Set<String>> = call("GET", "/api/admin/session").continueWith { result ->
-        if (!result.isSuccessful) throw result.exception ?: IllegalStateException("No authorization")
-        val json = result.result
+    fun authorize(): Task<Set<String>> = call("GET", "/api/admin/session").mapAdminResult("No authorization") { json ->
         require(json.getString("uid") == account.uid)
         val grants = json.getJSONArray("grants")
         (0 until grants.length()).map { grants.getString(it) }.toSet().also { permissions ->
