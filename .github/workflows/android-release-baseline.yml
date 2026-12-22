@@ -14,6 +14,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/android-release-baseline.yml'
+      - '.github/actions/setup-android-toolchain/**'
       - '.github/scripts/release-baseline.sh'
       - '.github/scripts/release-size.rb'
       - '.github/scripts/release-startup.sh'
@@ -51,16 +52,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
-        with:
-          distribution: temurin
-          java-version: '17.0.17+10'
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        with:
-          cmdline-tools-version: '16111833'
-          accept-android-sdk-licenses: false
-          packages: ''
-      - run: bash .github/scripts/install-sdk.sh
+      - uses: ./.github/actions/setup-android-toolchain
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-read-only: true
@@ -133,16 +125,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
-        with:
-          distribution: temurin
-          java-version: '17.0.17+10'
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        with:
-          cmdline-tools-version: '16111833'
-          accept-android-sdk-licenses: false
-          packages: ''
-      - run: bash .github/scripts/install-sdk.sh
+      - uses: ./.github/actions/setup-android-toolchain
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release-baseline-${{ github.sha }}
