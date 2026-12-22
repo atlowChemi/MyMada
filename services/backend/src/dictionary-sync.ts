@@ -15,6 +15,7 @@ import {
 import type { RowValue } from '@syncular/core';
 import { HTTPException } from 'hono/http-exception';
 import { applyDictionaryCommand, dictionaryCommand, type DictionaryCommand } from './dictionary.ts';
+import { newCommandRow } from './sync-command.ts';
 import { schemaReady } from './sync-maintenance.ts';
 import { publishReview } from './review-notifications.ts';
 import type { NotificationBindings } from './notifications.ts';
@@ -75,16 +76,10 @@ export const dictionaryValidators: ValidatorRegistry = {
   dictionary_term_rows: readOnly,
   dictionary_pending_rows: readOnly,
   dictionary_commands: (op, ctx) => {
-    if (
-      ctx.partition !== dictionaryPartition ||
-      op.op !== 'upsert' ||
-      !op.row ||
-      op.row.owner_id !== ctx.actorId ||
-      op.stored
-    )
-      throw new ValidationRejection('dictionary.invalid_command');
+    const row = newCommandRow(op, ctx, dictionaryPartition);
+    if (!row) throw new ValidationRejection('dictionary.invalid_command');
     try {
-      const { owner_id: _owner, result: _result, ...input } = op.row;
+      const { owner_id: _owner, result: _result, ...input } = row;
       dictionaryCommand(input);
     } catch {
       throw new ValidationRejection('dictionary.invalid_command');

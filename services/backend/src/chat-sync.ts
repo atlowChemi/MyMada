@@ -16,6 +16,7 @@ import {
 import type { RowValue } from '@syncular/core';
 import { HTTPException } from 'hono/http-exception';
 import { applyChatCommand, chatCommand, purgeChat, type ChatCommand } from './chat.ts';
+import { newCommandRow } from './sync-command.ts';
 import { schemaReady } from './sync-maintenance.ts';
 
 export const chatPartition = 'chat-v1';
@@ -76,16 +77,10 @@ export const chatValidators: ValidatorRegistry = {
     throw new ValidationRejection('chat.read_only');
   },
   chat_commands: (op, ctx) => {
-    if (
-      ctx.partition !== chatPartition ||
-      op.op !== 'upsert' ||
-      !op.row ||
-      op.row.owner_id !== ctx.actorId ||
-      op.stored
-    )
-      throw new ValidationRejection('chat.invalid_command');
+    const row = newCommandRow(op, ctx, chatPartition);
+    if (!row) throw new ValidationRejection('chat.invalid_command');
     try {
-      const { owner_id: _owner, result: _result, ...input } = op.row;
+      const { owner_id: _owner, result: _result, ...input } = row;
       chatCommand(input);
     } catch {
       throw new ValidationRejection('chat.invalid_command');
