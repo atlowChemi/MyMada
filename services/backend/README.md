@@ -210,10 +210,17 @@ KV misses or failures fall back to D1. Use a separate namespace per environment.
 send `QUERY` can use `POST` with the same body. Send `{filter, search?, after?}`
 in the body to keep queries and term names out of URLs. `all` lists published terms
 and pending creations; `creations`, `edits` and `retired` narrow the directory.
+The notification inbox uses `pending` for both creations and terms with edits.
 Each term appears once, with a pending edit badge even for competing proposals.
 Literal substring search includes full names, definitions and pending edits.
 `entries` contains up to 50 summaries in SQLite NOCASE name order. Pass `next`
 as `after` until null; restart on search or filter changes.
+
+`QUERY /api/dictionary/detail` (same grant and POST fallback) takes `{source,id,after?}`
+from a directory row. `entry` contains the full term or proposed creation, including
+its reviewed version and the caller's own pending proposal ID if present. `items`
+lists competing edits. Use `source:"history"` with a term ID for newest-first
+revisions instead. Pass `next` as `after` for subsequent 15-item pages.
 
 Authenticated `/api/dictionary/pending[?term_id=…]` returns only the caller's
 pending proposals (100-row `after`/`next` pagination). Reopen those whole-term
@@ -226,7 +233,7 @@ values when present. `POST /api/dictionary/commands` accepts:
   New-term names are not unique; independent saves without a suggestion ID create
   independent proposals. No user-editor base revision is required.
 - Approve: `{id, kind:"approve", suggestion_id, suggestion_version, current_revision_id}`.
-  Copy **both** reviewed versions from `/api/dictionary/review`; explicit null
+  Copy **both** reviewed versions from `/api/dictionary/review` or `/api/dictionary/detail`; explicit null
   `current_revision_id` is required for a new term. The backend atomically checks
   both, creates an immutable whole-term snapshot, updates publication, approves
   the selection and rejects every other pending proposal for that term as
