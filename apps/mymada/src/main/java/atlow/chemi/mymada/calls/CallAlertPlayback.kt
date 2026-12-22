@@ -22,13 +22,15 @@ internal fun callAlertAudioAttributes(): AudioAttributes = AudioAttributes.Build
 
 /** One owner's sound only; its window, timer and vibration remain with the caller. */
 @MainThread
-internal class CallAlertPlayback(context: Context) : MediaPlayer.OnCompletionListener, MediaPlayer.OnErrorListener {
+internal class CallAlertPlayback(context: Context,
+    private val report: (PlaybackResult) -> Unit = {}) : MediaPlayer.OnCompletionListener, MediaPlayer.OnErrorListener {
     private val application = context.applicationContext
     private val audio = application.getSystemService(AudioManager::class.java)
     private var player: MediaPlayer? = null
     private var originalVolume: Int? = null
     private val bundled = Uri.parse("android.resource://${application.packageName}/${R.raw.alert}")
     private var fallbackLoop: Boolean? = null
+    private var fallingBack = false
 
     fun play(uri: Uri, loop: Boolean) {
         stop()
@@ -49,6 +51,7 @@ internal class CallAlertPlayback(context: Context) : MediaPlayer.OnCompletionLis
             next.setOnErrorListener(this)
             next.prepare()
             next.start()
+            report(if (fallingBack) PlaybackResult.FALLBACK else PlaybackResult.STARTED)
         } catch (error: Exception) {
             // Player errors can quote the selected ringtone URI.
             Log.w("CallAlertPlayback", "Cannot play call alert", error.takeIf { BuildConfig.DEBUG })
@@ -68,7 +71,9 @@ internal class CallAlertPlayback(context: Context) : MediaPlayer.OnCompletionLis
     private fun failedPlayback() {
         val loop = fallbackLoop
         stop()
-        if (loop != null) play(bundled, loop)
+        if (loop == null) return report(PlaybackResult.FAILED)
+        fallingBack = true
+        try { play(bundled, loop) } finally { fallingBack = false }
     }
 
     fun stop() {

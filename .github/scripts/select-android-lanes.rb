@@ -99,6 +99,7 @@ SOURCE_HOSTS = {
 HELPER_TESTS = {
   'ToolAnalyticsFixture.kt' => %w[ToolsBackNavigationTest oxygen.OxygenTest dictionary.DictionaryScreenTest
     settings.ContractionRecoveryTest documents.DocumentsTest],
+  'calls/CallAlertAnalyticsFixture.kt' => %w[calls.CallRouteTest calls.OverlayLifecycleTest],
   'MetroAnalyticsFixture.kt' => %w[MetronomeControlTest MetronomePermissionTest RemainingBridgeTest],
   'LocalizedComposeTestActivity.kt' => %w[integrations.IntegrationFieldErrorTest integrations.ChatDialogGeometryTest settings.DetectionStateEffectTest],
   'integrations/NativeDetectionAssertions.kt' => %w[integrations.ChatIntegrationTest integrations.ActivationIntegrationTest],
@@ -180,7 +181,7 @@ def domain(path)
   when %r{\A(?:contractions/|fragments/ContracTimer\.kt\z)} then 'tools'
   when %r{\A(?:documents/|privacy/|PrivacyActivity\.kt\z)} then 'documents'
   when %r{\Aabout/} then 'home'
-  when %r{\A(?:home/|integrations/|calls/|permissions/|recieversAndServices/|NotificationService\.kt\z|classes/(?:AudioGenerator|Metronome)\.kt\z|fragments/MetroActivity\.kt\z)} then 'calls'
+  when %r{\A(?:home/|integrations/|calls/|permissions/|recieversAndServices/|(?:NotificationService|smsRes)\.kt\z|classes/(?:AudioGenerator|Metronome)\.kt\z|fragments/MetroActivity\.kt\z)} then 'calls'
   end
 end
 
@@ -661,6 +662,15 @@ def self_test(lanes)
   end
   %w[notification-grant notification-deny notification-dismiss notification-settings listener-native listener-rn listener-both overlay-allowed overlay-denied external-audio].each do |name|
     check.call(calls.any? { |lane| lane['case'] == name }, "Call variant lost: #{name}")
+  end
+  %w[smsRes.kt calls/CallAlertAnalytics.kt].each do |path|
+    check.call(select_lanes(lanes, [main + path]).first == calls, "Alert outcome consumer lost: #{path}")
+  end
+  alert_fixture, = select_lanes(lanes, [android_test + 'calls/CallAlertAnalyticsFixture.kt'])
+  %w[calls.CallRouteTest calls.OverlayLifecycleTest calls.CallAlertPlaybackTest calls.CallPopupComposeTest UpgradeEntryPointTest].each do |test|
+    owners = test_lanes(lanes, "atlow.chemi.mymada.#{test}")
+    check.call(!owners.empty? && (owners - calls).empty?, "Popup consumer lost: #{test}")
+    check.call((owners - alert_fixture).empty?, "Alert fixture must cover #{test}") if test.match?(/CallRoute|Overlay/)
   end
   vitals, = select_lanes(lanes, [main + 'tools/vitals/VitalsScreen.kt'])
   admin_vitals = select_lanes(lanes, ['apps/admin/src/main/java/atlow/mymadaadmin/AdminVitals.kt']).first

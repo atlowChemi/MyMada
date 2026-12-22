@@ -21,11 +21,13 @@ class CallAlertPlaybackTest {
     private fun player(owner: CallAlertPlayback) = CallAlertPlayback::class.java.getDeclaredField("player")
         .apply { isAccessible = true }.get(owner) as MediaPlayer?
 
+    private val results = mutableListOf<PlaybackResult>()
+
     private fun fixture(check: (CallAlertPlayback, Int, Int) -> Unit) {
         val original = audio.getStreamVolume(AudioManager.STREAM_ALARM)
         val selected = if (original == 1) 2 else 1
         val saved = settings.all
-        val owner = CallAlertPlayback(context)
+        val owner = CallAlertPlayback(context) { results += it }
         try {
             settings.edit().putBoolean("volumeApp", true).putInt("volumeAppNum", selected).commit()
             check(owner, original, selected)
@@ -81,6 +83,8 @@ class CallAlertPlaybackTest {
             owner.stop()
             assertNull(player(owner))
             assertEquals(original, audio.getStreamVolume(AudioManager.STREAM_ALARM))
+            assertEquals(listOf(PlaybackResult.STARTED, PlaybackResult.FALLBACK, PlaybackResult.STARTED,
+                PlaybackResult.FAILED, PlaybackResult.STARTED), results)
         }
     }
 
@@ -104,6 +108,7 @@ class CallAlertPlaybackTest {
                 owner.onCompletion(failed)
                 assertSame(fallback, player(owner))
                 owner.onError(fallback, MediaPlayer.MEDIA_ERROR_UNKNOWN, 0)
+                assertEquals(listOf(PlaybackResult.STARTED, PlaybackResult.FALLBACK, PlaybackResult.FAILED), results)
                 assertNull(player(owner))
                 assertEquals(original, audio.getStreamVolume(AudioManager.STREAM_ALARM))
             }

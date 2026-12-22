@@ -21,7 +21,7 @@ object CallRecovery {
     private const val EPOCH = "recoveryEpoch"
     private const val POSTED = "recoveryPostedAt"
     private const val SOURCE = "recoverySourceAt"
-    private const val RECOVERED = "recoveredCall"
+    internal const val RECOVERED = "recoveredCall"
     private val pending = mutableSetOf<String>()
     private var connectedComponent: ComponentName? = null
     private fun preferences(context: Context) = context.getSharedPreferences("CallRecovery", 0)

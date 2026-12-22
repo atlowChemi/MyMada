@@ -19,6 +19,7 @@ import org.junit.Test
 
 /** Disposable emulator with SYSTEM_ALERT_WINDOW explicitly granted by the harness. */
 class OverlayLifecycleTest {
+    @get:org.junit.Rule val alerts = CallAlertAnalyticsFixture()
     @org.junit.Before fun fixture() = configureCallFixture()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -36,6 +37,10 @@ class OverlayLifecycleTest {
     }
     private fun intent(seconds: String) = Intent(context, FloatingWidgetService::class.java)
         .putExtra("sou", false).putExtra("vib", false).putExtra("ShabbatM", true).putExtra("timeK", seconds)
+        .putExtra(CallAlertAnalytics.PATH, "live")
+    private val attached = "presentation alert_surface=overlay delivery_path=live result=attached"
+    private val silent = "playback alert_surface=overlay delivery_path=live result=off"
+    private val closed = "action action=close alert_surface=overlay delivery_path=live"
 
     @Test fun deniedOverlayStopsWithoutWindows() {
         // Run independently after the harness resets SYSTEM_ALERT_WINDOW to default.
@@ -48,6 +53,7 @@ class OverlayLifecycleTest {
                     "dumpsys activity services ${context.packageName}")).bufferedReader().use { it.readText() }
                 !dump.contains("ServiceRecord{") || !dump.contains("FloatingWidgetService")
             }
+            alerts.expect("presentation alert_surface=overlay delivery_path=live result=blocked")
         }
     }
 
@@ -69,8 +75,36 @@ class OverlayLifecycleTest {
                 val close = requireNotNull(node("close_floating_view"))
                 assertTrue("Superseded alert timer must not close the replacement", close.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 await { node("close_floating_view") == null }
+                alerts.expect(attached, silent, attached, silent,
+                    "action action=expand alert_surface=overlay delivery_path=live", closed)
+                scenario.onActivity { it.startService(intent("1")) }
+                alerts.expect(attached, silent, "action action=timeout alert_surface=overlay delivery_path=live")
             } finally { context.stopService(intent("0")) }
         }
+    }
+
+    @Test fun attachFailureAndRedeliveryDoNotReportAnAttachedAlert() {
+        assertTrue("Harness must grant overlay access", Settings.canDrawOverlays(context))
+        val real = context.getSystemService(android.view.WindowManager::class.java)
+        val windows = java.lang.reflect.Proxy.newProxyInstance(android.view.WindowManager::class.java.classLoader,
+            arrayOf(android.view.WindowManager::class.java)) { _, method, args ->
+            if (method.name == "addView") throw android.view.WindowManager.BadTokenException("fixture")
+            method.invoke(real, *(args ?: emptyArray()))
+        }
+        val base = object : android.content.ContextWrapper(context) {
+            override fun getSystemService(name: String): Any? =
+                if (name == WINDOW_SERVICE) windows else super.getSystemService(name)
+        }
+        instrumentation.runOnMainSync {
+            val service = FloatingWidgetService()
+            android.content.ContextWrapper::class.java.getDeclaredMethod("attachBaseContext", android.content.Context::class.java)
+                .apply { isAccessible = true }.invoke(service, base)
+            service.onCreate()
+            assertEquals(android.app.Service.START_NOT_STICKY, service.onStartCommand(intent("10"), 0, 1))
+            service.onStartCommand(intent("10"), android.app.Service.START_FLAG_REDELIVERY, 2)
+            service.onDestroy()
+        }
+        alerts.expect("presentation alert_surface=overlay delivery_path=live result=failed")
     }
 
     @Test fun failedPlaybackRestoresAlarmVolumeAndMalformedTimerDoesNotCrash() {
@@ -95,6 +129,7 @@ class OverlayLifecycleTest {
                 scenario.onActivity { it.stopService(intent("0")) }
                 await { audio.getStreamVolume(AudioManager.STREAM_ALARM) == original }
                 assertEquals(original, audio.getStreamVolume(AudioManager.STREAM_ALARM))
+                alerts.expect(attached, "playback alert_surface=overlay delivery_path=live result=fallback")
             } finally {
                 context.stopService(intent("0"))
                 preferences.edit().putBoolean("volumeApp", override).putInt("volumeAppNum", volume).commit()
@@ -193,6 +228,7 @@ class OverlayLifecycleTest {
                 touch(MotionEvent.ACTION_MOVE, x, y)
                 touch(MotionEvent.ACTION_UP, x, y)
                 await { node("close_floating_view") == null }
+                alerts.expect(attached, silent, closed)
             } finally { context.stopService(intent("0")) }
         }
     }

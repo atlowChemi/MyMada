@@ -21,7 +21,13 @@ import android.view.View
 import android.view.WindowManager
 import atlow.chemi.mymada.MokedPage
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.calls.AlertAction
+import atlow.chemi.mymada.calls.AlertSurface
+import atlow.chemi.mymada.calls.CallAlertAnalytics
 import atlow.chemi.mymada.calls.CallAlertPlayback
+import atlow.chemi.mymada.calls.CallAlertReport
+import atlow.chemi.mymada.calls.PlaybackResult
+import atlow.chemi.mymada.calls.PresentationResult
 import atlow.chemi.mymada.calls.callAlertAudioAttributes
 import kotlin.math.abs
 import kotlin.math.cos
@@ -57,7 +63,11 @@ class FloatingWidgetService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         cleanup()
+        // A redelivered start restores an alert that was already counted.
+        val report = CallAlertReport(AlertSurface.OVERLAY, intent?.takeIf { flags and START_FLAG_REDELIVERY == 0 }
+            ?.let(CallAlertAnalytics::surfacePath), sink = CallAlertAnalytics.sink(this))
         if (intent?.extras == null || !Settings.canDrawOverlays(this)) {
+            report.presented(PresentationResult.BLOCKED)
             stopSelf(); return START_NOT_STICKY
         }
         windows.defaultDisplay.getSize(screen)
@@ -74,28 +84,39 @@ class FloatingWidgetService : Service() {
                 windows.addView(this, params(Gravity.TOP or Gravity.END, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS))
             }
+            fun expand() {
+                expanded = true
+                report.action(AlertAction.EXPAND)
+            }
+            fun close() {
+                report.action(AlertAction.CLOSE)
+                stopSelf()
+            }
             widget = owner.view(this, R.id.root_container) {
-                OverlayContent(expanded, { expanded = true }, { expanded = false }, { stopSelf() }, {
+                OverlayContent(expanded, ::expand, { expanded = false }, ::close, {
                     startActivity(Intent(this, MokedPage::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    report.action(AlertAction.DICTATION)
                     stopSelf()
-                }, ::dragging)
+                }, { dragging(it, ::close) })
             }.apply {
                 windows.addView(this, params(Gravity.TOP or Gravity.LEFT, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE).apply { y = 100 })
-                setOnClickListener { expanded = true }
+                setOnClickListener { expand() }
             }
+            report.presented(PresentationResult.ATTACHED)
         } catch (error: RuntimeException) {
             // The user may revoke overlay access between the check and WindowManager.addView.
             Log.w("FloatingWidgetService", "Cannot attach overlay", error)
+            report.presented(PresentationResult.FAILED)
             cleanup(); stopSelf(); return START_NOT_STICKY
         }
         val loop = intent.getBooleanExtra("loop", false)
         if (intent.getBooleanExtra("vib", true)) vibrator?.vibrate(longArrayOf(0, 900, 200, 900, 200, 900, 200, 900, 200, 900, 200), if (loop) 0 else -1, callAlertAudioAttributes())
-        if (intent.getBooleanExtra("sou", true)) intent.getStringExtra("uri")?.let { uri ->
-            playback = CallAlertPlayback(this).also { it.play(Uri.parse(uri), loop) }
-        }
+        val uri = intent.getStringExtra("uri").takeIf { intent.getBooleanExtra("sou", true) }
+        if (uri == null) report.playback(PlaybackResult.OFF)
+        else playback = CallAlertPlayback(this, report::playback).also { it.play(Uri.parse(uri), loop) }
         if (intent.getBooleanExtra("ShabbatM", false)) {
             val seconds = intent.getStringExtra("timeK")?.toLongOrNull()?.coerceIn(0, Int.MAX_VALUE.toLong()) ?: 6
-            handler.postDelayed({ cleanup(); stopSelf() }, seconds * 1000)
+            handler.postDelayed({ report.action(AlertAction.TIMEOUT); cleanup(); stopSelf() }, seconds * 1000)
         }
         return START_REDELIVER_INTENT
     }
@@ -118,7 +139,7 @@ class FloatingWidgetService : Service() {
     }
     override fun onDestroy() { cleanup(); super.onDestroy() }
 
-    private fun dragging(root: View) {
+    private fun dragging(root: View, close: () -> Unit) {
         var startX = 0f; var startY = 0f; var initialX = 0; var initialY = 0
         var started = 0L; var longPress = false; var overRemoval = false
         val target = requireNotNull(removal)
@@ -169,7 +190,7 @@ class FloatingWidgetService : Service() {
                     handler.removeCallbacks(showRemoval)
                     target.visibility = View.GONE
                     sizeRemoval(false)
-                    if (event.actionMasked == MotionEvent.ACTION_UP && overRemoval) stopSelf()
+                    if (event.actionMasked == MotionEvent.ACTION_UP && overRemoval) close()
                     else {
                         if (event.actionMasked == MotionEvent.ACTION_UP && abs(event.rawX - startX) < 20 && abs(event.rawY - startY) < 20 &&
                             SystemClock.uptimeMillis() - started < 300) view.performClick()

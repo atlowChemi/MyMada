@@ -18,6 +18,11 @@ import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.doOnPreDraw
+import atlow.chemi.mymada.calls.AlertAction
+import atlow.chemi.mymada.calls.AlertSurface
+import atlow.chemi.mymada.calls.CallAlertAnalytics
+import atlow.chemi.mymada.calls.CallAlertReport
 import atlow.chemi.mymada.calls.CallAlerts
 import atlow.chemi.mymada.calls.CallAlertPlayback
 import atlow.chemi.mymada.calls.callAlertAudioAttributes
@@ -25,6 +30,8 @@ import atlow.chemi.mymada.calls.CallEvent
 import atlow.chemi.mymada.calls.CallText
 import atlow.chemi.mymada.calls.CallPopupScreen
 import atlow.chemi.mymada.calls.CallDiagnostics
+import atlow.chemi.mymada.calls.PlaybackResult
+import atlow.chemi.mymada.calls.PresentationResult
 import atlow.chemi.mymada.helpers.LocalHelper
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -37,6 +44,13 @@ class smsRes : AppCompatActivity() {
     private var audio: AudioManager? = null
     private var vibrator: Vibrator? = null
     private var sourceAttempted = false
+    private var report: CallAlertReport? = null
+    private var replaced = false
+
+    private fun newReport(saved: Bundle?) = CallAlertReport(
+        if (intent.getBooleanExtra("openSource", false)) AlertSurface.NOTIFICATION else AlertSurface.POPUP,
+        CallAlertAnalytics.surfacePath(intent), saved?.getStringArrayList("alertReported").orEmpty(),
+        CallAlertAnalytics.sink(this)).also { report = it }
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(LocalHelper.onAttach(base))
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,6 +63,7 @@ class smsRes : AppCompatActivity() {
             isAppearanceLightNavigationBars = false
         }
         val event = CallEvent.from(intent)
+        val report = newReport(savedInstanceState)
         if (BuildConfig.DEBUG) CallDiagnostics.record(intent.getLongExtra(CallDiagnostics.EXTRA, 0), "popup_create",
             "ourId=${intent.getIntExtra("notNum", -1)} sourceTap=${intent.getBooleanExtra("openSource", false)} restored=${savedInstanceState != null} sourcePI=${event.source != null} bodyLen=${event.text.length}")
         sourceAttempted = savedInstanceState?.getBoolean("sourceAttempted") ?: false
@@ -67,13 +82,13 @@ class smsRes : AppCompatActivity() {
         val loop = preferences.getBoolean("loop", false)
         if (decision.popupVibrate) vibrator?.vibrate(longArrayOf(0, 900, 200, 900, 200, 900, 200, 900, 200, 900, 200), if (loop) 0 else -1, callAlertAudioAttributes())
         if (decision.sound) {
-            playback = CallAlertPlayback(this).also {
+            playback = CallAlertPlayback(this, report::playback).also {
                 it.play(Uri.parse(if (decision.customSound) decision.ringtone else "android.resource://$packageName/${R.raw.alert}"), loop)
             }
-        }
+        } else report.playback(PlaybackResult.OFF)
         if (preferences.getBoolean("killS", false)) {
             val seconds = preferences.getString("timeK", "6")?.toLongOrNull()?.coerceIn(0, Int.MAX_VALUE.toLong()) ?: 6
-            handler.postDelayed({ releaseAlert(); finish() }, seconds * 1000)
+            handler.postDelayed({ report.action(AlertAction.TIMEOUT); releaseAlert(); finish() }, seconds * 1000)
         }
 
         showCall(event)
@@ -100,16 +115,32 @@ class smsRes : AppCompatActivity() {
             sourceAttempted = true
             val event = CallEvent.from(intent)
             if (sendSource(event)) finish() else showCall(event)
+        } else if (!intent.getBooleanExtra("openSource", false) && !replaced) {
+            val shown = report
+            window.decorView.doOnPreDraw { shown?.presented(PresentationResult.SHOWN) }
         }
+    }
+
+    /** Close and Back both end here; an earlier details, source or timeout response wins. */
+    override fun finish() {
+        report?.action(AlertAction.CLOSE)
+        super.finish()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("sourceAttempted", sourceAttempted)
+        outState.putStringArrayList("alertReported", report?.sent)
         super.onSaveInstanceState(outState)
     }
 
     private fun sendSource(event: CallEvent): Boolean {
         if (BuildConfig.DEBUG) CallDiagnostics.record(intent.getLongExtra(CallDiagnostics.EXTRA, 0), "source_send", "ourId=${intent.getIntExtra("notNum", -1)} sourcePI=${event.source != null}")
+        val sent = launchSource(event)
+        report?.action(if (sent) AlertAction.DETAILS else AlertAction.SOURCE_UNAVAILABLE)
+        return sent
+    }
+
+    private fun launchSource(event: CallEvent): Boolean {
         val source = event.source ?: return false
         // Explicit user click: modern targets must opt in to lending the visible sender's BAL privilege.
         val options = if (Build.VERSION.SDK_INT >= 34) android.app.ActivityOptions.makeBasic()
@@ -143,6 +174,7 @@ class smsRes : AppCompatActivity() {
         setIntent(intent)
         if (BuildConfig.DEBUG) CallDiagnostics.record(intent.getLongExtra(CallDiagnostics.EXTRA, 0), "popup_new_intent", "ourId=${intent.getIntExtra("notNum", -1)} sourceTap=${intent.getBooleanExtra("openSource", false)}")
         sourceAttempted = false
+        newReport(null)
         if (intent.getBooleanExtra("openSource", false)) {
             // A singleTop tap resumes this owner before any scheduled recreation.
             releaseAlert()
@@ -150,7 +182,10 @@ class smsRes : AppCompatActivity() {
             vibrator = null
             dismissNotification()
             setContent {}
-        } else recreate()
+        } else {
+            replaced = true // The recreated window presents the new alert.
+            recreate()
+        }
     }
     override fun onDestroy() { releaseAlert(); super.onDestroy() }
 }
