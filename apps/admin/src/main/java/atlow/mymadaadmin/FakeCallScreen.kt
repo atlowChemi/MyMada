@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +68,7 @@ private fun postSimulation(context: Context, title: String, body: String): Boole
     } catch (_: SecurityException) { false }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FakeCallScreen(modifier: Modifier, authorized: Boolean,
     post: (Context, String, String) -> Boolean = ::postSimulation) {
@@ -80,6 +83,10 @@ internal fun FakeCallScreen(modifier: Modifier, authorized: Boolean,
     var posted by remember(mode, address, dispatch, medical, free, admin) { mutableStateOf<Boolean?>(null) }
     val message = if (mode == Simulation.Administrative) admin else free
     val canSend = authorized && (mode.prefix != null || message.isNotBlank())
+    val shape = MaterialTheme.shapes.medium
+    val colors = MaterialTheme.colorScheme
+    val outline = colors.outline
+    val fieldColors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = outline)
     var actionHeight by remember { mutableIntStateOf(0) }
     Box(modifier.fillMaxSize().testTag("simulation-screen").imePadding().padding(16.dp)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -87,23 +94,38 @@ internal fun FakeCallScreen(modifier: Modifier, authorized: Boolean,
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Simulation.entries.forEach { option ->
-                    FilterChip(mode == option, { mode = option }, enabled = authorized,
+                    val selected = mode == option
+                    FilterChip(selected, { mode = option }, enabled = authorized, shape = shape,
+                        border = BorderStroke(1.dp, if (selected) colors.primary else outline),
+                        colors = FilterChipDefaults.filterChipColors(
+                            labelColor = colors.onSurfaceVariant,
+                            selectedContainerColor = colors.primary.copy(alpha = 0.09f),
+                            selectedLabelColor = colors.primary),
                         label = { Text(stringResource(option.label)) })
                 }
             }
             if (mode.prefix != null) {
                 OutlinedTextField(address, { address = it.take(500) }, Modifier.fillMaxWidth(), enabled = authorized,
+                    shape = shape, colors = fieldColors,
                     label = { Text(stringResource(R.string.sim_address)) })
                 for ((label, value) in listOf(R.string.sim_dispatch to dispatch, R.string.sim_medical to medical)) {
-                    OutlinedButton({ picker = label }, Modifier.fillMaxWidth()
-                        .testTag(if (label == R.string.sim_dispatch) "sim-dispatch" else "sim-medical"), enabled = authorized) {
-                        Text(listOf(stringResource(label), value).filter(String::isNotEmpty).joinToString(": "))
+                    OutlinedButton({ picker = label }, Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        .testTag(if (label == R.string.sim_dispatch) "sim-dispatch" else "sim-medical"),
+                        enabled = authorized, shape = shape, border = BorderStroke(1.dp, outline),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurfaceVariant),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(label), style = if (value.isEmpty()) MaterialTheme.typography.bodyLarge
+                                else MaterialTheme.typography.bodySmall)
+                            if (value.isNotEmpty()) Text(value, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
+                        }
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = picker == label)
                     }
                 }
             } else {
                 OutlinedTextField(message, {
                     if (mode == Simulation.Administrative) admin = it.take(4000) else free = it.take(4000)
-                }, Modifier.fillMaxWidth(), enabled = authorized, minLines = 3,
+                }, Modifier.fillMaxWidth(), enabled = authorized, minLines = 3, shape = shape, colors = fieldColors,
                     label = { Text(stringResource(R.string.sim_message)) })
             }
             if (posted == true) Text(stringResource(R.string.sim_posted))
@@ -123,9 +145,11 @@ internal fun FakeCallScreen(modifier: Modifier, authorized: Boolean,
             },
             modifier = Modifier.align(Alignment.BottomEnd).onSizeChanged { actionHeight = it.height }
                 .testTag("sim-send").semantics { if (!canSend) disabled() },
-            containerColor = if (canSend) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = if (canSend) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        ) { Text(stringResource(R.string.sim_send)) }
+            icon = { Icon(painterResource(dev.mymada.ui.R.drawable.ic_send), contentDescription = null) },
+            text = { Text(stringResource(R.string.sim_send)) },
+            containerColor = if (canSend) colors.primaryContainer else colors.surfaceVariant,
+            contentColor = if (canSend) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        )
     }
     picker?.let { label ->
         val resources = LocalResources.current
@@ -140,7 +164,7 @@ internal fun FakeCallScreen(modifier: Modifier, authorized: Boolean,
             Column(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
                 CodePicker(options, search, checked = { it.name == selected },
                     toggle = { selected = if (selected == it.name) "" else it.name }) { field ->
-                    OutlinedTextField(search, { search = it }, field, singleLine = true,
+                    OutlinedTextField(search, { search = it }, field, singleLine = true, shape = shape, colors = fieldColors,
                         label = { Text(stringResource(R.string.chat_search)) })
                 }
             }

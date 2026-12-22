@@ -76,7 +76,7 @@ fun ChatScreen(state: ChatModel.State, name: String, changeName: () -> Unit, sen
                 color = colorResource(R.color.ColorNice)) {
                 IconButton(onClick = { send(draft) }, enabled = state.ready && !state.busy,
                     modifier = Modifier.width(56.dp).heightIn(min = 60.dp).testTag("chat-send")) {
-                    Icon(painterResource(R.drawable.ic_send), contentDescription = stringResource(R.string.send),
+                    Icon(painterResource(dev.mymada.ui.R.drawable.ic_send), contentDescription = stringResource(R.string.send),
                         modifier = Modifier.size(24.dp), tint = androidx.compose.ui.graphics.Color.White)
                 }
             }
