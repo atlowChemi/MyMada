@@ -14,6 +14,9 @@ targets:
   legacy-input: [integrations-legacy-input]
 sources:
   ui/ActivityContent.kt: [contactChatActivity, codeRequest, codeC, lockPage]
+  integrations/SubmissionAnalytics.kt: [contactChatActivity, codeRequest, codeC]
+checks:
+  integrations/SubmissionAnalytics.kt: [integrations.ChatIntegrationTest, integrations.ActivationIntegrationTest, integrations.AccessRequestFlowTest, integrations.AccessRequestApiTest]
 helpers:
   LocalizedComposeTestActivity.kt: [integrations.IntegrationFieldErrorTest, integrations.ChatDialogGeometryTest, settings.DetectionStateEffectTest]
-  integrations/SubmissionAnalyticsFixture.kt: [integrations.ChatIntegrationTest, integrations.ActivationIntegrationTest, integrations.AccessRequestFlowTest]
+  integrations/SubmissionAnalyticsFixture.kt: [integrations.ChatIntegrationTest, integrations.ActivationIntegrationTest, integrations.AccessRequestFlowTest, integrations.AccessRequestApiTest]

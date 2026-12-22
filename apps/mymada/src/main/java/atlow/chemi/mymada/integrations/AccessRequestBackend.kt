@@ -11,9 +11,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 internal class AccessApiException(val status: Int, val error: String, val request: AccessRequest? = null) :
-    Exception("Access request failed ($status, $error)")
+    Exception("Access request failed ($status)")
 
 internal data class ApiResponse(val status: Int, val etag: String?, val json: JSONObject)
+internal class AccessTransportException : java.io.IOException()
 
 /** Private authenticated API; recovery uses a separate, explicitly supplied bearer. */
 class FirebaseActivationBackend internal constructor(
@@ -44,7 +45,7 @@ class FirebaseActivationBackend internal constructor(
         if (error is AccessApiException && error.status == 403 && error.error == "recovery_unavailable")
             return@continueWith null
         if (error != null) throw error
-        check(response.result.getString("uid") == uid)
+        if (response.result.getString("uid") != uid) throw org.json.JSONException("Unexpected recovery owner")
         response.result
     }
 
@@ -95,11 +96,15 @@ class FirebaseActivationBackend internal constructor(
                     }
                     output.toByteArray()
                 } ?: byteArrayOf()
-                require(bytes.size <= 1_048_576) { "Response too large" }
+                if (bytes.size > 1_048_576) throw org.json.JSONException("Response too large")
                 val result = if (bytes.isEmpty()) JSONObject() else JSONObject(String(bytes, Charsets.UTF_8))
                 if (status !in 200..299) throw AccessApiException(status, result.optString("error", "unavailable"),
                     result.optJSONObject("request")?.let(::requestFromJson))
                 return@call ApiResponse(status, connection.getHeaderField("ETag"), result)
+            } catch (timeout: java.net.SocketTimeoutException) {
+                throw timeout
+            } catch (_: java.io.IOException) {
+                throw AccessTransportException()
             } finally {
                 connection.disconnect()
             }
@@ -122,7 +127,7 @@ class FirebaseActivationBackend internal constructor(
                 val next = json.optString("next").takeUnless { it.isEmpty() || it == "null" }
                 if (next == null) Tasks.forResult(all.sortedByDescending { it.createdAt })
                 else {
-                    require(ActivationContract.validRequestId(next) && next != cursor)
+                    if (!ActivationContract.validRequestId(next) || next == cursor) throw org.json.JSONException("Invalid cursor")
                     page(next, all)
                 }
             }
@@ -157,8 +162,8 @@ class FirebaseActivationBackend internal constructor(
     private fun requestFromJson(json: JSONObject): AccessRequest {
         val id = json.getString("id")
         val state = json.getString("state")
-        require(ActivationContract.validRequestId(id))
-        require(state in setOf("pending", "approved", "rejected", "expired", "activated"))
+        if (!ActivationContract.validRequestId(id) || state !in setOf("pending", "approved", "rejected", "expired", "activated"))
+            throw org.json.JSONException("Invalid request response")
         return AccessRequest(id, state, json.getString("name"), json.getString("email"), json.getString("reason"),
             json.getLong("created_at"), if (json.isNull("decision_reason")) null else json.getString("decision_reason"),
             if (json.isNull("expires_at")) null else json.getLong("expires_at"))

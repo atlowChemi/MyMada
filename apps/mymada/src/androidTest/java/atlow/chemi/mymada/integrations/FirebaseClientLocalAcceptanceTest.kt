@@ -113,7 +113,7 @@ class FirebaseClientLocalAcceptanceTest {
         lateinit var changed: (String, Any?) -> Unit
         val backend = object : ChatBackend {
             override fun identity() = token.task
-            override fun listen(identity: String, update: (String, Any?) -> Unit, failed: () -> Unit): () -> Unit {
+            override fun listen(identity: String, update: (String, Any?) -> Unit, failed: (Exception) -> Unit): () -> Unit {
                 assertEquals("historical:identity", identity)
                 listens++
                 changed = update

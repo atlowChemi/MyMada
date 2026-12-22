@@ -7,7 +7,7 @@ import com.google.android.gms.tasks.Task
 
 interface ChatBackend {
     fun identity(): Task<String>
-    fun listen(identity: String, changed: (String, Any?) -> Unit, failed: () -> Unit): () -> Unit
+    fun listen(identity: String, changed: (String, Any?) -> Unit, failed: (Exception) -> Unit): () -> Unit
     fun send(identity: String, id: String, name: String, text: String): Task<ChatDelivery>
     fun name(identity: String, name: String): Task<Void>
 }
@@ -28,8 +28,8 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
     private val outgoing = mutableSetOf<String>()
     // A receipt, a message projection and the direct response can all confirm the same send.
     private val awaitingResult = mutableSetOf<String>()
-    private fun finishSend(id: String?, result: SubmissionResult) {
-        if (id != null && awaitingResult.remove(id)) Submission.CHAT_SEND.record(getApplication(), result)
+    private fun finishSend(id: String?, result: SubmissionResult, failure: SubmissionFailure? = null, path: SubmissionPath? = null) {
+        if (id != null && awaitingResult.remove(id)) Submission.CHAT_SEND.record(getApplication(), result, failure, path)
     }
     private fun publishMessages() {
         state.value = state.value!!.copy(messages = messages.values.sortedWith(
@@ -44,14 +44,20 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
             connecting = false
             if (closed) return@addOnCompleteListener
             val key = if (task.isSuccessful) ChatContract.identity(task.result) else null
-            if (key == null) { state.value = state.value!!.copy(error = true, loading = false); return@addOnCompleteListener }
+            if (key == null) {
+                Submission.CHAT_CONNECT.record(getApplication(), SubmissionResult.FAILED,
+                    if (task.isSuccessful) SubmissionFailure.INVALID_RESPONSE else submissionFailure(task.exception))
+                state.value = state.value!!.copy(error = true, loading = false)
+                return@addOnCompleteListener
+            }
             if (identity != null && identity != key) { messages.clear(); outgoing.clear(); awaitingResult.clear() }
             identity = key
             messages.keys.retainAll(outgoing + messages.values.filter { it.failed }.map { it.key })
             state.value = state.value!!.copy(ready = true, seen = null)
             publishMessages()
+            var detached = false
             unsubscribe = backend.listen(key, { child, value ->
-                if (!closed) {
+                if (!closed && !detached) {
                     if (child == "SeenByAdmin") state.value = state.value!!.copy(seen = value as? Boolean)
                     else if (child == "Loading") state.value = state.value!!.copy(loading = value == true)
                     else if (child == "Accepted") {
@@ -91,9 +97,12 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
                         publishMessages()
                     }
                 }
-            }, {
+            }, failed@{ error ->
+                if (closed || detached) return@failed
+                detached = true
+                Submission.CHAT_HISTORY.record(getApplication(), SubmissionResult.FAILED, submissionFailure(error))
                 unsubscribe?.invoke(); unsubscribe = null
-                if (!closed) state.value = state.value!!.copy(ready = false, error = true, loading = false)
+                state.value = state.value!!.copy(ready = false, error = true, loading = false)
             })
         }
     }
@@ -110,9 +119,11 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
         awaitingResult += id
         Submission.CHAT_SEND.record(getApplication(), SubmissionResult.ATTEMPTED)
         backend.send(key, id, name, text).addOnCompleteListener { task ->
+            val error = task.exception
             when {
-                !task.isSuccessful -> finishSend(id, SubmissionResult.FAILED)
-                task.result == ChatDelivery.CONFIRMED -> finishSend(id, SubmissionResult.ACKNOWLEDGED)
+                error is ChatRejected -> finishSend(id, SubmissionResult.REJECTED, error.failure, SubmissionPath.DIRECT)
+                !task.isSuccessful -> finishSend(id, SubmissionResult.FAILED, submissionFailure(error))
+                task.result == ChatDelivery.CONFIRMED -> finishSend(id, SubmissionResult.ACKNOWLEDGED, path = SubmissionPath.DIRECT)
                 id in awaitingResult -> Submission.CHAT_SEND.record(getApplication(), SubmissionResult.QUEUED)
             }
             if (!closed && identity == key) {

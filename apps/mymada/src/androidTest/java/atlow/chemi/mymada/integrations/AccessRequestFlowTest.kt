@@ -53,18 +53,18 @@ class AccessRequestFlowTest {
             val submitted = row.copy(id = backend.submissions.last()["id"] as String)
             main { backend.result.setResult(submitted.id) }
             main { backend.rows.setResult(listOf(row, submitted.copy(state = "queued"))) }
-            assertEquals("activation_request [result] queued", analytics.events.last())
+            assertEquals("activation_request result=queued", analytics.events.last())
             backend.rows = TaskCompletionSource()
             main { model.loadHistory(); backend.rows.setResult(listOf(submitted.copy(state = state))) }
             main { model.loadHistory() }
         }
         assertEquals(listOf("attempted", "queued", "acknowledged", "attempted", "queued", "rejected")
-            .map { "activation_request [result] $it" }, analytics.events)
+            .map { "activation_request result=$it" }, analytics.events)
     }
 
     @Test fun uncertainSubmissionSurvivesModelReplacementAndRejectedHistoryAllowsNewRow() {
         main { model.request(row.email, row.name, row.reason) }
-        main { backend.result.setException(IllegalStateException("acknowledgement lost")) }
+        main { backend.result.setException(java.net.SocketTimeoutException("acknowledgement lost")) }
         val submittedId = backend.submissions.single()["id"]
         main {
             backend.result = TaskCompletionSource()
@@ -81,6 +81,8 @@ class AccessRequestFlowTest {
             model.request(row.email, row.name, row.reason)
         }
         main { assertNotEquals(submittedId, backend.submissions.last()["id"]) }
+        assertEquals(listOf("activation_request result=attempted", "activation_request failure_category=timeout result=failed",
+            "activation_request result=attempted", "activation_request result=acknowledged", "activation_request result=attempted"), analytics.events)
     }
 
     @Test fun duplicateUsesServerStatusAndNeverRevokesPermanentLocalActivation() {
@@ -97,6 +99,7 @@ class AccessRequestFlowTest {
         }
         main { backend.rows.setResult(listOf(row.copy(state = "expired"))) }
         main { assertTrue(preferences.getBoolean("realM", false)); assertFalse(model.requests.value!!.single().active) }
+        assertEquals(listOf("activation_request result=attempted", "activation_request failure_category=client result=rejected"), analytics.events)
     }
 
     @Test fun automaticLinksQueueAndGrantOnlyAfterAuthenticatedAcknowledgement() {
@@ -118,8 +121,28 @@ class AccessRequestFlowTest {
             backend.redemption.setResult(ActivationContract.Result.READY)
         }
         main { assertTrue(preferences.getBoolean("realM", false)) }
-        assertEquals(listOf("attempted", "failed", "attempted", "acknowledged")
-            .map { "activation_redeem [result] $it" }, analytics.events)
+        assertEquals(listOf("result=attempted", "failure_category=internal result=failed", "result=attempted", "result=acknowledged")
+            .map { "activation_redeem delivery_path=link $it" }, analytics.events)
+    }
+
+    @Test fun localBlocksAndHistoryTransitionsDoNotReplayOnReattachment() {
+        main {
+            model.submit("12")
+            model.activate("abcd", id)
+            model.activate("1234", null)
+            model.dismiss()
+            repeat(2) { model.enterLink("invalid") }
+            model.dismiss()
+            model.request("", "", "")
+            model.watchHistory()
+            backend.rows.setException(AccessApiException(503, "private"))
+        }
+        main { model.watchHistory() }
+        main { backend.rows = TaskCompletionSource(); model.loadHistory(); backend.rows.setResult(emptyList()) }
+        main { backend.rows = TaskCompletionSource(); model.loadHistory(); backend.rows.setException(AccessApiException(503, "private")) }
+        assertEquals(listOf("incomplete", "invalid_code", "missing_request", "invalid_link", "form")
+            .map { "activation_validation reason=$it result=blocked" } +
+            List(2) { "activation_history failure_category=server result=failed" }, analytics.events)
     }
 
     @Test fun legacyPointerAndNotificationCannotGrantButAuthenticatedStatusRecoversLostAck() {

@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
 
 /** Actual HTTP adapter with in-memory connections; no sockets or Firebase credentials. */
 class AccessRequestApiTest {
+    @get:org.junit.Rule val analytics = SubmissionAnalyticsFixture()
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
     private val id = "12345678-1234-4234-8234-123456789abc"
     private fun row(state: String) = JSONObject().put("id", id).put("state", state)
@@ -50,11 +51,24 @@ class AccessRequestApiTest {
                 val (status, body) = responses.removeFirst()
                 Connection(url, status, body).also { connections += it }
             })
-            fun recover() = Tasks.await(backend.recover("owner"), 5, TimeUnit.SECONDS)
+            var anonymous = 0
+            fun recover() = Tasks.await(InstallationIdentity.recover(app, backup, backend.recover("owner"),
+                anonymous = { anonymous++; Tasks.forResult("fresh") },
+                restore = { Tasks.forResult(it.getString("token")) }), 5, TimeUnit.SECONDS)
             repeat(2) { assertThrows(ExecutionException::class.java) { recover() } }
-            assertNull(recover())
+            assertEquals(secret, backup.getString("secret", null))
+            assertEquals(0, anonymous)
+            assertEquals("fresh", recover())
+            assertFalse(backup.contains("secret"))
             assertThrows(ExecutionException::class.java) { recover() }
-            assertEquals("custom", recover()!!.getString("token"))
+            assertEquals("custom", recover())
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            assertEquals(1, anonymous)
+            assertEquals(listOf("identity_recovery failure_category=server result=failed",
+                "identity_recovery failure_category=auth result=failed",
+                "identity_reset reason=denied result=reset",
+                "identity_recovery failure_category=invalid_response result=failed",
+                "identity_recovery result=recovered"), analytics.events)
             for (connection in connections) {
                 assertEquals("/api/recovery", connection.url.file)
                 assertEquals("POST", connection.requestMethod)

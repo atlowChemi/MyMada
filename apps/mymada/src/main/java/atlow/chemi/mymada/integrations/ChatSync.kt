@@ -154,7 +154,7 @@ internal class SyncChatBackend(private val app: Application) : ChatBackend {
         }
     }.addOnSuccessListener { DeviceRegistration.retry(app) }
 
-    override fun listen(identity: String, changed: (String, Any?) -> Unit, failed: () -> Unit): () -> Unit {
+    override fun listen(identity: String, changed: (String, Any?) -> Unit, failed: (Exception) -> Unit): () -> Unit {
         var closed = false
         var previous = emptySet<String>()
         fun display(snapshot: ChatSync.Snapshot) {
@@ -183,7 +183,7 @@ internal class SyncChatBackend(private val app: Application) : ChatBackend {
             AppSync.local(app, ChatSync.spec.name) { uid, replica ->
                 check(uid == identity)
                 ChatSync.capture(uid, replica)
-            }.addOnSuccessListener(::display).addOnFailureListener { if (!closed) failed() }
+            }.addOnSuccessListener(::display).addOnFailureListener { if (!closed) failed(it) }
         }
         val observer = AppSync.observe(ChatSync.spec.name, ::read)
         initial?.takeIf { it.first == identity }?.second?.let(::display)
@@ -207,7 +207,7 @@ internal class SyncChatBackend(private val app: Application) : ChatBackend {
             val started = android.os.SystemClock.elapsedRealtime()
             return InstallationIdentity.user(app).onSuccessTask { user ->
                 check(user.uid == identity)
-                deliverChat(id, online = { FirebaseActivationBackend(app).sendChat(id, validated) },
+                deliverChat(app, id, online = { FirebaseActivationBackend(app).sendChat(id, validated) },
                     queue = { enqueue(identity, id, name, validated) })
             }.addOnCompleteListener {
                 if (atlow.chemi.mymada.BuildConfig.DEBUG) android.util.Log.d("ChatTiming",

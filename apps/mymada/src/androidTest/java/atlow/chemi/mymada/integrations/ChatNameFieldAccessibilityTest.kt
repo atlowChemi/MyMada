@@ -32,7 +32,7 @@ class ChatNameFieldAccessibilityTest {
         val language = InstrumentationRegistry.getArguments().getString("captureLanguage", "he")
         val backend = object : ChatBackend {
             override fun identity() = Tasks.forResult("local-name-accessibility")
-            override fun listen(identity: String, changed: (String, Any?) -> Unit, failed: () -> Unit): () -> Unit = {}
+            override fun listen(identity: String, changed: (String, Any?) -> Unit, failed: (Exception) -> Unit): () -> Unit = {}
             override fun send(identity: String, id: String, name: String, text: String) = error("No submission permitted")
             override fun name(identity: String, name: String) = error("No rename submission permitted")
         }

@@ -15,16 +15,6 @@ import atlow.chemi.mymada.permissions.PermissionStep
 import com.google.firebase.analytics.FirebaseAnalytics
 
 internal enum class SetupResult { COMPLETED, CANCELLED, BLOCKED }
-internal enum class SubmissionResult { ATTEMPTED, QUEUED, ACKNOWLEDGED, REJECTED, FAILED }
-internal enum class Submission {
-    ACTIVATION_REQUEST, ACTIVATION_REDEEM, CHAT_SEND;
-
-    fun record(context: Context, result: SubmissionResult) {
-        SdkAnalytics.event(context, name.lowercase(), Bundle().apply {
-            putString("result", result.name.lowercase())
-        })
-    }
-}
 internal enum class MetroSource { SCREEN, WIDGET, TILE }
 internal enum class MetroResult { REQUESTED, STARTED, REJECTED, FAILED }
 internal enum class DispatchResult { OPENED, UNAVAILABLE, CANCELLED }
