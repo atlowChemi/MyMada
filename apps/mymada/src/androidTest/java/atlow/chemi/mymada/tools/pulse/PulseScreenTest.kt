@@ -1,12 +1,12 @@
 package atlow.chemi.mymada.tools.pulse
 
-import android.graphics.Bitmap
 import android.os.SystemClock
 import android.widget.TextView
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsNotDisplayed
+import atlow.chemi.mymada.TestCapture.capture
 import atlow.chemi.mymada.selectShellDestination
 import atlow.chemi.mymada.waitForShellDrawer
 import androidx.test.core.app.ActivityScenario
@@ -25,7 +25,6 @@ import com.google.android.material.textfield.TextInputLayout
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
 
 class PulseScreenTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -47,17 +46,17 @@ class PulseScreenTest {
                 }
                 onView(withId(R.id.fullPulseA)).check(matches(withText("")))
                 onView(withId(R.id.fifteenPulseA)).check(matches(org.hamcrest.Matchers.not(hasFocus())))
-                capture("default-$language")
+                capture("pulse-default-$language")
                 onView(withId(R.id.fifteenPulseA)).perform(replaceText("25"), closeSoftKeyboard())
                 onView(withId(R.id.fullPulseA)).check(matches(withText("100")))
-                capture("result-$language")
+                capture("pulse-result-$language")
                 onView(withId(R.id.fifteenPulseA)).perform(clearText(), closeSoftKeyboard())
                 onView(withId(R.id.fullPulseA)).check(matches(withText("100")))
                 onView(withId(R.id.shortPulseATIL)).check { view, error ->
                     if (error != null) throw error
                     assertEquals(view.context.getString(R.string.err_pulse), (view as TextInputLayout).error.toString())
                 }
-                capture("error-$language")
+                capture("pulse-error-$language")
                 scenario.recreate()
                 onView(withId(R.id.fullPulseA)).check(matches(withText("100")))
                 onView(withId(R.id.fifteenPulseA)).perform(replaceText("99"), closeSoftKeyboard())
@@ -177,15 +176,5 @@ class PulseScreenTest {
         var value = -1
         scenario.onActivity { value = it.findViewById<TextView>(R.id.txtTimerSecond).text.toString().toInt() }
         return value
-    }
-
-    private fun capture(name: String) {
-        if (InstrumentationRegistry.getArguments().getString("capture") != "true") return
-        instrumentation.uiAutomation.waitForIdle(500, 5_000)
-        val bitmap = instrumentation.uiAutomation.takeScreenshot()
-        File(context.filesDir, "pulse-$name.png").outputStream().use {
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
-        bitmap.recycle()
     }
 }

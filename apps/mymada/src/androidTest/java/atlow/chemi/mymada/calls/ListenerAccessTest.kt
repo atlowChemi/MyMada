@@ -4,6 +4,7 @@ import android.content.pm.PackageManager
 import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.TestShell.shell
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -32,8 +33,6 @@ class ListenerAccessTest {
             // Instrumentation force-stops the target; API24 does not rebind that stopped listener.
             // Reapply the OS grant in the harness, without cycling application components.
             val grants = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
-            fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
-                .use { it.readBytes() }
             shell("settings delete secure enabled_notification_listeners")
             android.os.SystemClock.sleep(200)
             shell("settings put secure enabled_notification_listeners $grants")
@@ -80,10 +79,6 @@ class ListenerAccessTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val original = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
-        fun shell(command: String) {
-            ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
-                .use { it.readBytes() }
-        }
         val components = ListenerAccess.components(context)
         fun set(value: String?) {
             if (android.os.Build.VERSION.SDK_INT >= 27) {

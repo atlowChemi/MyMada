@@ -6,10 +6,10 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Process
 import android.os.Build
-import android.os.ParcelFileDescriptor
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.TestShell.shell
 import atlow.chemi.mymada.integrations.SafeDiagnostics
 import org.junit.Assert.*
 import org.junit.Test
@@ -20,8 +20,6 @@ class CallRecoveryTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val settings = context.getSharedPreferences("Settings", 0)
         val ledger = context.getSharedPreferences("CallRecovery", 0)
-        fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(
-            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)).use { it.readBytes() }
         val component = ListenerAccess.components(context).first().flattenToString()
         if (Build.VERSION.SDK_INT >= 27) shell("cmd notification allow_listener $component")
         else shell("settings put secure enabled_notification_listeners $component")

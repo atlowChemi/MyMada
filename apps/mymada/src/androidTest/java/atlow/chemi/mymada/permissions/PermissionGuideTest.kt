@@ -1,13 +1,13 @@
 package atlow.chemi.mymada.permissions
 
 import android.os.Build
-import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.HomePage
+import atlow.chemi.mymada.TestShell.shell
 import atlow.chemi.mymada.calls.DetectionStatus
 import atlow.chemi.mymada.calls.ListenerAccess
 import atlow.chemi.mymada.helpers.LocalHelper
@@ -23,8 +23,6 @@ class PermissionGuideTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
-    private fun shell(command: String) =
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
 
     @Test fun notificationSettingsTargetsCurrentAppAndHandlesUnavailableSystemUi() {
         val intent = PermissionGuide.settingsIntent(context, PermissionStep.NOTIFICATIONS)

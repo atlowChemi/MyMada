@@ -17,6 +17,7 @@ import androidx.test.runner.lifecycle.Stage
 import atlow.chemi.mymada.HomePage
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.SettingsPage
+import atlow.chemi.mymada.TestShell.shell
 import atlow.chemi.mymada.UtillitiesAndTools
 import atlow.chemi.mymada.classes.Contraction
 import atlow.chemi.mymada.helpers.LocalHelper
@@ -40,9 +41,7 @@ class ContractionNavigationTest {
         context.contentResolver, android.provider.Settings.System.FONT_SCALE, 1f)
 
     @Test fun settingsLocaleRoundTripPreservesNativeAndRnRecovery() {
-        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
-        }
+        shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
         preferences.edit().putBoolean("Mapp", false).putBoolean("privacy", true)
             .putBoolean("oldU", true).putBoolean("WasLangChanged", false)
             .putStringSet("Tools", setOf("contrac")).commit()

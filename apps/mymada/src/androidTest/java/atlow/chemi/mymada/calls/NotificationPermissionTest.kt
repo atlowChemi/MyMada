@@ -2,7 +2,6 @@ package atlow.chemi.mymada.calls
 
 import android.os.Build
 import android.os.SystemClock
-import android.os.ParcelFileDescriptor
 import android.content.Intent
 import android.provider.Settings
 import android.view.accessibility.AccessibilityNodeInfo
@@ -13,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.TestShell.shell
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.InfoActivityKt
 import atlow.chemi.mymada.integrations.SdkAnalytics
@@ -77,8 +77,7 @@ class NotificationPermissionTest {
         instrumentation.uiAutomation.serviceInfo = instrumentation.uiAutomation.serviceInfo.apply {
             flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
         }
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-            "pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")).use { it.readBytes() }
+        shell("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
         assertNull("Run with no listener grant", ListenerAccess.selected(context))
         val preferences = context.getSharedPreferences("Settings", 0)
         preferences.edit().putBoolean("Mapp", false).putBoolean("win", false).putBoolean("not", false).commit()

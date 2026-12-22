@@ -1,9 +1,9 @@
 package atlow.chemi.mymada.calls
 
 import android.os.Build
-import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.TestShell.shell
 import org.junit.Assert.assertEquals
 
 /** Opt-in disposable-emulator grants, applied after instrumentation's force-stop. */
@@ -11,8 +11,6 @@ fun configureCallFixture() {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     val context = instrumentation.targetContext
     val arguments = InstrumentationRegistry.getArguments()
-    fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(
-        instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
     arguments.getString("listenerFixture")?.let { mode ->
         val components = ListenerAccess.components(context)
         val grants = when (mode) {

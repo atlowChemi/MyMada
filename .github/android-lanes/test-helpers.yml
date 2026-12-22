@@ -1,0 +1,39 @@
+helpers:
+  TestCapture.kt:
+    - settings.AdvancedSettingsTest
+    - settings.DayNightSettingsTest
+    - settings.NotificationSettingsTest
+    - settings.SettingsChoiceTest
+    - settings.SoundSettingsTest
+    - settings.ToolSettingsTest
+    - tools.apgar.ApgarScreenTest
+    - tools.glasgow.GlasgowScreenTest
+    - tools.pulse.PulseScreenTest
+  calls/CallFixture.kt:
+    - calls.ListenerAccessTest
+    - calls.MonitorLifecycleTest
+    - calls.OverlayLifecycleTest
+    - calls.SummaryNotificationTest
+  TestShell.kt:
+    - PlatformSmokeTest
+    - Target37VisualTest
+    - ToolsBackNavigationTest
+    - calls.CallRecoveryTest
+    - calls.CallRouteTest
+    - calls.ListenerAccessTest
+    - calls.MonitorLifecycleTest
+    - calls.NotificationPermissionTest
+    - calls.OverlayLifecycleTest
+    - calls.SummaryNotificationTest
+    - home.HomeMemoryTest
+    - home.HomeScreenTest
+    - permissions.PermissionGuideTest
+    - settings.AdvancedSettingsTest
+    - settings.ContractionNavigationTest
+    - settings.DayNightSettingsTest
+    - settings.ExternalAudioDispatchTest
+    - settings.NotificationSettingsTest
+    - settings.SettingsChoiceTest
+    - settings.SettingsNavigationTest
+    - settings.SoundSettingsTest
+    - settings.ToolSettingsTest

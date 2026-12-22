@@ -10,6 +10,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.TestShell.shell
 import atlow.chemi.mymada.InfoActivityKt
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.helpers.LocalHelper
@@ -29,8 +30,7 @@ class MonitorLifecycleTest {
     private val preferences = context.getSharedPreferences("Settings", 0)
     private fun allowNotifications() {
         assertNotNull("Harness must grant a native/RN listener", ListenerAccess.selected(context))
-        if (Build.VERSION.SDK_INT >= 33) ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-            "pm grant ${context.packageName} ${Manifest.permission.POST_NOTIFICATIONS}")).use { it.readBytes() }
+        if (Build.VERSION.SDK_INT >= 33) shell("pm grant ${context.packageName} ${Manifest.permission.POST_NOTIFICATIONS}")
     }
     private fun await(predicate: () -> Boolean) {
         val deadline = SystemClock.uptimeMillis() + 5000

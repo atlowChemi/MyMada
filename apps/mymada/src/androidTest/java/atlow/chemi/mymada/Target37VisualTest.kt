@@ -18,6 +18,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.TestShell.shell
 import atlow.chemi.mymada.helpers.LocalHelper
 import org.junit.Assert.*
 import org.junit.Rule
@@ -168,8 +169,7 @@ class Target37VisualTest {
             }
         }
         // This checks the Settings window, not the separately tested overlay-permission dialog.
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-            "appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")).use { it.readBytes() }
+        shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
         assertTrue(android.provider.Settings.canDrawOverlays(context))
         ActivityScenario.launch(SettingsPage::class.java).use { capture(it, "settings-status") }
     }

@@ -1,6 +1,5 @@
 package atlow.chemi.mymada.tools.glasgow
 
-import android.graphics.Bitmap
 import android.widget.Spinner
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.*
@@ -10,6 +9,7 @@ import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.ViewMatchers.*
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.TestCapture.capture
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.UtillitiesAndTools
 import atlow.chemi.mymada.fragments.GlazgoCalc
@@ -18,7 +18,6 @@ import org.hamcrest.Matchers.*
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
 
 class GlasgowScreenTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -54,19 +53,19 @@ class GlasgowScreenTest {
                     onView(withText(String.format(format, "$score ($band)"))).check(matches(isDisplayed()))
                 }
                 assertScore(3)
-                capture("default-$language")
+                capture("glasgow-default-$language")
                 val values = IntArray(3)
                 for (field in 0..2) {
                     for (choice in labels[field].indices) {
                         compose.onNodeWithTag("glasgow-choice-$field").performScrollTo()
                         onView(withTagValue(`is`("glasgow-choice-$field"))).perform(click())
-                        if (field == 0 && choice == 0) capture("options-$language")
+                        if (field == 0 && choice == 0) capture("glasgow-options-$language")
                         onData(equalTo(labels[field][choice])).perform(click())
                         values[field] = choice
                         assertScore(values.sum() + 3)
                     }
                 }
-                capture("score15-$language")
+                capture("glasgow-score15-$language")
                 val restoredChoices = intArrayOf(2, 1, 3)
                 for (field in 0..2) {
                     compose.onNodeWithTag("glasgow-choice-$field").performScrollTo()
@@ -96,15 +95,5 @@ class GlasgowScreenTest {
                 compose.waitUntil(5_000) { scenario.state == androidx.lifecycle.Lifecycle.State.DESTROYED }
             }
         }
-    }
-
-    private fun capture(name: String) {
-        if (InstrumentationRegistry.getArguments().getString("capture") != "true") return
-        instrumentation.uiAutomation.waitForIdle(500, 5_000)
-        val bitmap = instrumentation.uiAutomation.takeScreenshot()
-        File(context.filesDir, "glasgow-$name.png").outputStream().use {
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
-        bitmap.recycle()
     }
 }

@@ -20,6 +20,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import atlow.chemi.mymada.TestShell.shell
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -42,9 +43,7 @@ class PlatformSmokeTest {
             .putStringSet("Tools", setOf("oxy"))
             .putBoolean("Mapp", false).putBoolean("privacy", true).putBoolean("oldU", true).commit()
         context.getSharedPreferences("rate_app", 0).edit().putBoolean("dontshowagain", true).commit()
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(
-            instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
-        ).use { it.readBytes() }
+        shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
         assertTrue(android.provider.Settings.canDrawOverlays(context))
         ActivityScenario.launch(HomePage::class.java).use { screen ->
             var toolsLabel = ""

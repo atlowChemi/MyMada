@@ -1,6 +1,5 @@
 package atlow.chemi.mymada.tools.apgar
 
-import android.graphics.Bitmap
 import android.widget.Spinner
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -14,6 +13,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.findViewTreeLifecycleOwner
+import atlow.chemi.mymada.TestCapture.capture
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.UtillitiesAndTools
 import atlow.chemi.mymada.fragments.ApgarCalc
@@ -22,7 +22,6 @@ import org.hamcrest.Matchers.*
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
 
 class ApgarScreenTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -45,7 +44,7 @@ class ApgarScreenTest {
                     title = it.getString(R.string.button_ag)
                     labels = apgarFields.map { field -> it.resources.getStringArray(field.second) }
                 }
-                capture("default-$language")
+                capture("apgar-default-$language")
                 assertScore(format, 0)
                 // Every localized choice is selected through the real popup, not by mutating state.
                 val values = IntArray(5)
@@ -53,13 +52,13 @@ class ApgarScreenTest {
                     for (choice in 0..2) {
                         compose.onNodeWithTag("apgar-choice-$field").performScrollTo()
                         onView(withTagValue(`is`("apgar-choice-$field"))).perform(click())
-                        if (field == 0 && choice == 0) capture("options-$language")
+                        if (field == 0 && choice == 0) capture("apgar-options-$language")
                         onData(equalTo(labels[field][choice])).perform(click())
                         values[field] = choice
                         assertScore(format, values.sum())
                     }
                 }
-                capture("score10-$language")
+                capture("apgar-score10-$language")
                 val restoredChoices = intArrayOf(2, 1, 0, 2, 1)
                 for (field in 0..4) {
                     compose.onNodeWithTag("apgar-choice-$field").performScrollTo()
@@ -118,15 +117,5 @@ class ApgarScreenTest {
             compose.onNodeWithTag("apgar-score").performScrollTo()
         }
         onView(withText(String.format(format, score))).check(matches(isDisplayed()))
-    }
-
-    private fun capture(name: String) {
-        if (InstrumentationRegistry.getArguments().getString("capture") != "true") return
-        instrumentation.uiAutomation.waitForIdle(500, 5_000)
-        val bitmap = instrumentation.uiAutomation.takeScreenshot()
-        File(context.filesDir, "apgar-$name.png").outputStream().use {
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
-        bitmap.recycle()
     }
 }

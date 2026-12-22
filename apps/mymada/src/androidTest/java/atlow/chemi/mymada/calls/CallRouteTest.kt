@@ -15,7 +15,6 @@ import android.widget.TextView
 import android.widget.Button
 import android.os.Build
 import android.os.Process
-import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
@@ -27,6 +26,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.runner.lifecycle.ActivityLifecycleCallback
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.TestShell.shell
 import atlow.chemi.mymada.MokedPage
 import atlow.chemi.mymada.NotificationService
 import atlow.chemi.mymada.R
@@ -56,8 +56,7 @@ class CallRouteTest {
 
     @Before fun setup() {
         if (Build.VERSION.SDK_INT >= 33) {
-            ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-                "pm grant ${context.packageName} ${Manifest.permission.POST_NOTIFICATIONS}")).use { it.readBytes() }
+            shell("pm grant ${context.packageName} ${Manifest.permission.POST_NOTIFICATIONS}")
         }
         settings.edit().clear().putBoolean("Mapp", true).putBoolean("not", true)
             .putBoolean("win", false).putBoolean("Nsou", false).putBoolean("Nvib", false)
@@ -634,9 +633,7 @@ class CallRouteTest {
         } finally { audio.setStreamVolume(AudioManager.STREAM_ALARM, original, 0) }
     }
 
-    private fun overlayAccess(mode: String) = ParcelFileDescriptor.AutoCloseInputStream(
-        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW $mode"))
-        .use { it.readBytes() }
+    private fun overlayAccess(mode: String) = shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW $mode")
 
     @Test fun receiverReportsOneDecisionPerDeliveryAndNoneForTestCalls() {
         // Without overlay access only receiver decisions are reported here; OverlayLifecycleTest covers the window.

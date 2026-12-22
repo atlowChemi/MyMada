@@ -1,6 +1,5 @@
 package atlow.chemi.mymada.settings
 
-import android.graphics.Bitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsOff
@@ -14,6 +13,8 @@ import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.TestCapture.capture
+import atlow.chemi.mymada.TestShell.shell
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.SettingsPage
 import atlow.chemi.mymada.helpers.LocalHelper
@@ -21,7 +22,6 @@ import atlow.chemi.mymada.selectShellDestination
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
 
 class ToolSettingsTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -37,9 +37,7 @@ class ToolSettingsTest {
     @Test fun bilingualSelectionLastToolGuardAndRecreation() {
         val previousLocales = androidx.core.app.LocaleManagerCompat.getApplicationLocales(context).toLanguageTags()
         val preferences = context.getSharedPreferences("Settings", 0)
-        instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").use {
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
-        }
+        shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
         try {
             for (language in listOf("en", "he")) {
                 instrumentation.runOnMainSync { LocalHelper.setLocale(context, language) }
@@ -58,14 +56,7 @@ class ToolSettingsTest {
                         if (android.os.Build.VERSION.SDK_INT == 37 && view.resources.displayMetrics.density == 2.625f &&
                             view.resources.configuration.fontScale == 1f) assertEquals(61, view.height)
                     }
-                    if (InstrumentationRegistry.getArguments().getString("capture") == "true") {
-                        instrumentation.uiAutomation.waitForIdle(500, 5_000)
-                        val bitmap = instrumentation.uiAutomation.takeScreenshot()
-                        File(context.filesDir, "settings-tools-$language.png").outputStream().use {
-                            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-                        }
-                        bitmap.recycle()
-                    }
+                    capture("settings-tools-$language")
                     for ((key, _) in toolOptions) {
                         val node = compose.onNodeWithText(labels.getValue(key)).performScrollTo().assertIsDisplayed().assertIsOn()
                         if (key != "metro") node.performClick().assertIsOff()

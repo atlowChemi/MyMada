@@ -38,6 +38,7 @@ import atlow.chemi.mymada.InfoActivityKt
 import atlow.chemi.mymada.PrivacyActivity
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.SettingsPage
+import atlow.chemi.mymada.TestShell.shell
 import atlow.chemi.mymada.UtillitiesAndTools
 import atlow.chemi.mymada.helpers.rateUs
 import atlow.chemi.mymada.integrations.SdkAnalytics
@@ -145,12 +146,6 @@ class HomeScreenTest {
             } finally {
                 instrumentation.runOnMainSync { monitor.removeLifecycleCallback(callback) }
             }
-        }
-    }
-
-    private fun shell(command: String) {
-        instrumentation.uiAutomation.executeShellCommand(command).use {
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
         }
     }
 

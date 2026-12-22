@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.TestShell.shell
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -21,8 +22,7 @@ class ExternalAudioDispatchTest {
         val context = instrumentation.targetContext
         val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
             else Manifest.permission.READ_EXTERNAL_STORAGE
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-            "pm grant ${context.packageName} $permission")).use { it.readBytes() }
+        shell("pm grant ${context.packageName} $permission")
         val collection = android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         var selected: Uri? = null
         val deadline = SystemClock.uptimeMillis() + 10000

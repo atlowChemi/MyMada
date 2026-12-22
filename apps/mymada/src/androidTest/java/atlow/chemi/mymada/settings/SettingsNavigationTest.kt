@@ -9,6 +9,7 @@ import androidx.test.espresso.Espresso.pressBackUnconditionally
 import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.SettingsPage
+import atlow.chemi.mymada.TestShell.shell
 import atlow.chemi.mymada.helpers.LocalHelper
 import org.junit.Assert.*
 import org.junit.Rule
@@ -21,9 +22,7 @@ class SettingsNavigationTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         // Navigation is independent of the separately tested overlay-permission prompt.
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(
-            instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
-        ).use { it.readBytes() }
+        shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
         assertTrue("Overlay permission prerequisite", android.provider.Settings.canDrawOverlays(context))
         context.getSharedPreferences("Settings", 0).edit().putBoolean("Mapp", false).commit()
         for (language in listOf("en", "he")) {
