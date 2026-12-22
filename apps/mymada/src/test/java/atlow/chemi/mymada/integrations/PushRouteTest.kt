@@ -4,6 +4,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PushRouteTest {
+    @Test fun legacyApprovalAllowsMissingKeysAndDoesNotApplyChatIdentityRules() {
+        val data = mapOf("type" to "codeApproval", "code" to "1234")
+        assertEquals("", PushRoute.parse(data)?.key)
+        for (key in listOf("empty", "א".repeat(385))) {
+            assertEquals(key, PushRoute.parse(data + ("firebaseKey" to key))?.key)
+            assertNull(ChatContract.identity(key))
+        }
+        for (key in listOf(" ", "bad/key", "bad.key", "a\u007fb")) {
+            assertNull(PushRoute.parse(data + ("key" to key)))
+            assertNull(ChatContract.identity(key))
+        }
+    }
+
     @Test fun privateChatHintOpensChatAndRetainsItsDeduplicationKey() {
         val id = "b5199698-fc44-45b9-a0c1-79e0449ea8ef"
         val data = mapOf("event" to "chat_message", "message_id" to id,

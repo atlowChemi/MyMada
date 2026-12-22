@@ -17,7 +17,7 @@ data class PushRoute(val kind: Kind, val title: String, val message: String, val
                 data["type"] == "newChat" || data["target"] == "ContactUs" -> PushRoute(Kind.CHAT, "", message)
                 data["type"] == "newC" -> PushRoute(Kind.REQUEST, "", message.ifEmpty { title })
                 data["type"] == "codeApproval" || code.isNotEmpty() ->
-                    if (ActivationContract.validCode(code) && (key.isEmpty() || ActivationContract.validKey(key)))
+                    if (ActivationContract.validCode(code) && (key.isEmpty() || validLegacyKey(key)))
                         PushRoute(Kind.ACTIVATION, "", "", code, key) else null
                 message.isNotEmpty() && title.isNotEmpty() -> PushRoute(Kind.GENERIC, title, message)
                 else -> null

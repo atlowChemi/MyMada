@@ -4,6 +4,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatContractTest {
+    @Test fun displayNamesTrimAndRejectBlankOrEntirelyNumericInput() {
+        for (value in listOf(" \t", " 123 ", "١٢٣")) assertNull(ChatContract.displayName(value))
+        assertEquals("שם 2", ChatContract.displayName(" שם 2 "))
+    }
+
     @Test fun startupInitializationQueuesOnceAndRetriesTheSameOperationAfterLocalFailure() {
         val first = ChatContract.initialization("initial", "fallback", "saved-legacy", emptyMap(), emptySet())
         assertEquals("initial" to "claim", first)

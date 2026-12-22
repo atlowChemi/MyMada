@@ -122,6 +122,7 @@ def domain(path)
     apps/mymada/src/main/java/atlow/chemi/mymada/helpers/MyFirebaseMessagingService.kt
     apps/mymada/src/main/java/atlow/chemi/mymada/integrations/ChatSync.kt
     apps/mymada/src/main/java/atlow/chemi/mymada/integrations/ChatContract.kt
+    apps/mymada/src/main/java/atlow/chemi/mymada/integrations/InputValidation.kt
     apps/mymada/src/main/java/atlow/chemi/mymada/integrations/AccessRequestBackend.kt
     apps/mymada/src/main/java/atlow/chemi/mymada/sync/AppSync.kt
   ].include?(path)
@@ -694,7 +695,7 @@ def self_test(lanes)
     check.call(access_lanes.include?(lane), 'Access subscription changes must retain native offline/wire checks')
   end
   check.call((access_lanes - sync_lanes).empty?, 'Shared runtime must retain every access subscription consumer')
-  %w[Applicatio.kt helpers/MyFirebaseMessagingService.kt integrations/ChatSync.kt integrations/ChatContract.kt integrations/AccessRequestBackend.kt sync/AppSync.kt].each do |source|
+  %w[Applicatio.kt helpers/MyFirebaseMessagingService.kt integrations/ChatSync.kt integrations/ChatContract.kt integrations/InputValidation.kt integrations/AccessRequestBackend.kt sync/AppSync.kt].each do |source|
     chosen, = select_lanes(lanes, [main + source])
     check.call(chosen == lanes.reject { |lane| %w[admin ui-android].include?(lane['module']) },
       'Application/FCM identity preservation must exercise every volunteer process')

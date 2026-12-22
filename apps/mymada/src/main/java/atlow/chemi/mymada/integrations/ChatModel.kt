@@ -130,8 +130,8 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
     }
     fun changeName(name: String) {
         val key = identity ?: return
-        val trimmed = name.trim()
-        if (state.value!!.busy || !state.value!!.ready || trimmed.isEmpty() || trimmed.all(Char::isDigit)) return
+        if (state.value!!.busy || !state.value!!.ready) return
+        val trimmed = ChatContract.displayName(name) ?: return
         state.value = state.value!!.copy(busy = true, error = false)
         backend.name(key, trimmed).addOnCompleteListener { task ->
             if (task.isSuccessful) preferences.edit().putString("UserName", trimmed).apply()
