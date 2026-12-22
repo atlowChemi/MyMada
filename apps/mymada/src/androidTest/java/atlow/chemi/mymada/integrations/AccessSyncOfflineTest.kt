@@ -33,14 +33,33 @@ class AccessSyncOfflineTest {
                     JSONArray(it.getString(0)).getJSONObject(0).toString()
                 }
                 fun op(id: String, table: String = "access_submissions") = JSONObject(template).apply {
+                    // Journal operations omit absent versions; the outbox stores explicit null.
+                    if (isNull("baseVersion")) remove("baseVersion")
                     put("table", table).put("rowId", id)
                     getJSONObject("values").put("id", id)
                 }
                 fun outcome(status: String, ops: JSONArray?, resolution: String = "active") {
+                    val commit = UUID.randomUUID().toString()
+                    // Only redacted failures (no retained operations) can have empty results.
+                    val results = JSONArray()
+                    if (ops != null) for (index in 0 until ops.length()) {
+                        val operation = ops.getJSONObject(index)
+                        val record = JSONObject().put("clientCommitId", commit).put("opIndex", index)
+                            .put("code", "fixture").put("message", "fixture")
+                        results.put(when (status) {
+                            "rejected" -> JSONObject().put("status", "error")
+                                .put("rejection", record.put("retryable", false))
+                            "conflict" -> JSONObject().put("status", "conflict").put("conflict",
+                                record.put("table", operation.getString("table")).put("rowId", operation.getString("rowId"))
+                                    .put("serverVersion", 1).put("serverRow", JSONObject()))
+                            "applied" -> JSONObject().put("status", "applied").put("opIndex", index)
+                            else -> error("Unexpected outcome: $status")
+                        })
+                    }
                     db.execSQL("""INSERT INTO _syncular_commit_outcomes
                         (client_commit_id, status, recorded_at_ms, results_json, operations_json, resolution)
-                        VALUES (?, ?, 1, '[]', ?, ?)""",
-                        arrayOf(UUID.randomUUID().toString(), status, ops?.toString(), resolution))
+                        VALUES (?, ?, 1, ?, ?, ?)""",
+                        arrayOf(commit, status, results.toString(), ops?.toString(), resolution))
                 }
                 outcome("rejected", JSONArray().put(op("older")))
                 outcome("conflict", JSONArray().put(op("first")).put(op("other", "chat_commands")).put(op("last")))
