@@ -373,7 +373,7 @@ def self_test(lanes)
   %w[apps/admin/src/main/java/atlow/mymadaadmin/AdminConversationScreen.kt apps/mymada/src/main/java/atlow/chemi/mymada/integrations/ChatScreen.kt].each do |path|
     check.call((select_lanes(lanes, [path]).first - shared_chat).empty?, "Shared message must cover #{path}")
   end
-  %w[ActivationRequests.kt ActivationRequestsScreen.kt AdminRequestsBackend.kt AdminRevisionObserver.kt AdminChats.kt AdminChatsScreen.kt AdminConversation.kt AdminConversationScreen.kt AdminUsers.kt AdminUsersScreen.kt AdminInvitations.kt AdminInvitationsScreen.kt AdminApi.kt LoginScreen.kt MainActivity.kt AdminSession.kt AdminFirebase.kt].each do |file|
+  %w[ActivationRequests.kt ActivationRequestsScreen.kt AdminRequestsBackend.kt AdminRevisionObserver.kt AdminObservationEffect.kt AdminChats.kt AdminChatsScreen.kt AdminConversation.kt AdminConversationScreen.kt AdminUsers.kt AdminUsersScreen.kt AdminInvitations.kt AdminInvitationsScreen.kt AdminApi.kt LoginScreen.kt MainActivity.kt AdminSession.kt AdminFirebase.kt].each do |file|
     chosen = select_lanes(lanes, ["apps/admin/src/main/java/atlow/mymadaadmin/#{file}"]).first
     check.call(chosen == lanes.select { |lane| lane['case'] == 'admin-home' ||
       (lane['api'] == 37 && BASELINE.include?(lane['case'])) }, "Admin request consumer missing: #{file}")

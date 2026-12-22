@@ -73,6 +73,7 @@ internal class ChatsFixture : AdminChatsBackend {
         return fetch(filter, after)
     }
     override fun observe(changed: (Long?, Boolean) -> Unit): Closeable {
+        assertNull("Overlapping chat observers", this.changed)
         this.changed = changed
         return Closeable { this.changed = null }
     }
@@ -101,6 +102,28 @@ class AdminChatsTest {
         compose.onNodeWithTag("home-grid").performScrollToIndex(2)
         compose.onNodeWithTag("ChatAdmin").performClick()
         compose.onNodeWithTag("chats-screen").assertIsDisplayed()
+    }
+
+    @Test fun chatObserverFollowsAuthorizationThroughConversationAndBack() {
+        open()
+        val observer = compose.runOnIdle { requireNotNull(backend.changed) }
+        compose.onNodeWithTag("chat-0").performClick()
+        val check = TaskCompletionSource<Unit>()
+        compose.runOnIdle {
+            assertSame(observer, backend.changed)
+            auth.authorize = { check.task }
+            auth.session.refresh()
+        }
+        compose.onNodeWithTag("session-rechecking").assertIsDisplayed()
+        compose.runOnIdle {
+            assertNull(backend.changed)
+            check.setResult(Unit)
+        }
+        compose.onNodeWithTag("conversation-messages").assertIsDisplayed()
+        compose.runOnIdle { assertNotNull(backend.changed) }
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("back").performClick()
+        compose.runOnIdle { assertNull(backend.changed) }
     }
 
     @Test fun searchClearAndConfirmedDeleteOnlyWithGrant() {
@@ -325,11 +348,13 @@ class AdminChatsTest {
         compose.runOnIdle { backend.changed!!(2, true) }
         compose.runOnIdle { assertEquals(calls, backend.calls.size) }
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        compose.runOnUiThread { assertNull(backend.changed) }
         val beforeResume = backend.calls.size
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         compose.waitUntil { backend.calls.size > beforeResume }
         compose.onNodeWithTag("chat-60").assertIsDisplayed()
         compose.runOnIdle {
+            assertNotNull(backend.changed)
             auth.account = AdminAccount("another") { Tasks.forResult("another") }
             auth.session.refresh()
         }

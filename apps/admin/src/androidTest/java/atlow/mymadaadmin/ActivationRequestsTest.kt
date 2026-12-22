@@ -40,6 +40,7 @@ internal class RequestsFixture : ActivationRequestsBackend {
         return Tasks.forResult(row(id, decision).copy(canApprove = false))
     }
     override fun observe(changed: (Long?, Boolean) -> Unit): Closeable {
+        assertNull("Overlapping request observers", this.changed)
         this.changed = changed
         return Closeable { this.changed = null }
     }
@@ -144,6 +145,7 @@ class ActivationRequestsTest {
         compose.onNodeWithTag("request-20").assertIsDisplayed()
         compose.onNodeWithTag("back").performClick()
         compose.onNodeWithTag("home-grid").assertIsDisplayed()
+        compose.runOnIdle { assertNull(backend.changed) }
     }
 
     @Test fun recreationRetainsFilterScrollAndSelectedDetailForSameSession() {
@@ -199,21 +201,28 @@ class ActivationRequestsTest {
 
     @Test fun sameUserForegroundRevalidationRetainsDetailFilterAndScrollButDenialClearsThem() {
         compose.onNodeWithTag("AdminCodes").performClick()
+        val observer = compose.runOnIdle { requireNotNull(backend.changed) }
         compose.onNodeWithTag("filter-rejected").performScrollTo().performClick()
         compose.onNodeWithTag("requests-list").performScrollToIndex(20)
         compose.onNodeWithTag("request-20").performClick()
         val check = TaskCompletionSource<Unit>()
-        compose.runOnIdle { auth.authorize = { check.task } }
+        compose.runOnIdle {
+            assertSame(observer, backend.changed)
+            auth.authorize = { check.task }
+        }
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        compose.runOnUiThread { assertNull(backend.changed) }
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         compose.onNodeWithTag("session-rechecking").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(LoginState.Rechecking, auth.session.state)
+            assertNull(backend.changed)
             assertNull(auth.session.account())
             assertTrue(backend.decisions.isEmpty())
             check.setResult(Unit)
         }
         compose.onNodeWithTag("request-detail").assertIsDisplayed()
+        compose.runOnIdle { assertNotNull(backend.changed) }
         compose.onNodeWithText("Full request reason 20", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("back").performClick()
         compose.onNodeWithTag("filter-rejected").assertIsSelected()
