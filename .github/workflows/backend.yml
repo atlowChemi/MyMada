@@ -3,6 +3,9 @@ name: Backend
 on:
   pull_request:
     paths:
+      - 'apps/mymada/src/main/assets/sync-schema.json'
+      - 'apps/mymada/src/main/assets/dictionary-sync-schema.json'
+      - 'apps/admin/src/main/assets/sync-schema.json'
       - 'services/backend/**'
       - 'packages/db/**'
       - 'packages/common/**'
