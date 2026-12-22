@@ -3,8 +3,6 @@ import type { TestContext } from 'node:test';
 import type { Miniflare } from 'miniflare';
 import { D1ServerStorage, type SeedMutation } from '@syncular/server';
 import {
-  decodeMessage,
-  decodeRowsSegment,
   encodeMessage,
   encodeSparseRow,
   type RowValue,
@@ -12,6 +10,7 @@ import {
   registrationDigest,
   unitId,
 } from '@syncular/core';
+import { inlineRows, pullFrames, syncFrames } from './sync-wire.ts';
 import { legacySchema as schema } from '../src/schema.ts';
 import { accessPartition, wakesAccessSync } from '../src/access-sync.ts';
 
@@ -57,47 +56,34 @@ export async function testAccessSync(
     mutations: SeedMutation[],
     expected = 'applied',
   ) => {
-    const response = await mf.dispatchFetch('https://backend/access/sync', {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${await token(target.actorId)}`,
-        'content-type': 'application/vnd.syncular.sync.v2',
-      },
-      body: encodeMessage({
-        wireVersion: PROTOCOL_WIRE_VERSION,
-        msgKind: 'request',
-        frames: [
-          {
-            type: 'REQ_HEADER',
-            clientId: target.clientId,
-            schemaVersion: schema.version,
-            logEpoch: (await storage.getPartitionLogEpoch(accessPartition)) ?? '',
-          },
-          {
-            type: 'PUSH_COMMIT',
-            clientCommitId: target.commitId,
-            clientSeq: 0,
-            operations: mutations.map((mutation) => {
-              assert.equal(mutation.op, 'upsert');
-              if (mutation.op !== 'upsert') throw new Error();
-              const table = schema.tables.find((table) => table.name === mutation.table)!;
-              return {
-                table: table.name,
-                rowId: String(mutation.values.id),
-                op: 'upsert' as const,
-                payload: encodeSparseRow(
-                  table.columns,
-                  0,
-                  table.columns.map((col) => mutation.values[col.name] ?? null) as RowValue[],
-                ),
-              };
-            }),
-          },
-        ],
-      }),
+    const frames = await syncFrames(mf, 'https://backend/access/sync', {
+      bearer: await token(target.actorId),
+      clientId: target.clientId,
+      schemaVersion: schema.version,
+      logEpoch: (await storage.getPartitionLogEpoch(accessPartition)) ?? '',
+      frames: [
+        {
+          type: 'PUSH_COMMIT',
+          clientCommitId: target.commitId,
+          clientSeq: 0,
+          operations: mutations.map((mutation) => {
+            assert.equal(mutation.op, 'upsert');
+            if (mutation.op !== 'upsert') throw new Error();
+            const table = schema.tables.find((table) => table.name === mutation.table)!;
+            return {
+              table: table.name,
+              rowId: String(mutation.values.id),
+              op: 'upsert' as const,
+              payload: encodeSparseRow(
+                table.columns,
+                0,
+                table.columns.map((col) => mutation.values[col.name] ?? null) as RowValue[],
+              ),
+            };
+          }),
+        },
+      ],
     });
-    assert.equal(response.status, 200, await response.clone().text());
-    const frames = decodeMessage(new Uint8Array(await response.arrayBuffer())).frames;
     assert.ok(
       frames.some((frame) => frame.type === 'PUSH_RESULT' && frame.status === expected),
       JSON.stringify(frames),
@@ -221,49 +207,16 @@ export async function testAccessSync(
         { table: 'access_submissions', op: 'upsert', values: { ...values, id: duplicate } },
       ]);
       await drain();
-      const pull = async (actor: string, owner: string) => {
-        const response = await mf.dispatchFetch('https://backend/access/sync', {
-          method: 'POST',
-          headers: {
-            authorization: `Bearer ${await token(actor)}`,
-            'content-type': 'application/vnd.syncular.sync.v2',
-          },
-          body: encodeMessage({
-            wireVersion: PROTOCOL_WIRE_VERSION,
-            msgKind: 'request',
-            frames: [
-              {
-                type: 'REQ_HEADER',
-                clientId: crypto.randomUUID(),
-                schemaVersion: schema.version,
-                logEpoch: (await storage.getPartitionLogEpoch(accessPartition))!,
-              },
-              {
-                type: 'PULL_HEADER',
-                limitCommits: 100,
-                limitSnapshotRows: 100,
-                maxSnapshotPages: 4,
-                accept: 1,
-                cursor: -1,
-                registrationDigest: registrationDigest([{ owner_id: owner }]),
-                echoDigest: new Uint8Array(),
-              },
-              { type: 'UNIT', scopes: { owner_id: owner } },
-              { type: 'PROGRESS', id: unitId({ owner_id: owner }), cursor: -1 },
-            ],
-          }),
+      const pull = async (actor: string, owner: string) =>
+        syncFrames(mf, 'https://backend/access/sync', {
+          bearer: await token(actor),
+          clientId: crypto.randomUUID(),
+          schemaVersion: schema.version,
+          logEpoch: (await storage.getPartitionLogEpoch(accessPartition))!,
+          frames: pullFrames({ scopes: { owner_id: owner }, cursor: -1, maxSnapshotPages: 4 }),
         });
-        assert.equal(response.status, 200);
-        return decodeMessage(new Uint8Array(await response.arrayBuffer())).frames;
-      };
       const own = await pull(uid, uid);
-      const rows = own.flatMap((frame) =>
-        frame.type === 'SEGMENT_INLINE'
-          ? decodeRowsSegment(frame.payload)
-              .blocks.flat()
-              .map((row) => row.values)
-          : [],
-      );
+      const rows = inlineRows(own).map((row) => row.values);
       assert.ok(rows.some((row) => row[0] === id && row.includes('accepted')));
       assert.ok(rows.some((row) => row[0] === duplicate && row.includes('duplicate')));
       assert.ok(
@@ -290,16 +243,10 @@ export async function testAccessSync(
       await drain();
       const rejected = await pull(uid, uid);
       assert.ok(
-        rejected.some(
-          (frame) =>
-            frame.type === 'SEGMENT_INLINE' &&
-            decodeRowsSegment(frame.payload)
-              .blocks.flat()
-              .some((row) =>
-                row.values.some(
-                  (value) => typeof value === 'string' && value.includes('"status":"rejected"'),
-                ),
-              ),
+        inlineRows(rejected).some((row) =>
+          row.values.some(
+            (value) => typeof value === 'string' && value.includes('"status":"rejected"'),
+          ),
         ),
       );
     },

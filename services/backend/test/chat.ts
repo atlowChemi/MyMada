@@ -4,7 +4,6 @@ import type { Miniflare } from 'miniflare';
 import { compileSchema, D1ServerStorage } from '@syncular/server';
 import {
   decodeMessage,
-  decodeRowsSegment,
   encodeMessage,
   encodeSparseRow,
   PROTOCOL_WIRE_VERSION,
@@ -13,6 +12,7 @@ import {
   type RequestFrame,
   type RowValue,
 } from '@syncular/core';
+import { inlineRows, pullFrames, syncFrames } from './sync-wire.ts';
 // Keep exercising the already-shipped chat wire version against the current server.
 import { chatSchema as schema, schema as currentSchema } from '../src/schema.ts';
 import { chatPartition } from '../src/chat-sync.ts';
@@ -54,30 +54,14 @@ export async function testChat(
         .bind(uid, permission)
         .run();
   };
-  const wire = async (uid: string, frames: RequestFrame[], client = crypto.randomUUID()) => {
-    const response = await mf.dispatchFetch('https://backend/chat/sync', {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${await token(uid)}`,
-        'content-type': 'application/vnd.syncular.sync.v2',
-      },
-      body: encodeMessage({
-        wireVersion: PROTOCOL_WIRE_VERSION,
-        msgKind: 'request',
-        frames: [
-          {
-            type: 'REQ_HEADER',
-            clientId: client,
-            schemaVersion: schema.version,
-            logEpoch: (await storage.getPartitionLogEpoch(chatPartition)) ?? '',
-          },
-          ...frames,
-        ],
-      }),
+  const wire = async (uid: string, frames: RequestFrame[], clientId = crypto.randomUUID()) =>
+    syncFrames(mf, 'https://backend/chat/sync', {
+      bearer: await token(uid),
+      clientId,
+      schemaVersion: schema.version,
+      logEpoch: (await storage.getPartitionLogEpoch(chatPartition)) ?? '',
+      frames,
     });
-    assert.equal(response.status, 200, await response.clone().text());
-    return decodeMessage(new Uint8Array(await response.arrayBuffer())).frames;
-  };
   const push = (
     tableName: string,
     values: Record<string, RowValue>,
@@ -103,28 +87,9 @@ export async function testChat(
     };
   };
   const pull = (uid: string, scopes: Record<string, string>, cursor = -1) =>
-    wire(uid, [
-      {
-        type: 'PULL_HEADER',
-        limitCommits: 100,
-        limitSnapshotRows: 100,
-        maxSnapshotPages: 4,
-        accept: 1,
-        cursor,
-        registrationDigest: registrationDigest([scopes]),
-        echoDigest: new Uint8Array(),
-      },
-      { type: 'UNIT', scopes },
-      { type: 'PROGRESS', id: unitId(scopes), cursor },
-    ]);
+    wire(uid, pullFrames({ scopes, cursor, maxSnapshotPages: 4 }));
   const rows = (frames: Awaited<ReturnType<typeof wire>>) =>
-    frames.flatMap((frame) =>
-      frame.type === 'SEGMENT_INLINE'
-        ? decodeRowsSegment(frame.payload)
-            .blocks.flat()
-            .map((row) => row.values)
-        : [],
-    );
+    inlineRows(frames).map((row) => row.values);
   await drain();
 
   await t.test(
