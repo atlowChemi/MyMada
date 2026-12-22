@@ -9,8 +9,8 @@
         <item>שקט</item>
     </string-array>
     <string name="pref_title_state">התראה לפי סטטוס מכשיר</string>
-    <string name="pref_description_state_off">התראה תצפצף גם כשהמכשיר במצב שקט.</string>
-    <string name="pref_description_state_on">התראה תצפצף רק כאשר המכשיר לא במצב רטט/שקט.</string>
+    <string name="pref_description_state_off">התראה תצפצף גם כשהמכשיר במצב רטט/שקט.</string>
+    <string name="pref_description_state_on">התראה תצפצף רק כאשר המכשיר לא במצב רטט/שקט. רטט יפעל כרגיל.</string>
     <string name="pref_title_stateVib">רטט לפי סטטוס מכשיר</string>
     <string name="pref_description_stateVib_off">התראה תרטוט גם כשהמכשיר במצב שקט.</string>
     <string name="pref_description_stateVib_on">התראה תרטוט רק כאשר המכשיר לא במצב שקט</string>

@@ -30,7 +30,7 @@
         <item>מוקד 4</item>
     </string-array>
     <string name="pickMokTtl">מוקד ברירת מחדל</string>
-    <string name="pickMokTxt">בשלב זה, טרם בחרת מרחב ברירת מחדל בהגדרות. אנא עבור להגדרות והגדר מרחב ברירת מחדל</string>
+    <string name="pickMokTxt">בשלב זה, טרם בחרת מרחב ברירת מחדל בהגדרות. אנא עבור להגדרות והגדר מרחב ברירת מחדל.</string>
     <string name="SendNoNames">לא ניתן לשלוח ללא אנשי צוות!</string>
     <string name="toMoked">כתוב הודעתך למוקד.</string>
     <string name="customMsgErr">לא כתבת שום הודעה!</string>

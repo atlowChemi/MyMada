@@ -1,5 +1,5 @@
 <resources>
-    <string name="oxygen_pressure_range">Enter a whole number from 0 to %1$d</string>
+    <string name="oxygen_pressure_range">יש להזין מספר שלם בין 0 ל־%1$d</string>
     <string-array name="oxySizes">
         <item>בלון קטן</item>
         <item>בלון גדול</item>
