@@ -251,7 +251,7 @@ def changed_paths(base, head, directory = '.')
 end
 
 def self_test(lanes)
-  require 'tmpdir'
+  require_relative 'git-fixture'
   check = ->(condition, label) { raise label unless condition }
   main = 'apps/mymada/src/main/java/atlow/chemi/mymada/'
   android_test = 'apps/mymada/src/androidTest/java/atlow/chemi/mymada/'
@@ -755,21 +755,10 @@ def self_test(lanes)
   check.call(select_lanes(lanes, [main + 'oxygen/OxygenScreen.kt', 'apps/mymada/src/main/AndroidManifest.xml']).first == lanes,
     'Mixed global and feature changes must retain full fallback')
 
-  Dir.mktmpdir('lane-diff') do |dir|
-    git = lambda do |*args|
-      out, err, status = Open3.capture3('git', '-C', dir, '-c', 'user.name=CI test', '-c', 'user.email=ci@example.invalid', *args)
-      raise err unless status.success?
-      out.strip
-    end
-    git.call('init', '-q')
-    File.write(File.join(dir, 'old name.kt'), 'fixture')
-    git.call('add', '.')
-    git.call('commit', '-qm', 'base')
-    base = git.call('rev-parse', 'HEAD')
+  GitFixture.open('lane-diff') do |dir, repo|
+    base = repo.commit_file('old name.kt', message: 'base')
     File.rename(File.join(dir, 'old name.kt'), File.join(dir, 'new name.kt'))
-    git.call('add', '-A')
-    git.call('commit', '-qm', 'rename')
-    head = git.call('rev-parse', 'HEAD')
+    head = repo.commit('rename', '.')
     check.call(changed_paths(base, head, dir).sort == ['new name.kt', 'old name.kt'], 'Rename paths lost')
     event = {'before' => base, 'after' => head}
     check.call(event_diff('push', event, dir, verified_base: ->(*) { base }) == [base, head, changed_paths(base, head, dir)],
@@ -782,25 +771,17 @@ def self_test(lanes)
         raise if error.message == 'Unsafe push accepted'
       end
     end
-    git.call('checkout', '-qb', 'base-moved', base)
-    File.write(File.join(dir, 'base-only.kt'), 'base change')
-    git.call('add', '.')
-    git.call('commit', '-qm', 'base moved')
-    check.call(changed_paths(git.call('rev-parse', 'HEAD'), head, dir).sort == ['new name.kt', 'old name.kt'], 'PR merge-base comparison changed')
-    pr_base = git.call('rev-parse', 'HEAD')
+    repo.git('checkout', '-qb', 'base-moved', base)
+    pr_base = repo.commit_file('base-only.kt', 'base change', message: 'base moved')
+    check.call(changed_paths(pr_base, head, dir).sort == ['new name.kt', 'old name.kt'], 'PR merge-base comparison changed')
     pr = {'pull_request' => {'base' => {'sha' => pr_base}, 'head' => {'sha' => head}}}
     check.call(event_diff('pull_request', pr, dir).last.sort == ['new name.kt', 'old name.kt'],
       'Stack-parent PR event must retain merge-base semantics')
     # Exercise the actual CLI/report path without external API access.
-    require 'fileutils'
     FileUtils.mkdir_p(File.join(dir, '.github'))
     FileUtils.cp_r('.github/android-lanes', File.join(dir, '.github'))
     file = 'apps/mymada/src/main/java/atlow/chemi/mymada/oxygen/OxygenScreen.kt'
-    FileUtils.mkdir_p(File.dirname(File.join(dir, file)))
-    File.write(File.join(dir, file), '// fixture')
-    git.call('add', file)
-    git.call('commit', '-qm', 'oxygen change')
-    push_head = git.call('rev-parse', 'HEAD')
+    push_head = repo.commit_file(file, '// fixture', message: 'oxygen change')
     payload = File.join(dir, 'event.json')
     File.write(payload, JSON.generate({'pull_request' => {'base' => {'sha' => pr_base}, 'head' => {'sha' => push_head}}}))
     env = {'GITHUB_EVENT_NAME' => 'pull_request', 'GITHUB_EVENT_PATH' => payload,
@@ -815,15 +796,11 @@ def self_test(lanes)
       'PR report lost provenance or per-file causes')
 
     feature = '.github/android-lanes/example.yml'
-    fixture = File.join(dir, feature)
-    File.write(fixture, "sources:\n  Example.kt: [codeRequest]\n")
-    git.call('add', '.github/android-lanes')
-    git.call('commit', '-qm', 'lane inventory')
-    parent = git.call('rev-parse', 'HEAD')
-    File.write(fixture, "sources:\n  Example.kt: [MokedPage]\n")
-    git.call('commit', '-qam', 'change consumer')
+    File.write(File.join(dir, feature), "sources:\n  Example.kt: [codeRequest]\n")
+    parent = repo.commit('lane inventory', '.github/android-lanes')
+    consumer = repo.commit_file(feature, "sources:\n  Example.kt: [MokedPage]\n", message: 'change consumer')
     File.write(payload, JSON.generate({'pull_request' => {'base' => {'sha' => parent},
-      'head' => {'sha' => git.call('rev-parse', 'HEAD')}}}))
+      'head' => {'sha' => consumer}}}))
     output, error, status = Open3.capture3(env, 'ruby', File.expand_path(__FILE__), chdir: dir)
     check.call(status.success?, "Feature selector CLI failed: #{error}")
     expected = select_lanes(lanes, [main + 'codeRequest.kt', main + 'MokedPage.kt']).first
@@ -831,31 +808,16 @@ def self_test(lanes)
       'Mapping edits must include old and new consumers without a full run')
   end
 
-  Dir.mktmpdir('verified-base') do |dir|
-    require 'fileutils'
-    git = lambda do |*args|
-      out, err, status = Open3.capture3('git', '-C', dir, '-c', 'user.name=CI test',
-        '-c', 'user.email=ci@example.invalid', *args)
-      raise err unless status.success?
-      out.strip
-    end
-    commit = lambda do |path|
-      FileUtils.mkdir_p(File.dirname(File.join(dir, path)))
-      File.write(File.join(dir, path), 'fixture')
-      git.call('add', '.')
-      git.call('commit', '-qm', path)
-      git.call('rev-parse', 'HEAD')
-    end
-    git.call('init', '-q')
-    legacy = commit.call('README.md')
-    verified = commit.call('.github/scripts/component-ci.rb')
+  GitFixture.open('verified-base') do |dir, repo|
+    legacy = repo.commit_file('README.md')
+    verified = repo.commit_file('.github/scripts/component-ci.rb')
     home = 'apps/mymada/src/main/java/atlow/chemi/mymada/home/HomeActions.kt'
-    canceled = commit.call(home)
+    canceled = repo.commit_file(home)
     backend = 'services/backend/src/index.ts'
-    current = commit.call(backend)
-    git.call('checkout', '--detach', legacy)
-    unrelated = commit.call('other-branch.txt')
-    git.call('checkout', '--detach', current)
+    current = repo.commit_file(backend)
+    repo.git('checkout', '--detach', legacy)
+    unrelated = repo.commit_file('other-branch.txt')
+    repo.git('checkout', '--detach', current)
     run = ->(sha, conclusion = 'success', event = 'push') {
       {'head_sha' => sha, 'conclusion' => conclusion, 'event' => event,
         'head_branch' => 'master', 'status' => 'completed'}
