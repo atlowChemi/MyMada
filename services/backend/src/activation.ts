@@ -10,6 +10,7 @@ import {
 import { authenticatedRoutes, fail, object, text, uuid, type ApiBindings } from './http.ts';
 import {
   activationKeys,
+  emailRetryWindowMs,
   codeVerifier,
   linkVerifier,
   encrypt,
@@ -17,6 +18,7 @@ import {
 } from '@mymada/common/activation';
 import { batch } from 'reylo';
 import { publicRequest } from './requests.ts';
+import { publishEmail } from './notifications.ts';
 
 export async function credentials(
   env: Pick<ApiBindings, 'ACTIVATION_KEY' | 'ACTIVATION_LINK_URL'>,
@@ -82,10 +84,19 @@ activation.post('/:id/resend', async (c) => {
   const uid = c.get('uid');
   const now = Date.now();
   const [queued] = await batch(c.env.DB, [
-    resend.bindParams({ id, uid, retryId, now, cutoff: now - 60_000 }),
+    resend.bindParams({
+      id,
+      uid,
+      retryId,
+      now,
+      cutoff: now - 60_000,
+      retryCutoff: now - emailRetryWindowMs,
+    }),
     recordResend.bindParams({ id, retryId }),
   ]);
-  if (!queued) {
+  if (queued) {
+    publishEmail(c, { type: 'email', event: 'activation', requestId: id });
+  } else {
     const own = await getOwned.run(c.env.DB, { id, uid });
     if (!own) fail(404, 'not_found');
     const retry = await getResend.run(c.env.DB, { id, retryId });

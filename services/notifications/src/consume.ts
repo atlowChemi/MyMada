@@ -12,10 +12,20 @@ export async function consume(
     try {
       const job = message.body;
       if (!env.DB) throw new Error('Delivery unavailable');
-      if (job.type === 'email') await email(env, job, request);
-      else if (job.type === 'fcm') await push(env, job, request);
+      let next: number | undefined;
+      if (job.type === 'email') next = await email(env, job, request);
+      else if (job.type === 'fcm') next = await push(env, job, request);
       else throw new Error('Unknown channel');
-      // Existing leased jobs persist provider retries in D1. Review hints retry via Queues.
+      // Provider attempts have their own D1 budget, independent of queue transport retries.
+      if (next !== undefined) {
+        const delaySeconds = Math.max(1, Math.ceil((next - Date.now()) / 1000));
+        try {
+          await env.NOTIFICATIONS.sendBatch([{ body: job, delaySeconds }]);
+        } catch {
+          message.retry({ delaySeconds });
+          continue;
+        }
+      }
       message.ack();
     } catch {
       message.retry();

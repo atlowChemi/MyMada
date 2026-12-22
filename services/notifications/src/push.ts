@@ -40,13 +40,15 @@ export async function push(env: DeliveryBindings, job: Push, request: typeof fet
                 },
             request,
           );
-      await save.run(env.DB, {
+      const next = now + backoff(row.attempts);
+      const saved = await save.run(env.DB, {
         ...key,
         lease,
         outcome,
-        next: now + backoff(row.attempts),
+        next,
         completed: outcome === 'retryable_failure' ? null : Date.now(),
       });
+      if (saved && outcome === 'retryable_failure' && row.attempts < 10) return next;
       return;
     }
     case 'activation_approved': {
@@ -77,12 +79,13 @@ export async function push(env: DeliveryBindings, job: Push, request: typeof fet
             },
             request,
           );
+      const next = now + backoff(row.attempts);
       const saved = await saveNotification.run(env.DB, {
         id,
         installation,
         lease,
         outcome,
-        next: now + backoff(row.attempts),
+        next,
         completed: error ? null : Date.now(),
         error,
       });
@@ -98,6 +101,7 @@ export async function push(env: DeliveryBindings, job: Push, request: typeof fet
             error,
           }),
         );
+      if (saved && error && row.attempts < 10) return next;
       return;
     }
     case 'activation_request':

@@ -7,6 +7,11 @@ import { push } from '../src/push.ts';
 
 // Query claims are mocked; unexpected database or network use must fail.
 const env = {
+  NOTIFICATIONS: {
+    async sendBatch() {
+      return assert.fail('Unexpected publish');
+    },
+  },
   DB: {} as D1Database,
   FIREBASE_PROJECT_ID: 'demo',
   FIREBASE_SERVICE_ACCOUNT: 'mock',

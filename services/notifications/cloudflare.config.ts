@@ -1,4 +1,5 @@
 import { bindings, defineConfig, triggers } from 'cf/config';
+import type { Notification } from '@mymada/notification-types';
 import { loadEnv } from 'vite';
 
 export default defineConfig(({ mode = 'development' }) => {
@@ -36,6 +37,7 @@ export default defineConfig(({ mode = 'development' }) => {
       workersDev: false,
       previewUrls: false,
       env: {
+        NOTIFICATIONS: bindings.queue<Notification>({ name }),
         DB: bindings.d1({
           name: `mymada-backend-${mode}-sync`,
           ...(!local ? { id: env.BACKEND_D1_ID } : {}),

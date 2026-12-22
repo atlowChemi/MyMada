@@ -1,4 +1,7 @@
+import type { Notification } from '@mymada/notification-types';
+
 export interface DeliveryBindings {
+  NOTIFICATIONS: Pick<Queue<Notification>, 'sendBatch'>;
   DB: D1Database;
   FIREBASE_PROJECT_ID: string;
   FIREBASE_SERVICE_ACCOUNT: string;

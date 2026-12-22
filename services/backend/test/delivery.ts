@@ -184,6 +184,7 @@ export async function testDelivery(
         [202, 202],
       );
       assert.equal((await email(row.id))!.resend_count, 1);
+      await waitForEmail(row.id);
       assert.equal(
         (await call(row.uid, row.id, 'resend', { id: crypto.randomUUID() })).status,
         409,
@@ -233,19 +234,36 @@ export async function testDelivery(
   });
   await Promise.all(arr);
 
-  await t.test('built scheduler publishes without claiming and stops aged retries', async () => {
-    const stale = await seed();
+  await t.test('expired retries allow an explicit resend before the hourly sweep', async () => {
+    const row = await seed(86_400_000);
     await db
       .prepare('UPDATE activation_emails SET first_attempt_at=? WHERE request_id=?')
-      .bind(Date.now() - 86400000, stale.id)
+      .bind(Date.now() - 86_400_000, row.id)
       .run();
-    const row = await seed();
-    const result = await (await mf.getWorker()).scheduled();
-    assert.equal(result.outcome, 'ok');
-    assert.equal((await email(stale.id))!.last_error, 'retry_window_elapsed');
+    assert.equal((await call(row.uid, row.id, 'resend', { id: crypto.randomUUID() })).status, 202);
     await waitForEmail(row.id);
-    const queued = await email(row.id);
-    assert.equal(queued!.sent_at, null);
-    assert.equal(queued!.attempts, 0);
   });
+
+  await t.test(
+    'only the hourly recovery publishes missed jobs and stops aged retries',
+    async () => {
+      const stale = await seed();
+      await db
+        .prepare('UPDATE activation_emails SET first_attempt_at=? WHERE request_id=?')
+        .bind(Date.now() - 86400000, stale.id)
+        .run();
+      const row = await seed();
+      const worker = await mf.getWorker();
+      const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+      await worker.scheduled({ scheduledTime: new Date(hour + 60_000) });
+      assert.equal((await email(stale.id))!.last_error, null);
+      const result = await worker.scheduled({ scheduledTime: new Date(hour) });
+      assert.equal(result.outcome, 'ok');
+      assert.equal((await email(stale.id))!.last_error, 'retry_window_elapsed');
+      await waitForEmail(row.id);
+      const queued = await email(row.id);
+      assert.equal(queued!.sent_at, null);
+      assert.equal(queued!.attempts, 0);
+    },
+  );
 }
