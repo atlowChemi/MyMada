@@ -11,6 +11,16 @@ import androidx.annotation.MainThread
 import atlow.chemi.mymada.BuildConfig
 import atlow.chemi.mymada.R
 
+internal fun callAlertVibrationPattern() = longArrayOf(0, 900, 200, 900, 200, 900, 200, 900, 200, 900, 200)
+
+internal fun callAlertTimeoutMillis(seconds: String?): Long =
+    (seconds?.toLongOrNull()?.coerceIn(0, Int.MAX_VALUE.toLong()) ?: 6L) * 1000
+
+private fun bundledAlertUri(packageName: String) = "android.resource://$packageName/${R.raw.alert}"
+
+internal fun AlertDecision.alertSoundUri(packageName: String) =
+    if (customSound) ringtone else bundledAlertUri(packageName)
+
 internal fun callAlertAudioAttributes(): AudioAttributes = AudioAttributes.Builder()
     .setUsage(AudioAttributes.USAGE_ALARM)
     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -28,7 +38,7 @@ internal class CallAlertPlayback(context: Context,
     private val audio = application.getSystemService(AudioManager::class.java)
     private var player: MediaPlayer? = null
     private var originalVolume: Int? = null
-    private val bundled = Uri.parse("android.resource://${application.packageName}/${R.raw.alert}")
+    private val bundled = Uri.parse(bundledAlertUri(application.packageName))
     private var fallbackLoop: Boolean? = null
     private var fallingBack = false
 

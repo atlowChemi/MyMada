@@ -1,5 +1,6 @@
 package atlow.chemi.mymada.calls
 
+import atlow.chemi.mymada.R
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -58,6 +59,29 @@ class CallLogicTest {
         settings["callT6"] = false
         assertFalse(CallAlerts.decide(settings, 6, 12, 2, false).enabled)
         assertTrue(CallAlerts.decide(settings, 4, 12, 2, false).enabled)
+    }
+
+    @Test fun alertTimeoutClampsValidSecondsAndDefaultsOnParseFailure() {
+        for (value in listOf(null, "invalid", "9223372036854775808")) {
+            assertEquals(6000L, callAlertTimeoutMillis(value))
+        }
+        assertEquals(0L, callAlertTimeoutMillis("-1"))
+        assertEquals(0L, callAlertTimeoutMillis("0"))
+        assertEquals(12000L, callAlertTimeoutMillis("12"))
+        assertEquals(Int.MAX_VALUE * 1000L, callAlertTimeoutMillis(Long.MAX_VALUE.toString()))
+    }
+
+    @Test fun alertVibrationPatternIsFreshForEachOwner() {
+        val pattern = callAlertVibrationPattern()
+        assertArrayEquals(longArrayOf(0, 900, 200, 900, 200, 900, 200, 900, 200, 900, 200), pattern)
+        assertNotSame(pattern, callAlertVibrationPattern())
+    }
+
+    @Test fun alertSoundUsesRuntimePackageUnlessCustomSoundIsSelected() {
+        val custom = "content://tones/42"
+        val decision = CallAlerts.decide(mapOf("NuRi" to custom), 1, 12, 2, test = false)
+        assertEquals("android.resource://example.debug/${R.raw.alert}", decision.alertSoundUri("example.debug"))
+        assertEquals(custom, decision.copy(customSound = true).alertSoundUri("example.debug"))
     }
 
     @Test fun allDayNightLevelsBoundariesAndRingerPaths() {

@@ -11,6 +11,10 @@ sources:
   calls/CallText.kt: [alert]
   calls/CallPopupScreen.kt: [alert]
   smsRes.kt: [alert]
+references:
+  alertSoundUri: [calls/CallAlertPlayback.kt, smsRes.kt, recieversAndServices/GrobootRec.kt]
+  callAlertVibrationPattern: [calls/CallAlertPlayback.kt, smsRes.kt, recieversAndServices/FloatingWidgetService.kt]
+  callAlertTimeoutMillis: [calls/CallAlertPlayback.kt, smsRes.kt, recieversAndServices/FloatingWidgetService.kt]
 checks:
   smsRes.kt: [calls.CallRouteTest, calls.CallPopupComposeTest, calls.NotificationPermissionTest, calls.SummaryNotificationTest, settings.ExternalAudioDispatchTest, UpgradeEntryPointTest, MetronomeCallVisualTest]
   recieversAndServices/FloatingWidgetService.kt: [calls.OverlayLifecycleTest, calls.CallRouteTest, settings.ExternalAudioDispatchTest]

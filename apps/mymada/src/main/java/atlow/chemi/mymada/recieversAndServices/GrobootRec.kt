@@ -25,6 +25,7 @@ import atlow.chemi.mymada.calls.CallRecovery
 import atlow.chemi.mymada.calls.DecisionResult
 import atlow.chemi.mymada.calls.NoticeResult
 import atlow.chemi.mymada.calls.WindowResult
+import atlow.chemi.mymada.calls.alertSoundUri
 import atlow.chemi.mymada.permissions.NotificationPermission
 import atlow.chemi.mymada.permissions.NotificationChannels
 import atlow.chemi.mymada.helpers.LocalHelper
@@ -110,7 +111,7 @@ class GrobootRec : BroadcastReceiver() {
                 window = WindowResult.OVERLAY_FAILED
                 val overlay = Intent(context, FloatingWidgetService::class.java)
                     .putExtra("vib", decision.overlayVibrate).putExtra("sou", decision.sound).putExtra("loop", loop)
-                    .putExtra("uri", if (decision.customSound) decision.ringtone else "android.resource://${context.packageName}/${R.raw.alert}")
+                    .putExtra("uri", decision.alertSoundUri(context.packageName))
                     .putExtra("timeK", preferences.getString("timeK", "6")).putExtra("ShabbatM", preferences.getBoolean("killS", false))
                     .putExtra(CallAlertAnalytics.PATH, path)
                 try { if (context.startService(overlay) != null) window = WindowResult.OVERLAY_REQUESTED }

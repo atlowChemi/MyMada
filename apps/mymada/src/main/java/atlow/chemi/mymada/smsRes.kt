@@ -25,7 +25,10 @@ import atlow.chemi.mymada.calls.CallAlertAnalytics
 import atlow.chemi.mymada.calls.CallAlertReport
 import atlow.chemi.mymada.calls.CallAlerts
 import atlow.chemi.mymada.calls.CallAlertPlayback
+import atlow.chemi.mymada.calls.alertSoundUri
 import atlow.chemi.mymada.calls.callAlertAudioAttributes
+import atlow.chemi.mymada.calls.callAlertTimeoutMillis
+import atlow.chemi.mymada.calls.callAlertVibrationPattern
 import atlow.chemi.mymada.calls.CallEvent
 import atlow.chemi.mymada.calls.CallText
 import atlow.chemi.mymada.calls.CallPopupScreen
@@ -80,15 +83,15 @@ class smsRes : AppCompatActivity() {
         vibrator = getSystemService(Vibrator::class.java)
         val decision = CallAlerts.decide(preferences.all, event.type, now.get(Calendar.HOUR_OF_DAY), audio?.ringerMode ?: -1, false)
         val loop = preferences.getBoolean("loop", false)
-        if (decision.popupVibrate) vibrator?.vibrate(longArrayOf(0, 900, 200, 900, 200, 900, 200, 900, 200, 900, 200), if (loop) 0 else -1, callAlertAudioAttributes())
+        if (decision.popupVibrate) vibrator?.vibrate(callAlertVibrationPattern(), if (loop) 0 else -1, callAlertAudioAttributes())
         if (decision.sound) {
             playback = CallAlertPlayback(this, report::playback).also {
-                it.play(Uri.parse(if (decision.customSound) decision.ringtone else "android.resource://$packageName/${R.raw.alert}"), loop)
+                it.play(Uri.parse(decision.alertSoundUri(packageName)), loop)
             }
         } else report.playback(PlaybackResult.OFF)
         if (preferences.getBoolean("killS", false)) {
-            val seconds = preferences.getString("timeK", "6")?.toLongOrNull()?.coerceIn(0, Int.MAX_VALUE.toLong()) ?: 6
-            handler.postDelayed({ report.action(AlertAction.TIMEOUT); releaseAlert(); finish() }, seconds * 1000)
+            val timeout = callAlertTimeoutMillis(preferences.getString("timeK", null))
+            handler.postDelayed({ report.action(AlertAction.TIMEOUT); releaseAlert(); finish() }, timeout)
         }
 
         showCall(event)

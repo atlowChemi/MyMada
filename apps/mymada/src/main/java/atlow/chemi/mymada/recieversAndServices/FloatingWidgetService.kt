@@ -29,6 +29,8 @@ import atlow.chemi.mymada.calls.CallAlertReport
 import atlow.chemi.mymada.calls.PlaybackResult
 import atlow.chemi.mymada.calls.PresentationResult
 import atlow.chemi.mymada.calls.callAlertAudioAttributes
+import atlow.chemi.mymada.calls.callAlertTimeoutMillis
+import atlow.chemi.mymada.calls.callAlertVibrationPattern
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
@@ -110,13 +112,13 @@ class FloatingWidgetService : Service() {
             cleanup(); stopSelf(); return START_NOT_STICKY
         }
         val loop = intent.getBooleanExtra("loop", false)
-        if (intent.getBooleanExtra("vib", true)) vibrator?.vibrate(longArrayOf(0, 900, 200, 900, 200, 900, 200, 900, 200, 900, 200), if (loop) 0 else -1, callAlertAudioAttributes())
+        if (intent.getBooleanExtra("vib", true)) vibrator?.vibrate(callAlertVibrationPattern(), if (loop) 0 else -1, callAlertAudioAttributes())
         val uri = intent.getStringExtra("uri").takeIf { intent.getBooleanExtra("sou", true) }
         if (uri == null) report.playback(PlaybackResult.OFF)
         else playback = CallAlertPlayback(this, report::playback).also { it.play(Uri.parse(uri), loop) }
         if (intent.getBooleanExtra("ShabbatM", false)) {
-            val seconds = intent.getStringExtra("timeK")?.toLongOrNull()?.coerceIn(0, Int.MAX_VALUE.toLong()) ?: 6
-            handler.postDelayed({ report.action(AlertAction.TIMEOUT); cleanup(); stopSelf() }, seconds * 1000)
+            val timeout = callAlertTimeoutMillis(intent.getStringExtra("timeK"))
+            handler.postDelayed({ report.action(AlertAction.TIMEOUT); cleanup(); stopSelf() }, timeout)
         }
         return START_REDELIVER_INTENT
     }
