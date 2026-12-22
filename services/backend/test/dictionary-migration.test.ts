@@ -158,12 +158,7 @@ await test('dictionary migration preserves identity/grant triggers and requires 
       /immutable_dictionary_resolution/,
     );
     insert.run('b', 'legacy');
-    db.exec(
-      readFileSync(
-        files.find((file) => file.endsWith('_dictionary_retirement.sql'))!,
-        'utf8',
-      ),
-    );
+    db.exec(migrationUnderTest('20261222052653_dictionary_retirement.sql').migration);
     assert.equal(
       db.prepare("SELECT retired_operation_id FROM dictionary_terms WHERE id='legacy'").get()!
         .retired_operation_id,
