@@ -24,9 +24,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.DateFormat
 import java.util.Date
@@ -35,20 +32,8 @@ import java.util.Date
 @Composable
 internal fun ActivationRequestsScreen(store: ActivationRequests, modifier: Modifier = Modifier,
     authorized: Boolean = true) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    AdminObservationEffect(store, authorized = authorized, start = store::start, observe = store::observe)
     val list = store.listState
-    LaunchedEffect(store, authorized) { if (authorized) store.start() }
-    DisposableEffect(store, lifecycle, authorized) {
-        var connection: java.io.Closeable? = null
-        fun start() { if (authorized && connection == null) connection = store.observe() }
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) start()
-            if (event == Lifecycle.Event.ON_STOP) { connection?.close(); connection = null }
-        }
-        lifecycle.addObserver(observer)
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) start()
-        onDispose { lifecycle.removeObserver(observer); connection?.close() }
-    }
     Column(modifier.fillMaxSize().testTag("requests-screen")) {
         if (store.selected != null) {
             if (store.detailLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
