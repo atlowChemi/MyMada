@@ -1,5 +1,6 @@
 import { revision as chatRevision } from '@mymada/db/admin-chats';
 import { seedMutations, type ServerSchema, type SyncServerConfig } from '@syncular/server';
+import { publisherClientIds } from '../sync-publishers.ts';
 
 export const adminChatPartition = 'admin-chats-v1';
 export const adminChatTable: ServerSchema['tables'][number] = {
@@ -25,7 +26,7 @@ export async function publishAdminChatRevision(db: D1Database, config: SyncServe
     {
       partition: adminChatPartition,
       actorId: 'chat-publisher',
-      clientId: 'admin-chat-revision',
+      clientId: publisherClientIds.adminChat,
       commitId: String(revision),
     },
     [

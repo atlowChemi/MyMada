@@ -477,6 +477,10 @@ export async function testDictionary(
       const frames = await wire('dict-sync', [push('dictionary_commands', values)]);
       assert.ok(frames.some((f) => f.type === 'PUSH_RESULT' && f.status === 'applied'));
       await drain();
+      assert.equal(
+        (await storage.getClientRecord(dictionaryPartition, 'dictionary-publisher'))?.actorId,
+        'dictionary-publisher',
+      );
       const ownFrames = await pull('dict-sync', { owner_id: 'dict-sync' });
       assert.ok(
         JSON.stringify(rows(ownFrames)).includes('private sync proposal'),

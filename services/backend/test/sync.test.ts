@@ -14,6 +14,8 @@ import { compileSchema, D1ServerStorage } from '@syncular/server';
 import { schema } from '../src/schema.ts';
 import { schemaReady } from '../src/sync-maintenance.ts';
 import { scheduledSync } from '../src/sync-schedule.ts';
+import { revision as chatRevision } from '@mymada/db/admin-chats';
+import { revision as requestRevision } from '@mymada/db/admin-codes';
 import { adminChatPartition } from '../src/admin/chat-sync.ts';
 import { adminRequestPartition } from '../src/admin/request-sync.ts';
 import { testAccessApi } from './access.ts';
@@ -340,14 +342,30 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
         });
         assert.equal(scans, 1);
         const namespace = await mf.getDurableObjectNamespace('COORDINATOR');
-        for (const [partition, path] of [
-          [adminChatPartition, 'admin-chat-drain'],
-          [adminRequestPartition, 'admin-request-drain'],
+        for (const [partition, path, clientId, revision] of [
+          [
+            adminChatPartition,
+            'admin-chat-drain',
+            'admin-chat-revision',
+            (await chatRevision.run(db)).revision,
+          ],
+          [
+            adminRequestPartition,
+            'admin-request-drain',
+            'admin-request-revision',
+            (await requestRevision.run(db))!.revision,
+          ],
         ] as const) {
           const response = await namespace
             .get(namespace.idFromName(partition))
             .fetch(`https://coordinator/_internal/${path}`);
           assert.equal(response.status, 204, await response.text());
+          assert.equal(
+            (await storage.getPushResult(partition, clientId, String(revision)))?.status,
+            'applied',
+          );
+          if (partition === adminChatPartition)
+            assert.deepEqual(await scheduledSync(binding, 300_000), { ...idle, access: true });
         }
         scans = 0;
         assert.deepEqual(await scheduledSync(binding, 600_000), idle);
