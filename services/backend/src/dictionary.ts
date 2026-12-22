@@ -13,6 +13,9 @@ import {
   pageGeneration,
   listPending,
   listReview,
+  listRetired,
+  retireOperation,
+  retireTerm,
   listRevisions,
 } from '@mymada/db/dictionary';
 import { Hono } from 'hono';
@@ -23,7 +26,7 @@ import { chatHash } from './chat.ts';
 
 export type DictionaryCommand = {
   id: string;
-  kind: 'save' | 'approve' | 'reject';
+  kind: 'save' | 'approve' | 'reject' | 'retire';
   suggestion_id: string | null;
   term_id: string | null;
   name: string | null;
@@ -45,11 +48,31 @@ export function dictionaryCommand(input: unknown): DictionaryCommand {
   ]);
   const id = text(row.id, 36);
   if (!uuid.test(id)) fail(400, 'invalid_id');
-  if (!['save', 'approve', 'reject'].includes(String(row.kind))) fail(400, 'invalid_kind');
+  if (typeof row.kind !== 'string' || !['save', 'approve', 'reject', 'retire'].includes(row.kind))
+    fail(400, 'invalid_kind');
   const kind = row.kind as DictionaryCommand['kind'];
   const optional = (key: string, max: number) => (row[key] == null ? null : text(row[key], max));
   const suggestion_id = optional('suggestion_id', 36);
   if (suggestion_id !== null && !uuid.test(suggestion_id)) fail(400, 'invalid_id');
+  if (kind === 'retire') {
+    if (
+      suggestion_id ||
+      row.suggestion_version != null ||
+      row.name != null ||
+      row.definition != null
+    )
+      fail(400, 'invalid_payload');
+    return {
+      id,
+      kind,
+      suggestion_id: null,
+      suggestion_version: null,
+      name: null,
+      definition: null,
+      term_id: text(row.term_id, 200),
+      current_revision_id: text(row.current_revision_id, 200),
+    };
+  }
   if (kind === 'save') {
     if (row.suggestion_version != null || row.current_revision_id != null)
       fail(400, 'invalid_payload');
@@ -125,6 +148,17 @@ export async function applyDictionaryCommand(db: D1Database, uid: string, input:
         name: command.name!,
         definition: command.definition!,
       }),
+    );
+  } else if (kind === 'retire') {
+    const target = { ...identity, term_id: command.term_id! };
+    statements.push(
+      retireOperation.bindParams({
+        ...target,
+        now,
+        cutoff: now - 60_000,
+        current_revision_id: command.current_revision_id!,
+      }),
+      retireTerm.bindParams(target),
     );
   } else {
     statements.push(
@@ -221,6 +255,17 @@ privateRoutes.get('/review', async (c) => {
   const results = await listReview.run(c.env.DB, { uid, after });
   return c.json({
     suggestions: results.slice(0, 50),
+    next: results.length > 50 ? results[49]!.id : null,
+  });
+});
+privateRoutes.get('/retired', async (c) => {
+  const uid = c.get('uid');
+  await requireGrant(c.env.DB, uid, 'dictionary:view');
+  const after = c.req.query('after') ?? '';
+  if (after.length > 200) fail(400, 'invalid_cursor');
+  const results = await listRetired.run(c.env.DB, { uid, after });
+  return c.json({
+    terms: results.slice(0, 50),
     next: results.length > 50 ? results[49]!.id : null,
   });
 });

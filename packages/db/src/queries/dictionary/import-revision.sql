@@ -15,7 +15,7 @@ VALUES (
       NOT EXISTS (SELECT 1 FROM dictionary_terms WHERE id=:term_id)
       OR EXISTS (SELECT 1 FROM dictionary_revisions WHERE id=:revision_id)
       OR (:base_revision_id::nullable(text) IS NOT NULL AND EXISTS (
-        SELECT 1 FROM dictionary_terms WHERE id=:term_id AND current_revision_id=:base_revision_id::nullable(text)
+        SELECT 1 FROM dictionary_terms WHERE id=:term_id AND retired_operation_id IS NULL AND current_revision_id=:base_revision_id::nullable(text)
       ))
     )
     THEN :name ELSE NULL END,
