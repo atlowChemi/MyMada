@@ -42,6 +42,33 @@ The AAR contains ARM64, ARMv7, x86 and x86_64 libraries; builds fail if any are
 missing. Cargo uses upstream's locked dependencies. The build supports macOS and
 Linux. Both 64-bit Rust cores and JNI bridges must satisfy 16 KB ELF alignment.
 
+### Private native symbols
+
+The deployed legacy pin has **no matching symbols**. During the producer transition
+only its exact archive and input hashes are accepted alongside the new build
+recipe. Normal app and release builds reuse it. Binding PRs changing the producer
+test a disposable candidate; hosted rebuilds cannot replace the legacy pin.
+
+Local `build-native.sh` prints a fresh private directory under `build/` containing
+the eight unstripped ELFs and a SHA-256/build-ID manifest. Keep them together in
+approved private storage **before cleaning**. They can expose source paths and
+function names. Never commit, cache or attach them to CI, packages or app artifacts.
+Hosted builds delete these intermediates. Only stripped copies enter `build/native`.
+
+With the pinned NDK LLVM `bin` first on `PATH`, check the same-link companions
+against a fresh extraction of the actual APK (`lib/`), AAB (`base/lib/`) or native
+ZIP (`native/`). Use the directory directly containing the four ABI directories:
+
+```sh
+ruby packages/syncular-android/native/verify-symbols.rb "$private" "$abi_root"
+bash packages/syncular-android/native/test-symbols.sh
+```
+
+Never regenerate the manifest for an existing artifact. Before pin promotion,
+verify the exact tested ZIP and both apps against the retained set, record the ZIP
+SHA-256 with it, and replace the transitional pin exception and publication guard
+with a private retention gate. A rebuild is not evidence for a previous link.
+
 ### Publish a native version
 
 CI compares the current native input hash (listed in `native-bundle.gradle`) with
@@ -53,7 +80,7 @@ The application workflow also builds a candidate for stale inputs and passes its
 exact archive and lock to offline emulator jobs. This permits app-level acceptance
 before publication; it does not replace the committed package pin.
 
-PRs test candidates without publishing. After merge, the `master` workflow builds
+PRs test candidates without publishing. Outside the transition above, the `master` workflow builds
 and tests the candidate, then publishes
 `dev.mymada:syncular-android-native:<archive-sha256>@zip` and opens a checksum-update
 PR. Only this trusted job receives package/repository write permissions. Existing
