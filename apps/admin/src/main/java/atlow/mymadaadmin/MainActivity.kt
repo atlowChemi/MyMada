@@ -323,6 +323,8 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             if (navigation.invitations?.let { it.composing || it.selected != null } == true) {
                 AdminInvitationsScreen(requireNotNull(navigation.invitations),
                     Modifier.padding(padding).consumeWindowInsets(padding), authorized)
+            } else if (route == AdminDestination.FakeCall) {
+                FakeCallScreen(Modifier.padding(padding).consumeWindowInsets(padding), authorized)
             } else if (route == AdminDestination.VitalsAdmin) {
                 AdminVitalsScreen(navigation.vitals, Modifier.padding(padding).consumeWindowInsets(padding), authorized)
             } else if (requestStore != null) {

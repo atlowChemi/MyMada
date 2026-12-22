@@ -1,4 +1,4 @@
-package atlow.chemi.mymada.integrations
+package dev.mymada.ui
 
 /** Published catalog order and literals; numeric prefixes are the existing four-digit IDs. */
 object MedicalCatalog {
@@ -16,7 +16,7 @@ object MedicalCatalog {
         "pish" to listOf("מערכת המין והשתן","1200 אצירת שתן","1201 בעיות גניקולוגיות","1202 דימום וגינאלי","1203 דלקת בדרכי השתן","1204  דם בשתן","1205 חשד להפלה","1206 חשד לעווית כלייתית (colic renal)","1207 ירידת מים","1208 צירי לידה","1209 קבלת לידה","1299 אחר"),
         "clali" to listOf("כללי","1300  אירוע ללא נפגעים","1305 המטופל מסרב לפינוי","1306 המטופל מסרב לקבל טיפול","1307 המשפחה מסרבת טיפול","1308 המשפחה מסרבת לפינוי","1312 ללא מחלה או פגיעה","1313 מוות ודאי - לא בוצעה החייאה","1314 קריאת שווא","1315  חשש לחיי אדם","1316 בדיקות דם לא תקינות","1317 ההעברה מבי\"ח לבי\"ח","1318 העברה מהבית למתקן רפואי","1319 העברה ממתקן רפואי הביתה","1320 העברה ממתקן רפואי לבית אבות","1350 קביעת מוות / הכרזה על מוות","1399 אחר")
     )
-    val names: Array<CharSequence> = sections.flatMap { it.second }.toTypedArray()
-    val ids: Array<CharSequence> = sections.flatMap { (_, names) -> names.mapIndexed { index, name -> if (index == 0) "sep" else name.take(4) } }.toTypedArray()
-    val categories: Array<String> = sections.flatMap { (category, names) -> names.map { category } }.toTypedArray()
+    val codes = sections.flatMap { (category, names) ->
+        names.mapIndexed { index, name -> PickerCode(name, if (index == 0) "sep" else name.take(4), category) }
+    }
 }

@@ -71,6 +71,10 @@ def domain(path)
     apps/mymada/src/main/java/atlow/chemi/mymada/integrations/InstallationIdentity.kt
     apps/mymada/src/main/java/atlow/chemi/mymada/sync/AppSync.kt
   ].include?(path)
+  return 'send-icon' if %w[
+    packages/ui-android/src/main/res/drawable/ic_send.xml
+    apps/mymada/src/main/res/drawable/ic_send.xml
+  ].include?(path)
   return 'back-icon' if %w[
     packages/ui-android/src/main/res/drawable/ic_back.xml
     apps/mymada/src/main/res/drawable/ic_back.xml
@@ -102,6 +106,10 @@ def domain(path)
     packages/ui-android/src/main/res/drawable/ic_search_close.xml
   ].include?(path)
   return 'home-ui' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
+  return 'shared-code-picker' if %w[
+    packages/ui-android/src/main/java/dev/mymada/ui/CodePicker.kt
+    packages/ui-android/src/main/java/dev/mymada/ui/MedicalCatalog.kt
+  ].include?(path)
   return 'sync' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/ChatMessage.kt'
   return 'ui-tests' if path.start_with?('packages/ui-android/src/androidTest/')
   return 'backend' if path.start_with?('services/backend/', 'services/notifications/', 'packages/db/', 'packages/common/', 'packages/notification-types/') ||
@@ -185,6 +193,15 @@ def select_lanes(lanes, paths, full_reason: nil, changes: {})
       selected.concat(lanes.select { |lane| cases.include?(lane.fetch('case')) })
       consumers.concat(%w[DictionaryAdmin AdminChatsScreen]) unless domain(path) == 'licenses'
       consumers.concat(%w[AboutScreen AdminHome]) unless domain(path) == 'shared-search'
+    elsif domain(path) == 'shared-code-picker'
+      cases = HOST_LANES.fetch('MokedPage') + ['admin-home']
+      selected.concat(lanes.select { |lane| cases.include?(lane.fetch('case')) })
+      consumers.concat(%w[MedicalPickerDialog FakeCallScreen])
+    elsif domain(path) == 'send-icon'
+      hosts = %w[MokedPage contactChatActivity codeRequest]
+      cases = hosts.flat_map { |host| HOST_LANES.fetch(host) } + ['admin-home']
+      selected.concat(lanes.select { |lane| cases.include?(lane.fetch('case')) })
+      consumers.concat(hosts + ['FakeCallScreen'])
     elsif domain(path) == 'back-icon'
       # Compose Moked/ToolsWindow plus its native menus; admin owns its own Back callback.
       cases = %w[MokedPage UtillitiesAndTools SettingsPage].flat_map { |host| HOST_LANES.fetch(host) } + ['admin-home']
@@ -275,6 +292,25 @@ def self_test(lanes)
         activity_hosts.any? { |host| HOST_LANES.fetch(host).include?(lane['case']) } },
     'Shared activity background must cover chat, activation, request and volunteer screens')
   dispatch = select_lanes(lanes, [main + 'integrations/DispatchConfirmation.kt']).first
+  simulator = select_lanes(lanes, ['apps/admin/src/main/java/atlow/mymadaadmin/FakeCallScreen.kt']).first
+  send_screens = %w[CustomDispatchScreen TeamScreen FormScreen ActivationRequestScreen ChatScreen].flat_map do |screen|
+    select_lanes(lanes, [main + "integrations/#{screen}.kt"]).first
+  end
+  %w[packages/ui-android apps/mymada].each do |root|
+    chosen = select_lanes(lanes, ["#{root}/src/main/res/drawable/ic_send.xml"]).first
+    check.call(chosen == lanes.select { |lane| (send_screens + simulator).include?(lane) }, "Send icon coverage: #{root}")
+  end
+  { 'FakeCallScreen' => 'AdminHomeTest', 'AdminChatsScreen' => 'AdminChatsTest',
+    'AdminUsersScreen' => 'AdminUsersTest', 'ActivationRequestsScreen' => 'ActivationRequestsTest' }.each do |screen, test|
+    ['AdminFilterChip', screen].each do |file|
+      chosen = select_lanes(lanes, ["apps/admin/src/main/java/atlow/mymadaadmin/#{file}.kt"]).first
+      check.call(chosen.any? { |lane| assigned?(lane, "atlow.mymadaadmin.#{test}") }, "#{file} lost #{test} coverage")
+    end
+  end
+  %w[CodePicker.kt MedicalCatalog.kt].each do |file|
+    chosen = select_lanes(lanes, ["packages/ui-android/src/main/java/dev/mymada/ui/#{file}"]).first
+    check.call(chosen == lanes.select { |lane| (dispatch + simulator).include?(lane) }, "Shared picker consumers missing for #{file}")
+  end
   %w[DispatchIntegrationTest TeamIntegrationTest MedicalPickerTest].each do |test|
     owners = test_lanes(lanes, "atlow.chemi.mymada.integrations.#{test}")
     check.call(!owners.empty? && (owners - dispatch).empty?, "Dispatch confirmation lost #{test}")

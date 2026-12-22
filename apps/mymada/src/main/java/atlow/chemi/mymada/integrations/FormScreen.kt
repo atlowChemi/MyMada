@@ -55,7 +55,7 @@ fun FormScreen(values: List<String>, update: (Int, String) -> Unit, pickCodes: (
             modifier = Modifier.fillMaxWidth().padding(start = 9.dp, end = 9.dp, top = 11.dp, bottom = 3.dp).heightIn(min = 68.dp).testTag("form-send")) {
             Text(stringResource(R.string.send), fontFamily = font, fontSize = 20.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f))
-            Icon(painterResource(R.drawable.ic_send), contentDescription = null)
+            Icon(painterResource(dev.mymada.ui.R.drawable.ic_send), contentDescription = null)
         }
     }
 }

@@ -5,7 +5,8 @@ data class ParsedCall(val type: Int, val text: String, val time: String?)
 /** Native classification precedence; disputed RN differences are recorded in README.md. */
 object CallParser {
     internal fun isSourcePackage(pack: String?): Boolean = pack != null &&
-        (pack.contains("mdaemergency") || pack.contains("mda.health") || pack == "atlow.mymadaadmin")
+        (pack.contains("mdaemergency") || pack.contains("mda.health") || pack == "atlow.mymadaadmin" ||
+            (atlow.chemi.mymada.BuildConfig.DEBUG && pack == "atlow.mymadaadmin.debug"))
 
     @JvmStatic fun parse(enabled: Boolean, pack: String?, title: CharSequence?, body: CharSequence?): ParsedCall? {
         if (!enabled || !isSourcePackage(pack)) return null

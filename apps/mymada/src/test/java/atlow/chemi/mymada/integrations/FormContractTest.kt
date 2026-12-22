@@ -1,5 +1,6 @@
 package atlow.chemi.mymada.integrations
 
+import dev.mymada.ui.MedicalCatalog
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -37,8 +38,9 @@ class FormContractTest {
         assertNotEquals(0, FormContract.errors(values)[0])
         values[8] = "2000&5000"
         assertNotEquals(0, FormContract.errors(values)[8])
-        assertEquals(161, MedicalCatalog.names.size)
-        assertEquals(149, MedicalCatalog.ids.count { it != "sep" })
-        assertEquals(149, MedicalCatalog.ids.filter { it != "sep" }.distinct().size)
+        val ids = MedicalCatalog.codes.map { it.id }
+        assertEquals(161, ids.size)
+        assertEquals(149, ids.count { it != "sep" })
+        assertEquals(149, ids.filter { it != "sep" }.distinct().size)
     }
 }

@@ -93,6 +93,40 @@
     <string name="dictionary_admin">ניהול מילון</string>
     <string name="logout">התנתקות מהמערכת</string>
     <string name="not_implemented">עדיין לא מומש</string>
+    <string name="sim_done">אישור</string>
+    <string name="sim_responder">כונן</string>
+    <string name="sim_group">קבוצת התראה צוות</string>
+    <string name="sim_crew">צוות משמרת</string>
+    <string name="sim_free">אירוע בטקסט חופשי</string>
+    <string name="sim_admin">הודעה מנהלתית</string>
+    <string name="sim_address">כתובת לדוגמה</string>
+    <string name="sim_dispatch">קוד הזנקה</string>
+    <string name="sim_medical">קוד רפואי</string>
+    <string name="sim_message">תוכן ההודעה</string>
+    <string name="sim_send">שליחה</string>
+    <string name="sim_posted">ההתראה פורסמה במכשיר.</string>
+    <string name="sim_blocked">ההתראות חסומות. פתיחת הגדרות ההתראות</string>
+    <!-- Source notification vocabulary; the listener consumes the Hebrew labels. -->
+    <string-array name="sim_dispatch_names" translatable="false">
+        <item>1 מחלה מבוגר</item><item>2 מחלה ילד</item><item>3 תאונת דרכים</item>
+        <item>4 תאונת עבודה</item><item>5 חשד לאלימות / התעללות</item><item>6 פציעה אחרת</item>
+        <item>7 פעילות חבלנית עוינת</item><item>8 פיצוץ</item><item>9 יריה</item>
+        <item>10 דקירה</item><item>11 התחשמלות</item><item>12 שריפה</item>
+        <item>13 תקרית חומרים מסוכנים</item><item>14 נחיתת חירום</item><item>15 ניסיון אובדני</item>
+        <item>16 טביעה</item><item>17 העברה</item><item>18 אבטחת אירוע ציבורי</item>
+        <item>19 מינהלתי</item><item>20 סיוע לצוות מד\"א</item><item>25 יולדת</item>
+        <item>31 אבטחת אירוע חירום</item><item>32 תרגיל</item><item>33 כוננות</item>
+        <item>34 נסיעה מ/ל משמרת בנה\"ז</item><item>35 פינוי נפטר לבקשת מ\"י</item>
+        <item>36 פינוי נפטר לבקשת משהב\"ט</item><item>37 התרמת דם</item><item>38 שינוע דם</item>
+        <item>39 מושבת / מוסך</item><item>40 הדרכה / הסברה</item><item>41 אירוע בתי ספר</item>
+        <item>42 כונן בקורס / השתלמות</item><item>43 בתי ספר / אחר</item><item>44 אר\"ן</item>
+        <item>45 מגה אר\"ן</item><item>50 רק\"ק</item><item>60 הפס\"ד</item>
+        <item>61 אירוע מסוווג</item><item>62 פינוי ממנחת</item><item>63 אבטחת לוויה</item>
+        <item>64 הודעה ממרחב</item><item>65 הודעת פטירה</item><item>66 הודעת ממל\"מ</item>
+        <item>70 הודעת כוננים</item><item>71 משטרה</item><item>97 ניתוק טאבלט</item>
+        <item>98 טעות בהקלדה</item><item>98 חשד לתקיפה מינית</item><item>99 נפילה מגובה</item>
+        <item>101 תאונת צלילה</item><item>102 שוכב ברחוב</item>
+    </string-array>
     <string name="back">חזרה</string>
     <string name="users_empty">אין מנהלים</string>
     <string name="users_unnamed">מנהל</string>

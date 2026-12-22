@@ -34,6 +34,7 @@ class CallLogicTest {
         assertEquals(ParsedCall(1, "תקלה", null), parse(null, null))
         assertEquals(1, parse("", "*New Event*")!!.type)
         assertNotNull(parse("בדיקה", pack = "atlow.mymadaadmin"))
+        assertEquals(atlow.chemi.mymada.BuildConfig.DEBUG, parse("בדיקה", pack = "atlow.mymadaadmin.debug") != null)
         assertNotNull(parse("בדיקה", pack = "com.mda.health"))
         // No text-based deduplication: repeat alerts may be intentional source events.
         assertEquals(parse("הודעת צוות בדיקה"), parse("הודעת צוות בדיקה"))

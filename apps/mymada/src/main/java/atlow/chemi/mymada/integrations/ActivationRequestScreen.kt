@@ -87,7 +87,7 @@ fun ActivationRequestScreen(busy: Boolean, requests: List<AccessRequest> = empty
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp).heightIn(min = 60.dp).testTag("activation-request-submit")) {
             Text(stringResource(R.string.send), fontFamily = font, fontSize = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
-            Icon(painterResource(R.drawable.ic_send), contentDescription = null)
+            Icon(painterResource(dev.mymada.ui.R.drawable.ic_send), contentDescription = null)
         }
     }
 }

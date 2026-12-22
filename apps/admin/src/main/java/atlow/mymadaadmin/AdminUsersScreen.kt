@@ -47,9 +47,8 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
             Row(Modifier.fillMaxWidth().horizontalScroll(store.filterScroll),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 UserFilter.entries.forEach { filter ->
-                    FilterChip(selected = store.filter == filter, onClick = { store.selectFilter(filter) },
-                        enabled = authorized, label = { Text(stringResource(filter.label)) },
-                        modifier = Modifier.testTag("users-filter-${filter.wire}"))
+                    AdminFilterChip(filter.label, selected = store.filter == filter, enabled = authorized,
+                        modifier = Modifier.testTag("users-filter-${filter.wire}")) { store.selectFilter(filter) }
                 }
             }
             invitations?.notice?.let { Text(stringResource(it), Modifier.testTag("invitation-notice")) }
