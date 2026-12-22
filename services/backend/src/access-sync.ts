@@ -14,7 +14,7 @@ import { text, uuid } from './http.ts';
 import { schemaReady } from './sync-maintenance.ts';
 import { publishReview } from './review-notifications.ts';
 import type { NotificationBindings } from './notifications.ts';
-import { submitRequest } from './requests.ts';
+import { submissionFields, submitRequest } from './requests.ts';
 import { HTTPException } from 'hono/http-exception';
 
 export const accessPartition = 'access-v1';
@@ -69,10 +69,7 @@ export const accessValidators: ValidatorRegistry = {
     const row = op.row;
     try {
       if (!uuid.test(text(row.id, 36)) || row.owner_id !== ctx.actorId) throw new Error();
-      text(row.name, 200);
-      text(row.reason, 2000, { multiline: true });
-      if (!/^[^\s@<>,;:"\\]+@[^\s@<>,;:"\\]+\.[^\s@<>,;:"\\]+$/.test(text(row.email, 254)))
-        throw new Error();
+      if (!submissionFields(row)) throw new Error();
       if (
         op.stored &&
         ['id', 'owner_id', 'name', 'email', 'reason'].some((k) => row[k] !== op.stored![k])

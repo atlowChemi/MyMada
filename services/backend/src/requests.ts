@@ -15,14 +15,21 @@ export function publicRequest(row: Record<string, unknown>) {
 
 export const requests = authenticatedRoutes();
 
+export function submissionFields(body: Record<string, unknown>) {
+  const name = text(body.name, 200);
+  const email = text(body.email, 254);
+  const reason = text(body.reason, 2000, { multiline: true });
+  if (!/^[^\s@<>,;:"\\]+@[^\s@<>,;:"\\]+\.[^\s@<>,;:"\\]+$/.test(email)) return null;
+  return { name, email, reason };
+}
+
 export async function submitRequest(db: D1Database, uid: string, input: unknown) {
   const body = object(input, ['id', 'name', 'email', 'reason']);
   const id = text(body.id, 36).toLowerCase();
   if (!uuid.test(id)) fail(400, 'invalid_request_id');
-  const name = text(body.name, 200);
-  const email = text(body.email, 254);
-  const reason = text(body.reason, 2000, { multiline: true });
-  if (!/^[^\s@<>,;:"\\]+@[^\s@<>,;:"\\]+\.[^\s@<>,;:"\\]+$/.test(email)) fail(400, 'invalid_email');
+  const fields = submissionFields(body);
+  if (!fields) fail(400, 'invalid_email');
+  const { name, email, reason } = fields;
   const existing = async () => {
     const row = await getById.run(db, { id });
     if (!row) return null;
