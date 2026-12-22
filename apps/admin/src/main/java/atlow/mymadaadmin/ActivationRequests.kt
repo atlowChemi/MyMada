@@ -45,6 +45,7 @@ internal class ActivationRequests(private val backend: ActivationRequestsBackend
     private var started = false
     private var revision: Long? = null
     private var pendingRevision: Long? = null
+    private var recheck = false
     private var nextExpiry: Long? = null
     val refreshing: Boolean get() = loading && !started
 
@@ -52,6 +53,8 @@ internal class ActivationRequests(private val backend: ActivationRequestsBackend
     fun selectFilter(value: RequestFilter) { filter = value; listState = androidx.compose.foundation.lazy.LazyListState(); refresh() }
     fun refresh() {
         generation++
+        pendingRevision = null
+        recheck = false
         rows = emptyList()
         next = null
         started = false
@@ -76,10 +79,7 @@ internal class ActivationRequests(private val backend: ActivationRequestsBackend
                     android.os.SystemClock.elapsedRealtime() + (it - page.asOf).coerceAtLeast(0)
                 }
                 started = true
-                if (pendingRevision?.let { it > page.revision } == true) {
-                    pendingRevision = null
-                    refresh()
-                }
+                if (recheck || (pendingRevision ?: page.revision) > page.revision) refresh()
             } else if ((result.exception as? AdminApiException)?.status == 409) refresh()
             else {
                 error = failure(result.exception)
@@ -93,8 +93,10 @@ internal class ActivationRequests(private val backend: ActivationRequestsBackend
     fun observe() = backend.observe { changed, available ->
         liveUnavailable = !available
         val expired = nextExpiry?.let { it <= android.os.SystemClock.elapsedRealtime() } == true
-        if (changed == null || revision == null || changed > revision!! || expired) {
-            if (loading) pendingRevision = changed else refresh()
+        if (expired || (available && (changed == null || revision == null || changed > revision!!))) {
+            if (!loading) refresh()
+            else if (changed == null || expired) recheck = true
+            else pendingRevision = maxOf(pendingRevision ?: changed, changed)
             if (!reviewing) selected?.let(::openDetail)
         }
     }

@@ -55,7 +55,7 @@ internal fun ActivationRequestsScreen(store: ActivationRequests, modifier: Modif
             store.detailError?.let { error ->
                 ErrorRetry(error) { store.selected?.let(store::openDetail) }
             }
-            store.detail?.let { RequestDetails(it, store, authorized = authorized) }
+            RequestDetails(store, authorized = authorized)
         } else {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
                 RequestFilter.entries.forEach { filter ->
@@ -107,8 +107,9 @@ internal fun ActivationRequestsScreen(store: ActivationRequests, modifier: Modif
 }
 
 @Composable
-private fun RequestDetails(row: ActivationRequest, store: ActivationRequests, authorized: Boolean) {
-    var reason by remember(row.id) { mutableStateOf("") }
+private fun RequestDetails(store: ActivationRequests, authorized: Boolean) {
+    var reason by remember(store, store.selected) { mutableStateOf("") }
+    val row = store.detail ?: return
     var confirm by remember(row.id) { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).testTag("request-detail"),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
