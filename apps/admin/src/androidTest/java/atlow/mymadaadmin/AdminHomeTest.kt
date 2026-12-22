@@ -197,6 +197,52 @@ class AdminHomeTest {
         assertTrue(event(Simulation.Crew).second.startsWith("הודעת צוות. 9:01 מונה: 42"))
     }
 
+    @Test fun dictionaryPagesSearchesAndDiscardsLateResponses() {
+        val calls = mutableListOf<JSONObject>()
+        val delayed = com.google.android.gms.tasks.TaskCompletionSource<JSONObject>()
+        fun page(name: String, more: Boolean = false) = JSONObject().apply {
+            put("entries", org.json.JSONArray().apply {
+                put(JSONObject().put("id", name).put("name", name).put("preview", "Definition")
+                    .put("source", "term").put("state", "edits"))
+            })
+            if (more) put("next", JSONObject().put("id", name))
+        }
+        compose.runOnIdle {
+            auth.session.navigation.navigate(AdminDestination.dicAdmin)
+            auth.session.navigation.dictionary = AdminDictionary { body ->
+                calls += body
+                when {
+                    body.getString("search").isNotEmpty() -> Tasks.forResult(page("Match"))
+                    body.getString("filter") == "edits" -> delayed.task
+                    body.has("after") -> Tasks.forResult(page("Second"))
+                    else -> Tasks.forResult(page("First", more = true))
+                }
+            }
+        }
+        compose.onNodeWithText("Second").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(2, calls.size)
+            assertEquals("First", calls.last().getJSONObject("after").getString("id"))
+        }
+        compose.onNodeWithTag("dict-filter-edits").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("dictionary-search").performClick()
+        compose.onNodeWithTag("search-query").performTextInput("needle")
+        compose.onNodeWithTag("search-query").performImeAction()
+        compose.onNodeWithText("Match").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals("edits", calls.last().getString("filter"))
+            assertEquals("needle", calls.last().getString("search"))
+            assertFalse(calls.last().has("after"))
+            delayed.setResult(page("Stale"))
+        }
+        compose.onNodeWithText("Stale").assertDoesNotExist()
+        compose.onNodeWithText("Match").assertExists()
+        compose.runOnIdle { auth.session.refresh() }
+        compose.waitUntil(5_000) { auth.session.navigation.dictionary == null }
+        compose.onNodeWithText("Match").assertDoesNotExist()
+        compose.onNodeWithTag("dictionary-search").assertDoesNotExist()
+    }
+
     @Test fun everyRecoveredTileTracesClickAndBack() {
         assertEquals(listOf("FakeCall", "AdminUsers", "AdminCodes", "VitalsAdmin", "ChatAdmin", "dicAdmin", "LogOut"),
             AdminDestination.entries.map { it.name })
@@ -222,7 +268,8 @@ class AdminHomeTest {
                 AdminDestination.ChatAdmin -> "chats-screen"
                 AdminDestination.VitalsAdmin -> "vitals-screen"
                 AdminDestination.FakeCall -> "simulation-screen"
-                else -> "placeholder"
+                AdminDestination.dicAdmin -> "dictionary-screen"
+                AdminDestination.LogOut -> error("Logout is not a page")
             }).assertIsDisplayed()
             compose.runOnIdle {
                 assertEquals(destination.name, screens().last())
@@ -264,9 +311,9 @@ class AdminHomeTest {
     }
 
     @Test fun nativeLocaleResourcesRemainReadableInBothDirectionsAtLargeFont() {
-        for ((language, title, placeholder) in listOf(
-            Triple("he", "נהל משתמשים", "עדיין לא מומש"),
-            Triple("en", "Manage users", "Not implemented yet"),
+        for ((language, title, empty) in listOf(
+            Triple("he", "נהל משתמשים", "לא נמצאו מונחים מתאימים"),
+            Triple("en", "Manage users", "No matching terms"),
         )) {
             compose.runOnUiThread {
                 val context = compose.activity.createConfigurationContext(
@@ -278,7 +325,11 @@ class AdminHomeTest {
                     CompositionLocalProvider(LocalContext provides context,
                         LocalDensity provides Density(context.resources.displayMetrics.density, 2f),
                         LocalLayoutDirection provides if (language == "he") LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                        MaterialTheme(typography = AppTypography) { AdminHome(MainActivity.traceOverride!!) }
+                        MaterialTheme(typography = AppTypography) {
+                            AdminHome(MainActivity.traceOverride!!, dictionary = {
+                                AdminDictionary { Tasks.forResult(JSONObject().put("entries", org.json.JSONArray())) }
+                            })
+                        }
                     }
                 }
             }
@@ -291,9 +342,10 @@ class AdminHomeTest {
                 }
                 bitmap.recycle()
             }
-            compose.onNodeWithTag("AdminUsers").performClick()
-            compose.onNodeWithText(placeholder).assertIsDisplayed()
-            assertSharedFont(compose.onNodeWithText(placeholder))
+            compose.onNodeWithTag("home-grid").performScrollToIndex(2)
+            compose.onNodeWithTag("dicAdmin").performClick()
+            compose.onNodeWithText(empty).assertIsDisplayed()
+            assertSharedFont(compose.onNodeWithText(empty))
             compose.onNodeWithTag("back").performClick()
         }
     }

@@ -122,6 +122,8 @@ internal class AdminSession(
                 if ("chat:view_all" !in grants) navigation.unread = null
                 else if (navigation.unread == null) navigation.unread = AdminUnread()
                 if ("vitals:write" !in grants) navigation.vitals = null
+                if ("dictionary:view" !in grants) navigation.dictionary = null
+                else if (retaining) navigation.dictionary?.refresh()
                 registration.retry(device(account))
                 if (retaining) navigation.users?.let { store -> store.refresh(); store.selected?.let(store::open) }
                 if (retaining) navigation.invitations?.let { store -> store.selected?.let(store::open) }

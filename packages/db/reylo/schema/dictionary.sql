@@ -51,6 +51,9 @@ CREATE INDEX dictionary_suggestions_resolution ON dictionary_suggestions(resolut
 CREATE INDEX dictionary_terms_revision ON dictionary_terms(current_revision_id);
 CREATE INDEX dictionary_public ON dictionary_terms(id) WHERE retired_operation_id IS NULL;
 CREATE INDEX dictionary_retired ON dictionary_terms(id) WHERE retired_operation_id IS NOT NULL;
+CREATE INDEX dictionary_directory ON dictionary_terms(name COLLATE NOCASE,id) WHERE retired_operation_id IS NULL;
+CREATE INDEX dictionary_directory_retired ON dictionary_terms(name COLLATE NOCASE,id) WHERE retired_operation_id IS NOT NULL;
+CREATE INDEX dictionary_directory_creations ON dictionary_suggestions(name COLLATE NOCASE,id) WHERE status='pending' AND term_id IS NULL;
 CREATE UNIQUE INDEX dictionary_retirement ON dictionary_terms(retired_operation_id) WHERE retired_operation_id IS NOT NULL;
 CREATE INDEX dictionary_term_history ON dictionary_revisions(term_id,published_at,id);
 CREATE INDEX dictionary_revisions_approver ON dictionary_revisions(approved_by) WHERE approved_by IS NOT NULL;
