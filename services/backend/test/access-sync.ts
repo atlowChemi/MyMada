@@ -136,6 +136,48 @@ export async function testAccessSync(
   }
   await drain();
   const cases: Promise<void>[] = [];
+  cases[cases.length] = t.test('HTTP and Syncular enforce the same submission fields', async () => {
+    const valid = { name: 'שם', email: 'a+b@example.test', reason: 'First\r\n\tSecond' };
+    const email = `${'a'.repeat(241)}@example.test`;
+    for (const [fields, error] of [
+      [valid, null],
+      [{ name: 'n'.repeat(200), email, reason: 'r'.repeat(2000) }, null],
+      [{ email: 'a@example' }, 'invalid_email'],
+      [{ email: 'a,b@example.test' }, 'invalid_email'],
+      [{ name: 'n'.repeat(201) }, 'invalid_payload'],
+      [{ email: `a${email}` }, 'invalid_payload'],
+      [{ reason: 'r'.repeat(2001) }, 'invalid_payload'],
+      [{ name: 'First\nLast' }, 'invalid_payload'],
+      [{ email: '\ta@example.test' }, 'invalid_payload'],
+      [{ reason: 'First\u007fLast' }, 'invalid_payload'],
+      [{ reason: '\r\n\t' }, 'invalid_payload'],
+    ] as const) {
+      const id = crypto.randomUUID();
+      const body = { id, ...valid, ...fields };
+      const response = await mf.dispatchFetch('https://backend/api/requests', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${await token(`http-${id}`)}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      });
+      assert.equal(response.status, error ? 400 : 201);
+      if (error) assert.deepEqual(await response.json(), { error });
+      const actorId = `sync-${id}`;
+      await seed(
+        { actorId, clientId: id, commitId: id },
+        [
+          {
+            table: 'access_submissions',
+            op: 'upsert',
+            values: { ...body, id: crypto.randomUUID(), owner_id: actorId },
+          },
+        ],
+        error ? 'rejected' : 'applied',
+      );
+    }
+  });
   cases[cases.length] = t.test(
     'durable submission, duplicate receipt, authority projection and private wire pull',
     async () => {
