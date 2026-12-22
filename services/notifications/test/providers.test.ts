@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
+import type { Email } from '@mymada/notification-types';
 import { activationKeys, encrypt, decrypt, emailMessage } from '@mymada/common/activation';
 import { email as handleEmail } from '../src/email.ts';
 import { push } from '../src/push.ts';
 import { fixture } from './fixture.ts';
 
-await test('invitation retries preserve bytes and key, resend rotates both, revocation stops sends', async (t) => {
+async function seedInvitation(t: TestContext) {
   const env = await fixture(t);
   const { DB } = env;
   const { aes } = await activationKeys(env.ACTIVATION_KEY);
@@ -24,6 +25,54 @@ await test('invitation retries preserve bytes and key, resend rotates both, revo
       'INSERT INTO invitation_emails(request_id,encrypted_payload,created_at,queued_at) VALUES (?,?,1,1)',
     ).bind(id, await payload('original')),
   ]);
+  return { env, id, payload };
+}
+
+async function checkRetryClaims(
+  t: TestContext,
+  env: Awaited<ReturnType<typeof fixture>>,
+  job: Email,
+) {
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const cutoff = now - 82_800_000; // 23 hours
+  const id = job.event === 'invitation' ? job.invitationId : job.requestId;
+  const table = `${job.event}_emails`;
+  for (const [first, lease, expected] of [
+    [null, 0, 1],
+    [cutoff + 1, now + 1, 0],
+    [cutoff + 1, now, 1],
+    [cutoff, 0, 0],
+    [cutoff - 1, 0, 0],
+  ] as const) {
+    await env.DB.prepare(
+      `UPDATE ${table} SET first_attempt_at=?,lease_until=?,next_attempt_at=0,attempts=0 WHERE request_id=?`,
+    )
+      .bind(first, lease, id)
+      .run();
+    let calls = 0;
+    await handleEmail(env, job, async () => {
+      calls++;
+      return new Response(null, { status: 503 });
+    });
+    assert.equal(calls, expected);
+    assert.equal(
+      await env.DB.prepare(`SELECT attempts FROM ${table} WHERE request_id=?`)
+        .bind(id)
+        .first('attempts'),
+      expected,
+    );
+  }
+}
+
+await test('invitation claims stop at exactly 23 hours', async (t) => {
+  const { env, id } = await seedInvitation(t);
+  await checkRetryClaims(t, env, { type: 'email', event: 'invitation', invitationId: id });
+});
+
+await test('invitation retries preserve bytes and key, resend rotates both, revocation stops sends', async (t) => {
+  const { env, id, payload } = await seedInvitation(t);
+  const { DB } = env;
   const calls: unknown[] = [];
   const send = () =>
     handleEmail(env, { type: 'email', event: 'invitation', invitationId: id }, async (_, init) => {
@@ -203,6 +252,11 @@ await test('activation delivery', async (t) => {
       .prepare('SELECT outcome FROM activation_notifications WHERE request_id=?')
       .bind(id)
       .first('outcome');
+
+  await t.test('activation claims stop at exactly 23 hours', async (t) => {
+    const { id } = await seed();
+    await checkRetryClaims(t, env, { type: 'email', event: 'activation', requestId: id });
+  });
 
   await t.test('expired requests cannot send', async () => {
     const row = await seed(259200001);

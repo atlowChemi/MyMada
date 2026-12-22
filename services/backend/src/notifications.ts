@@ -1,3 +1,4 @@
+import { emailRetryWindowMs } from '@mymada/common/activation';
 import { due } from '@mymada/db/chat-notifications';
 import { dueJobs, expireActivations, expireInvitations } from '@mymada/db/delivery';
 import { batch } from 'reylo';
@@ -9,8 +10,7 @@ export type NotificationBindings = Pick<ApiBindings, 'DB' | 'NOTIFICATIONS'>;
 // Only the consumer claims jobs. Failed or ambiguous publishes remain due for recovery.
 export async function publishPending({ DB, NOTIFICATIONS }: NotificationBindings) {
   const now = Date.now();
-  // Stop automatic retries before Resend's 24-hour idempotency window ends.
-  const window = { now, cutoff: now - 23 * 60 * 60 * 1000 };
+  const window = { now, cutoff: now - emailRetryWindowMs };
   const [, , rows] = await batch(DB, [
     expireInvitations.bindParams(window),
     expireActivations.bindParams(window),

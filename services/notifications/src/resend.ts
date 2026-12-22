@@ -10,12 +10,17 @@ import {
   invitationSent,
   queueNotifications,
 } from '@mymada/db/delivery';
-import { activationKeys, decrypt, emailMessage, encrypt } from '@mymada/common/activation';
+import {
+  activationKeys,
+  decrypt,
+  emailMessage,
+  emailRetryWindowMs,
+  encrypt,
+} from '@mymada/common/activation';
 import { batch } from 'reylo';
 import type { DeliveryBindings } from './bindings.ts';
 import { backoff, leaseTime } from './retry.ts';
 
-const retryWindow = 23 * 60 * 60 * 1000;
 export async function deliverEmail(
   env: DeliveryBindings,
   id: string,
@@ -29,7 +34,7 @@ export async function deliverEmail(
     lease,
     now,
     until: now + leaseTime,
-    cutoff: now - retryWindow,
+    cutoff: now - emailRetryWindowMs,
   });
   if (!claimed) return;
   const row = await (invitation ? invitationRecipient : activationRecipient).run(env.DB, { id });

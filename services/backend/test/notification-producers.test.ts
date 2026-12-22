@@ -199,3 +199,61 @@ await test('failed publishes leave claims to the consumer and retry only record 
   await publishPending(env);
   assert.deepEqual(batches.at(-1), scheduled);
 });
+
+await test('both email queues expire unleased retries at exactly 23 hours', async (t) => {
+  const DB = await database(t);
+  const now = Date.UTC(2030, 0, 2);
+  const cutoff = Date.UTC(2030, 0, 1, 1);
+  const invitationId = crypto.randomUUID();
+  t.mock.method(Date, 'now', () => now);
+  await DB.batch([
+    DB.prepare("INSERT INTO users(firebase_uid) VALUES ('admin')"),
+    DB.prepare(`INSERT INTO admin_invitations(id,email,inviter_uid,inviter_auth_time,permissions,token_verifier,created_at,expires_at,revision)
+      VALUES (?,'invite@example.invalid','admin',1,'[]',?,1,?,'revision')`).bind(
+      invitationId,
+      'a'.repeat(64),
+      now + 60000,
+    ),
+    DB.prepare(`INSERT INTO invitation_emails(request_id,encrypted_payload,created_at,queued_at)
+      VALUES (?,'private',1,1)`).bind(invitationId),
+    DB.prepare(`INSERT INTO access_requests(id,installation_uid,name,email,reason,status,created_at)
+      VALUES ('request','owner','Name','user@example.invalid','Reason','pending',1)`),
+    DB.prepare(
+      `UPDATE access_requests SET status='approved',reviewed_by='admin',reviewed_at=2,issued_at=?,expires_at=?`,
+    ).bind(cutoff, cutoff + 259200000),
+    DB.prepare(
+      `INSERT INTO activation_emails(request_id,encrypted_payload,created_at) VALUES ('request','private',1)`,
+    ),
+  ]);
+  for (const [first, lease, due, error] of [
+    [null, 0, true, null],
+    [cutoff + 1, 0, true, null],
+    [cutoff + 1, now + 1, false, null],
+    [cutoff, now + 1, false, null],
+    [cutoff, now, false, 'retry_window_elapsed'],
+    [cutoff - 1, 0, false, 'retry_window_elapsed'],
+  ] as const) {
+    const tables = ['invitation_emails', 'activation_emails'];
+    await DB.batch(
+      tables.map((table) =>
+        DB.prepare(`UPDATE ${table} SET first_attempt_at=?,lease_until=?,last_error=NULL`).bind(
+          first,
+          lease,
+        ),
+      ),
+    );
+    const events: string[] = [];
+    await publishPending({
+      DB,
+      NOTIFICATIONS: {
+        async sendBatch(messages) {
+          for (const { body } of messages) events.push(body.event);
+          return { metadata: { metrics: { backlogBytes: 0, backlogCount: 0 } } };
+        },
+      },
+    });
+    assert.deepEqual(events, due ? ['invitation', 'activation'] : []);
+    for (const table of tables)
+      assert.equal(await DB.prepare(`SELECT last_error FROM ${table}`).first('last_error'), error);
+  }
+});
