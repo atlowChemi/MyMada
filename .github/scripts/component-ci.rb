@@ -75,32 +75,17 @@ def require_current_release!(expected, actual)
 end
 
 def component_ci_self_test
-  require 'tmpdir'
-  require 'fileutils'
+  require_relative 'git-fixture'
   require 'yaml'
   check = ->(condition, message) { raise message unless condition }
   check.call(!component_paths_required?('backend', ['protected-assets/dispatch-v1.json', '.github/workflows/assets.yml']),
     'Asset-only changes must not deploy the backend')
-  Dir.mktmpdir('component-ci') do |dir|
-    git = lambda do |*args|
-      output, error, status = Open3.capture3('git', '-C', dir, '-c', 'user.name=CI test',
-        '-c', 'user.email=ci@example.invalid', *args)
-      raise error unless status.success?
-      output.strip
-    end
-    commit = lambda do |path|
-      FileUtils.mkdir_p(File.dirname(File.join(dir, path)))
-      File.write(File.join(dir, path), 'fixture')
-      git.call('add', '.')
-      git.call('commit', '-qm', path)
-      git.call('rev-parse', 'HEAD')
-    end
-    git.call('init', '-q')
-    baseline = commit.call('.github/scripts/component-ci.rb')
-    backend = commit.call('services/backend/src/index.ts')
-    commit.call('services/notifications/src/index.ts')
-    syncular = commit.call('packages/syncular-android/build.gradle')
-    head = commit.call('docs/example.md')
+  GitFixture.open('component-ci') do |dir, repo|
+    baseline = repo.commit_file('.github/scripts/component-ci.rb')
+    backend = repo.commit_file('services/backend/src/index.ts')
+    repo.commit_file('services/notifications/src/index.ts')
+    syncular = repo.commit_file('packages/syncular-android/build.gradle')
+    head = repo.commit_file('docs/example.md')
     completed = {'event' => 'push', 'head_branch' => 'master', 'status' => 'completed',
       'conclusion' => 'success', 'head_sha' => baseline}
     requested = []
@@ -128,9 +113,8 @@ def component_ci_self_test
       resolver: ->(*, **) { baseline })[:required], 'Backend changes must not require Syncular')
     check.call(!component_plan('backend', 'push', syncular, dir,
       resolver: ->(*, **) { backend })[:required], 'Syncular changes must not require backend')
-    git.call('rm', 'services/backend/src/index.ts')
-    git.call('commit', '-qm', 'revert failed backend release')
-    reverted = git.call('rev-parse', 'HEAD')
+    repo.git('rm', 'services/backend/src/index.ts')
+    reverted = repo.commit('revert failed backend release')
     check.call(component_plan('backend', 'push', reverted, dir,
       resolver: ->(*, **) { baseline })[:required],
       'A source revert must recover potentially partial deployment side effects')
