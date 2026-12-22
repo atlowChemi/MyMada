@@ -9,11 +9,13 @@ class DispatchConfigFixture : ExternalResource() {
     override fun before() { DispatchConfiguration.readSnapshot = { DispatchSnapshot(phones, "\"fixture\"") } }
     private val originalSink = SdkAnalytics.eventSink
     val handoffs = mutableListOf<String>()
-    fun recordHandoffs() {
+    val progress = mutableListOf<String>()
+    fun recordDispatch() {
         SdkAnalytics.eventSink = { _, name, params ->
-            if (name == "dispatch_sms_handoff") {
+            if (name == "dispatch_sms_handoff" || name == "dispatch_draft_progress") {
                 assertEquals(setOf("dispatch_type", "result"), params.keySet())
-                handoffs += "${params.getString("dispatch_type")}:${params.getString("result")}"
+                val events = if (name == "dispatch_sms_handoff") handoffs else progress
+                events += "${params.getString("dispatch_type")}:${params.getString("result")}"
                 error("Analytics unavailable")
             }
         }

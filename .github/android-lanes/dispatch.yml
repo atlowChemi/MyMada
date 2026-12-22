@@ -1,6 +1,9 @@
 targets:
   MokedPage: [integrations-hebrew, home-and-integrations, navigation-and-compatibility, call-regressions]
 sources:
+  fragments/MainActivity1.kt: [MokedPage, legacy-input]
+  fragments/MainActivity2.kt: [MokedPage]
+  fragments/MainActivity3.kt: [MokedPage]
   integrations/CustomDispatchScreen.kt: [MokedPage]
   integrations/FormContract.kt: [MokedPage]
   integrations/FormScreen.kt: [MokedPage, legacy-input]
@@ -8,10 +11,11 @@ sources:
   integrations/TeamModel.kt: [MokedPage]
   integrations/TeamMemberScreen.kt: [MokedPage]
   integrations/TeamScreen.kt: [MokedPage]
-  fragments/MainActivity1.kt: [MokedPage]
   integrations/MedicalPickerDialog.kt: [MokedPage]
   MokedPage.kt: [MokedPage]
   integrations/DispatchConfirmation.kt: [MokedPage]
+references:
+  dispatchProgress: [integrations/DispatchConfirmation.kt, fragments/MainActivity1.kt, fragments/MainActivity2.kt, fragments/MainActivity3.kt]
 checks:
   fragments/MainActivity1.kt: [integrations.MedicalPickerTest]
   integrations/MedicalPickerDialog.kt: [integrations.MedicalPickerTest]

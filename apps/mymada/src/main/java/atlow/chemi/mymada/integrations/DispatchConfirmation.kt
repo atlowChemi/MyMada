@@ -27,9 +27,32 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.fragments.fragmentContent
 import atlow.chemi.mymada.ui.AppDialogContent
+
+internal enum class DispatchStage { FIRST_EDIT, INVALID_SUBMISSION, CONFIGURATION_UNAVAILABLE, PREVIEW_REACHED }
+
+/** Each pager fragment owns one retained draft, including after cancelling a preview. */
+internal class DispatchProgress(private val state: SavedStateHandle) : ViewModel() {
+    fun first(stage: DispatchStage): Boolean {
+        if (state.contains(stage.name)) return false
+        state[stage.name] = true
+        return true
+    }
+}
+
+internal fun Fragment.dispatchProgress(stage: DispatchStage) {
+    val type = dispatchType() ?: return
+    if (!ViewModelProvider(this)[DispatchProgress::class.java].first(stage)) return
+    SdkAnalytics.event(requireContext(), "dispatch_draft_progress", Bundle().apply {
+        putString("dispatch_type", type.name.lowercase())
+        putString("result", stage.name.lowercase())
+    })
+}
 
 /** Snapshot the approved recipient/body across rotation; only opens the user's SMS composer. */
 class DispatchConfirmation : DialogFragment() {
@@ -102,6 +125,7 @@ class DispatchConfirmation : DialogFragment() {
             val region = fragment.requireContext().getSharedPreferences("Settings", Context.MODE_PRIVATE).getInt("merhav", 0)
             val phone = DispatchConfiguration.phone(fragment.requireContext(), region)
             if (phone == null) {
+                fragment.dispatchProgress(DispatchStage.CONFIGURATION_UNAVAILABLE)
                 Toast.makeText(fragment.requireContext(), R.string.dispatchConfigurationUnavailable, Toast.LENGTH_LONG).show()
                 DispatchConfiguration.retry(fragment.requireActivity().application)
                 return
@@ -113,6 +137,7 @@ class DispatchConfirmation : DialogFragment() {
                 putString("dispatch_type", fragment.dispatchType()?.name)
             } }
                 .show(fragment.parentFragmentManager, "dispatch-confirmation")
+            fragment.dispatchProgress(DispatchStage.PREVIEW_REACHED)
         }
     }
 }
