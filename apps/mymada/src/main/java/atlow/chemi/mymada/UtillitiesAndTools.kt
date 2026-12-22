@@ -8,6 +8,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import atlow.chemi.mymada.fragments.*
 import atlow.chemi.mymada.helpers.LocalHelper
+import atlow.chemi.mymada.integrations.PushDestination
+import atlow.chemi.mymada.integrations.observePushEntry
 import atlow.chemi.mymada.settings.DetectionControls
 import atlow.chemi.mymada.tools.ToolsWindow
 import atlow.chemi.mymada.tools.ToolAnalytics
@@ -22,6 +24,7 @@ class UtillitiesAndTools : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        observePushEntry(PushDestination.METRONOME, savedInstanceState)
         shell = ToolsWindow(this, R.menu.navigation_menu)
         val routes = toolOptions.associate { it.key to it.menuId }
         val visible = getSharedPreferences("Settings", 0).getStringSet("Tools", routes.keys) ?: routes.keys

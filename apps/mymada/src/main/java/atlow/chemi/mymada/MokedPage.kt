@@ -32,6 +32,8 @@ import atlow.chemi.mymada.fragments.MainActivity1
 import atlow.chemi.mymada.fragments.MainActivity2
 import atlow.chemi.mymada.fragments.MainActivity3
 import atlow.chemi.mymada.helpers.LocalHelper
+import atlow.chemi.mymada.integrations.PushDestination
+import atlow.chemi.mymada.integrations.observePushEntry
 import atlow.chemi.mymada.settings.DetectionControls
 import atlow.chemi.mymada.settings.DetectionStateEffect
 import atlow.chemi.mymada.ui.DetectionActions
@@ -51,6 +53,7 @@ class MokedPage : AppCompatActivity() {
     override fun attachBaseContext(base: Context) = super.attachBaseContext(LocalHelper.onAttach(base))
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        observePushEntry(PushDestination.DISPATCH, savedInstanceState)
         if (!preferences.getBoolean("realM", false)) {
             val official = packageManager.getLaunchIntentForPackage("com.groboot.mdaemergency")
             if (official == null || packageManager.queryIntentActivities(official, PackageManager.MATCH_DEFAULT_ONLY).isEmpty()) {

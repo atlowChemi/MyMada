@@ -8,6 +8,8 @@ import androidx.lifecycle.ViewModelProvider
 import atlow.chemi.mymada.fragments.fragmentContent
 import atlow.chemi.mymada.integrations.ChatContract
 import atlow.chemi.mymada.integrations.ChatModel
+import atlow.chemi.mymada.integrations.PushDestination
+import atlow.chemi.mymada.integrations.observePushEntry
 import atlow.chemi.mymada.settings.DetectionMenuActivity
 import atlow.chemi.mymada.settings.DetectionStateEffect
 import androidx.compose.runtime.getValue
@@ -24,6 +26,7 @@ class contactChatActivity : DetectionMenuActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        observePushEntry(PushDestination.CHAT, savedInstanceState)
         // Resize the weighted conversation above the IME instead of panning the toolbar away.
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         setTitle(R.string.title_activity_contact)

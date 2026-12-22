@@ -182,9 +182,10 @@ class AccessRequestFlowTest {
         var fetch = TaskCompletionSource<String>()
         var put = TaskCompletionSource<Void>()
         var calls = 0
-        fun registration() = DeviceRegistration(prefs, { id }, { fetch.task }, { calls++; put.task })
+        fun registration() = DeviceRegistration(android.content.ContextWrapper(context), prefs, { id }, { fetch.task }, { calls++; put.task })
         var registration = registration()
         main { registration.retry(); fetch.setException(IllegalStateException("FCM offline")) }
+        main { registration.retry() }
         main { assertEquals(0, calls); fetch = TaskCompletionSource(); registration.retry(); fetch.setResult("delivery-token") }
         main { assertEquals(1, calls); put.setException(IllegalStateException("PUT failed")) }
         main {
@@ -209,6 +210,9 @@ class AccessRequestFlowTest {
             assertEquals(3, calls)
             put.setResult(null)
         }
+        assertEquals(listOf("push_registration failure_category=internal reason=token result=failed",
+            "push_registration failure_category=internal reason=upload result=failed",
+            "push_registration result=success"), analytics.push)
         prefs.edit().clear().commit()
     }
 
@@ -218,7 +222,7 @@ class AccessRequestFlowTest {
         val old = TaskCompletionSource<Void>()
         val fresh = TaskCompletionSource<Void>()
         val sent = mutableListOf<String>()
-        val registration = DeviceRegistration(prefs, { id }, { Tasks.forResult(prefs.getString("fcm", "")!!) },
+        val registration = DeviceRegistration(android.content.ContextWrapper(context), prefs, { id }, { Tasks.forResult(prefs.getString("fcm", "")!!) },
             { token -> sent += token; if (token == "old") old.task else fresh.task })
         main { registration.retry() }
         main {
@@ -229,6 +233,7 @@ class AccessRequestFlowTest {
         }
         main { assertEquals(listOf("old", "new"), sent); fresh.setResult(null) }
         main { assertEquals("$id:new", prefs.getString("accessRegisteredToken", null)) }
+        assertEquals(listOf("push_registration result=success"), analytics.push)
         prefs.edit().clear().commit()
     }
 }

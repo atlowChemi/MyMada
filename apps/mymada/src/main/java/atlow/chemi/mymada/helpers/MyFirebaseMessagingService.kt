@@ -7,12 +7,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.codeC
 import atlow.chemi.mymada.contactChatActivity
 import atlow.chemi.mymada.integrations.PushRoute
+import atlow.chemi.mymada.integrations.SdkAnalytics
+import atlow.chemi.mymada.integrations.PUSH_ENTRY
+import atlow.chemi.mymada.integrations.LAUNCHER_ENTRY
 import atlow.chemi.mymada.permissions.NotificationChannels
 import com.google.android.gms.tasks.Task
 import com.google.firebase.messaging.FirebaseMessaging
@@ -29,7 +33,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 else -> Unit
             }
             publish(this, it)
-        }
+        } ?: publication(this, "unsupported", "payload")
     }
 
     override fun onNewToken(token: String) {
@@ -69,11 +73,18 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 .putExtra("toCode", true).putExtra("code", route.code).putExtra("fireKey", route.key)
                 // Extras do not distinguish PendingIntents. Keep simultaneous approvals independent.
                 .setAction("atlow.chemi.mymada.ACTIVATE:${route.key}:${route.code}")
-            PushRoute.Kind.CHAT -> Intent(context, contactChatActivity::class.java)
+            PushRoute.Kind.CHAT -> Intent(context, contactChatActivity::class.java).putExtra(PUSH_ENTRY, true)
             PushRoute.Kind.ACCESS_STATUS -> Intent(context, atlow.chemi.mymada.codeRequest::class.java)
                 .putExtra("refreshAccess", true)
             else -> null
         }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+        private fun publication(context: Context, result: String, reason: String? = null) {
+            SdkAnalytics.event(context, "push_publication", Bundle().apply {
+                putString("result", result)
+                reason?.let { putString("reason", it) }
+            })
+        }
 
         fun publish(context: Context, route: PushRoute) {
             if (route.messageId.isNotEmpty()) {
@@ -83,11 +94,13 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 // Bounded hint deduplication; the replica independently deduplicates message UUIDs.
                 prefs.edit().putStringSet("messages", (ids.toList().takeLast(99) + route.messageId).toSet()).apply()
             }
-            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            val manager = context.getSystemService(NotificationManager::class.java)
+                ?: return publication(context, "blocked", "manager")
             // FCM can start the process before Home has ever created channels.
             NotificationChannels.push(context)
             if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context,
-                    Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+                    Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                return publication(context, "blocked", "permission")
             val pending = destination(context, route)?.let {
                 PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             }
@@ -112,6 +125,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 else if (route.kind == PushRoute.Kind.ACTIVATION) (route.key + route.code).hashCode()
                 else System.currentTimeMillis().toInt()
             manager.notify(id, notification)
+            publication(context, "requested")
         }
 
         /** Notification+data messages use the launcher instead of onMessageReceived when cold. */
@@ -127,6 +141,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                     .putExtra("running", true)
                 else -> PushRoute.parse(data)?.let { destination(context, it) }
             } ?: return false
+            target.putExtra(LAUNCHER_ENTRY, true)
             target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             context.startActivity(target)
             return true

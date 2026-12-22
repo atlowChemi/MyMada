@@ -447,6 +447,7 @@ class ChatIntegrationTest {
                 capture("keyboard-hidden")
                 scenario.recreate()
                 compose.onNodeWithTag("chat-draft").assertTextContains("Pending fixture")
+                assertEquals(List(2) { "push_entry delivery_path=push push_destination=chat" }, analytics.push)
                 checkKeyboard()
                 assertEquals(0, backend.sends)
                 assertEquals(0, backend.renames)

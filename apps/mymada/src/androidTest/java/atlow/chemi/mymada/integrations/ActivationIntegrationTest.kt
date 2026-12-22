@@ -228,6 +228,7 @@ class ActivationIntegrationTest {
                     extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
                 manager.cancel(id)
             }
+            assertEquals(List(2) { "push_publication result=requested" }, analytics.push)
         } finally {
             main { LocalHelper.setLocale(context, originalLanguage) }
         }
@@ -273,7 +274,54 @@ class ActivationIntegrationTest {
             assertEquals("0012", activity.intent.getStringExtra("code"))
             assertFalse(preferences.getBoolean("realM", false))
             main { activity.finish() }
+            assertEquals(listOf("push_entry delivery_path=push push_destination=activation",
+                "push_entry delivery_path=launcher push_destination=activation"),
+                analytics.push.filter { it.startsWith("push_entry ") })
         } finally { instrumentation.removeMonitor(monitor); first.cancel(); second.cancel() }
+    }
+
+    @Test fun duplicateHintIsSilentEvenWhenPermissionBlocksPublication() {
+        val denied = object : android.content.ContextWrapper(context) {
+            override fun checkPermission(permission: String, pid: Int, uid: Int) =
+                if (permission == android.Manifest.permission.POST_NOTIFICATIONS)
+                    android.content.pm.PackageManager.PERMISSION_DENIED else super.checkPermission(permission, pid, uid)
+            override fun getSharedPreferences(name: String, mode: Int) =
+                super.getSharedPreferences(if (name == "ChatHints") "test-hints" else name, mode)
+        }
+        val hints = denied.getSharedPreferences("ChatHints", 0)
+        val route = PushRoute(PushRoute.Kind.CHAT, "", "private", messageId = java.util.UUID.randomUUID().toString())
+        try {
+            repeat(2) { MyFirebaseMessagingService.publish(denied, route) }
+            val outcome = if (Build.VERSION.SDK_INT >= 33) "reason=permission result=blocked" else "result=requested"
+            MyFirebaseMessagingService().onMessageReceived(com.google.firebase.messaging.RemoteMessage.Builder("fixture")
+                .addData("event", "chat_message").addData("msg", "private").build())
+            assertEquals(listOf("push_publication $outcome", "push_publication reason=payload result=unsupported"), analytics.push)
+        } finally {
+            context.getSystemService(NotificationManager::class.java).cancel(route.messageId.hashCode())
+            hints.edit().clear().commit()
+        }
+    }
+
+    @Test fun legacyLauncherAndValidatedAppLinkCountOnlyAtDestination() {
+        prepare()
+        lateinit var forwarded: Intent
+        val launcher = object : android.content.ContextWrapper(context) {
+            override fun startActivity(intent: Intent) { forwarded = intent }
+        }
+        assertTrue(MyFirebaseMessagingService.routeLauncher(launcher, Intent()
+            .putExtra("target", "ActivateCode").putExtra("code", "0012").putExtra("firebaseKey", "offline-key")))
+        assertTrue(analytics.push.isEmpty())
+        ActivityScenario.launch<codeC>(forwarded).use { it.recreate() }
+        val link = "${BuildConfig.BACKEND_URL}/activate#id=12345678-1234-4234-8234-123456789abc&token=${"a".repeat(43)}"
+        val backend = Backend().apply { activationResult.setResult(ActivationContract.Result.USED) }
+        ActivationModel.backendFactory = { backend }
+        fun view(value: String) = Intent(context, codeC::class.java).setAction(Intent.ACTION_VIEW)
+            .setData(android.net.Uri.parse(value))
+        ActivityScenario.launch<codeC>(view("$link!")).use { it.recreate() }
+        ActivityScenario.launch<codeC>(view(link)).use { it.recreate() }
+        assertEquals(1, backend.activations)
+        assertEquals(listOf("push_entry delivery_path=launcher push_destination=activation",
+            "push_entry delivery_path=app_link push_destination=activation"), analytics.push)
     }
 
     @Test fun tokenRotationPreservesExistingConversationIdentity() {
@@ -420,6 +468,7 @@ class ActivationIntegrationTest {
                 }
                 compose.onNodeWithText(LocalHelper.onAttach(context).getString(R.string.accessApproved)).assertIsDisplayed()
                 scenario.onActivity { assertSame(original, it) }
+                assertEquals(List(3) { "push_entry delivery_path=push push_destination=access_status" }, analytics.push)
             }
         } finally { main { ActivationModel.backendFactory = factory } }
     }

@@ -15,7 +15,13 @@ targets:
 sources:
   ui/ActivityContent.kt: [contactChatActivity, codeRequest, codeC, lockPage]
   integrations/SubmissionAnalytics.kt: [contactChatActivity, codeRequest, codeC]
+  integrations/DeviceRegistration.kt: [contactChatActivity, codeRequest, codeC, HomePage]
+  integrations/PushEntry.kt: [contactChatActivity, codeRequest, codeC, MokedPage, UtillitiesAndTools]
+references:
+  observePushEntry: [integrations/PushEntry.kt, contactChatActivity.kt, codeRequest.kt, codeC.kt, MokedPage.kt, UtillitiesAndTools.kt]
 checks:
+  integrations/DeviceRegistration.kt: [integrations.AccessRequestFlowTest]
+  integrations/PushEntry.kt: [integrations.ChatIntegrationTest, integrations.ActivationIntegrationTest]
   integrations/SubmissionAnalytics.kt: [integrations.ChatIntegrationTest, integrations.ActivationIntegrationTest, integrations.AccessRequestFlowTest, integrations.AccessRequestApiTest]
 helpers:
   LocalizedComposeTestActivity.kt: [integrations.IntegrationFieldErrorTest, integrations.ChatDialogGeometryTest, settings.DetectionStateEffectTest]
