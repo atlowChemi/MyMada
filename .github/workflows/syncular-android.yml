@@ -39,6 +39,7 @@ jobs:
       actions: read
     outputs:
       required: ${{ steps.plan.outputs.required }}
+      producer: ${{ steps.plan.outputs.producer }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,6 +52,11 @@ jobs:
         run: |
           ruby .github/scripts/component-ci.rb --self-test
           ruby .github/scripts/component-ci.rb syncular-android
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            changes=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...HEAD" -- \
+              packages/syncular-android/build-native.sh packages/syncular-android/native/*symbols*)
+            if [[ -n "$changes" ]]; then echo 'producer=true' >> "$GITHUB_OUTPUT"; fi
+          fi
   build:
     needs: plan
     if: needs.plan.outputs.required == 'true'
@@ -58,6 +64,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       rebuild: ${{ steps.native.outputs.rebuild }}
+      legacy: ${{ steps.native.outputs.legacy }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,7 +79,7 @@ jobs:
       - name: Select native build from pinned inputs
         id: native
         env:
-          FORCE_NATIVE_REBUILD: ${{ inputs.rebuild_native }}
+          FORCE_NATIVE_REBUILD: ${{ inputs.rebuild_native || needs.plan.outputs.producer == 'true' }}
         run: |
           ./gradlew :syncular-android:selectNativeBuild "-PforceNativeRebuild=$FORCE_NATIVE_REBUILD" --no-daemon
           cat packages/syncular-android/build/native-selection.properties >> "$GITHUB_OUTPUT"
@@ -92,6 +99,7 @@ jobs:
           rustup default 1.98.0
           export SYNCULAR_SOURCE="$RUNNER_TEMP/syncular"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
+          PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH" bash packages/syncular-android/native/test-symbols.sh
           git init "$SYNCULAR_SOURCE"
           git -C "$SYNCULAR_SOURCE" remote add origin https://github.com/syncular/syncular.git
           git -C "$SYNCULAR_SOURCE" fetch --depth=1 origin 60c0851d20fdd3b8342b859f3d9f9c0a6799d2f8
@@ -190,7 +198,8 @@ jobs:
           path: binding-tests.txt
 
   publish:
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && needs.build.outputs.rebuild == 'true'
+    # #459: hosted rebuilds discard private symbols. Never promote one over the legacy pin.
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && needs.build.outputs.rebuild == 'true' && needs.build.outputs.legacy == 'false'
     needs: [build, runtime]
     runs-on: ubuntu-24.04
     concurrency:

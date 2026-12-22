@@ -36,8 +36,13 @@ def checkArchive = { File archive, String expectedSha, String expectedInputs ->
 }
 def localBuild = providers.gradleProperty('syncularNativeSource').orNull == 'local'
 def pinFile = file(providers.gradleProperty('syncularNativeLock').getOrElse('native-bundle.properties'))
+// #459: allow exactly the deployed pin with this producer-only change. Remove
+// the exception when the first privately retained candidate replaces it.
+def legacySha = 'bbe8f95970aa290432fe397429f61243ae0bd02e860921e99d837041d067c6e7'
 def matchingPin = { Properties pin, String hash ->
-    (pin.sha256 ==~ /[a-f0-9]{64}/) && pin.inputsSha256 == hash
+    if (pin.sha256 != legacySha) return (pin.sha256 ==~ /[a-f0-9]{64}/) && pin.inputsSha256 == hash
+    pin.inputsSha256 == '8f6f9e4171dfdf6d5716dd399205b7ef336ec71f39429d7327760715bdfb823b' &&
+        hash == '32d26b8f36a7a6bb0d2520ef1fd251d3a8ce0ee3a80b66a497d0e4147651ee32'
 }
 def readPin = {
     def pin = new Properties()
@@ -55,7 +60,7 @@ tasks.register('selectNativeBuild') {
             !matchingPin(pin, inputHash())
         def output = layout.buildDirectory.file('native-selection.properties').get().asFile
         output.parentFile.mkdirs()
-        output.text = "rebuild=${rebuild}\n"
+        output.text = "rebuild=${rebuild}\nlegacy=${pin.sha256 == legacySha}\n"
     }
 }
 def packageUser = providers.environmentVariable('GITHUB_ACTOR').orElse(providers.gradleProperty('githubPackagesUser'))
@@ -134,8 +139,12 @@ tasks.register('prepareNativeLibraries') {
     }
     doLast {
         if (localBuild) {
-            libraries.each {
-                if (!file("build/$it").isFile()) throw new GradleException('Run build-native.sh first')
+            // A previous pinned extraction also populates build/native. Never
+            // repackage it (or an unstripped replacement) as a fresh candidate.
+            def receipt = file('build/verified-native.sha256')
+            def paths = nativeInputs + libraries.collect { "build/$it".toString() }
+            if (!receipt.isFile() || receipt.readLines().sort() != paths.collect { "${sha256(file(it))}  $it".toString() }.sort()) {
+                throw new GradleException('Run build-native.sh to verify the local native libraries')
             }
             return
         }
@@ -197,18 +206,18 @@ tasks.register('testNativeBundleVerification') {
         invalid.sha256 = 'invalid'
         assert !matchingPin(invalid, inputHash())
         def archive = resolveArchive()
-        checkArchive(archive, pin.sha256, inputHash())
+        checkArchive(archive, pin.sha256, pin.inputsSha256)
         def rejects = { Closure operation ->
             try { operation() } catch (GradleException expected) { return }
             throw new GradleException('Invalid native bundle was accepted')
         }
-        rejects { checkArchive(archive, '0' * 64, inputHash()) }
+        rejects { checkArchive(archive, '0' * 64, pin.inputsSha256) }
         rejects { checkArchive(archive, pin.sha256, '0' * 64) }
         def damaged = layout.buildDirectory.file('tampered-native.zip').get().asFile
         try {
             Files.copy(archive.toPath(), damaged.toPath(), StandardCopyOption.REPLACE_EXISTING)
             new RandomAccessFile(damaged, 'rw').withCloseable { it.writeByte(0) }
-            rejects { checkArchive(damaged, pin.sha256, inputHash()) }
+            rejects { checkArchive(damaged, pin.sha256, pin.inputsSha256) }
         } finally {
             damaged.delete()
         }

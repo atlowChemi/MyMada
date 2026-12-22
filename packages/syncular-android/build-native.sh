@@ -34,6 +34,17 @@ case "$(uname -s)" in
   *) echo 'Use macOS or Linux with NDK r30' >&2; exit 1 ;;
 esac
 tools="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$host/bin"
+umask 077
+private=$(mktemp -d "$root/build/private-symbols.XXXXXXXX")
+# Do not leave debug objects in a reusable Cargo target or expose unverified
+# libraries to Gradle. Hosted candidates are disposable, never symbol stores.
+export CARGO_TARGET_DIR="$private/target"
+cleanup() {
+  rm -rf "$CARGO_TARGET_DIR" "$private/deploy"
+  if [[ ${CI:-} == true || ! -f "$private/manifest.json" ]]; then rm -rf "$private"; fi
+}
+trap cleanup EXIT
+export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_PROFILE_RELEASE_STRIP=none
 mkdir -p "$root/build/licenses"
 cp "$source/LICENSE" "$root/build/licenses/syncular-Apache-2.0.txt"
 for abi in arm64-v8a armeabi-v7a x86 x86_64; do
@@ -47,19 +58,29 @@ for abi in arm64-v8a armeabi-v7a x86 x86_64; do
   linker=$(printf '%s' "$key" | tr '[:lower:]' '[:upper:]')
   env "CC_$key=$tools/${clang}24-clang" "AR_$key=$tools/llvm-ar" \
     "CARGO_TARGET_${linker}_LINKER=$tools/${clang}24-clang" \
-    cargo build --manifest-path "$source/rust/Cargo.toml" --locked --release \
-      --target "$target" -p syncular-ffi --features native-transport
-  out="$root/build/native/$abi"
-  mkdir -p "$out"
+    cargo rustc --manifest-path "$source/rust/Cargo.toml" --locked --release --lib \
+      --target "$target" -p syncular-ffi --features native-transport -- -C link-arg=-Wl,--build-id=sha1
+  out="$private/$abi"
+  mkdir -p "$out" "$private/deploy/$abi"
   cp "$CARGO_TARGET_DIR/$target/release/libsyncular.so" "$out/"
-  "$tools/${clang}24-clang" -shared -fPIC -O2 -Wall -Wextra -Werror -Wno-unused-parameter \
+  "$tools/${clang}24-clang" -shared -fPIC -O2 -gline-tables-only -Wl,--build-id=sha1 \
+    -Wall -Wextra -Werror -Wno-unused-parameter \
     -Wl,-z,max-page-size=16384 -I"$source/rust" "$root/bridge.c" \
     -L"$out" -lsyncular -o "$out/libsyncular_jni.so"
-  "$tools/llvm-strip" --strip-unneeded "$out/"*.so
+  for library in "$out/"*.so; do
+    "$tools/llvm-strip" --strip-unneeded -o "$private/deploy/$abi/${library##*/}" "$library"
+  done
   if [[ "$abi" = arm64-v8a || "$abi" = x86_64 ]]; then
-    for library in "$out/"*.so; do
+    for library in "$private/deploy/$abi/"*.so; do
       "$tools/llvm-readelf" -lW "$library" |
         awk '$1 == "LOAD" { seen = 1; if ($NF != "0x4000") exit 1 } END { if (!seen) exit 1 }'
     done
   fi
 done
+PATH="$tools:$PATH" ruby "$root/native/verify-symbols.rb" "$private" "$private/deploy" --record
+rm -rf "$root/build/native"
+mv "$private/deploy" "$root/build/native"
+# Gradle sees only checksums of public inputs and verified stripped outputs.
+(cd "$root" && shasum -a 256 bridge.c build-native.sh native/syncular-ffi-split-round.patch build/native/*/*.so) \
+  > "$root/build/verified-native.sha256"
+if [[ ${CI:-} != true ]]; then echo "Private same-link symbols: $private"; fi
