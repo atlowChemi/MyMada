@@ -4,6 +4,18 @@ apply plugin: 'com.google.firebase.crashlytics'
 apply plugin: 'com.google.firebase.firebase-perf'
 apply from: rootProject.file('gradle/licenses.gradle')
 
+// The legacy native pin has no usable symbols. Only enable the handler for
+// builds with verified same-link companions; publishing belongs to #16/#17.
+def syncularSymbols = providers.gradleProperty('syncularSymbolsDir')
+if (syncularSymbols.isPresent()) {
+    def verify = tasks.register('verifySyncularSymbols', Exec) {
+        dependsOn ':syncular-android:prepareNativeLibraries'
+        workingDir rootProject.file('packages/syncular-android')
+        commandLine 'ruby', 'native/verify-symbols.rb', rootProject.file(syncularSymbols.get()), 'build/native'
+    }
+    tasks.named('preBuild').configure { dependsOn verify }
+}
+
 def backendUrl = providers.gradleProperty('backendUrl').getOrElse('https://mymada-backend-production.chemiatlow.workers.dev')
 def backendUri = new URI(backendUrl)
 if (backendUri.scheme != 'https' || !backendUri.host || backendUri.rawUserInfo || backendUri.rawQuery || backendUri.rawFragment ||
@@ -100,6 +112,7 @@ dependencies {
     implementation 'com.google.firebase:firebase-config'
     implementation 'com.google.firebase:firebase-inappmessaging-display'
     implementation 'com.google.firebase:firebase-crashlytics'
+    if (syncularSymbols.isPresent()) implementation 'com.google.firebase:firebase-crashlytics-ndk'
     implementation 'com.google.firebase:firebase-perf'
     implementation 'com.google.android.gms:play-services-ads:25.5.0'
     implementation 'androidx.appcompat:appcompat:1.8.0'

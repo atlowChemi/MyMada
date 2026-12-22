@@ -83,4 +83,8 @@ mv "$private/deploy" "$root/build/native"
 # Gradle sees only checksums of public inputs and verified stripped outputs.
 (cd "$root" && shasum -a 256 bridge.c build-native.sh native/syncular-ffi-split-round.patch build/native/*/*.so) \
   > "$root/build/verified-native.sha256"
+if [[ ${1:-} == verify-release ]]; then
+  rm -rf "$CARGO_TARGET_DIR"
+  PATH="$tools:$PATH" bash "$root/native/verify-release-symbols.sh" "$private"
+fi
 if [[ ${CI:-} != true ]]; then echo "Private same-link symbols: $private"; fi
