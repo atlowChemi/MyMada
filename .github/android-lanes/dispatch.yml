@@ -1,0 +1,19 @@
+targets:
+  MokedPage: [integrations-hebrew, home-and-integrations, navigation-and-compatibility, call-regressions]
+sources:
+  integrations/CustomDispatchScreen.kt: [MokedPage]
+  integrations/FormContract.kt: [MokedPage]
+  integrations/FormScreen.kt: [MokedPage, legacy-input]
+  integrations/TeamContract.kt: [MokedPage]
+  integrations/TeamModel.kt: [MokedPage]
+  integrations/TeamMemberScreen.kt: [MokedPage]
+  integrations/TeamScreen.kt: [MokedPage]
+  integrations/MedicalCatalog.kt: [MokedPage]
+  integrations/MedicalPickerDialog.kt: [MokedPage]
+  MokedPage.kt: [MokedPage]
+  integrations/DispatchConfirmation.kt: [MokedPage]
+checks:
+  integrations/FormScreen.kt: [integrations.DispatchIntegrationTest, integrations.MedicalPickerTest]
+  integrations/TeamScreen.kt: [integrations.TeamIntegrationTest]
+helpers:
+  integrations/DispatchConfigFixture.kt: [integrations.DispatchIntegrationTest, integrations.TeamIntegrationTest, integrations.MedicalPickerTest, integrations.AccessRequestApiTest]

@@ -1,0 +1,22 @@
+targets:
+  metronome: [metronome-call-visuals, metronome-notifications-granted, metronome-notifications-denied, metronome-permission-grant, metronome-permission-deny, widget-reinstall, platform-after-metronome, audio-and-notification, navigation-and-compatibility, sound-settings, settings-and-history, legacy-settings, startup-upgrade, tools-ui, pulse-audio-compatibility, home-and-integrations, platform-alone]
+sources:
+  recieversAndServices/MetroService.kt: [metronome]
+  recieversAndServices/MetroWidget.kt: [metronome]
+  recieversAndServices/MyTileService.kt: [metronome]
+  classes/Metronome.kt: [metronome]
+  fragments/MetroActivity.kt: [metronome, UtillitiesAndTools]
+checks:
+  recieversAndServices/MetroService.kt: [MetronomeControlTest, MetronomeNotificationTest, MetronomePermissionTest, MetronomeWidgetUpgradeTest, MetronomeAudioTest, RemainingBridgeTest, MetronomeCallVisualTest]
+include:
+  - {api: 37, case: metronome-call-visuals, tests: atlow.chemi.mymada.MetronomeCallVisualTest, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 37, case: metronome-notifications-granted, tests: atlow.chemi.mymada.MetronomeNotificationTest, grant-notifications: 'true', image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 37, case: metronome-notifications-denied, tests: atlow.chemi.mymada.MetronomeNotificationTest, grant-notifications: 'false', image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 37, case: metronome-permission-grant, tests: atlow.chemi.mymada.MetronomePermissionTest, permission-route: grant, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 37, case: metronome-permission-deny, tests: atlow.chemi.mymada.MetronomePermissionTest, permission-route: deny, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 24, case: platform-after-metronome, tests: 'atlow.chemi.mymada.MetronomeAudioTest#stopUnblocksWriterAndOtherPlayerSurvives,atlow.chemi.mymada.MetronomeControlTest#notificationAndWidgetActionsStopWhileUiBound,atlow.chemi.mymada.MetronomeControlTest#onlyNativeTileIsDiscoverableAndItsClicksTogglePlayback,atlow.chemi.mymada.MetronomeNotificationTest,atlow.chemi.mymada.PlatformSmokeTest#dataStoreNativeCounterRoundTrip', image: '24', target: google_apis, page-size: '', font: '1.0'}
+  - {api: 37, case: audio-and-notification, tests: 'atlow.chemi.mymada.MetronomeAudioTest,atlow.chemi.mymada.MetronomeControlTest', image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 24, case: widget-reinstall, tests: atlow.chemi.mymada.MetronomeWidgetUpgradeTest, image: '24', target: google_apis, page-size: '', font: '1.0'}
+  - {api: 37, case: widget-reinstall, tests: atlow.chemi.mymada.MetronomeWidgetUpgradeTest, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+helpers:
+  MetroAnalyticsFixture.kt: [MetronomeControlTest, MetronomePermissionTest, RemainingBridgeTest]

@@ -1,0 +1,18 @@
+include:
+  - {api: 24, case: integrations-platform, tests: 'atlow.chemi.mymada.integrations.ActivationIntegrationTest#coldApprovalHasValidatedIntentAndCannotGrantFromPayloadAlone,atlow.chemi.mymada.integrations.ActivationIntegrationTest#approvalNotificationRefreshesColdAndWarmRequestScreenIncludingAnInFlightRead,atlow.chemi.mymada.integrations.AccessRequestFlowTest,atlow.chemi.mymada.integrations.AccessRequestApiTest,atlow.chemi.mymada.integrations.AccessSyncOfflineTest', image: '24', target: google_apis, font: '1.0'}
+targets:
+  codeRequest: [integrations-platform, integrations-hebrew, home-and-integrations, navigation-and-compatibility]
+  codeC: [integrations-platform, integrations-hebrew, home-and-integrations, navigation-and-compatibility]
+  lockPage: [integrations-platform, integrations-hebrew, home-and-integrations, navigation-and-compatibility]
+sources:
+  lockPage.kt: [lockPage]
+  codeC.kt: [codeC]
+  integrations/ActivationModel.kt: [codeC, codeRequest]
+  integrations/ActivationRequestDialog.kt: [codeRequest]
+  integrations/ActivationRequestScreen.kt: [codeRequest, legacy-input]
+  integrations/ActivationScreen.kt: [codeC]
+  integrations/SyncActivationBackend.kt: [codeC, codeRequest]
+  integrations/AccessSync.kt: [codeRequest]
+  codeRequest.kt: [codeRequest]
+checks:
+  integrations/ActivationModel.kt: [integrations.ActivationIntegrationTest, integrations.ActivationComposeTest, integrations.AccessRequestFlowTest, integrations.IntegrationErrorPresentationTest, integrations.FirebaseClientLocalAcceptanceTest]

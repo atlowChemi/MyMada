@@ -1,0 +1,10 @@
+targets:
+  HomePage: [metronome-notifications-granted, metronome-notifications-denied, integrations-platform, monitor-lifecycle, integrations-hebrew, settings-and-history, legacy-settings, navigation-and-compatibility, home-and-integrations, platform-alone, platform-after-metronome]
+  InfoActivityKt: [integrations-hebrew, listener-native, listener-rn, listener-both, monitor-lifecycle, overlay-allowed, overlay-denied, notification-grant, notification-deny, notification-dismiss, notification-settings, listener-settings-route, detection-permission-cancel, home-and-integrations]
+sources:
+  home/HomePrompt.kt: [HomePage]
+  home/HomeActions.kt: [HomePage, alert]
+  HomePage.kt: [HomePage]
+  home/HomeContent.kt: [HomePage]
+  InfoActivityKt.kt: [InfoActivityKt]
+  about/AboutScreen.kt: [InfoActivityKt]

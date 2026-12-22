@@ -1,0 +1,3 @@
+include:
+  - {api: 37, case: admin-home, module: admin, tests: 'atlow.mymadaadmin.AdminHomeTest,atlow.mymadaadmin.AdminSessionTest,atlow.mymadaadmin.AdminApiTest,atlow.mymadaadmin.ActivationRequestsTest,atlow.mymadaadmin.AdminUsersTest,atlow.mymadaadmin.AdminInvitationsTest,atlow.mymadaadmin.AdminChatsTest', image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 37, case: shared-home-ui, module: ui-android, tests: dev.mymada.ui.HomeLayoutTest, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}

@@ -1,0 +1,17 @@
+include:
+  - api: 24
+    case: navigation-and-compatibility
+    tests: atlow.chemi.mymada.ToolsBackNavigationTest#routesRecreateAndSystemBackInBothLocales,atlow.chemi.mymada.ToolsBackNavigationTest#lockedLandscapeDrawerLeavesOnBack,atlow.chemi.mymada.ToolsBackNavigationTest#changedLocaleRecreatesThePausedShellWithoutLosingItsDestination,atlow.chemi.mymada.Target37VisualTest#themeFontAndStatusProtectionMatchInBothLocalesAndOrientations
+    image: '24'
+    target: google_apis
+    font: '1.0'
+  - {api: 37, case: navigation-and-compatibility, tests: 'atlow.chemi.mymada.ToolsBackNavigationTest,atlow.chemi.mymada.Target37VisualTest,atlow.chemi.mymada.UpgradeEntryPointTest,atlow.chemi.mymada.RemainingBridgeTest', image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 24, case: platform-alone, tests: 'atlow.chemi.mymada.PlatformSmokeTest#dataStoreNativeCounterRoundTrip', image: '24', target: google_apis, page-size: '', font: '1.0'}
+  - {api: 37, case: platform-alone, tests: atlow.chemi.mymada.PlatformSmokeTest, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.0'}
+  - {api: 24, case: startup-upgrade, tests: atlow.chemi.mymada.settings.StartupUpgradeTest, image: '24', target: google_apis, page-size: '', font: '1.0'}
+  - {api: 37, case: startup-upgrade, tests: atlow.chemi.mymada.settings.StartupUpgradeTest, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+references:
+  DetectionActions: [ui/ScreenToolbar.kt, home/HomeContent.kt, tools/ToolsWindow.kt, MokedPage.kt]
+  ScreenToolbar: [ui/ScreenToolbar.kt, about/AboutScreen.kt, privacy/PrivacyActivity.kt]
+sources:
+  ui/ScreenToolbar.kt: [HomePage, InfoActivityKt, PrivacyActivity, UtillitiesAndTools, SettingsPage, MokedPage]

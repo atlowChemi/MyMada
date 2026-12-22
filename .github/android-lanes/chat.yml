@@ -1,0 +1,14 @@
+include:
+  - {api: 37, case: chat-theme-alone, tests: atlow.chemi.mymada.integrations.ChatDialogGeometryTest, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+targets:
+  contactChatActivity: [integrations-legacy-input, integrations-platform, integrations-hebrew, navigation-and-compatibility, home-and-integrations, chat-theme-alone]
+sources:
+  integrations/ChatDialogScreen.kt: [contactChatActivity]
+  contactChatActivity.kt: [contactChatActivity]
+  integrations/ChatScreen.kt: [contactChatActivity]
+  integrations/ChatModel.kt: [contactChatActivity]
+  integrations/ChatDelivery.kt: [contactChatActivity]
+references:
+  ChatScreen: [integrations/ChatScreen.kt, contactChatActivity.kt]
+checks:
+  integrations/ChatDialogScreen.kt: [integrations.ChatIntegrationTest, integrations.ChatDialogGeometryTest]

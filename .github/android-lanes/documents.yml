@@ -1,0 +1,8 @@
+include:
+  - {api: 37, case: document-policy-fixtures, tests: 'atlow.chemi.mymada.documents.DocumentsTest,atlow.chemi.mymada.privacy.PrivacyScreenTest', image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+targets:
+  PrivacyActivity: [integrations-hebrew, home-and-integrations, document-policy-fixtures]
+sources:
+  privacy/PrivacyActivity.kt: [PrivacyActivity]
+  fragments/BlsProtocoles.kt: [UtillitiesAndTools]
+  documents/DocumentsScreen.kt: [UtillitiesAndTools]

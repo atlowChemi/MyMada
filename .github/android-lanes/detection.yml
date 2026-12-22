@@ -1,0 +1,39 @@
+include:
+  - {api: 24, case: listener-both, tests: 'atlow.chemi.mymada.calls.ListenerAccessTest#osBoundListenerPreservesRepeatedSourceNotifications,atlow.chemi.mymada.calls.SummaryNotificationTest', call-source: true, listeners: both, overlay: allow, image: '24', target: google_apis, font: '1.0'}
+  - {api: 37, case: listener-native, tests: 'atlow.chemi.mymada.calls.ListenerAccessTest#osBoundListenerPreservesRepeatedSourceNotifications,atlow.chemi.mymada.calls.SummaryNotificationTest', call-source: true, listeners: native, overlay: allow, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 37, case: listener-rn, tests: 'atlow.chemi.mymada.calls.ListenerAccessTest#osBoundListenerPreservesRepeatedSourceNotifications,atlow.chemi.mymada.calls.SummaryNotificationTest', call-source: true, listeners: rn, overlay: allow, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 37, case: listener-both, tests: 'atlow.chemi.mymada.calls.ListenerAccessTest#osBoundListenerPreservesRepeatedSourceNotifications,atlow.chemi.mymada.calls.SummaryNotificationTest', call-source: true, listeners: both, overlay: allow, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 24, case: monitor-lifecycle, tests: 'atlow.chemi.mymada.calls.MonitorLifecycleTest,atlow.chemi.mymada.calls.ListenerAccessTest#nativeAndRnComponentGrantsSurviveRebindWithoutTogglingComponents,atlow.chemi.mymada.permissions.PermissionGuideTest', listeners: native, image: '24', target: google_apis, font: '1.0'}
+  - {api: 37, case: monitor-lifecycle, tests: 'atlow.chemi.mymada.calls.MonitorLifecycleTest,atlow.chemi.mymada.calls.ListenerAccessTest#nativeAndRnComponentGrantsSurviveRebindWithoutTogglingComponents,atlow.chemi.mymada.permissions.PermissionGuideTest', listeners: native, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 37, case: notification-grant, tests: 'atlow.chemi.mymada.calls.NotificationPermissionTest#freshInstallPermissionRoute', permission-route: grant, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 37, case: notification-deny, tests: 'atlow.chemi.mymada.calls.NotificationPermissionTest#freshInstallPermissionRoute', permission-route: deny, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 37, case: notification-dismiss, tests: 'atlow.chemi.mymada.calls.NotificationPermissionTest#freshInstallPermissionRoute', permission-route: dismiss, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 37, case: notification-settings, tests: 'atlow.chemi.mymada.calls.NotificationPermissionTest#freshInstallPermissionRoute', permission-route: settings, image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 37, case: listener-settings-route, tests: 'atlow.chemi.mymada.calls.NotificationPermissionTest#listenerSettingsGrantReturnsToCheckedDetectionControl', image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+  - {api: 37, case: detection-permission-cancel, tests: 'atlow.chemi.mymada.calls.NotificationPermissionTest#aboutDetectionSurvivesRecreationAndStaysOffWhenListenerAccessIsCanceled', image: '37.0', target: google_apis_ps16k, page-size: '16384', font: '1.3'}
+targets:
+  listener: [call-recovery, call-regressions, listener-native, listener-rn, listener-both, monitor-lifecycle, listener-settings-route, notification-grant, notification-deny, notification-dismiss, notification-settings, detection-permission-cancel, navigation-and-compatibility, home-and-integrations, settings-and-history, legacy-settings, startup-upgrade, integrations-hebrew]
+  parser: [call-regressions, call-recovery, listener-native, listener-rn, listener-both, monitor-lifecycle, navigation-and-compatibility]
+checks:
+  settings/DetectionControls.kt: [calls.NotificationPermissionTest, permissions.PermissionGuideTest, integrations.ChatIntegrationTest, integrations.ActivationIntegrationTest, ToolsBackNavigationTest]
+  calls/CallParser.kt: [calls.CallRouteTest, calls.SummaryNotificationTest, calls.ListenerAccessTest]
+  NotificationService.kt: [calls.CallRouteTest, calls.SummaryNotificationTest, calls.ListenerAccessTest, calls.MonitorLifecycleTest, ToolsBackNavigationTest]
+  calls/ListenerAccess.kt: [calls.CallRecoveryTest, calls.NotificationPermissionTest, permissions.PermissionGuideTest, home.HomeScreenTest, about.AboutScreenTest]
+sources:
+  settings/DetectionControls.kt: [HomePage, InfoActivityKt, PrivacyActivity, UtillitiesAndTools, SettingsPage, MokedPage, contactChatActivity, codeRequest]
+  calls/CallParser.kt: [parser]
+  NotificationService.kt: [listener]
+  recieversAndServices/NotificationService.kt: [listener]
+  calls/ListenerAccess.kt: [listener]
+  calls/DetectionStatus.kt: [listener]
+  calls/DetectionHealth.kt: [listener]
+  recieversAndServices/SMSMonitorService.kt: [listener]
+  recieversAndServices/ActionReceiver.kt: [listener, metronome]
+  settings/DetectionMenuActivity.kt: [HomePage, InfoActivityKt, PrivacyActivity, contactChatActivity, codeRequest]
+  privacy/PrivacyDetectionActivity.kt: [PrivacyActivity]
+  settings/DetectionStateEffect.kt: [HomePage, InfoActivityKt, PrivacyActivity, UtillitiesAndTools, SettingsPage, MokedPage, contactChatActivity, codeRequest]
+references:
+  DetectionMenuActivity: [settings/DetectionMenuActivity.kt, HomePage.kt, InfoActivityKt.kt, privacy/PrivacyActivity.kt, contactChatActivity.kt, codeRequest.kt]
+  DetectionStateEffect: [settings/DetectionStateEffect.kt, InfoActivityKt.kt, home/HomeContent.kt, privacy/PrivacyActivity.kt, MokedPage.kt, tools/ToolsWindow.kt, contactChatActivity.kt, codeRequest.kt]
+helpers:
+  integrations/NativeDetectionAssertions.kt: [integrations.ChatIntegrationTest, integrations.ActivationIntegrationTest]
