@@ -6,6 +6,10 @@ import android.widget.RadioButton
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.GeneralLocation
+import androidx.test.espresso.action.GeneralSwipeAction
+import androidx.test.espresso.action.Press
+import androidx.test.espresso.action.Swipe
 import androidx.test.espresso.action.ViewActions.*
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withText
@@ -136,11 +140,12 @@ class VitalsScreenTest {
                 scenario.onActivity { assertEquals("", it.findViewById<EditText>(R.id.pulsa).text.toString()) }
             }
             if (instrumentation.targetContext.resources.configuration.fontScale > 1.2f) {
-                // At large font scales one drag can leave the disclaimer below the fold.
-                repeat(2) {
-                    onView(withId(R.id.vitalsResult)).perform(swipeUp())
-                    compose.waitForIdle()
-                }
+                // Landscape scrolls the trailing info column independently from the fields.
+                val offset = if (language == "en") .3f else -.3f
+                onView(withId(R.id.vitalsResult)).perform(GeneralSwipeAction(Swipe.FAST,
+                    GeneralLocation.translate(GeneralLocation.CENTER, offset, .4f),
+                    GeneralLocation.translate(GeneralLocation.CENTER, offset, -.4f), Press.FINGER))
+                compose.waitForIdle()
                 onView(withText(R.string.vitalsAlert)).check(matches(isCompletelyDisplayed()))
                 capture("candidate-$language-bottom")
             }
