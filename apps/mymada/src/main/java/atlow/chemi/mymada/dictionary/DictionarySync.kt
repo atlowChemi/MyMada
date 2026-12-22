@@ -2,7 +2,6 @@ package atlow.chemi.mymada.dictionary
 
 import android.app.Application
 import android.content.Context
-import atlow.chemi.mymada.integrations.ChatSync
 import atlow.chemi.mymada.integrations.InstallationIdentity
 import atlow.chemi.mymada.integrations.Submission
 import atlow.chemi.mymada.integrations.SubmissionReason
@@ -11,6 +10,8 @@ import atlow.chemi.mymada.sync.AppSync
 import atlow.chemi.mymada.sync.ReplicaSpec
 import atlow.chemi.mymada.sync.SyncMetrics
 import atlow.chemi.mymada.sync.complete
+import atlow.chemi.mymada.sync.failedOperationValues
+import atlow.chemi.mymada.sync.rowValues
 import dev.mymada.syncular.SyncReplica
 import org.json.JSONArray
 import org.json.JSONObject
@@ -44,24 +45,8 @@ internal object DictionarySync {
                 "Cannot persist dictionary draft" } }, AppSync.metrics, app)
     }
 
-    fun rows(replica: SyncReplica, table: String) = ChatSync.rows(replica, table)
-
-    fun failures(replica: SyncReplica): Set<String> {
-        val outcomes = replica.command("commitOutcomes",
-            JSONObject().put("query", JSONObject().put("activeOnly", true))).getJSONArray("outcomes")
-        return buildSet {
-            for (i in 0 until outcomes.length()) {
-                val outcome = outcomes.getJSONObject(i)
-                if (outcome.optString("status") !in listOf("rejected", "conflict")) continue
-                val operations = outcome.optJSONArray("operations") ?: continue
-                for (j in 0 until operations.length()) {
-                    val op = operations.getJSONObject(j)
-                    if (op.optString("table") == "dictionary_commands")
-                        op.optJSONObject("values")?.optString("id")?.let(::add)
-                }
-            }
-        }
-    }
+    fun failures(replica: SyncReplica): Set<String> =
+        replica.failedOperationValues("dictionary_commands").map { it.optString("id") }.toSet()
 }
 
 /**
@@ -114,7 +99,7 @@ internal class DictionaryQueue(private val load: () -> String, private val persi
                 draft.nullable("suggestion_id"),
                 draft.getString("id").takeIf { isPending(draft.getString("state")) })
         }
-        val row = DictionarySync.rows(replica, "dictionary_pending_rows").firstOrNull {
+        val row = replica.rowValues("dictionary_pending_rows").firstOrNull {
             it.nullable("term_id") == key || it.getString("id") == draft?.nullable("suggestion_id")
         }
         if (row == null) {
@@ -133,10 +118,10 @@ internal class DictionaryQueue(private val load: () -> String, private val persi
         .associate { it.getString("id") to DictionaryRejected(it.getString("name"), it.optString("error")) }
 
     fun drain(uid: String, replica: SyncReplica,
-              commands: Map<String, JSONObject> = DictionarySync.rows(replica, "dictionary_commands").associateBy { it.getString("id") },
+              commands: Map<String, JSONObject> = replica.rowValues("dictionary_commands").associateBy { it.getString("id") },
               rejected: Set<String> = DictionarySync.failures(replica)): Boolean {
         val records = records()
-        val pendingIds = DictionarySync.rows(replica, "dictionary_pending_rows").map { it.getString("id") }.toSet()
+        val pendingIds = replica.rowValues("dictionary_pending_rows").map { it.getString("id") }.toSet()
         var queued = false
         var wasPending = false
         var newError = false

@@ -2,6 +2,8 @@ package atlow.chemi.mymada.integrations
 
 import android.app.Application
 import atlow.chemi.mymada.sync.AppSync
+import atlow.chemi.mymada.sync.failedOperationValues
+import atlow.chemi.mymada.sync.rowValues
 import atlow.chemi.mymada.sync.pendingCommands
 import atlow.chemi.mymada.sync.ReplicaSpec
 import com.google.android.gms.tasks.Task
@@ -31,8 +33,8 @@ internal object ChatSync {
         cached?.takeIf { it.first == uid }?.let { Tasks.forResult(it.second) } ?: load()
 
     fun capture(uid: String, replica: SyncReplica): Snapshot {
-        return snapshot(uid, rows(replica, "chat_room_rows"), rows(replica, "chat_message_rows"),
-            rows(replica, "chat_commands"), failures(replica))
+        return snapshot(uid, replica.rowValues("chat_room_rows"), replica.rowValues("chat_message_rows"),
+            replica.rowValues("chat_commands"), failures(replica))
             .also { cached = uid to it }
     }
 
@@ -42,7 +44,7 @@ internal object ChatSync {
             check(preferences.edit().putString(key, it).commit())
         }
         val legacy = ChatContract.identity(atlow.chemi.mymada.helpers.MyFirebaseMessagingService.chatIdentity(app))
-        val receipts = rows(replica, "chat_commands").associate {
+        val receipts = replica.rowValues("chat_commands").associate {
             it.getString("id") to ChatContract.Receipt(it.getString("kind"),
                 if (it.isNull("result")) null else it.getString("result"))
         }
@@ -52,11 +54,6 @@ internal object ChatSync {
             ?: return false
         enqueue(replica, listOf(command(uid, kind, if (kind == "claim") legacy else null, id)))
         return true
-    }
-
-    internal fun rows(replica: SyncReplica, table: String): List<JSONObject> {
-        val rows = replica.command("readRows", JSONObject().put("table", table)).getJSONArray("rows")
-        return (0 until rows.length()).map { rows.getJSONObject(it).getJSONObject("values") }
     }
 
     internal fun command(uid: String, kind: String, value: String? = null,
@@ -79,24 +76,7 @@ internal object ChatSync {
     }
 
     internal fun failures(replica: SyncReplica): Set<String> =
-        failedCommands(replica).map { it.getString("id") }.toSet()
-
-    internal fun failedCommands(replica: SyncReplica): List<JSONObject> {
-        val outcomes = replica.command("commitOutcomes", JSONObject().put("query",
-            JSONObject().put("activeOnly", true))).getJSONArray("outcomes")
-        return buildList {
-            for (index in 0 until outcomes.length()) {
-                val outcome = outcomes.getJSONObject(index)
-                if (outcome.optString("status") !in listOf("rejected", "conflict")) continue
-                val operations = outcome.optJSONArray("operations") ?: continue
-                for (i in 0 until operations.length()) {
-                    val op = operations.getJSONObject(i)
-                    if (op.optString("table") == "chat_commands")
-                        op.optJSONObject("values")?.let { add(it) }
-                }
-            }
-        }
-    }
+        replica.failedOperationValues("chat_commands").map { it.getString("id") }.toSet()
 
     internal data class Snapshot(val messages: List<ChatContract.Message>, val name: String?,
                                  val seen: Boolean?, val errors: Set<String>, val accepted: Set<String>,
@@ -222,7 +202,7 @@ internal class SyncChatBackend(private val app: Application) : ChatBackend {
     private fun enqueue(identity: String, id: String, name: String, text: String): Task<Void> {
         val started = android.os.SystemClock.elapsedRealtime()
         return write(identity) { uid, replica ->
-            val roomName = ChatSync.rows(replica, "chat_room_rows").firstOrNull { it.getString("id") == "installation:$uid" }
+            val roomName = replica.rowValues("chat_room_rows").firstOrNull { it.getString("id") == "installation:$uid" }
                 ?.optString("name")
             val pendingName = pendingName(replica)
             require(pendingName == null || pendingName == name) { "A different name is still queued" }
@@ -249,7 +229,7 @@ internal class SyncChatBackend(private val app: Application) : ChatBackend {
 
     private fun pendingName(replica: SyncReplica): String? {
         val failed = ChatSync.failures(replica)
-        return ChatSync.rows(replica, "chat_commands").firstOrNull {
+        return replica.rowValues("chat_commands").firstOrNull {
             it.getString("kind") == "name" && it.isNull("result") && it.getString("id") !in failed
         }?.getString("name")
     }

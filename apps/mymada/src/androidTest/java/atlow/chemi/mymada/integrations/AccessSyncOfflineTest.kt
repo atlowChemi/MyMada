@@ -1,9 +1,12 @@
 package atlow.chemi.mymada.integrations
 
+import android.database.sqlite.SQLiteDatabase
 import androidx.test.platform.app.InstrumentationRegistry
+import atlow.chemi.mymada.sync.failedOperationValues
 import atlow.chemi.mymada.sync.pendingCommands
 import atlow.chemi.mymada.sync.SyncMetrics
 import dev.mymada.syncular.SyncReplica
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -12,6 +15,67 @@ import java.util.UUID
 
 /** Real native SQLite/outbox with no transport: run only on an isolated emulator. */
 class AccessSyncOfflineTest {
+    @Test fun reopenedReplicaReturnsOnlyActiveFailuresInOutcomeAndOperationOrder() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val path = File(app.cacheDir, "outcomes-${UUID.randomUUID()}.db")
+        val schema = JSONObject(app.assets.open("sync-schema.json").bufferedReader().use { it.readText() })
+        fun open() = SyncReplica(path, schema, "outcome-fixture", JSONObject(), { null }, {})
+        try {
+            open().use { replica ->
+                AccessSync.spec.subscribe(replica, "owner")
+                AccessSync.enqueue(replica, "owner", ActivationContract.request(UUID.randomUUID().toString(),
+                    "offline@example.test", "Name", "Reason"))
+            }
+            // Seed the pinned native outcome format only while this disposable replica is closed.
+            SQLiteDatabase.openDatabase(path.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                val template = db.rawQuery("SELECT ops_json FROM _syncular_outbox", null).use {
+                    check(it.moveToFirst())
+                    JSONArray(it.getString(0)).getJSONObject(0).toString()
+                }
+                fun op(id: String, table: String = "access_submissions") = JSONObject(template).apply {
+                    // Journal operations omit absent versions; the outbox stores explicit null.
+                    if (isNull("baseVersion")) remove("baseVersion")
+                    put("table", table).put("rowId", id)
+                    getJSONObject("values").put("id", id)
+                }
+                fun outcome(status: String, ops: JSONArray?, resolution: String = "active") {
+                    val commit = UUID.randomUUID().toString()
+                    // Only redacted failures (no retained operations) can have empty results.
+                    val results = JSONArray()
+                    if (ops != null) for (index in 0 until ops.length()) {
+                        val operation = ops.getJSONObject(index)
+                        val record = JSONObject().put("clientCommitId", commit).put("opIndex", index)
+                            .put("code", "fixture").put("message", "fixture")
+                        results.put(when (status) {
+                            "rejected" -> JSONObject().put("status", "error")
+                                .put("rejection", record.put("retryable", false))
+                            "conflict" -> JSONObject().put("status", "conflict").put("conflict",
+                                record.put("table", operation.getString("table")).put("rowId", operation.getString("rowId"))
+                                    .put("serverVersion", 1).put("serverRow", JSONObject()))
+                            "applied" -> JSONObject().put("status", "applied").put("opIndex", index)
+                            else -> error("Unexpected outcome: $status")
+                        })
+                    }
+                    db.execSQL("""INSERT INTO _syncular_commit_outcomes
+                        (client_commit_id, status, recorded_at_ms, results_json, operations_json, resolution)
+                        VALUES (?, ?, 1, ?, ?, ?)""",
+                        arrayOf(commit, status, results.toString(), ops?.toString(), resolution))
+                }
+                outcome("rejected", JSONArray().put(op("older")))
+                outcome("conflict", JSONArray().put(op("first")).put(op("other", "chat_commands")).put(op("last")))
+                outcome("rejected", null)
+                outcome("applied", JSONArray().put(op("accepted")))
+                outcome("conflict", JSONArray().put(op("inactive")), "dismissed")
+            }
+            open().use { replica ->
+                assertEquals(listOf("first", "last", "older"),
+                    replica.failedOperationValues("access_submissions").map { it.getString("id") })
+                assertEquals(setOf("other"), ChatSync.failures(replica))
+                assertEquals("invalid", AccessSync.history(replica).single { it.id == "first" }.state)
+            }
+        } finally { SQLiteDatabase.deleteDatabase(path) }
+    }
+
     @Test fun backupKeepsQueuedSubmissionOwnerScopedUntilFreshReplicaBootstraps() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as android.app.Application
         val uid = UUID.randomUUID().toString()

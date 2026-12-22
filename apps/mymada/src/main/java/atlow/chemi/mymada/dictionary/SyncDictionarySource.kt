@@ -5,6 +5,7 @@ import atlow.chemi.mymada.BuildConfig
 import atlow.chemi.mymada.integrations.InstallationIdentity
 import atlow.chemi.mymada.sync.AppSync
 import atlow.chemi.mymada.sync.complete
+import atlow.chemi.mymada.sync.rowValues
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import dev.mymada.syncular.SyncReplica
@@ -38,7 +39,7 @@ internal class SyncDictionarySource(private val app: Application) : DictionarySo
         fun read() {
             AppSync.local(app, DictionarySync.spec.name) { uid, replica ->
                 val entries = if (complete(replica, "public_scope")) {
-                    DictionarySync.rows(replica, "dictionary_term_rows").map(::entry)
+                    replica.rowValues("dictionary_term_rows").map(::entry)
                 } else null
                 entries to DictionarySync.queue(app, uid).errors()
             }.addOnSuccessListener { (entries, errors) ->
