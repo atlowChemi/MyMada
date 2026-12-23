@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
 # Regenerate from a clean checkout of the pinned Syncular revision with Cargo's crates.io cache.
 require 'open3'
+require 'tmpdir'
 
 source = File.expand_path(ARGV.fetch(0))
 Dir.chdir(__dir__)
@@ -12,13 +13,20 @@ abort 'Expected a clean pinned Syncular checkout' unless
   IO.popen(['git', '-C', source, 'rev-parse', 'HEAD'], &:read).strip == revision &&
   system('git', '-C', source, 'diff', '--quiet', 'HEAD', '--', 'rust')
 
-packages = %w[aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android].flat_map do |target|
-  tree, status = Open3.capture2('cargo', "+#{rust}", 'tree', '--locked', '--manifest-path', "#{source}/rust/Cargo.toml",
-    '-p', 'syncular-ffi', '--features', 'native-transport', '--target', target, '-e', 'normal,no-proc-macro',
-    '--prefix', 'none', '--no-dedupe', '--format', '{p}|{l}')
-  abort "Cargo tree failed for #{target}" unless status.success?
-  tree.lines.map { |line| line.strip.sub(/ \(.*?\)\|/, '|') }
-end.uniq.sort
+packages = Dir.mktmpdir do |dir|
+  # Match build-native.sh: the Android patch also changes Cargo features.
+  export = Open3.pipeline(['git', '-C', source, 'archive', revision, 'rust'], ['tar', '-x', '-C', dir])
+  abort 'Syncular export failed' unless export.all?(&:success?)
+  patch = File.expand_path('../../packages/syncular-android/native/syncular-ffi-split-round.patch')
+  abort 'Syncular patch failed' unless system({'GIT_CEILING_DIRECTORIES' => File.dirname(dir)}, 'git', '-C', dir, 'apply', patch)
+  %w[aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android].flat_map do |target|
+    tree, status = Open3.capture2('cargo', "+#{rust}", 'tree', '--locked', '--manifest-path', "#{dir}/rust/Cargo.toml",
+      '-p', 'syncular-ffi', '--features', 'native-transport', '--target', target, '-e', 'normal,no-proc-macro',
+      '--prefix', 'none', '--no-dedupe', '--format', '{p}|{l}')
+    abort "Cargo tree failed for #{target}" unless status.success?
+    tree.lines.map { |line| line.strip.sub(/ \(.*?\)\|/, '|') }
+  end.uniq.sort
+end
 
 texts = Hash.new { |h, text| h[text] = [] }
 cache = ENV.fetch('CARGO_HOME', File.expand_path('~/.cargo'))
@@ -43,7 +51,7 @@ end
 File.open('Syncular.txt', 'w') do |out|
   out.puts <<~HEADER
     Syncular — https://github.com/syncular/syncular/tree/#{revision}
-    MyMada modifies the FFI to split network exchange and application of sync rounds.
+    MyMada modifies the FFI to split sync rounds and make local authority optional.
     Native inputs: #{pin}
     Rust #{rust} standard library © The Rust Project Developers, Apache-2.0.
     Standard library notices: https://github.com/rust-lang/rust/tree/#{rust}/library

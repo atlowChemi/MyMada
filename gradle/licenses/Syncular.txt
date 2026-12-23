@@ -1,6 +1,6 @@
 Syncular — https://github.com/syncular/syncular/tree/60c0851d20fdd3b8342b859f3d9f9c0a6799d2f8
-MyMada modifies the FFI to split network exchange and application of sync rounds.
-Native inputs: 8f6f9e4171dfdf6d5716dd399205b7ef336ec71f39429d7327760715bdfb823b
+MyMada modifies the FFI to split sync rounds and make local authority optional.
+Native inputs: 479f1c74556532d92097da55a4e371e2cc260b2822616e9b30dc7d11f89f4c00
 Rust 1.98.0 standard library © The Rust Project Developers, Apache-2.0.
 Standard library notices: https://github.com/rust-lang/rust/tree/1.98.0/library
 Rust core Unicode tables © 1991-2024 Unicode, Inc. See Unicode License V3 below.
@@ -78,7 +78,6 @@ simd-adler32 v0.3.10 — MIT
 smallvec v1.16.2 — MIT OR Apache-2.0
 stable_deref_trait v1.2.1 — MIT OR Apache-2.0
 subtle v2.6.1 — BSD-3-Clause
-syncular-authority v0.0.0 — Apache-2.0
 syncular-client v0.0.0 — Apache-2.0
 syncular-command v0.0.0 — Apache-2.0
 syncular-ffi v0.0.0 — Apache-2.0

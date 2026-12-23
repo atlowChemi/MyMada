@@ -19,8 +19,9 @@ with the pinned upstream checkout, Rust toolchain and crates.io cache. Review
 the generated `Syncular.txt` alongside the pin. It covers normal dependencies
 of `syncular-ffi` with `native-transport` across all four Android targets;
 review any changes to build features, targets, vendored code and toolchain
-notices separately. MyMada's patch splits FFI synchronization into prepare,
-exchange and apply steps. Syncular is distributed under Apache-2.0.
+notices separately. The generator applies MyMada's patch in a temporary export:
+it splits FFI synchronization into prepare, exchange and apply steps and makes
+local authority optional (disabled on Android). Syncular is distributed under Apache-2.0.
 
 The OkHttp Public Suffix List notice links to the [source data for 4.12.0](https://github.com/square/okhttp/blob/parent-4.12.0/okhttp/src/test/resources/okhttp3/internal/publicsuffix/public_suffix_list.dat).
 Recheck that link against the packaged list when upgrading OkHttp.
