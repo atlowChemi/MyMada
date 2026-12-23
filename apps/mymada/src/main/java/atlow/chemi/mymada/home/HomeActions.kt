@@ -26,16 +26,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 class HomeActions(private val activity: FragmentActivity,
-    initializeAds: (android.content.Context) -> Unit = { MobileAds.initialize(it) {} },
+    private val initializeAds: (android.content.Context) -> Unit = { MobileAds.initialize(it) {} },
     private val loadInterstitial: (android.content.Context, String, InterstitialAdLoadCallback) -> Unit = { context, unit, callback ->
         InterstitialAd.load(context, unit, AdRequest.Builder().build(), callback)
     },
 ) {
     private var ad: InterstitialAd? = null
-    init {
+    fun initializeSdk() {
         initializeAds(activity.applicationContext)
-        loadAd(this)
     }
+
+    fun loadInterstitial() = loadAd(this)
 
     fun open(destination: String) {
         when (destination) {

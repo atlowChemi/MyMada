@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,7 +40,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.withResumed
 import atlow.chemi.mymada.HomePage
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.settings.DetectionStateEffect
@@ -49,6 +53,11 @@ import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
 import dev.mymada.ui.HomeLayout
 import dev.mymada.ui.HomeTile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 /** Compose presentation backed by the Kotlin launcher and native platform actions. */
 object HomeContent {
@@ -64,32 +73,53 @@ object HomeContent {
         val detection = menu.findItem(R.id.one)
         activity.setContent {
             var detecting by remember { mutableStateOf(detection.isChecked) }
-            val banner = remember {
-                // Pending banner requests can outlive destroy(), just like interstitial loads.
-                AdView(activity.applicationContext).apply {
-                    setAdSize(AdSize.SMART_BANNER)
-                    adUnitId = activity.getString(R.string.banner_ad_unit_id)
-                    loadAd(AdRequest.Builder().build())
-                }
-            }
-            DisposableEffect(banner) { onDispose { banner.destroy() } }
             DetectionStateEffect(preferences, detection) { detecting = it }
-            LifecycleResumeEffect(Unit) {
-                banner.resume()
-                onPauseOrDispose {
-                    banner.pause()
-                }
-            }
             atlow.chemi.mymada.ui.AppTheme {
                 HomeScreen(detecting, {
                     activity.onOptionsItemSelected(detection)
                     detecting = detection.isChecked
                 }, { activity.onOptionsItemSelected(menu.findItem(R.id.action_settings)) }, actions::open) {
-                    AndroidView(factory = { banner }, modifier = Modifier.fillMaxWidth())
+                    if (homeAdsReady(activity, actions)) HomeBanner(activity)
                 }
             }
         }
     }
+}
+
+@OptIn(FlowPreview::class)
+@Composable
+internal fun homeAdsReady(activity: FragmentActivity, actions: HomeActions): Boolean {
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(actions) {
+        // Chromium still uses the UI thread. Give immediate navigation priority over ad startup.
+        activity.lifecycle.currentStateFlow.debounce(1_000).first { it == Lifecycle.State.RESUMED }
+        withContext(Dispatchers.IO) { actions.initializeSdk() }
+        activity.withResumed {
+            if (!activity.isFinishing) {
+                actions.loadInterstitial()
+                ready = true
+            }
+        }
+    }
+    return ready
+}
+
+@Composable
+private fun HomeBanner(activity: HomePage) {
+    val banner = remember {
+        // Pending banner requests can outlive destroy(), just like interstitial loads.
+        AdView(activity.applicationContext).apply {
+            setAdSize(AdSize.SMART_BANNER)
+            adUnitId = activity.getString(R.string.banner_ad_unit_id)
+            loadAd(AdRequest.Builder().build())
+        }
+    }
+    DisposableEffect(banner) { onDispose { banner.destroy() } }
+    LifecycleResumeEffect(Unit) {
+        banner.resume()
+        onPauseOrDispose { banner.pause() }
+    }
+    AndroidView(factory = { banner }, modifier = Modifier.fillMaxWidth())
 }
 
 @Composable

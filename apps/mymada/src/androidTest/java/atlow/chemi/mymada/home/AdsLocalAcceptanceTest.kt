@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.InfoActivityKt
@@ -21,6 +22,7 @@ import atlow.chemi.mymada.contactChatActivity
 import com.google.android.gms.ads.*
 import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -68,6 +70,38 @@ class AdsLocalAcceptanceTest {
         }
     }
 
+    @Test fun quickExitDefersAdsUntilHomeStaysResumedAndStartsOnlyOnce() {
+        prepare()
+        val initializations = AtomicInteger()
+        val loads = AtomicInteger()
+        ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
+            compose.mainClock.autoAdvance = false
+            scenario.onActivity { activity ->
+                val actions = HomeActions(activity, {
+                    assertNotSame(android.os.Looper.getMainLooper(), android.os.Looper.myLooper())
+                    initializations.incrementAndGet()
+                }, { _, _, _ ->
+                    assertSame(android.os.Looper.getMainLooper(), android.os.Looper.myLooper())
+                    loads.incrementAndGet()
+                })
+                activity.setContent { homeAdsReady(activity, actions) }
+            }
+            compose.mainClock.advanceTimeBy(500)
+            scenario.moveToState(Lifecycle.State.CREATED)
+            compose.mainClock.advanceTimeBy(1_500)
+            assertEquals(0, initializations.get())
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            compose.mainClock.advanceTimeBy(1_500)
+            compose.mainClock.autoAdvance = true
+            compose.waitUntil(5_000) { loads.get() == 1 }
+            scenario.moveToState(Lifecycle.State.CREATED)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            compose.mainClock.advanceTimeBy(1_500)
+            assertEquals(1, initializations.get())
+            assertEquals(1, loads.get())
+        }
+    }
+
     @Test fun realCallbacksContinueOnceAndSuppressFinishedOwnerWithoutSdkRequests() {
         prepare()
         ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
@@ -89,10 +123,23 @@ class AdsLocalAcceptanceTest {
                 scenario.onActivity { activity ->
                     for ((destination, target) in listOf("inf" to InfoActivityKt::class.java.name,
                         "con" to contactChatActivity::class.java.name)) {
-                        for (outcome in listOf("unloaded", "load-failure", "dismiss", "failure")) {
+                        for (outcome in listOf("before-start", "unloaded", "load-failure", "dismiss", "failure")) {
                             var initialized = 0
                             val loads = mutableListOf<InterstitialAdLoadCallback>()
                             val actions = HomeActions(activity, { initialized++ }, { _, _, callback -> loads += callback })
+                            assertEquals(0, initialized)
+                            assertTrue(loads.isEmpty())
+                            if (outcome == "before-start") {
+                                val before = monitors.getValue(target).hits
+                                actions.open(destination)
+                                assertEquals(before + 1, monitors.getValue(target).hits)
+                                assertEquals(0, initialized)
+                                assertTrue(loads.isEmpty())
+                                continue
+                            }
+                            actions.initializeSdk()
+                            assertTrue(loads.isEmpty())
+                            actions.loadInterstitial()
                             assertEquals(1, initialized)
                             assertEquals(1, loads.size)
                             val fake = FakeInterstitial()
@@ -120,6 +167,7 @@ class AdsLocalAcceptanceTest {
                     // A completed ad cannot consume the next ad's independent continuation.
                     val pendingLoads = mutableListOf<InterstitialAdLoadCallback>()
                     val sequenceActions = HomeActions(activity, {}, { _, _, callback -> pendingLoads += callback })
+                    sequenceActions.loadInterstitial()
                     val first = FakeInterstitial()
                     pendingLoads.last().onAdLoaded(first)
                     val beforeSequence = destinations()
@@ -143,6 +191,7 @@ class AdsLocalAcceptanceTest {
                         val actions = HomeActions(activity, {}, { _, _, callback ->
                             if (!loaded) { loaded = true; callback.onAdLoaded(fake) }
                         })
+                        actions.loadInterstitial()
                         val before = destinations()
                         actions.open("con")
                         if (failure) fake.callback!!.onAdFailedToShowFullScreenContent(AdError(0, "local fixture", "test"))
@@ -159,6 +208,7 @@ class AdsLocalAcceptanceTest {
                     val fake = FakeInterstitial()
                     var loads = 0
                     val actions = HomeActions(activity, {}, { _, _, callback -> loads++; callback.onAdLoaded(fake) })
+                    actions.loadInterstitial()
                     actions.open("inf")
                     val before = destinations()
                     activity.finish()
