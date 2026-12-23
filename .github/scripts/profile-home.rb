@@ -40,12 +40,13 @@ File.open(app, 'a') { |f| f.puts <<~'KT'
           val wall = android.os.SystemClock.elapsedRealtimeNanos()
           val cpu = android.os.Debug.threadCpuTimeNanos()
           samples.append(stage).append(':').append(wall).append(':').append(cpu).append(' ')
+          if (stage == "resumed") android.util.Log.w("HomeProbe", samples.toString())
       }
-      fun draw() {
+      fun preDraw() {
           if (finished) return
-          mark("draw")
+          mark("preDraw")
           finished = true
-          android.util.Log.i("HomeProbe", samples.toString())
+          android.util.Log.w("HomeProbe", samples.toString())
       }
   }
 KT
@@ -61,11 +62,11 @@ inject("#{root}/HomePage.kt", {
     override fun onPostResume() {
         super.onPostResume()
         LaunchProbe.mark("resumed")
-        window.decorView.viewTreeObserver.addOnPreDrawListener {
-            LaunchProbe.mark("preDraw")
+        val decor = window.decorView
+        decor.viewTreeObserver.addOnPreDrawListener {
+            LaunchProbe.preDraw()
             true
         }
-        window.decorView.viewTreeObserver.addOnDrawListener { LaunchProbe.draw() }
     }
   KT
 })
