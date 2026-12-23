@@ -82,7 +82,10 @@ else
 fi
 for i in 0 1 2 3 4 5; do
   # First pair warms disk/code paths and is retained but excluded from statistics.
+  adb logcat -b main -c
   adb shell am start -W -S -n "$package/.HomePage" > "$out/home-$i.txt"
+  adb logcat -b main -d -v threadtime HomeProbe:I FirebaseInitProvider:I FirebaseApp:I '*:S' > "$out/probe-$i.txt"
+  grep 'HomeProbe.*draw:' "$out/probe-$i.txt"
   adb shell dumpsys activity activities > "$out/home-$i-activities.txt"
   grep -E '(mResumedActivity|topResumedActivity).*atlow.chemi.mymada/.*HomePage' "$out/home-$i-activities.txt"
   adb shell am start -W -n "$package/.SettingsPage" > "$out/settings-$i.txt"

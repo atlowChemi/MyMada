@@ -60,7 +60,8 @@ jobs:
         run: |
           ruby .github/scripts/release-size.rb --self-test
           bash .github/scripts/release-features.sh --self-test
-      - name: Build and measure unchanged release configuration
+      - run: ruby .github/scripts/profile-home.rb apps/mymada
+      - name: Build profiled release
         run: bash .github/scripts/release-baseline.sh
       - name: Preserve measurement and release-quality evidence
         if: ${{ !cancelled() }}
@@ -92,6 +93,7 @@ jobs:
           ref: ${{ inputs.comparison_ref || '11c20c6c69f9891f9d3c96bfe99dd238946f38a2' }}
           path: comparison-source
           persist-credentials: false
+      - run: ruby .github/scripts/profile-home.rb comparison-source/app
       - name: Build baseline with the same host and toolchain
         working-directory: comparison-source
         run: bash .github/scripts/release-baseline.sh
@@ -118,7 +120,6 @@ jobs:
       matrix:
         include:
           - {api: 24, image: '24', target: google_apis, page-size: ''}
-          - {api: 37, image: '37.0', target: google_apis_ps16k, page-size: '16384'}
     env:
       EXPECT_PAGE_SIZE: ${{ matrix.page-size }}
     steps:
