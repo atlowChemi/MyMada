@@ -46,8 +46,9 @@ Linux. Both 64-bit Rust cores and JNI bridges must satisfy 16 KB ELF alignment.
 
 The deployed legacy pin has **no matching symbols**. During the producer transition
 only its exact archive and input hashes are accepted alongside the new build
-recipe. Normal app and release builds reuse it. Binding PRs changing the producer
-test a disposable candidate; hosted rebuilds cannot replace the legacy pin.
+recipe. Normal builds use the committed package. The legacy Play workflow rejects
+stale pins and new development packages before building or signing. Inspection
+remains available.
 
 Use `bash packages/syncular-android/build-native.sh verify-release` to build and
 check both consumers in the same job as the native link. This requires the
@@ -79,10 +80,11 @@ ruby packages/syncular-android/native/verify-symbols.rb "$private" "$abi_root"
 bash packages/syncular-android/native/test-symbols.sh
 ```
 
-Never regenerate the manifest for an existing artifact. Before pin promotion,
-verify the exact tested ZIP and both apps against the retained set, record the ZIP
-SHA-256 with it, and replace the transitional pin exception and publication guard
-with a private retention gate. A rebuild is not evidence for a previous link.
+Never regenerate the manifest for an existing artifact. Development packages
+contain stripped libraries only. For new Play releases, build the deployment
+libraries and private symbols together in the protected job (#16), verify the
+signed artifact against that set and retain them through upload. A rebuild is
+not evidence for a previous link.
 
 ### Publish a native version
 
@@ -95,8 +97,8 @@ The application workflow also builds a candidate for stale inputs and passes its
 exact archive and lock to offline emulator jobs. This permits app-level acceptance
 before publication; it does not replace the committed package pin.
 
-PRs test candidates without publishing. Outside the transition above, the `master` workflow builds
-and tests the candidate, then publishes
+PRs test candidates without publishing. The `master` workflow builds and tests
+the candidate, then publishes the stripped development package
 `dev.mymada:syncular-android-native:<archive-sha256>@zip` and opens a checksum-update
 PR. Only this trusted job receives package/repository write permissions. Existing
 package versions are downloaded and checked rather than overwritten on retries.

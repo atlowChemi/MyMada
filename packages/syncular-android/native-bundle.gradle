@@ -36,8 +36,7 @@ def checkArchive = { File archive, String expectedSha, String expectedInputs ->
 }
 def localBuild = providers.gradleProperty('syncularNativeSource').orNull == 'local'
 def pinFile = file(providers.gradleProperty('syncularNativeLock').getOrElse('native-bundle.properties'))
-// #459: allow exactly the deployed pin with this producer-only change. Remove
-// the exception when the first privately retained candidate replaces it.
+// #459: only the exact deployed pin can use the legacy Play workflow until #16.
 def legacySha = 'bbe8f95970aa290432fe397429f61243ae0bd02e860921e99d837041d067c6e7'
 def matchingPin = { Properties pin, String hash ->
     if (pin.sha256 != legacySha) return (pin.sha256 ==~ /[a-f0-9]{64}/) && pin.inputsSha256 == hash
@@ -52,6 +51,14 @@ def readPin = {
     }
     pin
 }
+def requireLegacyPlayPin = { Properties pin ->
+    if (localBuild || pin.sha256 != legacySha) {
+        throw new GradleException('Play requires a same-link native build and private symbols for new packages (#16)')
+    }
+}
+if (providers.gradleProperty('legacyPlayBuild').isPresent()) {
+    requireLegacyPlayPin(readPin())
+}
 tasks.register('selectNativeBuild') {
     doLast {
         def pin = new Properties()
@@ -60,7 +67,7 @@ tasks.register('selectNativeBuild') {
             !matchingPin(pin, inputHash())
         def output = layout.buildDirectory.file('native-selection.properties').get().asFile
         output.parentFile.mkdirs()
-        output.text = "rebuild=${rebuild}\nlegacy=${pin.sha256 == legacySha}\n"
+        output.text = "rebuild=${rebuild}\n"
     }
 }
 def packageUser = providers.environmentVariable('GITHUB_ACTOR').orElse(providers.gradleProperty('githubPackagesUser'))
@@ -211,6 +218,11 @@ tasks.register('testNativeBundleVerification') {
             try { operation() } catch (GradleException expected) { return }
             throw new GradleException('Invalid native bundle was accepted')
         }
+        def development = new Properties()
+        development.sha256 = '1' * 64
+        development.inputsSha256 = inputHash()
+        assert matchingPin(development, inputHash())
+        rejects { requireLegacyPlayPin(development) }
         rejects { checkArchive(archive, '0' * 64, pin.inputsSha256) }
         rejects { checkArchive(archive, pin.sha256, '0' * 64) }
         def damaged = layout.buildDirectory.file('tampered-native.zip').get().asFile
