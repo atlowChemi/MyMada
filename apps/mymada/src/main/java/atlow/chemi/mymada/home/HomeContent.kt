@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
 import atlow.chemi.mymada.HomePage
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.settings.DetectionStateEffect
@@ -50,6 +52,8 @@ import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
 import dev.mymada.ui.HomeLayout
 import dev.mymada.ui.HomeTile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /** Compose presentation backed by the Kotlin launcher and native platform actions. */
 object HomeContent {
@@ -60,12 +64,17 @@ object HomeContent {
         )
         val actions = HomeActions(activity)
         var adsStarted by mutableStateOf(false)
-        // Let Home draw before Mobile Ads initializes WebView on the main thread.
+        // Initialize off the UI thread, but request ads only while Home is resumed.
         activity.window.decorView.doOnPreDraw { decor ->
             decor.post {
-                if (!activity.isFinishing && !activity.isDestroyed) {
-                    actions.startAds()
-                    adsStarted = true
+                activity.lifecycleScope.launch(Dispatchers.IO) {
+                    actions.initializeSdk()
+                    activity.withResumed {
+                        if (!activity.isFinishing) {
+                            actions.loadInterstitial()
+                            adsStarted = true
+                        }
+                    }
                 }
             }
         }

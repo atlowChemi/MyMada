@@ -103,7 +103,9 @@ class AdsLocalAcceptanceTest {
                                 assertTrue(loads.isEmpty())
                                 continue
                             }
-                            actions.startAds()
+                            actions.initializeSdk()
+                            assertTrue(loads.isEmpty())
+                            actions.loadInterstitial()
                             assertEquals(1, initialized)
                             assertEquals(1, loads.size)
                             val fake = FakeInterstitial()
@@ -131,7 +133,7 @@ class AdsLocalAcceptanceTest {
                     // A completed ad cannot consume the next ad's independent continuation.
                     val pendingLoads = mutableListOf<InterstitialAdLoadCallback>()
                     val sequenceActions = HomeActions(activity, {}, { _, _, callback -> pendingLoads += callback })
-                    sequenceActions.startAds()
+                    sequenceActions.loadInterstitial()
                     val first = FakeInterstitial()
                     pendingLoads.last().onAdLoaded(first)
                     val beforeSequence = destinations()
@@ -155,7 +157,7 @@ class AdsLocalAcceptanceTest {
                         val actions = HomeActions(activity, {}, { _, _, callback ->
                             if (!loaded) { loaded = true; callback.onAdLoaded(fake) }
                         })
-                        actions.startAds()
+                        actions.loadInterstitial()
                         val before = destinations()
                         actions.open("con")
                         if (failure) fake.callback!!.onAdFailedToShowFullScreenContent(AdError(0, "local fixture", "test"))
@@ -172,7 +174,7 @@ class AdsLocalAcceptanceTest {
                     val fake = FakeInterstitial()
                     var loads = 0
                     val actions = HomeActions(activity, {}, { _, _, callback -> loads++; callback.onAdLoaded(fake) })
-                    actions.startAds()
+                    actions.loadInterstitial()
                     actions.open("inf")
                     val before = destinations()
                     activity.finish()

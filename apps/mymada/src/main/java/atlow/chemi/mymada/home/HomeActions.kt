@@ -32,10 +32,11 @@ class HomeActions(private val activity: FragmentActivity,
     },
 ) {
     private var ad: InterstitialAd? = null
-    fun startAds() {
+    fun initializeSdk() {
         initializeAds(activity.applicationContext)
-        loadAd(this)
     }
+
+    fun loadInterstitial() = loadAd(this)
 
     fun open(destination: String) {
         when (destination) {
