@@ -42,7 +42,7 @@ def legacySha = 'bbe8f95970aa290432fe397429f61243ae0bd02e860921e99d837041d067c6e
 def matchingPin = { Properties pin, String hash ->
     if (pin.sha256 != legacySha) return (pin.sha256 ==~ /[a-f0-9]{64}/) && pin.inputsSha256 == hash
     pin.inputsSha256 == '8f6f9e4171dfdf6d5716dd399205b7ef336ec71f39429d7327760715bdfb823b' &&
-        hash == '32d26b8f36a7a6bb0d2520ef1fd251d3a8ce0ee3a80b66a497d0e4147651ee32'
+        hash == 'e586a3bfc93d3d800e8a90c66142cbae9307cace98597eaec932bfda82c87cec'
 }
 def readPin = {
     def pin = new Properties()

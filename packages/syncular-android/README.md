@@ -49,6 +49,21 @@ only its exact archive and input hashes are accepted alongside the new build
 recipe. Normal app and release builds reuse it. Binding PRs changing the producer
 test a disposable candidate; hosted rebuilds cannot replace the legacy pin.
 
+Use `bash packages/syncular-android/build-native.sh verify-release` to build and
+check both consumers in the same job as the native link. This requires the
+Android build prerequisites as well as the producer toolchain. It builds a
+candidate ZIP and lock, then passes those and `-PsyncularSymbolsDir` (absolute
+private directory) to Gradle. This enables Crashlytics NDK only in MyMada and
+requires matching symbols before `preBuild`. Omitting the property retains
+the ordinary Java-only configuration, including for the legacy pin.
+
+The rehearsal excludes mapping upload, rejects upload/publish tasks and checks
+the packaged libraries in the MyMada debug APK and both apps' release APKs and
+AABs. It does not sign or publish a release. For beta or production, keep the
+exact verified binaries and their private directory together until Play and
+Crashlytics have received matching symbols in the protected publishing job.
+Do not promote a disposable CI candidate or attempt to recreate its symbols.
+
 Local `build-native.sh` prints a fresh private directory under `build/` containing
 the eight unstripped ELFs and a SHA-256/build-ID manifest. Keep them together in
 approved private storage **before cleaning**. They can expose source paths and

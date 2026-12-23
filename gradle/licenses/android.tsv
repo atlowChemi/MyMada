@@ -194,6 +194,7 @@ com.google.firebase:firebase-components:20.0.0	Apache-2.0
 com.google.firebase:firebase-config-interop:17.0.0	Apache-2.0
 com.google.firebase:firebase-config:24.0.1	Apache-2.0
 com.google.firebase:firebase-crashlytics:21.0.1	Apache-2.0
+com.google.firebase:firebase-crashlytics-ndk:21.0.1	Apache-2.0
 com.google.firebase:firebase-database-collection:19.0.0	Apache-2.0
 com.google.firebase:firebase-datatransport:21.0.0	Apache-2.0
 com.google.firebase:firebase-encoders-json:19.0.0	Apache-2.0

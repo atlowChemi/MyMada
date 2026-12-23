@@ -105,8 +105,8 @@ jobs:
           git -C "$SYNCULAR_SOURCE" fetch --depth=1 origin 60c0851d20fdd3b8342b859f3d9f9c0a6799d2f8
           git -C "$SYNCULAR_SOURCE" checkout --detach FETCH_HEAD
           bash packages/syncular-android/build-native.sh test
-          bash packages/syncular-android/build-native.sh
-          ./gradlew :syncular-android:bundleNativeLibraries -PsyncularNativeSource=local --no-daemon
+          # Verify both apps in the producer process, before private symbols are discarded.
+          bash packages/syncular-android/build-native.sh verify-release
       - name: Install Android SDK
         if: steps.native.outputs.rebuild != 'true'
         run: bash .github/scripts/install-sdk.sh
