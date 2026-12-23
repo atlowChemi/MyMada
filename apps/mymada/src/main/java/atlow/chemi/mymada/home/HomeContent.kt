@@ -39,6 +39,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import atlow.chemi.mymada.HomePage
 import atlow.chemi.mymada.R
@@ -58,38 +59,51 @@ object HomeContent {
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
         val actions = HomeActions(activity)
+        var adsStarted by mutableStateOf(false)
+        // Let Home draw before Mobile Ads initializes WebView on the main thread.
+        activity.window.decorView.doOnPreDraw { decor ->
+            decor.post {
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    actions.startAds()
+                    adsStarted = true
+                }
+            }
+        }
         val preferences = activity.getSharedPreferences("Settings", 0)
         val menu = PopupMenu(activity, View(activity)).menu
         activity.onCreateOptionsMenu(menu)
         val detection = menu.findItem(R.id.one)
         activity.setContent {
             var detecting by remember { mutableStateOf(detection.isChecked) }
-            val banner = remember {
-                // Pending banner requests can outlive destroy(), just like interstitial loads.
-                AdView(activity.applicationContext).apply {
-                    setAdSize(AdSize.SMART_BANNER)
-                    adUnitId = activity.getString(R.string.banner_ad_unit_id)
-                    loadAd(AdRequest.Builder().build())
-                }
-            }
-            DisposableEffect(banner) { onDispose { banner.destroy() } }
             DetectionStateEffect(preferences, detection) { detecting = it }
-            LifecycleResumeEffect(Unit) {
-                banner.resume()
-                onPauseOrDispose {
-                    banner.pause()
-                }
-            }
             atlow.chemi.mymada.ui.AppTheme {
                 HomeScreen(detecting, {
                     activity.onOptionsItemSelected(detection)
                     detecting = detection.isChecked
                 }, { activity.onOptionsItemSelected(menu.findItem(R.id.action_settings)) }, actions::open) {
-                    AndroidView(factory = { banner }, modifier = Modifier.fillMaxWidth())
+                    if (adsStarted) HomeBanner(activity)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun HomeBanner(activity: HomePage) {
+    val banner = remember {
+        // Pending banner requests can outlive destroy(), just like interstitial loads.
+        AdView(activity.applicationContext).apply {
+            setAdSize(AdSize.SMART_BANNER)
+            adUnitId = activity.getString(R.string.banner_ad_unit_id)
+            loadAd(AdRequest.Builder().build())
+        }
+    }
+    DisposableEffect(banner) { onDispose { banner.destroy() } }
+    LifecycleResumeEffect(Unit) {
+        banner.resume()
+        onPauseOrDispose { banner.pause() }
+    }
+    AndroidView(factory = { banner }, modifier = Modifier.fillMaxWidth())
 }
 
 @Composable

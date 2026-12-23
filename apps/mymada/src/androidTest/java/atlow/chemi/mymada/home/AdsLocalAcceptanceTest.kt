@@ -89,10 +89,21 @@ class AdsLocalAcceptanceTest {
                 scenario.onActivity { activity ->
                     for ((destination, target) in listOf("inf" to InfoActivityKt::class.java.name,
                         "con" to contactChatActivity::class.java.name)) {
-                        for (outcome in listOf("unloaded", "load-failure", "dismiss", "failure")) {
+                        for (outcome in listOf("before-start", "unloaded", "load-failure", "dismiss", "failure")) {
                             var initialized = 0
                             val loads = mutableListOf<InterstitialAdLoadCallback>()
                             val actions = HomeActions(activity, { initialized++ }, { _, _, callback -> loads += callback })
+                            assertEquals(0, initialized)
+                            assertTrue(loads.isEmpty())
+                            if (outcome == "before-start") {
+                                val before = monitors.getValue(target).hits
+                                actions.open(destination)
+                                assertEquals(before + 1, monitors.getValue(target).hits)
+                                assertEquals(0, initialized)
+                                assertTrue(loads.isEmpty())
+                                continue
+                            }
+                            actions.startAds()
                             assertEquals(1, initialized)
                             assertEquals(1, loads.size)
                             val fake = FakeInterstitial()
@@ -120,6 +131,7 @@ class AdsLocalAcceptanceTest {
                     // A completed ad cannot consume the next ad's independent continuation.
                     val pendingLoads = mutableListOf<InterstitialAdLoadCallback>()
                     val sequenceActions = HomeActions(activity, {}, { _, _, callback -> pendingLoads += callback })
+                    sequenceActions.startAds()
                     val first = FakeInterstitial()
                     pendingLoads.last().onAdLoaded(first)
                     val beforeSequence = destinations()
@@ -143,6 +155,7 @@ class AdsLocalAcceptanceTest {
                         val actions = HomeActions(activity, {}, { _, _, callback ->
                             if (!loaded) { loaded = true; callback.onAdLoaded(fake) }
                         })
+                        actions.startAds()
                         val before = destinations()
                         actions.open("con")
                         if (failure) fake.callback!!.onAdFailedToShowFullScreenContent(AdError(0, "local fixture", "test"))
@@ -159,6 +172,7 @@ class AdsLocalAcceptanceTest {
                     val fake = FakeInterstitial()
                     var loads = 0
                     val actions = HomeActions(activity, {}, { _, _, callback -> loads++; callback.onAdLoaded(fake) })
+                    actions.startAds()
                     actions.open("inf")
                     val before = destinations()
                     activity.finish()
