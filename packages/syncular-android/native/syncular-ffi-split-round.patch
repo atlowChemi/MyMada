@@ -670,3 +670,29 @@
              // Safety: registered calls have finished using the handle.
              let mut owned = unsafe { Box::from_raw(handle) };
              owned
+--- a/rust/crates/ffi/Cargo.toml
++++ b/rust/crates/ffi/Cargo.toml
+@@ -15,3 +15,3 @@
+ [dependencies]
+-syncular-client = { path = "../client", version = "0.0.0", features = ["local-authority"] }
++syncular-client = { path = "../client", version = "0.0.0" }
+ syncular-command = { path = "../command", version = "0.0.0" }
+@@ -28,3 +28,4 @@
+ [features]
+ default = []
++local-authority = ["syncular-client/local-authority"]
+ bench-internals = ["syncular-client/bench-internals"]
+--- a/rust/crates/ffi/src/tests.rs
++++ b/rust/crates/ffi/src/tests.rs
+@@ -1162,3 +1162,11 @@
+ #[test]
++#[cfg(not(feature = "local-authority"))]
++fn client_only_build_rejects_local_authority() {
++    let config = CString::new(r#"{"localAuthorityPath": ":memory:"}"#).unwrap();
++    assert!(syncular_client_new(config.as_ptr()).is_null());
++}
++
++#[test]
++#[cfg(feature = "local-authority")]
+ fn local_authority_config_serves_rounds_in_process_and_reports_its_state() {
+     let invalid = CString::new(r#"{"localAuthorityPath": 7}"#).unwrap();
