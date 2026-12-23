@@ -90,6 +90,30 @@ for i in 0 1 2 3 4 5; do
   grep -E '(mResumedActivity|topResumedActivity).*atlow.chemi.mymada/.*SettingsPage' "$out/settings-$i-activities.txt"
 done
 bash .github/scripts/emulator-health.sh postflight "$out/health"
+if [[ $out == *-second ]]; then
+  for lang in en he; do
+    adb shell am force-stop "$package"
+    if (( api >= 33 )); then
+      adb shell cmd locale set-app-locales "$package" --user 0 --locales "$lang"
+    else
+      sed "s/>en</>$lang</" "$prefs/Settings.xml" > "$out/$lang.xml"
+      dest="/data/user/0/$package/shared_prefs/Settings.xml"
+      adb push "$out/$lang.xml" "$dest"
+      adb shell "chown $uid:$uid $dest && chcon $label $dest"
+    fi
+    for scale in 1.0 1.5; do
+      prefix="$out/home-$lang-$scale"
+      adb shell settings put system font_scale "$scale"
+      adb shell am start -W -S -n "$package/.HomePage" > "$prefix-launch.txt"
+      adb shell uiautomator dump /data/local/tmp/home.xml
+      adb pull /data/local/tmp/home.xml "$prefix.xml"
+      adb shell dumpsys activity activities > "$prefix-activity.txt"
+      adb shell settings get system font_scale > "$prefix-scale.txt"
+      adb exec-out screencap -p > "$prefix.png"
+    done
+  done
+  adb shell settings put system font_scale 1.0
+fi
 ruby .github/scripts/release-timings.rb "$out" > "$out/timings.json"
 cat > "$out/README.txt" <<'NOTES'
 Five measured pairs after one excluded warm-up pair, in fixed order.

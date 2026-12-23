@@ -155,8 +155,15 @@ launch HomePage
 # Exercise the installed legacy widget broadcast and actual SystemUI tile binder.
 adb shell am broadcast --receiver-foreground -n "$package/.recieversAndServices.MetroWidget" -a ON_CLICK_TAG
 wait_dump widget-start 'isForeground=true' dumpsys activity services "$package/.recieversAndServices.MetroService"
+for phase in start playing; do
+  adb shell pidof "$package" > "$out/widget-$phase-pid.txt"
+  adb shell dumpsys media.audio_flinger > "$out/widget-$phase-flinger.txt"
+  adb shell dumpsys audio > "$out/widget-$phase-audio.txt"
+done
 adb shell am broadcast --receiver-foreground -n "$package/.recieversAndServices.ActionReceiver" --es action stopM
 wait_dump widget-stop '\(nothing\)' dumpsys activity services "$package/.recieversAndServices.MetroService"
+adb shell dumpsys media.audio_flinger > "$out/widget-stop-flinger.txt"
+adb shell dumpsys audio > "$out/widget-stop-audio.txt"
 adb shell cmd statusbar add-tile "$package/.recieversAndServices.MyTileService"
 adb shell cmd statusbar expand-settings
 wait_dump tile-bound 'ServiceRecord.*MyTileService' dumpsys activity services "$package"
