@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.InfoActivityKt
@@ -21,6 +22,7 @@ import atlow.chemi.mymada.contactChatActivity
 import com.google.android.gms.ads.*
 import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -65,6 +67,38 @@ class AdsLocalAcceptanceTest {
                     compose.runOnIdle { assertEquals(before + 1, destinations.size); assertEquals(destination, destinations.last()) }
                 }
             }
+        }
+    }
+
+    @Test fun quickExitDefersAdsUntilHomeStaysResumedAndStartsOnlyOnce() {
+        prepare()
+        val initializations = AtomicInteger()
+        val loads = AtomicInteger()
+        ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
+            compose.mainClock.autoAdvance = false
+            scenario.onActivity { activity ->
+                val actions = HomeActions(activity, {
+                    assertNotSame(android.os.Looper.getMainLooper(), android.os.Looper.myLooper())
+                    initializations.incrementAndGet()
+                }, { _, _, _ ->
+                    assertSame(android.os.Looper.getMainLooper(), android.os.Looper.myLooper())
+                    loads.incrementAndGet()
+                })
+                activity.setContent { homeAdsReady(activity, actions) }
+            }
+            compose.mainClock.advanceTimeBy(500)
+            scenario.moveToState(Lifecycle.State.CREATED)
+            compose.mainClock.advanceTimeBy(1_500)
+            assertEquals(0, initializations.get())
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            compose.mainClock.advanceTimeBy(1_500)
+            compose.mainClock.autoAdvance = true
+            compose.waitUntil(5_000) { loads.get() == 1 }
+            scenario.moveToState(Lifecycle.State.CREATED)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            compose.mainClock.advanceTimeBy(1_500)
+            assertEquals(1, initializations.get())
+            assertEquals(1, loads.get())
         }
     }
 

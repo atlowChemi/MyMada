@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,9 +40,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.view.doOnPreDraw
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withResumed
 import atlow.chemi.mymada.HomePage
 import atlow.chemi.mymada.R
@@ -53,7 +54,10 @@ import com.google.android.gms.ads.AdView
 import dev.mymada.ui.HomeLayout
 import dev.mymada.ui.HomeTile
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 /** Compose presentation backed by the Kotlin launcher and native platform actions. */
 object HomeContent {
@@ -63,21 +67,6 @@ object HomeContent {
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
         val actions = HomeActions(activity)
-        var adsStarted by mutableStateOf(false)
-        // Initialize off the UI thread, but request ads only while Home is resumed.
-        activity.window.decorView.doOnPreDraw { decor ->
-            decor.post {
-                activity.lifecycleScope.launch(Dispatchers.IO) {
-                    actions.initializeSdk()
-                    activity.withResumed {
-                        if (!activity.isFinishing) {
-                            actions.loadInterstitial()
-                            adsStarted = true
-                        }
-                    }
-                }
-            }
-        }
         val preferences = activity.getSharedPreferences("Settings", 0)
         val menu = PopupMenu(activity, View(activity)).menu
         activity.onCreateOptionsMenu(menu)
@@ -90,11 +79,29 @@ object HomeContent {
                     activity.onOptionsItemSelected(detection)
                     detecting = detection.isChecked
                 }, { activity.onOptionsItemSelected(menu.findItem(R.id.action_settings)) }, actions::open) {
-                    if (adsStarted) HomeBanner(activity)
+                    if (homeAdsReady(activity, actions)) HomeBanner(activity)
                 }
             }
         }
     }
+}
+
+@OptIn(FlowPreview::class)
+@Composable
+internal fun homeAdsReady(activity: FragmentActivity, actions: HomeActions): Boolean {
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(actions) {
+        // Chromium still uses the UI thread. Give immediate navigation priority over ad startup.
+        activity.lifecycle.currentStateFlow.debounce(1_000).first { it == Lifecycle.State.RESUMED }
+        withContext(Dispatchers.IO) { actions.initializeSdk() }
+        activity.withResumed {
+            if (!activity.isFinishing) {
+                actions.loadInterstitial()
+                ready = true
+            }
+        }
+    }
+    return ready
 }
 
 @Composable
