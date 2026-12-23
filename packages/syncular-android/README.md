@@ -4,7 +4,9 @@ JNI/Kotlin binding for Syncular **0.112.0**, pinned to
 `60c0851d20fdd3b8342b859f3d9f9c0a6799d2f8`. Uses JDK17 and Android API24+;
 does not require desktop Java FFM. The volunteer app consumes this module through
 its shared `AppSync` runtime. A checked-in FFI patch exposes the upstream core's
-split-phase rounds and handshakes without changing the C ABI.
+split-phase rounds and handshakes without changing the C ABI. It also makes
+`local-authority` opt-in. Both apps use remote sync with local SQLite replicas;
+Android builds reject `localAuthorityPath` rather than hosting a sync authority.
 
 ## Build
 
