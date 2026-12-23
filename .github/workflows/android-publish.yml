@@ -79,7 +79,7 @@ jobs:
           RELEASE_VERSION_CODE: ${{ inputs.version_code }}
           RELEASE_VERSION_NAME: ${{ inputs.version_name }}
         run: >-
-          ./gradlew :app:bundleRelease :app:testReleaseUnitTest :app:lintRelease
+          ./gradlew :app:bundleRelease :app:testReleaseUnitTest :app:lintRelease -PlegacyPlayBuild=true
           "-PreleaseVersionCode=$RELEASE_VERSION_CODE" "-PreleaseVersionName=$RELEASE_VERSION_NAME"
           --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx3g'
       - name: Sign with the replacement upload key

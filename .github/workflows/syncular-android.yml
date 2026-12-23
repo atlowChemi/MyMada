@@ -64,7 +64,6 @@ jobs:
     timeout-minutes: 45
     outputs:
       rebuild: ${{ steps.native.outputs.rebuild }}
-      legacy: ${{ steps.native.outputs.legacy }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -198,8 +197,8 @@ jobs:
           path: binding-tests.txt
 
   publish:
-    # #459: hosted rebuilds discard private symbols. Never promote one over the legacy pin.
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && needs.build.outputs.rebuild == 'true' && needs.build.outputs.legacy == 'false'
+    # Development package only. Play builds need their own same-link symbols (#16).
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && needs.build.outputs.rebuild == 'true'
     needs: [build, runtime]
     runs-on: ubuntu-24.04
     concurrency:
