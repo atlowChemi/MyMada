@@ -27,6 +27,24 @@ Extract shared Compose components when both Android apps use them. Gradle, Cargo
 and the backend's package manager can own their respective builds; run Android
 commands below from the root. See the existing GitHub project for execution order.
 
+## Admin internal testing
+
+In GitHub Actions, run [Android Play](.github/workflows/android-publish.yml) on
+`master`. Choose `inspect-admin` to check `atlow.mymadaadmin` inventory and track
+status. Resolve existing internal drafts in Play Console before publishing.
+For `validate-admin` or `publish-admin`, enter a version code above the inventory
+maximum, a version name such as `2.0`, and optional Hebrew release notes.
+Validation uploads to a temporary edit without committing. Publishing builds
+afresh, verifies the signed bundle and matching native symbols, validates the
+edit and commits to **internal testers only**. If a commit response is lost,
+inspect Play before attempting another release.
+
+The `production` environment supplies `ADMIN_UPLOAD_KEYSTORE_BASE64` (PKCS12,
+alias `mymada-admin-upload`) and `ADMIN_UPLOAD_KEYSTORE_PASSWORD`. The existing
+Play OIDC service account needs app-level read and testing release permissions
+for Admin. Only the signed bundle, checksum, source revision and R8 mapping are
+retained as Actions artifacts; native symbols go directly to Play.
+
 ## Development
 
 Use JDK **17**, Android SDK platform **37** (`platforms;android-37.0`), build-tools

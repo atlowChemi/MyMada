@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
-import { releaseBeta } from './play-beta.mjs';
+import { release } from './play-beta.mjs';
 
 test('rejects invalid release inputs and missing auth before network or file access', async (t) => {
   const mocked = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected request'));
@@ -13,12 +13,113 @@ test('rejects invalid release inputs and missing auth before network or file acc
     ['fixture', 'publish-beta', '2100000001', '4.0.0-beta.5'],
     ['fixture', 'publish-beta', '12828; command', '4.0.0-beta.5'],
     ['fixture', 'publish-beta', '12828', '4.0.0'],
+    ['fixture', 'publish-admin', '13', '4.0.0-beta.5'],
+    ['fixture', 'publish-production', '13', '2.0'],
     ['', 'validate-beta', '12828', '4.0.0-beta.5'],
-  ]) await assert.rejects(releaseBeta(...args, '/nonexistent'));
+  ])
+    await assert.rejects(release(...args, '/nonexistent'));
   assert.equal(mocked.mock.callCount(), 0);
 });
 
-for (const scenario of ['validate', 'publish', 'used-code', 'pending-beta', 'upload-denied', 'wrong-digest', 'wrong-code', 'validation-denied', 'in-review', 'commit-unknown']) {
+for (const scenario of ['validate', 'publish', 'pending', 'missing-symbols', 'commit-unknown']) {
+  test(`Admin internal release: ${scenario}`, async (t) => {
+    const dir = mkdtempSync(`${tmpdir()}/play-admin-`);
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const bundle = Buffer.from('Admin bundle');
+    const symbols = Buffer.from('private symbols');
+    writeFileSync(`${dir}/app.aab`, bundle);
+    writeFileSync(`${dir}/native.zip`, symbols);
+    const events = [];
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      const path = new URL(url).pathname;
+      assert.match(path, /\/applications\/atlow\.mymadaadmin\/edits(\/|$)/);
+      if (path.endsWith('/edits')) return Response.json({ id: '987' });
+      if (options.method === 'DELETE') {
+        events.push('delete');
+        return new Response(null, { status: 204 });
+      }
+      if (path.endsWith('/tracks'))
+        return Response.json({
+          tracks: [
+            { track: 'beta' },
+            { track: 'production' },
+            {
+              track: 'internal',
+              releases: [
+                { versionCodes: ['11'], status: scenario === 'pending' ? 'draft' : 'completed' },
+              ],
+            },
+          ],
+        });
+      if (options.method === 'GET') return Response.json({ bundles: [{ versionCode: 12 }] });
+      if (path.endsWith('/bundles')) {
+        events.push('bundle');
+        assert.deepEqual(options.body, bundle);
+        return Response.json({
+          versionCode: 13,
+          sha256: createHash('sha256').update(bundle).digest('hex'),
+        });
+      }
+      if (path.endsWith('/apks/13/deobfuscationFiles/nativeCode')) {
+        events.push('symbols');
+        assert.deepEqual(options.body, symbols);
+        return Response.json(
+          scenario === 'missing-symbols' ? {} : { deobfuscationFile: { symbolType: 'nativeCode' } },
+        );
+      }
+      if (path.endsWith('/tracks/internal')) {
+        events.push('internal');
+        const target = JSON.parse(options.body);
+        assert.equal(target.track, 'internal');
+        assert.deepEqual(target.releases[0].versionCodes, ['13']);
+        assert.deepEqual(target.releases[0].releaseNotes, [{ language: 'iw-IL', text: 'בדיקה' }]);
+        return Response.json(target);
+      }
+      if (path.endsWith(':validate')) {
+        events.push('validate');
+        return Response.json({});
+      }
+      if (path.endsWith(':commit')) {
+        events.push('commit');
+        if (scenario === 'commit-unknown') throw new Error('lost response');
+        return Response.json({});
+      }
+      assert.fail(`Unexpected request ${path}`);
+    });
+    const operation = scenario === 'validate' ? 'validate-admin' : 'publish-admin';
+    const run = release('fixture', operation, '13', '2.0', `${dir}/app.aab`, {
+      symbolsPath: `${dir}/native.zip`,
+      notes: 'בדיקה',
+    });
+    if (['validate', 'publish'].includes(scenario))
+      assert.equal((await run).committed, scenario === 'publish');
+    else await assert.rejects(run, /pending|symbols not confirmed|lost response/);
+    const valid = ['bundle', 'symbols', 'internal', 'validate'];
+    assert.deepEqual(
+      events,
+      {
+        pending: ['delete'],
+        'missing-symbols': ['bundle', 'symbols', 'delete'],
+        validate: [...valid, 'delete'],
+        publish: [...valid, 'commit'],
+        'commit-unknown': [...valid, 'commit', 'delete'],
+      }[scenario],
+    );
+  });
+}
+
+for (const scenario of [
+  'validate',
+  'publish',
+  'used-code',
+  'pending-beta',
+  'upload-denied',
+  'wrong-digest',
+  'wrong-code',
+  'validation-denied',
+  'in-review',
+  'commit-unknown',
+]) {
   test(`beta transaction: ${scenario}`, async (t) => {
     const directory = mkdtempSync(`${tmpdir()}/play-beta-test-`);
     t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -26,24 +127,43 @@ for (const scenario of ['validate', 'publish', 'used-code', 'pending-beta', 'upl
     const bundlePath = `${directory}/candidate.aab`;
     writeFileSync(bundlePath, bundle);
     const digest = createHash('sha256').update(bundle).digest('hex');
-    const originalProduction = { track: 'production', releases: [{ name: '3.5.7', versionCodes: ['12822'], status: 'completed' }] };
+    const originalProduction = {
+      track: 'production',
+      releases: [{ name: '3.5.7', versionCodes: ['12822'], status: 'completed' }],
+    };
     let betaWrite;
     const mocked = t.mock.method(globalThis, 'fetch', async (url, options) => {
       assert.equal(options.headers.Authorization, 'Bearer fixture');
       const path = new URL(url).pathname;
       if (path.endsWith('/edits')) return Response.json({ id: '123' });
       if (options.method === 'DELETE') return new Response(null, { status: 204 });
-      if (path.endsWith('/tracks')) return Response.json({ tracks: [originalProduction,
-        { track: 'beta', releases: [{ versionCodes: ['12827'], status: scenario === 'pending-beta' ? 'draft' : 'completed' }] },
-      ] });
+      if (path.endsWith('/tracks'))
+        return Response.json({
+          tracks: [
+            originalProduction,
+            {
+              track: 'beta',
+              releases: [
+                {
+                  versionCodes: ['12827'],
+                  status: scenario === 'pending-beta' ? 'draft' : 'completed',
+                },
+              ],
+            },
+          ],
+        });
       if (path.endsWith('/bundles') && options.method === 'GET')
-        return Response.json({ bundles: [{ versionCode: scenario === 'used-code' ? 12828 : 12827 }] });
+        return Response.json({
+          bundles: [{ versionCode: scenario === 'used-code' ? 12828 : 12827 }],
+        });
       if (path.endsWith('/apks')) return Response.json({ apks: [] });
       if (path.includes('/upload/')) {
         assert.deepEqual(options.body, bundle);
         if (scenario === 'upload-denied') return new Response('wrong upload key', { status: 403 });
-        return Response.json({ versionCode: scenario === 'wrong-code' ? 12829 : 12828,
-          sha256: scenario === 'wrong-digest' ? 'bad' : digest });
+        return Response.json({
+          versionCode: scenario === 'wrong-code' ? 12829 : 12828,
+          sha256: scenario === 'wrong-digest' ? 'bad' : digest,
+        });
       }
       if (path.endsWith('/tracks/beta')) {
         assert.equal(options.method, 'PUT');
@@ -56,31 +176,52 @@ for (const scenario of ['validate', 'publish', 'used-code', 'pending-beta', 'upl
       if (path.endsWith(':validate')) {
         assert.equal(new URL(url).search, '');
         return scenario === 'validation-denied'
-          ? new Response('invalid release', { status: 400 }) : Response.json({ id: '123' });
+          ? new Response('invalid release', { status: 400 })
+          : Response.json({ id: '123' });
       }
       if (path.endsWith(':commit')) {
         assert.equal(new URL(url).searchParams.has('changesNotSentForReview'), false);
-        assert.equal(new URL(url).searchParams.get('changesInReviewBehavior'), 'ERROR_IF_IN_REVIEW');
+        assert.equal(
+          new URL(url).searchParams.get('changesInReviewBehavior'),
+          'ERROR_IF_IN_REVIEW',
+        );
         assert.ok(betaWrite);
-        if (scenario === 'in-review') return new Response('Changes already in review', { status: 400 });
+        if (scenario === 'in-review')
+          return new Response('Changes already in review', { status: 400 });
         if (scenario === 'commit-unknown') throw new Error('connection lost after commit request');
         return Response.json({ id: '123' });
       }
       assert.fail(`Unexpected request ${options.method} ${path}`);
     });
-    const operation = ['publish', 'in-review', 'commit-unknown'].includes(scenario) ? 'publish-beta' : 'validate-beta';
-    const result = releaseBeta('fixture', operation, '12828', '4.0.0-beta.5', bundlePath);
-    if (['validate', 'publish'].includes(scenario)) assert.deepEqual(await result, {
-      operation, track: 'beta', versionCode: '12828', versionName: '4.0.0-beta.5', sha256: digest, committed: scenario === 'publish',
-      reviewSubmission: scenario === 'publish' ? 'submitted-automatically' : 'not-committed',
-    });
+    const operation = ['publish', 'in-review', 'commit-unknown'].includes(scenario)
+      ? 'publish-beta'
+      : 'validate-beta';
+    const result = release('fixture', operation, '12828', '4.0.0-beta.5', bundlePath);
+    if (['validate', 'publish'].includes(scenario))
+      assert.deepEqual(await result, {
+        operation,
+        track: 'beta',
+        versionCode: '12828',
+        versionName: '4.0.0-beta.5',
+        sha256: digest,
+        committed: scenario === 'publish',
+        reviewSubmission: scenario === 'publish' ? 'submitted-automatically' : 'not-committed',
+      });
     else await assert.rejects(result);
-    const calls = mocked.mock.calls.map(({ arguments: [url, options] }) => ({ url, method: options.method }));
-    assert.ok(calls.every(c => !c.url.includes('/tracks/production')));
+    const calls = mocked.mock.calls.map(({ arguments: [url, options] }) => ({
+      url,
+      method: options.method,
+    }));
+    assert.ok(calls.every((c) => !c.url.includes('/tracks/production')));
     assert.deepEqual(originalProduction.releases[0].versionCodes, ['12822']);
-    assert.equal(calls.filter(c => new URL(c.url).pathname.endsWith(':commit')).length, ['publish', 'in-review', 'commit-unknown'].includes(scenario) ? 1 : 0);
-    if (scenario === 'validation-denied') assert.ok(calls.every(c => !new URL(c.url).pathname.endsWith(':commit')));
-    assert.equal(calls.filter(c => c.method === 'DELETE').length, scenario === 'publish' ? 0 : 1);
-    if (['used-code', 'pending-beta'].includes(scenario)) assert.ok(calls.every(c => !c.url.includes('/upload/')));
+    assert.equal(
+      calls.filter((c) => new URL(c.url).pathname.endsWith(':commit')).length,
+      ['publish', 'in-review', 'commit-unknown'].includes(scenario) ? 1 : 0,
+    );
+    if (scenario === 'validation-denied')
+      assert.ok(calls.every((c) => !new URL(c.url).pathname.endsWith(':commit')));
+    assert.equal(calls.filter((c) => c.method === 'DELETE').length, scenario === 'publish' ? 0 : 1);
+    if (['used-code', 'pending-beta'].includes(scenario))
+      assert.ok(calls.every((c) => !c.url.includes('/upload/')));
   });
 }

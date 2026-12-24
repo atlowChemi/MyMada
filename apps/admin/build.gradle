@@ -19,8 +19,8 @@ android {
         applicationId 'atlow.mymadaadmin'
         minSdk 26
         targetSdk 37
-        versionCode 12
-        versionName '2.0'
+        versionCode providers.gradleProperty('adminVersionCode').getOrElse('12').toInteger()
+        versionName providers.gradleProperty('adminVersionName').getOrElse('2.0')
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'BACKEND_URL', "\"${backendUrl.replaceAll('/$', '')}\""
         manifestPlaceholders = [backendHost: backendUri.host]

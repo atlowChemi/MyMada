@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
-# Same-job rehearsal only. Never export private libraries or invoke upload tasks.
+# Never invoke upload tasks. Protected Admin builds retain verified symbols only in runner temp.
 set -euo pipefail
 private=${1:?Expected an absolute private symbol directory}
 cd "$(dirname "$0")/../../.."
 gradle=(./gradlew --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx3g')
 "${gradle[@]}" :syncular-android:bundleNativeLibraries -PsyncularNativeSource=local
-args=("-PsyncularSymbolsDir=$private"
-  -PsyncularNativeLock=build/native-bundle/native-bundle.properties
-  -PsyncularNativeArchive=build/native-bundle/syncular-android-native.zip
+args=(-PsyncularNativeLock=build/native-bundle/native-bundle.properties
+  -PsyncularNativeArchive=build/native-bundle/syncular-android-native.zip)
+if [[ ${ADMIN_PLAY_BUILD:-} == true ]]; then
+  "${gradle[@]}" "${args[@]}" :admin:bundleRelease :admin:lintRelease
+  dest="${RUNNER_TEMP:?}/admin-symbols"
+  mkdir -m 700 "$dest"
+  cp -R "$private"/{arm64-v8a,armeabi-v7a,x86,x86_64,manifest.json} "$dest/"
+  exit
+fi
+args+=("-PsyncularSymbolsDir=$private"
   :app:assembleDebug :app:assembleRelease :app:bundleRelease
   :app:testDebugUnitTest :app:testReleaseUnitTest
   :admin:assembleRelease :admin:bundleRelease -x :app:uploadCrashlyticsMappingFileRelease)
