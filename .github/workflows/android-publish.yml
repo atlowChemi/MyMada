@@ -1,21 +1,22 @@
-name: Android Play beta release
+name: Android Play — MyMada beta or Admin internal testing
 
 on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Inspect, validate a signed beta without rollout, or publish to existing beta testers
+        description: MyMada (inspect/beta) or MyMada Admin (admin, internal testers only)
         type: choice
-        options: [inspect, validate-beta, publish-beta]
+        options: [inspect, validate-beta, publish-beta, inspect-admin, validate-admin, publish-admin]
         default: inspect
       version_code:
         description: Unused Play version code (must exceed current inventory)
         type: string
-        default: '12828'
       version_name:
-        description: Beta version name
+        description: Version name (Admin 2.0 or MyMada 4.0.0-beta.5)
         type: string
-        default: '4.0.0-beta.5'
+      admin_notes:
+        description: Optional Hebrew release notes for Admin internal testers
+        type: string
 
 permissions:
   contents: read
@@ -32,7 +33,13 @@ jobs:
   release:
     if: ${{ github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
+    env:
+      RELEASE_OPERATION: ${{ inputs.operation }}
+      RELEASE_VERSION_CODE: ${{ inputs.version_code }}
+      RELEASE_VERSION_NAME: ${{ inputs.version_name }}
+      APP_DIR: ${{ endsWith(inputs.operation, '-admin') && 'apps/admin' || 'apps/mymada' }}
+      RELEASE_BUNDLE: ${{ endsWith(inputs.operation, '-admin') && 'apps/admin/build/outputs/bundle/release/admin-release.aab' || 'apps/mymada/build/outputs/bundle/release/app-release.aab' }}
     # Existing signing environment; its name does not select a Play track.
     environment: production
     permissions:
@@ -46,48 +53,44 @@ jobs:
       - name: Verify preflight cleanup and failure handling
         run: node --test .github/scripts/play-*.test.mjs
       - name: Validate release inputs
-        if: inputs.operation != 'inspect'
-        env:
-          RELEASE_OPERATION: ${{ inputs.operation }}
-          RELEASE_VERSION_CODE: ${{ inputs.version_code }}
-          RELEASE_VERSION_NAME: ${{ inputs.version_name }}
+        if: ${{ !startsWith(inputs.operation, 'inspect') }}
         run: >-
           node --input-type=module -e
           'import { validateRelease } from "./.github/scripts/play-beta.mjs";
           validateRelease(process.env.RELEASE_OPERATION, process.env.RELEASE_VERSION_CODE, process.env.RELEASE_VERSION_NAME);'
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
-        if: inputs.operation != 'inspect'
+        if: ${{ !startsWith(inputs.operation, 'inspect') }}
         with:
           distribution: temurin
           java-version: '17.0.17+10'
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        if: inputs.operation != 'inspect'
+        if: ${{ !startsWith(inputs.operation, 'inspect') }}
         with:
           cmdline-tools-version: '16111833'
           accept-android-sdk-licenses: false
           packages: ''
       - name: Install SDK build packages
-        if: inputs.operation != 'inspect'
+        if: ${{ !startsWith(inputs.operation, 'inspect') }}
         run: bash .github/scripts/install-sdk.sh
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        if: inputs.operation != 'inspect'
+        if: ${{ !startsWith(inputs.operation, 'inspect') }}
         with:
           cache-read-only: true
-      - name: Build and check the optimized release bundle
-        if: inputs.operation != 'inspect'
-        env:
-          RELEASE_VERSION_CODE: ${{ inputs.version_code }}
-          RELEASE_VERSION_NAME: ${{ inputs.version_name }}
+      - name: Build Admin with verified same-link native libraries and symbols
+        if: inputs.operation == 'validate-admin' || inputs.operation == 'publish-admin'
+        run: bash .github/scripts/admin-play-build.sh
+      - name: Build and check the MyMada beta
+        if: endsWith(inputs.operation, '-beta')
         run: >-
           ./gradlew :app:bundleRelease :app:testReleaseUnitTest :app:lintRelease -PlegacyPlayBuild=true
           "-PreleaseVersionCode=$RELEASE_VERSION_CODE" "-PreleaseVersionName=$RELEASE_VERSION_NAME"
           --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx3g'
-      - name: Sign with the replacement upload key
-        if: inputs.operation != 'inspect'
+      - name: Sign with the package-specific upload key
+        if: ${{ !startsWith(inputs.operation, 'inspect') }}
         env:
-          UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
-          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
-          UPLOAD_KEY_ALIAS: ${{ vars.ANDROID_UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets[endsWith(inputs.operation, '-admin') && 'ADMIN_UPLOAD_KEYSTORE_BASE64' || 'ANDROID_UPLOAD_KEYSTORE_BASE64'] }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets[endsWith(inputs.operation, '-admin') && 'ADMIN_UPLOAD_KEYSTORE_PASSWORD' || 'ANDROID_UPLOAD_KEYSTORE_PASSWORD'] }}
+          UPLOAD_KEY_ALIAS: ${{ endsWith(inputs.operation, '-admin') && 'mymada-admin-upload' || vars.ANDROID_UPLOAD_KEY_ALIAS }}
         run: |
           set -euo pipefail
           umask 077
@@ -97,21 +100,33 @@ jobs:
           test -n "$UPLOAD_KEYSTORE_PASSWORD"
           test -n "$UPLOAD_KEY_ALIAS"
           printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$key"
-          bundle=apps/mymada/build/outputs/bundle/release/app-release.aab
+          bundle="$RELEASE_BUNDLE"
           jarsigner -keystore "$key" -storetype PKCS12 -storepass:env UPLOAD_KEYSTORE_PASSWORD \
             -keypass:env UPLOAD_KEYSTORE_PASSWORD "$bundle" "$UPLOAD_KEY_ALIAS"
           jarsigner -verify "$bundle"
           keytool -printcert -jarfile "$bundle"
           sha256sum "$bundle" > "$bundle.sha256"
-          printf '%s\n' "$GITHUB_SHA" > apps/mymada/build/outputs/bundle/release/source-commit.txt
+          printf '%s\n' "$GITHUB_SHA" > "$APP_DIR/build/outputs/bundle/release/source-commit.txt"
+      - name: Verify signed Admin bundle and prepare private Play symbols
+        if: inputs.operation == 'validate-admin' || inputs.operation == 'publish-admin'
+        run: |
+          set -euo pipefail
+          umask 077
+          keytool -printcert -jarfile "$RELEASE_BUNDLE" | grep -F '18:22:B1:DE:0C:89:52:A8:21:87:86:6A:64:4B:9F:58:3C:17:3F:BF:42:54:E8:7E:09:1F:24:B5:18:55:06:4B'
+          unzip -q "$RELEASE_BUNDLE" 'base/lib/*' -d "$RUNNER_TEMP/admin-signed"
+          export PATH="$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          ruby packages/syncular-android/native/verify-symbols.rb "$RUNNER_TEMP/admin-symbols" "$RUNNER_TEMP/admin-signed/base/lib"
+          cat packages/syncular-android/build/native-bundle/native-bundle.properties
+          jq 'map_values(.id)' "$RUNNER_TEMP/admin-symbols/manifest.json"
+          (cd "$RUNNER_TEMP/admin-symbols" && zip -q "$RUNNER_TEMP/admin-symbols.zip" ./*/libsyncular*.so)
       - name: Retain signed candidate and R8 mapping
-        if: inputs.operation != 'inspect'
+        if: ${{ !startsWith(inputs.operation, 'inspect') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: play-beta-${{ inputs.version_code }}-${{ github.sha }}-${{ github.run_id }}
+          name: play-${{ inputs.operation }}-${{ inputs.version_code }}-${{ github.sha }}-${{ github.run_id }}
           path: |
-            apps/mymada/build/outputs/bundle/release/
-            apps/mymada/build/outputs/mapping/release/mapping.txt
+            ${{ env.APP_DIR }}/build/outputs/bundle/release/
+            ${{ env.APP_DIR }}/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error
           retention-days: 7
       - name: Authenticate to Play without a service-account key
@@ -124,16 +139,17 @@ jobs:
           access_token_scopes: https://www.googleapis.com/auth/androidpublisher
           create_credentials_file: false
           export_environment_variables: false
-      - name: Validate or publish beta
-        if: inputs.operation != 'inspect'
+      - name: Validate or publish the selected testing track
+        if: ${{ !startsWith(inputs.operation, 'inspect') }}
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-          RELEASE_OPERATION: ${{ inputs.operation }}
-          RELEASE_VERSION_CODE: ${{ inputs.version_code }}
-          RELEASE_VERSION_NAME: ${{ inputs.version_name }}
-          RELEASE_BUNDLE: apps/mymada/build/outputs/bundle/release/app-release.aab
+          ADMIN_SYMBOLS: ${{ runner.temp }}/admin-symbols.zip
+          ADMIN_NOTES: ${{ inputs.admin_notes }}
         run: node .github/scripts/play-beta.mjs
+      - name: Remove private Admin symbols
+        if: always() && endsWith(inputs.operation, '-admin')
+        run: rm -rf "$RUNNER_TEMP/admin-symbols" "$RUNNER_TEMP/admin-symbols.zip"
       - name: Inspect current Play releases
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-        run: node .github/scripts/play-preflight.mjs
+        run: node .github/scripts/play-preflight.mjs ${{ endsWith(inputs.operation, '-admin') && 'admin' || 'mymada' }}
