@@ -110,6 +110,13 @@
     <string name="dict_name">Term</string>
     <string name="dict_definition">Definition</string>
     <string name="dict_propose">Submit for review</string>
+    <string name="dict_publish">Submit and approve</string>
+    <string name="dict_yours">Yours</string>
+    <string name="dict_plain">Hide changes</string>
+    <string name="dict_changes">Show changes</string>
+    <string name="dict_saved_rate">Proposal saved. The action limit was reached. Approve it from pending review in a minute.</string>
+    <string name="dict_saved_failed">Proposal saved, but approval failed. Check pending review.</string>
+    <string name="dict_saved_unknown">Proposal saved. Approval is unconfirmed. Retry to check the approval.</string>
     <string name="dict_change">Proposed change</string>
     <string name="dict_retire">Retire</string>
     <string name="dict_confirm_retire">Remove this term from the public dictionary and reject all pending edits? Revision history will be retained.</string>

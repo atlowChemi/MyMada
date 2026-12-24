@@ -154,11 +154,17 @@ internal class DictionaryDetail(
     private var next by mutableStateOf<JSONObject?>(null)
     val more get() = next != null
     val retrying get() = command != null
+    private var publishAfterSave by mutableStateOf(false)
+    val needsApproval get() = publishAfterSave || !editing
+    private val saved get() = editing && command?.optString("kind") == "approve"
     private var generation = 0
 
     fun back(): Boolean {
         if (busy && retrying) return true
-        if (retrying) return false
+        if (retrying) {
+            if (publishAfterSave) finish(if (saved) R.string.dict_saved_unknown else R.string.dict_unconfirmed)
+            return false
+        }
         if (editing && row != null) { editing = false; error = null }
         else if (history) { history = false; reload() }
         else { generation++; return false }
@@ -215,10 +221,14 @@ internal class DictionaryDetail(
         error = null
     }
 
-    fun propose() = submit(JSONObject().put("kind", "save")
-        .put("term_id", row?.takeIf { it.source == "term" }?.id ?: JSONObject.NULL)
-        .put("suggestion_id", entry?.ownId ?: JSONObject.NULL)
-        .put("name", name.trim()).put("definition", definition.trim()))
+    fun propose(publish: Boolean = false) {
+        if (busy || retrying) return
+        publishAfterSave = publish
+        submit(JSONObject().put("kind", "save")
+            .put("term_id", row?.takeIf { it.source == "term" }?.id ?: JSONObject.NULL)
+            .put("suggestion_id", entry?.ownId ?: JSONObject.NULL)
+            .put("name", name.trim()).put("definition", definition.trim()))
+    }
 
     fun decide(item: DictionaryItem, kind: String) {
         if (item != entry && item !in items) return
@@ -243,9 +253,19 @@ internal class DictionaryDetail(
             val receipt = task.result
             if (receipt.optString("id") != body.getString("id")) return@addOnCompleteListener fail(null)
             when (receipt.optString("result")) {
-                "accepted" -> finish(R.string.dict_done)
+                "accepted" -> {
+                    if (!publishAfterSave || body.getString("kind") != "save")
+                        return@addOnCompleteListener finish(R.string.dict_done)
+                    // A save's command ID is the suggestion version, even when replacing an older proposal.
+                    val id = receipt.stringOrNull("suggestion_id") ?: return@addOnCompleteListener fail(null)
+                    command = null
+                    submit(JSONObject().put("kind", "approve").put("suggestion_id", id)
+                        .put("suggestion_version", body.getString("id"))
+                        .put("current_revision_id", entry?.revision ?: JSONObject.NULL))
+                }
                 "forbidden" -> finish(R.string.requests_denied)
-                "rate_limited" -> { command = null; error = R.string.dict_rate }
+                "rate_limited" -> if (saved) finish(R.string.dict_saved_rate)
+                    else { command = null; error = R.string.dict_rate }
                 "suggestion_conflict", "revision_conflict", "term_not_found" -> finish(R.string.dict_conflict)
                 else -> fail(null)
             }
@@ -256,8 +276,13 @@ internal class DictionaryDetail(
         when ((exception as? AdminApiException)?.status) {
             401, 403 -> finish(R.string.requests_denied)
             404, 409 -> finish(R.string.dict_conflict)
-            400, 413 -> { command = null; error = R.string.dict_invalid }
-            else -> error = if (retrying) R.string.dict_unconfirmed else R.string.dict_failed
+            400, 413 -> if (saved) finish(R.string.dict_saved_failed)
+                else { command = null; error = R.string.dict_invalid }
+            else -> error = when {
+                saved -> R.string.dict_saved_unknown
+                retrying -> R.string.dict_unconfirmed
+                else -> R.string.dict_failed
+            }
         }
     }
 }

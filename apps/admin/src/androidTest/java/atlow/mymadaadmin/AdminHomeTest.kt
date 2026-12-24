@@ -17,6 +17,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextDecoration
 import dev.mymada.ui.AppFont
 import dev.mymada.ui.AppTypography
 import com.google.firebase.FirebaseApp
@@ -268,7 +269,8 @@ class AdminHomeTest {
                     when (path) {
                         "/api/dictionary/directory" -> Tasks.forResult(JSONObject().put("entries", org.json.JSONArray().put(term)))
                         "/api/dictionary/detail" -> if (body.getString("source") == "history")
-                            Tasks.forResult(JSONObject().put("items", org.json.JSONArray().put(JSONObject(term.toString()).put("definition", "Historical"))))
+                            Tasks.forResult(JSONObject().put("items", org.json.JSONArray().put(term)
+                                .put(JSONObject(term.toString()).put("id", "older").put("definition", "Historical"))))
                         else Tasks.forResult(JSONObject().put("entry", term).put("items", org.json.JSONArray().put(proposal)))
                         else -> {
                             assertEquals("/api/dictionary/commands", path)
@@ -286,8 +288,12 @@ class AdminHomeTest {
         compose.onNodeWithTag("dict-term:term").performClick()
         compose.onNodeWithText("Complete definition").assertExists()
         compose.onNodeWithTag("dict-history").performScrollTo().performClick()
-        compose.onNodeWithText("Historical").assertExists()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Historical Complete definition").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("dict-diff-term").performScrollTo().performClick()
+        compose.onNodeWithText("Complete definition").assertExists()
         compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-diff-change"))
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Original Edited").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-approve-change"))
         compose.onNodeWithTag("dict-approve-change").performClick()
         compose.onNodeWithTag("dict-confirm").performClick()
@@ -322,11 +328,13 @@ class AdminHomeTest {
             }
         }
         compose.onNodeWithTag("dict-creation:new").performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.dict_yours)).assertExists()
         compose.onNodeWithTag("dict-approve-new").assertDoesNotExist()
         compose.onNodeWithTag("dict-reject-new").assertDoesNotExist()
         compose.onNodeWithTag("dict-edit").performScrollTo().performClick()
         compose.onNodeWithTag("dict-definition").assertTextContains("Existing proposal").performTextReplacement("Updated")
         compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-submit"))
+        compose.onNodeWithTag("dict-publish").assertDoesNotExist()
         compose.onNodeWithTag("dict-submit").performClick()
         compose.onNodeWithText(compose.activity.getString(R.string.dict_rate)).assertExists()
         compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-definition"))
@@ -337,6 +345,62 @@ class AdminHomeTest {
             assertEquals("new", save.getString("suggestion_id"))
             assertTrue(save.isNull("term_id"))
             assertEquals("Updated", save.getString("definition"))
+        }
+    }
+
+    @Test fun dictionaryDiffKeepsSharedHebrewAndMarksOnlyChanges() {
+        val diff = dictionaryDiff("ACLS: שלב ראשון\nסיום", "ACLS: שלב שני\nסיום")
+        assertEquals("ACLS: שלב ראשון שני\nסיום", diff.text)
+        assertEquals(listOf("ראשון", "שני"), diff.spanStyles.map { diff.text.substring(it.start, it.end) })
+        assertEquals(listOf(TextDecoration.LineThrough, TextDecoration.Underline),
+            diff.spanStyles.map { it.item.textDecoration })
+        assertEquals("ACLS", dictionaryDiff("ACLS", "ACLS").text)
+        assertEquals(TextDecoration.LineThrough, dictionaryDiff("A", "").spanStyles.single().item.textDecoration)
+        assertEquals(TextDecoration.Underline, dictionaryDiff("", "B").spanStyles.single().item.textDecoration)
+    }
+
+    @Test fun dictionarySubmitAndApproveRetriesOnlyTheLostApproval() {
+        val commands = mutableListOf<JSONObject>()
+        val term = JSONObject().put("id", "acls").put("name", "ACLS").put("source", "term")
+            .put("preview", "Old").put("state", "published").put("current_revision_id", "reviewed")
+            .put("definition", "Old")
+        compose.runOnIdle {
+            auth.grants = setOf("dictionary:view", "dictionary:approve")
+            MainActivity.dictionaryOverride = {
+                AdminDictionary { _, path, body ->
+                    when (path) {
+                        "/api/dictionary/directory" -> Tasks.forResult(JSONObject().put("entries", org.json.JSONArray().put(term)))
+                        "/api/dictionary/detail" -> Tasks.forResult(JSONObject().put("entry", term).put("items", org.json.JSONArray()))
+                        else -> {
+                            commands += JSONObject(body.toString())
+                            if (commands.size == 2) Tasks.forException(java.io.IOException())
+                            else Tasks.forResult(JSONObject().put("id", body.getString("id")).put("result", "accepted")
+                                .put("suggestion_id", "existing"))
+                        }
+                    }
+                }
+            }
+            auth.session.refresh()
+        }
+        compose.waitUntil(5_000) { auth.session.state == LoginState.Ready }
+        compose.runOnIdle { auth.session.navigation.navigate(AdminDestination.dicAdmin) }
+        compose.onNodeWithTag("dict-term:acls").performClick()
+        compose.onNodeWithTag("dict-edit").performScrollTo().performClick()
+        compose.onNodeWithTag("dict-definition").performTextReplacement("Combined")
+        compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-publish"))
+        compose.onNodeWithTag("dict-publish").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(commands.isEmpty()) }
+        compose.onNodeWithTag("dict-confirm").performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.dict_saved_unknown)).assertExists()
+        compose.onNodeWithText(compose.activity.getString(R.string.retry)).performClick()
+        compose.onNodeWithTag("dictionary-list").assertExists()
+        compose.runOnIdle {
+            assertEquals(listOf("save", "approve", "approve"), commands.map { it.getString("kind") })
+            assertEquals("Combined", commands[0].getString("definition"))
+            assertEquals("existing", commands[1].getString("suggestion_id"))
+            assertEquals(commands[0].getString("id"), commands[1].getString("suggestion_version"))
+            assertEquals("reviewed", commands[1].getString("current_revision_id"))
+            assertEquals(commands[1].toString(), commands[2].toString())
         }
     }
 

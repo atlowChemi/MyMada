@@ -282,14 +282,14 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
                 if (directory != null && !directory.searchOpen && directory.error != R.string.requests_denied) {
                     IconButton(onClick = { directory.open(null) }, enabled = authorized,
                         modifier = Modifier.testTag("dictionary-add")) {
-                        Icon(painterResource(android.R.drawable.ic_menu_add),
+                        Icon(painterResource(dev.mymada.ui.R.drawable.ic_add),
                             stringResource(R.string.dict_add), tint = Color.White)
                     }
                 }
                 if (chatList?.searchOpen == false || directory?.searchOpen == false) {
                     IconButton(onClick = { chatList?.searchOpen = true; directory?.searchOpen = true }, enabled = authorized,
                         modifier = Modifier.testTag(if (directory != null) "dictionary-search" else "chat-search")) {
-                        Icon(painterResource(android.R.drawable.ic_menu_search),
+                        Icon(painterResource(dev.mymada.ui.R.drawable.ic_search),
                             stringResource(R.string.chat_search), tint = Color.White)
                     }
                 }

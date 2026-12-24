@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -15,9 +16,12 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.mymada.ui.SearchTopBar
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
@@ -109,11 +113,11 @@ internal fun AdminDictionaryScreen(store: AdminDictionary?, modifier: Modifier, 
 private fun DictionaryDetails(store: DictionaryDetail, authorized: Boolean, approve: Boolean) {
     val entry = store.entry
     val enabled = authorized && !store.busy && !store.retrying
-    var confirm by remember(store, entry, authorized, approve) { mutableStateOf<Pair<DictionaryItem, String>?>(null) }
+    var confirm by remember(store, entry, authorized, approve) { mutableStateOf<Pair<DictionaryItem?, String>?>(null) }
     if (store.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     store.error?.let { message ->
         Text(stringResource(message), color = MaterialTheme.colorScheme.error)
-        if (store.retrying && (store.editing || approve)) {
+        if (store.retrying && (!store.needsApproval || approve)) {
             Button(store::retry, enabled = authorized && !store.busy) { Text(stringResource(R.string.retry)) }
         } else if (message == R.string.dict_failed) {
             TextButton(store::load, enabled = enabled) { Text(stringResource(R.string.retry)) }
@@ -131,10 +135,18 @@ private fun DictionaryDetails(store: DictionaryDetail, authorized: Boolean, appr
                 item { OutlinedTextField(store.definition, { if (it.length <= 4000) store.definition = it },
                     Modifier.fillMaxWidth().testTag("dict-definition"), enabled = enabled, minLines = 4, maxLines = 10,
                     label = { Text(stringResource(R.string.dict_definition)) }) }
-                item { Button(store::propose, modifier = Modifier.testTag("dict-submit"),
-                    enabled = enabled && store.name.isNotBlank() && store.definition.isNotBlank()) {
-                    Text(stringResource(R.string.dict_propose))
-                } }
+                item {
+                    val valid = enabled && store.name.isNotBlank() && store.definition.isNotBlank()
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton({ store.propose() }, modifier = Modifier.testTag("dict-submit"), enabled = valid) {
+                            Text(stringResource(R.string.dict_propose))
+                        }
+                        if (approve) Button({ confirm = null to "publish" },
+                            modifier = Modifier.testTag("dict-publish"), enabled = valid) {
+                            Text(stringResource(R.string.dict_publish))
+                        }
+                    }
+                }
             } else {
                 if (store.history) item { Text(stringResource(R.string.dict_history), style = MaterialTheme.typography.titleLarge) }
                 if (entry?.revision != null) item {
@@ -151,14 +163,17 @@ private fun DictionaryDetails(store: DictionaryDetail, authorized: Boolean, appr
                     }
                 }
                 val proposals = if (entry?.version != null) listOf(entry) else store.items
-                items(proposals, key = { it.id }) { item ->
+                itemsIndexed(proposals, key = { _, item -> item.id }) { index, item ->
                     val label = when {
                         store.history -> R.string.dict_published
                         entry?.revision == null -> R.string.dict_creation
                         else -> R.string.dict_change
                     }
-                    DictionaryContent(item, label) {
-                        if (item.id == entry?.ownId) EditProposal(store, item, enabled)
+                    // History is newest first; the next page supplies the boundary comparison.
+                    val previous = if (store.history) proposals.getOrNull(index + 1) else entry?.takeIf { it.revision != null }
+                    val yours = item.id == entry?.ownId
+                    DictionaryContent(item, label, previous = previous, yours = yours) {
+                        if (yours) EditProposal(store, item, enabled)
                         if (!store.history && approve) {
                             Button({ confirm = item to "approve" }, enabled = enabled,
                                 modifier = Modifier.testTag("dict-approve-${item.id}")) { Text(stringResource(R.string.requests_approve)) }
@@ -175,13 +190,16 @@ private fun DictionaryDetails(store: DictionaryDetail, authorized: Boolean, appr
     }
     confirm?.let { (item, kind) ->
         if (approve && enabled) AlertDialog(onDismissRequest = { confirm = null },
-            title = { Text(item.name) }, text = {
+            title = { Text(item?.name ?: store.name.trim()) }, text = {
                 Text(stringResource(when (kind) {
                     "retire" -> R.string.dict_confirm_retire
                     "reject" -> R.string.dict_confirm_reject
                     else -> R.string.dict_confirm_approve
                 }))
-            }, confirmButton = { TextButton({ confirm = null; store.decide(item, kind) },
+            }, confirmButton = { TextButton({
+                confirm = null
+                if (item == null) store.propose(publish = true) else store.decide(item, kind)
+            },
                 modifier = Modifier.testTag("dict-confirm")) { Text(stringResource(R.string.requests_confirm_action)) } },
             dismissButton = { TextButton({ confirm = null }) { Text(stringResource(R.string.requests_cancel)) } })
     }
@@ -195,13 +213,32 @@ private fun EditProposal(store: DictionaryDetail, item: DictionaryItem, enabled:
 }
 
 @Composable
-private fun DictionaryContent(item: DictionaryItem, label: Int, actions: @Composable () -> Unit) {
+private fun DictionaryContent(item: DictionaryItem, label: Int, previous: DictionaryItem? = null,
+    yours: Boolean = false, actions: @Composable () -> Unit) {
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(label), color = MaterialTheme.colorScheme.primary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(label), color = MaterialTheme.colorScheme.primary)
+                if (yours) Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.tertiaryContainer) {
+                    Text(stringResource(R.string.dict_yours), Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelMedium)
+                }
+            }
             item.date?.let { Text(DateFormat.getDateTimeInstance().format(Date(it)), style = MaterialTheme.typography.labelMedium) }
-            Text(item.name, style = MaterialTheme.typography.titleLarge)
-            Text(item.definition)
+            val changed = previous != null && (item.name != previous.name || item.definition != previous.definition)
+            var showChanges by remember(item, previous) { mutableStateOf(true) }
+            val diff by produceState<Pair<AnnotatedString, AnnotatedString>?>(null, item, previous) {
+                value = if (!changed || previous == null) null else withContext(Dispatchers.Default) {
+                    dictionaryDiff(previous.name, item.name) to dictionaryDiff(previous.definition, item.definition)
+                }
+            }
+            val visible = diff.takeIf { changed && showChanges }
+            Text(visible?.first ?: AnnotatedString(item.name), style = MaterialTheme.typography.titleLarge)
+            Text(visible?.second ?: AnnotatedString(item.definition))
+            if (changed) TextButton({ showChanges = !showChanges }, enabled = diff != null,
+                modifier = Modifier.testTag("dict-diff-${item.id}")) {
+                Text(stringResource(if (showChanges) R.string.dict_plain else R.string.dict_changes))
+            }
             FlowRow { actions() }
         }
     }
