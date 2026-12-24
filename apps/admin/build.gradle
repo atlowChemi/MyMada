@@ -19,9 +19,8 @@ android {
         applicationId 'atlow.mymadaadmin'
         minSdk 26
         targetSdk 37
-        // Recovered APK is version 10 / 1.8; not a verified Play release version.
-        versionCode 11
-        versionName '1.9-seed'
+        versionCode 12
+        versionName '2.0'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'BACKEND_URL', "\"${backendUrl.replaceAll('/$', '')}\""
         manifestPlaceholders = [backendHost: backendUri.host]
