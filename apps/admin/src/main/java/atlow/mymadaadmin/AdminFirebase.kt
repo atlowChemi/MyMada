@@ -78,14 +78,13 @@ internal object AdminFirebase {
 }
 
 internal enum class AdminAlert(val event: String, val id: Int, val channel: String, val title: Int,
-    val text: Int, val action: String, val destination: AdminDestination?) {
+    val text: Int, val action: String, val destination: AdminDestination) {
     Chat("admin_chat", 100, "admin-chat", R.string.chat_admin, R.string.chat_notification,
         "atlow.mymadaadmin.OPEN_CHATS", AdminDestination.ChatAdmin),
     Activation("admin_activation", 101, "admin-activation", R.string.admin_codes, R.string.activation_notification,
         "atlow.mymadaadmin.OPEN_REQUESTS", AdminDestination.AdminCodes),
-    // Open home until the dictionary review screen is available.
     Dictionary("admin_dictionary", 102, "admin-dictionary", R.string.dictionary_admin, R.string.dictionary_notification,
-        "atlow.mymadaadmin.OPEN_DICTIONARY", null);
+        "atlow.mymadaadmin.OPEN_DICTIONARY", AdminDestination.dicAdmin);
 
     companion object {
         fun resolve(data: Map<String, String>, uid: String?, pendingLogout: String?) =
@@ -113,7 +112,7 @@ class AdminMessagingService : FirebaseMessagingService() {
             .setAction(alert.action).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager.notify(alert.id, Notification.Builder(this, alert.channel)
-            .setSmallIcon(alert.destination?.image ?: R.drawable.dictionary_admin)
+            .setSmallIcon(alert.destination.image)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(alert.text))
             .setContentIntent(open).setAutoCancel(true).build())

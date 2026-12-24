@@ -103,6 +103,10 @@ def domain(path)
     packages/ui-android/src/main/res/values-en/strings.xml
   ].include?(path)
   return 'shared-search' if %w[
+    apps/mymada/src/main/res/drawable/ic_add.xml
+    apps/mymada/src/main/res/drawable/ic_search.xml
+    packages/ui-android/src/main/res/drawable/ic_add.xml
+    packages/ui-android/src/main/res/drawable/ic_search.xml
     packages/ui-android/src/main/java/dev/mymada/ui/SearchTopBar.kt
     packages/ui-android/src/main/res/drawable/ic_search_close.xml
   ].include?(path)
@@ -351,7 +355,7 @@ def self_test(lanes)
   shared_chat = select_lanes(lanes, ['packages/ui-android/src/main/java/dev/mymada/ui/ChatMessage.kt']).first
   search_consumers = select_lanes(lanes, [main + 'UtillitiesAndTools.kt',
     'apps/admin/src/main/java/atlow/mymadaadmin/AdminChatsScreen.kt']).first
-  %w[java/dev/mymada/ui/SearchTopBar.kt res/drawable/ic_search_close.xml].each do |file|
+  %w[java/dev/mymada/ui/SearchTopBar.kt res/drawable/ic_search_close.xml res/drawable/ic_add.xml res/drawable/ic_search.xml].each do |file|
     check.call(select_lanes(lanes, ["packages/ui-android/src/main/#{file}"]).first == search_consumers,
       "Shared search must cover dictionary and admin chat: #{file}")
   end
