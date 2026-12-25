@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -99,10 +100,49 @@ internal fun DocumentsScreen(kind: DocumentKind,
                 key(ready) {
                     // Keep the first outcome even if LazyColumn disposes and recreates page zero.
                     var reported by remember { mutableStateOf(false) }
-                    LazyColumn(Modifier.fillMaxSize().testTag("documentPages")) {
+                    val pages = rememberLazyListState()
+                    val current by remember {
+                        derivedStateOf {
+                            val layout = pages.layoutInfo
+                            layout.visibleItemsInfo.maxByOrNull {
+                                minOf(it.offset + it.size, layout.viewportEndOffset) -
+                                    maxOf(it.offset, layout.viewportStartOffset)
+                            }?.index ?: pages.firstVisibleItemIndex
+                        }
+                    }
+                    var zooms by rememberSaveable { mutableStateOf(mapOf<Int, Float>()) }
+                    val offsets = remember { mutableStateMapOf<Int, Offset>() }
+                    fun zoom(index: Int) = zooms[index] ?: 1f
+                    fun setZoom(index: Int, value: Float) {
+                        zooms = zooms + (index to value.coerceIn(1f, 4f))
+                    }
+                    Row(Modifier.fillMaxWidth().testTag("documentControls"), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                            Text(stringResource(R.string.document_page, current + 1, ready.pageCount),
+                                style = MaterialTheme.typography.labelLarge)
+                            if (ready.cached) Text(stringResource(R.string.document_cached),
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(onClick = { action = DocumentAction.REFRESH; attempt++ }, enabled = !loading) {
+                            Text(stringResource(R.string.document_refresh))
+                        }
+                        val out = stringResource(R.string.document_zoom_out)
+                        val into = stringResource(R.string.document_zoom_in)
+                        IconButton(onClick = { setZoom(current, zoom(current) - .5f); offsets.remove(current) },
+                            modifier = Modifier.semantics { contentDescription = out }) { Text("−", style = MaterialTheme.typography.titleLarge) }
+                        IconButton(onClick = { setZoom(current, zoom(current) + .5f) },
+                            modifier = Modifier.semantics { contentDescription = into }) { Text("+", style = MaterialTheme.typography.titleLarge) }
+                    }
+                    LazyColumn(Modifier.fillMaxSize().testTag("documentPages"), state = pages) {
                         items((0 until ready.pageCount).toList(), key = { it }) { index ->
-                            DocumentPage(ready, index, loading = loading,
-                                onRefresh = { action = DocumentAction.REFRESH; attempt++ }) { duration, failure ->
+                            DocumentPage(ready, index, zoom(index), offsets[index] ?: Offset.Zero,
+                                onTransform = { factor, pan, width, height ->
+                                    setZoom(index, zoom(index) * factor)
+                                    val scale = (zoom(index) - 1) / 2
+                                    val next = (offsets[index] ?: Offset.Zero) + pan
+                                    offsets[index] = Offset(next.x.coerceIn(-width * scale, width * scale),
+                                        next.y.coerceIn(-height * scale, height * scale))
+                                }) { duration, failure ->
                                 if (!reported) {
                                     reported = true
                                     SdkAnalytics.event(context, "document_render", Bundle().apply {
@@ -122,14 +162,12 @@ internal fun DocumentsScreen(kind: DocumentKind,
 }
 
 @Composable
-private fun DocumentPage(document: StoredDocument, index: Int, loading: Boolean,
-    onRefresh: () -> Unit, onRender: (Long, String?) -> Unit) {
+private fun DocumentPage(document: StoredDocument, index: Int, zoom: Float, offset: Offset,
+    onTransform: (Float, Offset, Int, Float) -> Unit, onRender: (Long, String?) -> Unit) {
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var renderedZoom by remember { mutableFloatStateOf(1f) }
     var failed by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
-    var zoom by rememberSaveable { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
     val label = stringResource(R.string.document_page, index + 1, document.pageCount)
     BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()) {
         val width = constraints.maxWidth
@@ -151,32 +189,13 @@ private fun DocumentPage(document: StoredDocument, index: Int, loading: Boolean,
             if (index == 0) onRender((System.nanoTime() - started) / 1_000_000, failure)
         }
         Column(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().testTag("documentControls-$index"), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                    Text(label, style = MaterialTheme.typography.labelLarge)
-                    if (document.cached) Text(stringResource(R.string.document_cached),
-                        style = MaterialTheme.typography.labelSmall)
-                }
-                TextButton(onClick = onRefresh, enabled = !loading) {
-                    Text(stringResource(R.string.document_refresh))
-                }
-                val out = stringResource(R.string.document_zoom_out)
-                val into = stringResource(R.string.document_zoom_in)
-                IconButton(onClick = { zoom = (zoom - .5f).coerceAtLeast(1f); offset = Offset.Zero },
-                    modifier = Modifier.semantics { contentDescription = out }) { Text("−", style = MaterialTheme.typography.titleLarge) }
-                IconButton(onClick = { zoom = (zoom + .5f).coerceAtMost(4f) },
-                    modifier = Modifier.semantics { contentDescription = into }) { Text("+", style = MaterialTheme.typography.titleLarge) }
-            }
             if (failed) {
                 Text(stringResource(R.string.document_error), Modifier.padding(16.dp))
                 TextButton(onClick = { retry++ }) { Text(stringResource(R.string.retry)) }
             } else bitmap?.let { image ->
                 val height = width.toFloat() * image.height / image.width
                 val transform = rememberTransformableState { factor, pan, _ ->
-                    zoom = (zoom * factor).coerceIn(1f, 4f)
-                    val next = offset + pan
-                    offset = Offset(next.x.coerceIn(-width * (zoom - 1) / 2, width * (zoom - 1) / 2),
-                        next.y.coerceIn(-height * (zoom - 1) / 2, height * (zoom - 1) / 2))
+                    onTransform(factor, pan, width, height)
                 }
                 Image(image.asImageBitmap(), label, Modifier.fillMaxWidth()
                     .aspectRatio(image.width.toFloat() / image.height)

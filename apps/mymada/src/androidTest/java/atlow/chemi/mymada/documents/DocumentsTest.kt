@@ -203,14 +203,24 @@ class DocumentsTest {
             screenshot("fixture-error")
             assertTrue(analytics.documents.isEmpty())
             compose.onNodeWithText("Retry").performClick()
-            compose.onAllNodesWithText("Saved offline")[0].assertIsDisplayed()
+            compose.onNodeWithText("Saved offline").assertIsDisplayed()
             compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Page 1 of 3").fetchSemanticsNodes().isNotEmpty() }
-            compose.onAllNodesWithContentDescription("Zoom in")[0].performClick()
-            compose.onAllNodesWithContentDescription("Zoom out")[0].performClick()
+            val controls = compose.onNodeWithTag("documentControls").getUnclippedBoundsInRoot()
+            compose.onNodeWithText("Page 1 of 3").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Zoom in").performClick()
+            compose.onNodeWithContentDescription("Zoom out").performClick()
             compose.onNodeWithTag("documentPages").performScrollToIndex(2)
+            compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Page 3 of 3").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Page 3 of 3").assertIsDisplayed()
+            assertEquals(controls, compose.onNodeWithTag("documentControls").getUnclippedBoundsInRoot())
+            compose.onNodeWithContentDescription("Zoom in").performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasContentDescription("Page 3 of 3") and
+                    SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "150%")).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithContentDescription("Zoom out").performClick()
             screenshot("fixture-offline-page3")
-            compose.onNode(hasText("Refresh") and hasAnyAncestor(hasTestTag("documentControls-2"))).performClick()
+            compose.onNodeWithText("Refresh").performClick()
             compose.onNodeWithTag("documentError").assertIsDisplayed()
             compose.onNodeWithText("Page 3 of 3").assertIsDisplayed()
             assertEquals(listOf(DocumentAction.INITIAL, DocumentAction.RETRY, DocumentAction.REFRESH), calls)
@@ -231,10 +241,12 @@ class DocumentsTest {
                     compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
                     val pages = compose.onNodeWithTag("documentPages").getUnclippedBoundsInRoot()
                     val image = compose.onNodeWithContentDescription(label).getUnclippedBoundsInRoot()
-                    assertTrue("Keep the first page within one control strip of the top", image.top - pages.top <= 64.dp)
+                    val strip = compose.onNodeWithTag("documentControls").getUnclippedBoundsInRoot()
+                    assertTrue("Keep the controls compact", strip.bottom - strip.top <= 64.dp)
+                    assertEquals(strip.bottom, image.top)
                     assertEquals(pages.left, image.left)
                     assertEquals(pages.right, image.right)
-                    val controls = hasAnyAncestor(hasTestTag("documentControls-0"))
+                    val controls = hasAnyAncestor(hasTestTag("documentControls"))
                     val buttons = compose.onAllNodes(controls and hasClickAction()).assertCountEquals(3)
                     repeat(3) {
                         val node = buttons[it].assertIsDisplayed().fetchSemanticsNode()
