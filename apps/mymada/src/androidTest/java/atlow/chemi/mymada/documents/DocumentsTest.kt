@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.R
@@ -202,14 +203,14 @@ class DocumentsTest {
             screenshot("fixture-error")
             assertTrue(analytics.documents.isEmpty())
             compose.onNodeWithText("Retry").performClick()
-            compose.onNodeWithText("Saved copy · available offline").assertIsDisplayed()
+            compose.onAllNodesWithText("Saved offline")[0].assertIsDisplayed()
             compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Page 1 of 3").fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodesWithContentDescription("Zoom in")[0].performClick()
             compose.onAllNodesWithContentDescription("Zoom out")[0].performClick()
             compose.onNodeWithTag("documentPages").performScrollToIndex(2)
             compose.onNodeWithText("Page 3 of 3").assertIsDisplayed()
             screenshot("fixture-offline-page3")
-            compose.onNodeWithText("Refresh").performClick()
+            compose.onNode(hasText("Refresh") and hasAnyAncestor(hasTestTag("documentControls-2"))).performClick()
             compose.onNodeWithTag("documentError").assertIsDisplayed()
             compose.onNodeWithText("Page 3 of 3").assertIsDisplayed()
             assertEquals(listOf(DocumentAction.INITIAL, DocumentAction.RETRY, DocumentAction.REFRESH), calls)
@@ -228,6 +229,18 @@ class DocumentsTest {
                     compose.selectShellDestination(route)
                     val label = if (language == "en") "Page 1 of ${3 + index}" else "עמוד 1 מתוך ${3 + index}"
                     compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
+                    val pages = compose.onNodeWithTag("documentPages").getUnclippedBoundsInRoot()
+                    val image = compose.onNodeWithContentDescription(label).getUnclippedBoundsInRoot()
+                    assertTrue("Keep the first page within one control strip of the top", image.top - pages.top <= 64.dp)
+                    assertEquals(pages.left, image.left)
+                    assertEquals(pages.right, image.right)
+                    val controls = hasAnyAncestor(hasTestTag("documentControls-0"))
+                    val buttons = compose.onAllNodes(controls and hasClickAction()).assertCountEquals(3)
+                    repeat(3) {
+                        val node = buttons[it].assertIsDisplayed().fetchSemanticsNode()
+                        val minimum = with(node.layoutInfo.density) { 48.dp.roundToPx() }
+                        assertTrue(node.touchBoundsInRoot.minDimension >= minimum)
+                    }
                     screenshot("fixture-$language-${DocumentKind.entries[index]}")
                     assertEquals(listOf("document_cache_hit", "document_render"), analytics.documents.map { it.first })
                     assertRender(DocumentKind.entries[index])

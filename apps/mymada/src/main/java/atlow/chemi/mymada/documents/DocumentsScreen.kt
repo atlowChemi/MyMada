@@ -95,20 +95,14 @@ internal fun DocumentsScreen(kind: DocumentKind,
                 TextButton(onClick = { action = DocumentAction.RETRY; attempt++ }) { Text(stringResource(R.string.retry)) }
             }
             document?.let { ready ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (ready.cached) Text(stringResource(R.string.document_cached), Modifier.weight(1f).padding(8.dp))
-                    else Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { action = DocumentAction.REFRESH; attempt++ }, enabled = !loading) {
-                        Text(stringResource(R.string.document_refresh))
-                    }
-                }
                 // Key a refreshed file separately so visible page rasters are replaced too.
                 key(ready) {
                     // Keep the first outcome even if LazyColumn disposes and recreates page zero.
                     var reported by remember { mutableStateOf(false) }
                     LazyColumn(Modifier.fillMaxSize().testTag("documentPages")) {
                         items((0 until ready.pageCount).toList(), key = { it }) { index ->
-                            DocumentPage(ready, index) { duration, failure ->
+                            DocumentPage(ready, index, loading = loading,
+                                onRefresh = { action = DocumentAction.REFRESH; attempt++ }) { duration, failure ->
                                 if (!reported) {
                                     reported = true
                                     SdkAnalytics.event(context, "document_render", Bundle().apply {
@@ -128,7 +122,8 @@ internal fun DocumentsScreen(kind: DocumentKind,
 }
 
 @Composable
-private fun DocumentPage(document: StoredDocument, index: Int, onRender: (Long, String?) -> Unit) {
+private fun DocumentPage(document: StoredDocument, index: Int, loading: Boolean,
+    onRefresh: () -> Unit, onRender: (Long, String?) -> Unit) {
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var renderedZoom by remember { mutableFloatStateOf(1f) }
     var failed by remember { mutableStateOf(false) }
@@ -156,14 +151,21 @@ private fun DocumentPage(document: StoredDocument, index: Int, onRender: (Long, 
             if (index == 0) onRender((System.nanoTime() - started) / 1_000_000, failure)
         }
         Column(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, Modifier.weight(1f).padding(8.dp))
+            Row(Modifier.fillMaxWidth().testTag("documentControls-$index"), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                    Text(label, style = MaterialTheme.typography.labelLarge)
+                    if (document.cached) Text(stringResource(R.string.document_cached),
+                        style = MaterialTheme.typography.labelSmall)
+                }
+                TextButton(onClick = onRefresh, enabled = !loading) {
+                    Text(stringResource(R.string.document_refresh))
+                }
                 val out = stringResource(R.string.document_zoom_out)
                 val into = stringResource(R.string.document_zoom_in)
-                TextButton(onClick = { zoom = (zoom - .5f).coerceAtLeast(1f); offset = Offset.Zero },
-                    modifier = Modifier.semantics { contentDescription = out }) { Text("−") }
-                TextButton(onClick = { zoom = (zoom + .5f).coerceAtMost(4f) },
-                    modifier = Modifier.semantics { contentDescription = into }) { Text("+") }
+                IconButton(onClick = { zoom = (zoom - .5f).coerceAtLeast(1f); offset = Offset.Zero },
+                    modifier = Modifier.semantics { contentDescription = out }) { Text("−", style = MaterialTheme.typography.titleLarge) }
+                IconButton(onClick = { zoom = (zoom + .5f).coerceAtMost(4f) },
+                    modifier = Modifier.semantics { contentDescription = into }) { Text("+", style = MaterialTheme.typography.titleLarge) }
             }
             if (failed) {
                 Text(stringResource(R.string.document_error), Modifier.padding(16.dp))
