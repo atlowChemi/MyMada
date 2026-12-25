@@ -25,6 +25,15 @@ printf '%q ' ./gradlew "${args[@]}" > "$out/build-command.txt"
 cp apps/mymada/build/outputs/apk/release/app-release-unsigned.apk "$out/"
 cp apps/mymada/build/outputs/bundle/release/app-release.aab "$out/"
 cp -R apps/mymada/build/outputs/mapping/release "$out/r8"
+# A widget broadcast alone bypasses Glance rendering. Check the constructor
+# WorkManager invokes reflectively in the optimized APK.
+"$ANDROID_HOME/build-tools/37.0.0/dexdump" "$out/app-release-unsigned.apk" | awk '
+  /Class descriptor/ { merger = /Landroidx\/work\/OverwritingInputMerger;/ }
+  merger && $1 == "name" { ctor = /<init>/ }
+  merger && $1 == "type" { ctor = ctor && /\(\)V/ }
+  merger && ctor && $1 == "access" && /PUBLIC/ { found = 1 }
+  END { if (!found) { print "Missing public OverwritingInputMerger()" > "/dev/stderr"; exit 1 } }
+'
 ruby .github/scripts/release-size.rb "$out/app-release-unsigned.apk" "$out/app-release.aab" > "$out/size.json"
 apkanalyzer dex packages --defined-only "$out/app-release-unsigned.apk" > "$out/dex-packages.txt"
 apkanalyzer dex packages --defined-only --proguard-mappings "$out/r8/mapping.txt" \
