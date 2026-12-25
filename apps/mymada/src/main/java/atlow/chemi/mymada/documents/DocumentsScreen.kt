@@ -4,6 +4,10 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
@@ -16,21 +20,34 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.integrations.SdkAnalytics
+import atlow.chemi.mymada.ui.AppAlertDialog
+import atlow.chemi.mymada.ui.AppDialogButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -101,6 +118,16 @@ internal fun DocumentsScreen(kind: DocumentKind,
                     // Keep the first outcome even if LazyColumn disposes and recreates page zero.
                     var reported by remember { mutableStateOf(false) }
                     val pages = rememberLazyListState()
+                    val scope = rememberCoroutineScope()
+                    val legacyLinks = remember {
+                        lazy { if (android.os.Build.VERSION.SDK_INT < 35) indexedLinks(ready.file, context.assets) else null }
+                    }
+                    var picking by rememberSaveable { mutableStateOf(false) }
+                    fun jump(index: Int) {
+                        picking = false
+                        scope.launch { pages.scrollToItem(index) }
+                    }
+                    if (picking) PagePicker(ready.pageCount, { picking = false }, ::jump)
                     val current by remember {
                         derivedStateOf {
                             val layout = pages.layoutInfo
@@ -117,9 +144,11 @@ internal fun DocumentsScreen(kind: DocumentKind,
                         zooms = zooms + (index to value.coerceIn(1f, 4f))
                     }
                     Row(Modifier.fillMaxWidth().testTag("documentControls"), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                        Column(Modifier.weight(1f).clickable(role = Role.Button,
+                            onClickLabel = stringResource(R.string.document_go_to_page)) { picking = true }
+                            .heightIn(min = 48.dp).padding(start = 8.dp), verticalArrangement = Arrangement.Center) {
                             Text(stringResource(R.string.document_page, current + 1, ready.pageCount),
-                                style = MaterialTheme.typography.labelLarge)
+                                style = MaterialTheme.typography.labelLarge, textDecoration = TextDecoration.Underline)
                             if (ready.cached) Text(stringResource(R.string.document_cached),
                                 style = MaterialTheme.typography.labelSmall)
                         }
@@ -136,6 +165,7 @@ internal fun DocumentsScreen(kind: DocumentKind,
                     LazyColumn(Modifier.fillMaxSize().testTag("documentPages"), state = pages) {
                         items((0 until ready.pageCount).toList(), key = { it }) { index ->
                             DocumentPage(ready, index, zoom(index), offsets[index] ?: Offset.Zero,
+                                legacyLinks = legacyLinks, onJump = ::jump,
                                 onTransform = { factor, pan, width, height ->
                                     setZoom(index, zoom(index) * factor)
                                     val scale = (zoom(index) - 1) / 2
@@ -162,9 +192,32 @@ internal fun DocumentsScreen(kind: DocumentKind,
 }
 
 @Composable
+private fun PagePicker(count: Int, dismiss: () -> Unit, onJump: (Int) -> Unit) {
+    var input by rememberSaveable { mutableStateOf("") }
+    val target = input.toIntOrNull()?.takeIf { it in 1..count && input.all(Char::isDigit) }
+    val focus = remember { FocusRequester() }
+    fun submit() { if (target != null) onJump(target - 1) }
+    AppAlertDialog(onDismissRequest = dismiss, title = stringResource(R.string.document_go_to_page),
+        text = {
+            OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth().focusRequester(focus).testTag("pageNumber"),
+                singleLine = true, isError = input.isNotEmpty() && target == null,
+                label = { Text(stringResource(R.string.document_page_range, count)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { submit() }))
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        },
+        dismissButton = { AppDialogButton(android.R.string.cancel, "pageCancel", onClick = dismiss) },
+        confirmButton = { AppDialogButton(R.string.ok, "pageGo", enabled = target != null, onClick = ::submit) })
+}
+
+@Composable
 private fun DocumentPage(document: StoredDocument, index: Int, zoom: Float, offset: Offset,
+    legacyLinks: Lazy<org.json.JSONObject?>, onJump: (Int) -> Unit,
     onTransform: (Float, Offset, Int, Float) -> Unit, onRender: (Long, String?) -> Unit) {
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var links by remember { mutableStateOf<List<PageLink>>(emptyList()) }
+    val resources = LocalResources.current
+    val jump by rememberUpdatedState(onJump)
     var renderedZoom by remember { mutableFloatStateOf(1f) }
     var failed by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
@@ -177,9 +230,12 @@ private fun DocumentPage(document: StoredDocument, index: Int, zoom: Float, offs
             var failure: String? = null
             try {
                 val height = bitmap?.let { width.toFloat() * it.height / it.width } ?: 1f
+                val targets = mutableListOf<PageLink>()
                 bitmap = withContext(rasterDispatcher) {
-                    renderPage(document.file, index, width, zoom, offset.x / width, offset.y / height)
+                    renderPage(document.file, index, width, zoom, offset.x / width, offset.y / height,
+                        legacyLinks.value, targets)
                 }
+                links = targets
                 renderedZoom = zoom
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
@@ -197,10 +253,26 @@ private fun DocumentPage(document: StoredDocument, index: Int, zoom: Float, offs
                 val transform = rememberTransformableState { factor, pan, _ ->
                     onTransform(factor, pan, width, height)
                 }
+                val taps = if (links.isEmpty()) Modifier else Modifier.pointerInput(image) {
+                    detectTapGestures { position ->
+                        val x = position.x * image.width / size.width
+                        val y = position.y * image.height / size.height
+                        links.firstOrNull { it.bounds.contains(x, y) }?.let { jump(it.target) }
+                    }
+                }
                 Image(image.asImageBitmap(), label, Modifier.fillMaxWidth()
                     .aspectRatio(image.width.toFloat() / image.height)
+                    .then(taps)
                     .transformable(transform, canPan = { zoom > 1f })
-                    .semantics { stateDescription = "${(renderedZoom * 100).toInt()}%" })
+                    .semantics {
+                        stateDescription = "${(renderedZoom * 100).toInt()}%"
+                        customActions = links.distinctBy { it.target }.take(32).map { link ->
+                            CustomAccessibilityAction(resources.getString(R.string.document_page, link.target + 1, document.pageCount)) {
+                                jump(link.target)
+                                true
+                            }
+                        }
+                    })
             } ?: Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }

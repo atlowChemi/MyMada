@@ -247,8 +247,8 @@ class DocumentsTest {
                     assertEquals(pages.left, image.left)
                     assertEquals(pages.right, image.right)
                     val controls = hasAnyAncestor(hasTestTag("documentControls"))
-                    val buttons = compose.onAllNodes(controls and hasClickAction()).assertCountEquals(3)
-                    repeat(3) {
+                    val buttons = compose.onAllNodes(controls and hasClickAction()).assertCountEquals(4)
+                    repeat(4) {
                         val node = buttons[it].assertIsDisplayed().fetchSemanticsNode()
                         val minimum = with(node.layoutInfo.density) { 48.dp.roundToPx() }
                         assertTrue(node.touchBoundsInRoot.minDimension >= minimum)
@@ -326,6 +326,38 @@ class DocumentsTest {
                 val label = "Page 1 of ${counts[index]}"
                 compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
                 screenshot("actual-${DocumentKind.entries[index]}-offline")
+                if (route == R.id.death) continue
+                val target = if (route == R.id.bls) 5 else 24
+                val file = File(root, DocumentKind.entries[index].objectName)
+                val legacy = requireNotNull(indexedLinks(file, context.assets))
+                val links = mutableListOf<PageLink>()
+                val bitmap = renderPage(file, 2, 720, legacyLinks = legacy, links = links)
+                try {
+                    assertEquals(target - 1, links.first { it.bounds.contains(bitmap.width * .53f, bitmap.height * .227f) }.target)
+                } finally { bitmap.recycle() }
+                compose.onNodeWithText(label).performClick()
+                val input = compose.onNodeWithTag("pageNumber")
+                val go = compose.onNodeWithTag("pageGo").assertIsNotEnabled()
+                for (invalid in listOf("0", "-1", "1.5", "${counts[index] + 1}", "999999999999")) {
+                    input.performTextReplacement(invalid)
+                    go.assertIsNotEnabled()
+                }
+                input.performTextReplacement(counts[index].toString())
+                go.assertIsEnabled()
+                input.performTextReplacement("3")
+                go.performClick()
+                val contents = "Page 3 of ${counts[index]}"
+                compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(contents).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText(contents).assertIsDisplayed()
+                // Center of the first linked title in both retained PDFs, measured from the top left.
+                val page = compose.onNodeWithContentDescription(contents)
+                val size = page.fetchSemanticsNode().size
+                page.performTouchInput {
+                    click(androidx.compose.ui.geometry.Offset(size.width * .53f, size.height * .227f))
+                }
+                val destination = "Page $target of ${counts[index]}"
+                compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(destination).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText(destination).assertIsDisplayed()
             }
         }
     }
