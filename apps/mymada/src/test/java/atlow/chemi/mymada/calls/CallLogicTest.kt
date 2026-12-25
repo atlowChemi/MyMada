@@ -28,6 +28,17 @@ class CallLogicTest {
         assertEquals(5, parse("שירות על מידע זה חל חיסיון רפואי", "*הודעה מנהלתית חדשה*")!!.type)
     }
 
+    @Test fun redactedCallsRequireEnabledSourceAndExactSystemMessage() {
+        val pack = "com.groboot.mdaemergency"
+        for (message in listOf("יש תוכן רגיש בהתראה שהוסתר", "Sensitive notification content hidden")) {
+            assertEquals(ParsedCall(1, message, null), CallParser.parse(true, pack, "מגן דוד אדום", message, message))
+            assertNull(CallParser.parse(false, pack, "MDA", message, message))
+            assertNull(CallParser.parse(true, "other.app", "MDA", message, message))
+            assertNull(CallParser.parse(true, pack, "MDA", "$message!", message))
+            assertNull(CallParser.parse(true, pack, "MDA", message))
+        }
+    }
+
     @Test fun filtersMalformedAndRepeatedPayloads() {
         assertNull(CallParser.parse(false, "com.groboot.mdaemergency", null, null))
         for (pack in listOf(null, "other.app", "atlow.mymadaadmin.fake")) assertNull(parse("בדיקה", pack = pack))

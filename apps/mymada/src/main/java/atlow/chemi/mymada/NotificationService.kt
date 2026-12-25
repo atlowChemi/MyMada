@@ -1,9 +1,11 @@
 package atlow.chemi.mymada
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
@@ -22,6 +24,11 @@ import atlow.chemi.mymada.integrations.SdkAnalytics
 /** Keep the installed native listener identity. */
 open class NotificationService : NotificationListenerService() {
     internal companion object {
+        // Android replaces both title and body. Match only the system's localized placeholder.
+        @SuppressLint("DiscouragedApi")
+        private val redactedMessageId =
+            Resources.getSystem().getIdentifier("redacted_notification_message", "string", "android")
+
         // Ordinary source notifications also miss the parser. Sample each path once per process.
         private val unrecognizedPaths = mutableSetOf<String>()
 
@@ -80,7 +87,10 @@ open class NotificationService : NotificationListenerService() {
             return
         }
         val enabled = getSharedPreferences("Settings", 0).getBoolean("Mapp", false)
-        val call = CallParser.parse(enabled, posted.packageName, title, body)
+        val redactedMessage = if (enabled && CallParser.isSourcePackage(posted.packageName) &&
+            notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 && redactedMessageId != 0)
+            Resources.getSystem().getString(redactedMessageId) else null
+        val call = CallParser.parse(enabled, posted.packageName, title, body, redactedMessage)
         if (BuildConfig.DEBUG) CallDiagnostics.record(trace, "parse", "enabled=$enabled accepted=${call != null} type=${call?.type ?: -1} fallback=${call != null && body == null}")
         if (call == null) {
             val path = if (recovered) "recovered" else "live"
@@ -94,6 +104,7 @@ open class NotificationService : NotificationListenerService() {
             .putExtra("pack", posted.packageName)
             .putExtra("ticker", notification.tickerText?.toString() ?: "")
             .putExtra("title", title?.toString()).putExtra("text", call.text)
+            .putExtra("redacted", call.text == redactedMessage)
             .putExtra("callT", call.type).putExtra("time", call.time)
             .putExtra("sourceIntent", notification.contentIntent)
         if (BuildConfig.DEBUG && trace != 0L) event.putExtra(CallDiagnostics.EXTRA, trace)

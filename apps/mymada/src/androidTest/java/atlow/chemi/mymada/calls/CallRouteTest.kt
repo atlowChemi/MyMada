@@ -1,6 +1,7 @@
 package atlow.chemi.mymada.calls
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -189,6 +190,22 @@ class CallRouteTest {
             notifications(3)
             assertEquals(listOf("missing_body", "missing_title", "partial"), events)
         } finally { SdkAnalytics.eventSink = original }
+    }
+
+    @SuppressLint("DiscouragedApi")
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 35)
+    @Test fun redactedDispatchShowsSystemMessageAndKeepsSourceAction() {
+        val system = android.content.res.Resources.getSystem()
+        val message = system.getString(system.getIdentifier("redacted_notification_message", "string", "android"))
+        val source = pending(12)
+        instrumentation.runOnMainSync {
+            post(message, null, title = "MDA", summary = true)
+            post(message, source, id = 12, title = "MDA")
+        }
+        val alert = notifications(1).single()
+        assertEquals(message, alert.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals(message, alert.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString())
+        assertEquals(source, alert.actions.last().actionIntent)
     }
 
     @Test fun realRouteHonorsFilteringLegacyTypeAndMalformedPayload() {

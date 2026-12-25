@@ -8,8 +8,11 @@ object CallParser {
         (pack.contains("mdaemergency") || pack.contains("mda.health") || pack == "atlow.mymadaadmin" ||
             (atlow.chemi.mymada.BuildConfig.DEBUG && pack == "atlow.mymadaadmin.debug"))
 
-    @JvmStatic fun parse(enabled: Boolean, pack: String?, title: CharSequence?, body: CharSequence?): ParsedCall? {
+    @JvmStatic fun parse(enabled: Boolean, pack: String?, title: CharSequence?, body: CharSequence?,
+                         redactedMessage: String? = null): ParsedCall? {
         if (!enabled || !isSourcePackage(pack)) return null
+        if (!redactedMessage.isNullOrBlank() && body?.toString() == redactedMessage)
+            return ParsedCall(1, redactedMessage, null)
         val text = body?.toString() ?: "תקלה"
         val heading = title?.toString() ?: return ParsedCall(1, text, null)
         val event = heading.contains("*אירוע חדש*") || heading.contains("*New Event*")
