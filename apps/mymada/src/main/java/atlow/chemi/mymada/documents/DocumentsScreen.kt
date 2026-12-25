@@ -85,36 +85,29 @@ internal fun DocumentsScreen(kind: DocumentKind,
         }
     }
     atlow.chemi.mymada.ui.AppTheme {
-        Column(Modifier.fillMaxSize().then(if (document != null) Modifier.background(Color.White) else Modifier)) {
-            if (loading && document == null) {
+        val ready = document
+        if (ready == null) Column(Modifier.fillMaxSize()) {
+            if (loading) {
                 Box(Modifier.fillMaxSize().testTag("documentLoading"), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-            } else if (loading) {
-                Row(Modifier.fillMaxWidth().padding(16.dp).testTag("documentLoading"),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(32.dp))
-                    Text(stringResource(R.string.document_loading), Modifier.padding(start = 12.dp))
-                }
-            }
-            if (failed) {
-                if (document == null) {
-                    // Retain the published local ECG error artwork/locale; it never loads network content.
-                    AndroidView(factory = { context ->
-                        android.webkit.WebView(context).apply {
-                            layoutParams = android.view.ViewGroup.LayoutParams(-1, -1)
-                            settings.javaScriptEnabled = true
-                            settings.blockNetworkLoads = true
-                            val language = context.resources.configuration.locales[0].language
-                            loadUrl("file:///android_asset/err.html?lng=$language")
-                        }
-                    }, onRelease = { it.destroy() }, modifier = Modifier.weight(1f).fillMaxWidth().testTag("documentError"))
-                } else Text(stringResource(R.string.document_error), Modifier.padding(16.dp).testTag("documentError"))
+            } else if (failed) {
+                // Retain the published local ECG error artwork/locale; it never loads network content.
+                AndroidView(factory = { context ->
+                    android.webkit.WebView(context).apply {
+                        layoutParams = android.view.ViewGroup.LayoutParams(-1, -1)
+                        settings.javaScriptEnabled = true
+                        settings.blockNetworkLoads = true
+                        val language = context.resources.configuration.locales[0].language
+                        loadUrl("file:///android_asset/err.html?lng=$language")
+                    }
+                }, onRelease = { it.destroy() }, modifier = Modifier.weight(1f).fillMaxWidth().testTag("documentError"))
                 TextButton(onClick = { action = DocumentAction.RETRY; attempt++ }) { Text(stringResource(R.string.retry)) }
             }
-            document?.let { ready ->
-                // Key a refreshed file separately so visible page rasters are replaced too.
-                key(ready) {
+        } else key(ready) {
+            Box(Modifier.fillMaxSize().background(Color.White)) {
+                // Refresh feedback must not resize the viewport and change the most-visible page.
+                Column {
                     // Keep the first outcome even if LazyColumn disposes and recreates page zero.
                     var reported by remember { mutableStateOf(false) }
                     val pages = rememberLazyListState()
@@ -185,6 +178,22 @@ internal fun DocumentsScreen(kind: DocumentKind,
                             }
                         }
                     }
+                }
+                if (loading) {
+                    val label = stringResource(R.string.document_loading)
+                    CircularProgressIndicator(Modifier.align(Alignment.Center).testTag("documentLoading")
+                        .semantics { contentDescription = label })
+                } else if (failed) {
+                    val host = remember { SnackbarHostState() }
+                    val message = stringResource(R.string.document_refresh_failed)
+                    val retry = stringResource(R.string.retry)
+                    LaunchedEffect(host) {
+                        if (host.showSnackbar(message, retry, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
+                            action = DocumentAction.RETRY
+                            attempt++
+                        }
+                    }
+                    SnackbarHost(host, Modifier.align(Alignment.BottomCenter).testTag("documentError"))
                 }
             }
         }
