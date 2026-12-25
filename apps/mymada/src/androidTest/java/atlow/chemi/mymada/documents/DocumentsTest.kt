@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.R
@@ -202,12 +203,22 @@ class DocumentsTest {
             screenshot("fixture-error")
             assertTrue(analytics.documents.isEmpty())
             compose.onNodeWithText("Retry").performClick()
-            compose.onNodeWithText("Saved copy · available offline").assertIsDisplayed()
+            compose.onNodeWithText("Saved offline").assertIsDisplayed()
             compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Page 1 of 3").fetchSemanticsNodes().isNotEmpty() }
-            compose.onAllNodesWithContentDescription("Zoom in")[0].performClick()
-            compose.onAllNodesWithContentDescription("Zoom out")[0].performClick()
+            val controls = compose.onNodeWithTag("documentControls").getUnclippedBoundsInRoot()
+            compose.onNodeWithText("Page 1 of 3").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Zoom in").performClick()
+            compose.onNodeWithContentDescription("Zoom out").performClick()
             compose.onNodeWithTag("documentPages").performScrollToIndex(2)
+            compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Page 3 of 3").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Page 3 of 3").assertIsDisplayed()
+            assertEquals(controls, compose.onNodeWithTag("documentControls").getUnclippedBoundsInRoot())
+            compose.onNodeWithContentDescription("Zoom in").performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasContentDescription("Page 3 of 3") and
+                    SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "150%")).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithContentDescription("Zoom out").performClick()
             screenshot("fixture-offline-page3")
             compose.onNodeWithText("Refresh").performClick()
             compose.onNodeWithTag("documentError").assertIsDisplayed()
@@ -228,6 +239,20 @@ class DocumentsTest {
                     compose.selectShellDestination(route)
                     val label = if (language == "en") "Page 1 of ${3 + index}" else "עמוד 1 מתוך ${3 + index}"
                     compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
+                    val pages = compose.onNodeWithTag("documentPages").getUnclippedBoundsInRoot()
+                    val image = compose.onNodeWithContentDescription(label).getUnclippedBoundsInRoot()
+                    val strip = compose.onNodeWithTag("documentControls").getUnclippedBoundsInRoot()
+                    assertTrue("Keep the controls compact", strip.bottom - strip.top <= 64.dp)
+                    assertEquals(strip.bottom, image.top)
+                    assertEquals(pages.left, image.left)
+                    assertEquals(pages.right, image.right)
+                    val controls = hasAnyAncestor(hasTestTag("documentControls"))
+                    val buttons = compose.onAllNodes(controls and hasClickAction()).assertCountEquals(4)
+                    repeat(4) {
+                        val node = buttons[it].assertIsDisplayed().fetchSemanticsNode()
+                        val minimum = with(node.layoutInfo.density) { 48.dp.roundToPx() }
+                        assertTrue(node.touchBoundsInRoot.minDimension >= minimum)
+                    }
                     screenshot("fixture-$language-${DocumentKind.entries[index]}")
                     assertEquals(listOf("document_cache_hit", "document_render"), analytics.documents.map { it.first })
                     assertRender(DocumentKind.entries[index])
@@ -301,6 +326,57 @@ class DocumentsTest {
                 val label = "Page 1 of ${counts[index]}"
                 compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
                 screenshot("actual-${DocumentKind.entries[index]}-offline")
+                if (route == R.id.death) {
+                    compose.onNodeWithText(label).performClick()
+                    compose.onNodeWithTag("pageNumber").assertIsDisplayed()
+                    compose.onNodeWithTag("documentContents").assertDoesNotExist()
+                    compose.onNodeWithTag("pageCancel").performClick()
+                    continue
+                }
+                val target = if (route == R.id.bls) 5 else 24
+                val file = File(root, DocumentKind.entries[index].objectName)
+                val linkIndex = requireNotNull(indexedLinks(file, context.assets))
+                val links = mutableListOf<PageLink>()
+                val bitmap = renderPage(file, 2, 720, linkIndex = linkIndex, links = links)
+                try {
+                    assertEquals(target - 1, links.first { it.bounds.contains(bitmap.width * .53f, bitmap.height * .227f) }.target)
+                    if (route == R.id.als) {
+                        assertEquals(6, links.first { it.bounds.contains(bitmap.width * .73f, bitmap.height * .20f) }.target)
+                    }
+                } finally { bitmap.recycle() }
+                compose.onNodeWithText(label).performClick()
+                val input = compose.onNodeWithTag("pageNumber")
+                val go = compose.onNodeWithTag("pageGo").assertIsNotEnabled()
+                for (invalid in listOf("0", "-1", "1.5", "${counts[index] + 1}", "999999999999")) {
+                    input.performTextReplacement(invalid)
+                    go.assertIsNotEnabled()
+                }
+                input.performTextReplacement(counts[index].toString())
+                go.assertIsEnabled()
+                input.performTextReplacement("3")
+                go.performClick()
+                val contents = "Page 3 of ${counts[index]}"
+                compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(contents).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText(contents).assertIsDisplayed()
+                // Tap the page-number column, outside the PDF's original text annotation.
+                val page = compose.onNodeWithContentDescription(contents)
+                val size = page.fetchSemanticsNode().size
+                page.performTouchInput {
+                    click(androidx.compose.ui.geometry.Offset(size.width * .73f, size.height * .227f))
+                }
+                val destination = "Page $target of ${counts[index]}"
+                compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(destination).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText(destination).assertIsDisplayed().performClick()
+                compose.waitUntil(5_000) { compose.onAllNodesWithTag("documentContents").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText("מבוא והנחיות כלליות").assertIsDisplayed()
+                screenshot("actual-${DocumentKind.entries[index]}-contents")
+                val (title, number) = if (route == R.id.bls) "אספירין" to 120 else "קבלת לידה" to 80
+                compose.onNodeWithTag("documentContents").performScrollToNode(hasText(title))
+                compose.onNode(hasText(title) and hasText(number.toString())).performClick()
+                compose.onNodeWithTag("pageNumber").assertDoesNotExist()
+                val selected = "Page $number of ${counts[index]}"
+                compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(selected).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText(selected).assertIsDisplayed()
             }
         }
     }
