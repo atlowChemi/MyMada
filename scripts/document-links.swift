@@ -3,7 +3,10 @@
 import CryptoKit
 import PDFKit
 
-var documents = [String: [String: [[Int]]]]()
+// Titles are transcribed from the Hebrew tables because PDF text extraction scrambles RTL runs.
+let titles = try JSONSerialization.jsonObject(with: Data(contentsOf:
+    URL(fileURLWithPath: "scripts/document-contents.json"))) as! [String: [Any]]
+var documents = [String: [String: Any]]()
 for name in ["bls[1].pdf", "als[1].pdf"] {
     let data = try Data(contentsOf: URL(fileURLWithPath: "public-assets/" + name))
     let pdf = PDFDocument(data: data)!
@@ -40,7 +43,14 @@ for name in ["bls[1].pdf", "als[1].pdf"] {
         }
         if !links.isEmpty { pages[String(index)] = links }
     }
-    documents[hash] = pages
+    var document: [String: Any] = pages
+    if let contents = titles[hash] {
+        let destinations = (2...(als ? 5 : 3)).flatMap { pages[String($0)]!.map { $0[0] + 1 } }
+        let numbers = contents.compactMap { ($0 as? [Any])?.first as? Int }
+        precondition(numbers == destinations, "Contents must match the clickable PDF rows in order")
+        document["contents"] = contents
+    }
+    documents[hash] = document
 }
 let output = try JSONSerialization.data(withJSONObject: documents, options: [.sortedKeys])
 try output.write(to: URL(fileURLWithPath: "apps/mymada/src/main/assets/document-links.json"))

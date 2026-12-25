@@ -326,7 +326,13 @@ class DocumentsTest {
                 val label = "Page 1 of ${counts[index]}"
                 compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
                 screenshot("actual-${DocumentKind.entries[index]}-offline")
-                if (route == R.id.death) continue
+                if (route == R.id.death) {
+                    compose.onNodeWithText(label).performClick()
+                    compose.onNodeWithTag("pageNumber").assertIsDisplayed()
+                    compose.onNodeWithTag("documentContents").assertDoesNotExist()
+                    compose.onNodeWithTag("pageCancel").performClick()
+                    continue
+                }
                 val target = if (route == R.id.bls) 5 else 24
                 val file = File(root, DocumentKind.entries[index].objectName)
                 val linkIndex = requireNotNull(indexedLinks(file, context.assets))
@@ -360,7 +366,17 @@ class DocumentsTest {
                 }
                 val destination = "Page $target of ${counts[index]}"
                 compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(destination).fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithText(destination).assertIsDisplayed()
+                compose.onNodeWithText(destination).assertIsDisplayed().performClick()
+                compose.waitUntil(5_000) { compose.onAllNodesWithTag("documentContents").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText("מבוא והנחיות כלליות").assertIsDisplayed()
+                screenshot("actual-${DocumentKind.entries[index]}-contents")
+                val (title, number) = if (route == R.id.bls) "אספירין" to 120 else "קבלת לידה" to 80
+                compose.onNodeWithTag("documentContents").performScrollToNode(hasText(title))
+                compose.onNode(hasText(title) and hasText(number.toString())).performClick()
+                compose.onNodeWithTag("pageNumber").assertDoesNotExist()
+                val selected = "Page $number of ${counts[index]}"
+                compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(selected).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText(selected).assertIsDisplayed()
             }
         }
     }

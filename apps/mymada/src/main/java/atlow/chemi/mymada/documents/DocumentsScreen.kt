@@ -20,8 +20,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -33,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -40,10 +39,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.viewinterop.AndroidView
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.integrations.SdkAnalytics
-import atlow.chemi.mymada.ui.AppAlertDialog
+import atlow.chemi.mymada.ui.AppDialogContent
 import atlow.chemi.mymada.ui.AppDialogButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -127,7 +127,7 @@ internal fun DocumentsScreen(kind: DocumentKind,
                         picking = false
                         scope.launch { pages.scrollToItem(index) }
                     }
-                    if (picking) PagePicker(ready.pageCount, { picking = false }, ::jump)
+                    if (picking) PagePicker(ready.pageCount, linkIndex, { picking = false }, ::jump)
                     val current by remember {
                         derivedStateOf {
                             val layout = pages.layoutInfo
@@ -192,22 +192,49 @@ internal fun DocumentsScreen(kind: DocumentKind,
 }
 
 @Composable
-private fun PagePicker(count: Int, dismiss: () -> Unit, onJump: (Int) -> Unit) {
+private fun PagePicker(count: Int, linkIndex: Lazy<org.json.JSONObject?>, dismiss: () -> Unit, onJump: (Int) -> Unit) {
     var input by rememberSaveable { mutableStateOf("") }
     val target = input.toIntOrNull()?.takeIf { it in 1..count && input.all(Char::isDigit) }
-    val focus = remember { FocusRequester() }
+    val contents by produceState<org.json.JSONArray?>(null, linkIndex) {
+        value = withContext(Dispatchers.IO) { linkIndex.value?.optJSONArray("contents") }
+    }
     fun submit() { if (target != null) onJump(target - 1) }
-    AppAlertDialog(onDismissRequest = dismiss, title = stringResource(R.string.document_go_to_page),
-        text = {
-            OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth().focusRequester(focus).testTag("pageNumber"),
+    Dialog(onDismissRequest = dismiss) {
+        AppDialogContent(title = stringResource(R.string.document_go_to_page), scrollContent = false, buttons = {
+            AppDialogButton(android.R.string.cancel, "pageCancel", onClick = dismiss)
+            AppDialogButton(R.string.ok, "pageGo", enabled = target != null, onClick = ::submit)
+        }) {
+            OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("pageNumber"),
                 singleLine = true, isError = input.isNotEmpty() && target == null,
                 label = { Text(stringResource(R.string.document_page_range, count)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { submit() }))
-            LaunchedEffect(Unit) { focus.requestFocus() }
-        },
-        dismissButton = { AppDialogButton(android.R.string.cancel, "pageCancel", onClick = dismiss) },
-        confirmButton = { AppDialogButton(R.string.ok, "pageGo", enabled = target != null, onClick = ::submit) })
+            contents?.let { entries ->
+                Text(stringResource(R.string.document_contents), style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp).semantics { heading() })
+                LazyColumn(Modifier.weight(1f, fill = false).testTag("documentContents")) {
+                    items(entries.length()) { index ->
+                        val entry = entries.optJSONArray(index)
+                        if (entry == null) {
+                            Text(entries.getString(index), style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .padding(horizontal = 24.dp, vertical = 10.dp).semantics { heading() })
+                        } else {
+                            val number = entry.getInt(0)
+                            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onJump(number - 1) }
+                                .heightIn(min = 48.dp).padding(horizontal = 24.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(entry.getString(1), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Text(number.toString(), Modifier.padding(start = 12.dp),
+                                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

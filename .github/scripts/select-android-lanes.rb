@@ -95,7 +95,7 @@ def domain(path)
     apps/mymada/src/main/res/drawable/ic_licenses.xml
   ].include?(path)
   return 'dictionary' if path == 'apps/mymada/src/main/assets/dictionary-sync-schema.json'
-  return 'documents' if %w[apps/mymada/src/main/assets/document-links.json scripts/document-links.swift].include?(path)
+  return 'documents' if %w[apps/mymada/src/main/assets/document-links.json scripts/document-links.swift scripts/document-contents.json].include?(path)
   return 'dictionary' if path == 'apps/mymada/src/main/res/menu/search_menu.xml'
   return 'licenses' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/LicenseButton.kt' ||
     path == 'packages/ui-android/src/main/assets/licenses/Open Sans Hebrew.txt'
@@ -655,7 +655,7 @@ def self_test(lanes)
     check.call(select_lanes(lanes, [main + path]).first == expected, "Tool or document consumer missing: #{path}")
   end
   metro, = select_lanes(lanes, [android_test + 'MetroAnalyticsFixture.kt'])
-  %w[apps/mymada/src/main/assets/document-links.json scripts/document-links.swift].each do |path|
+  %w[apps/mymada/src/main/assets/document-links.json scripts/document-links.swift scripts/document-contents.json].each do |path|
     check.call(select_lanes(lanes, [path]).first == select_lanes(lanes, [main + 'documents/DocumentStore.kt']).first,
       "PDF link data must run document fixtures: #{path}")
   end
