@@ -14,6 +14,9 @@
 # invoked by Room.getGeneratedImplementation. WorkManager initializes it at boot.
 -keep class androidx.work.impl.WorkDatabase_Impl { public <init>(); }
 
+# WorkManager creates the Glance widget's input merger by name via Class.newInstance().
+-keep class androidx.work.OverwritingInputMerger { public <init>(); }
+
 # Crashlytics labels sanitized nonfatals by this type. Without a rule, R8 merges it
 # into com.google.firebase.FirebaseException, which has the same shape.
 -keep class atlow.chemi.mymada.integrations.SanitizedFailure
