@@ -1,4 +1,5 @@
 <resources>
+    <string name="document_refresh_failed">Couldn’t refresh the document.</string>
     <string name="document_contents">Table of contents</string>
     <string name="document_go_to_page">Go to page</string>
     <string name="document_page_range">Page number (1–%1$d)</string>

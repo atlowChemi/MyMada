@@ -180,6 +180,7 @@ class DocumentsTest {
     @Test fun loadingErrorRetryRefreshOfflineAndPageNavigation() {
         prepare()
         val pending = CompletableDeferred<StoredDocument>()
+        val refresh = CompletableDeferred<StoredDocument>()
         val file = File(context.cacheDir, "documents-ui.pdf").also { fixture(it) }
         val calls = mutableListOf<DocumentAction>()
         ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
@@ -191,7 +192,7 @@ class DocumentsTest {
                         when (calls.size) {
                             1 -> pending.await()
                             2 -> StoredDocument(file, 3, true)
-                            else -> throw IOException("offline refresh")
+                            else -> refresh.await()
                         }
                     }
                 }
@@ -220,9 +221,17 @@ class DocumentsTest {
             }
             compose.onNodeWithContentDescription("Zoom out").performClick()
             screenshot("fixture-offline-page3")
+            val page = compose.onNodeWithContentDescription("Page 3 of 3")
+            val before = page.getUnclippedBoundsInRoot()
             compose.onNodeWithText("Refresh").performClick()
+            compose.onNodeWithTag("documentLoading").assertIsDisplayed()
+            assertEquals(before, page.getUnclippedBoundsInRoot())
+            refresh.completeExceptionally(IOException("offline refresh"))
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("Retry").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("documentError").assertIsDisplayed()
             compose.onNodeWithText("Page 3 of 3").assertIsDisplayed()
+            assertEquals(before, page.getUnclippedBoundsInRoot())
+            assertEquals(controls, compose.onNodeWithTag("documentControls").getUnclippedBoundsInRoot())
             assertEquals(listOf(DocumentAction.INITIAL, DocumentAction.RETRY, DocumentAction.REFRESH), calls)
             assertRender(DocumentKind.BLS)
         }
