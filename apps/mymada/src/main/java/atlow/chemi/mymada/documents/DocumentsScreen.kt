@@ -119,8 +119,8 @@ internal fun DocumentsScreen(kind: DocumentKind,
                     var reported by remember { mutableStateOf(false) }
                     val pages = rememberLazyListState()
                     val scope = rememberCoroutineScope()
-                    val legacyLinks = remember {
-                        lazy { if (android.os.Build.VERSION.SDK_INT < 35) indexedLinks(ready.file, context.assets) else null }
+                    val linkIndex = remember {
+                        lazy { if (kind == DocumentKind.KUNTRES) null else indexedLinks(ready.file, context.assets) }
                     }
                     var picking by rememberSaveable { mutableStateOf(false) }
                     fun jump(index: Int) {
@@ -165,7 +165,7 @@ internal fun DocumentsScreen(kind: DocumentKind,
                     LazyColumn(Modifier.fillMaxSize().testTag("documentPages"), state = pages) {
                         items((0 until ready.pageCount).toList(), key = { it }) { index ->
                             DocumentPage(ready, index, zoom(index), offsets[index] ?: Offset.Zero,
-                                legacyLinks = legacyLinks, onJump = ::jump,
+                                linkIndex = linkIndex, onJump = ::jump,
                                 onTransform = { factor, pan, width, height ->
                                     setZoom(index, zoom(index) * factor)
                                     val scale = (zoom(index) - 1) / 2
@@ -212,7 +212,7 @@ private fun PagePicker(count: Int, dismiss: () -> Unit, onJump: (Int) -> Unit) {
 
 @Composable
 private fun DocumentPage(document: StoredDocument, index: Int, zoom: Float, offset: Offset,
-    legacyLinks: Lazy<org.json.JSONObject?>, onJump: (Int) -> Unit,
+    linkIndex: Lazy<org.json.JSONObject?>, onJump: (Int) -> Unit,
     onTransform: (Float, Offset, Int, Float) -> Unit, onRender: (Long, String?) -> Unit) {
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var links by remember { mutableStateOf<List<PageLink>>(emptyList()) }
@@ -233,7 +233,7 @@ private fun DocumentPage(document: StoredDocument, index: Int, zoom: Float, offs
                 val targets = mutableListOf<PageLink>()
                 bitmap = withContext(rasterDispatcher) {
                     renderPage(document.file, index, width, zoom, offset.x / width, offset.y / height,
-                        legacyLinks.value, targets)
+                        linkIndex.value, targets)
                 }
                 links = targets
                 renderedZoom = zoom

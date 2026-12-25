@@ -329,11 +329,14 @@ class DocumentsTest {
                 if (route == R.id.death) continue
                 val target = if (route == R.id.bls) 5 else 24
                 val file = File(root, DocumentKind.entries[index].objectName)
-                val legacy = requireNotNull(indexedLinks(file, context.assets))
+                val linkIndex = requireNotNull(indexedLinks(file, context.assets))
                 val links = mutableListOf<PageLink>()
-                val bitmap = renderPage(file, 2, 720, legacyLinks = legacy, links = links)
+                val bitmap = renderPage(file, 2, 720, linkIndex = linkIndex, links = links)
                 try {
                     assertEquals(target - 1, links.first { it.bounds.contains(bitmap.width * .53f, bitmap.height * .227f) }.target)
+                    if (route == R.id.als) {
+                        assertEquals(6, links.first { it.bounds.contains(bitmap.width * .73f, bitmap.height * .20f) }.target)
+                    }
                 } finally { bitmap.recycle() }
                 compose.onNodeWithText(label).performClick()
                 val input = compose.onNodeWithTag("pageNumber")
@@ -349,11 +352,11 @@ class DocumentsTest {
                 val contents = "Page 3 of ${counts[index]}"
                 compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(contents).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText(contents).assertIsDisplayed()
-                // Center of the first linked title in both retained PDFs, measured from the top left.
+                // Tap the page-number column, outside the PDF's original text annotation.
                 val page = compose.onNodeWithContentDescription(contents)
                 val size = page.fetchSemanticsNode().size
                 page.performTouchInput {
-                    click(androidx.compose.ui.geometry.Offset(size.width * .53f, size.height * .227f))
+                    click(androidx.compose.ui.geometry.Offset(size.width * .73f, size.height * .227f))
                 }
                 val destination = "Page $target of ${counts[index]}"
                 compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(destination).fetchSemanticsNodes().isNotEmpty() }

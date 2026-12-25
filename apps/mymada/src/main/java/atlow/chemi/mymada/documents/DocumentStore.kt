@@ -97,7 +97,7 @@ internal fun pageCount(file: File): Int = withPdf(file) { renderer ->
 
 internal data class PageLink(val target: Int, val bounds: RectF)
 
-// Older PdfRenderer versions cannot expose links. Never apply coordinates to another edition.
+// Prefer verified contents rows on every Android version. Never apply them to another edition.
 internal fun indexedLinks(file: File, assets: android.content.res.AssetManager): JSONObject? {
     val digest = MessageDigest.getInstance("SHA-256")
     file.inputStream().use { input ->
@@ -113,7 +113,7 @@ internal fun indexedLinks(file: File, assets: android.content.res.AssetManager):
 }
 
 internal fun renderPage(file: File, index: Int, width: Int, zoom: Float = 1f,
-    panX: Float = 0f, panY: Float = 0f, legacyLinks: JSONObject? = null,
+    panX: Float = 0f, panY: Float = 0f, linkIndex: JSONObject? = null,
     links: MutableList<PageLink>? = null): Bitmap = withPdf(file) { renderer ->
     require(zoom.isFinite() && zoom in 1f..4f && panX.isFinite() && panY.isFinite())
     renderer.openPage(index).use { page ->
@@ -136,14 +136,14 @@ internal fun renderPage(file: File, index: Int, width: Int, zoom: Float = 1f,
                     transform.mapRect(bounds)
                     links.add(PageLink(target, bounds))
                 }
-                if (legacyLinks == null && Build.VERSION.SDK_INT >= 35) {
+                if (linkIndex == null && Build.VERSION.SDK_INT >= 35) {
                     // A malformed annotation must not prevent reading the rendered page.
                     try {
                         for (link in page.gotoLinks) for (bounds in link.bounds) {
                             add(link.destination.pageNumber, RectF(bounds))
                         }
                     } catch (_: RuntimeException) { links.clear() }
-                } else legacyLinks?.optJSONArray(index.toString())?.let { rows ->
+                } else linkIndex?.optJSONArray(index.toString())?.let { rows ->
                     for (i in 0 until rows.length()) {
                         val row = rows.getJSONArray(i)
                         val x = page.width / 10000f
