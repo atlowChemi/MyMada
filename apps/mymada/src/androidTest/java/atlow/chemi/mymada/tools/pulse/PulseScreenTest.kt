@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsNotDisplayed
 import atlow.chemi.mymada.TestCapture.capture
 import atlow.chemi.mymada.selectShellDestination
+import atlow.chemi.mymada.waitForShellCondition
 import atlow.chemi.mymada.waitForShellDrawer
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.*
@@ -20,6 +21,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.UtillitiesAndTools
 import atlow.chemi.mymada.fragments.PulseCalc
+import atlow.chemi.mymada.fragments.ApgarCalc
 import atlow.chemi.mymada.helpers.LocalHelper
 import com.google.android.material.textfield.TextInputLayout
 import org.junit.Assert.*
@@ -129,6 +131,10 @@ class PulseScreenTest {
                 assertEquals(alarmVolume, audio.getStreamVolume(android.media.AudioManager.STREAM_ALARM))
                 assertSingleBeep(deadline)
                 scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                // The stopped scenario's cover activity can rotate the display. Let the
+                // window changes settle before checking shell geometry and tapping once.
+                instrumentation.uiAutomation.waitForIdle(250, 5_000)
+                awaitTool(scenario, R.id.apgarCalc)
                 switchTool(scenario, R.id.pulseCalc)
                 onView(withId(R.id.txtTimerSecond)).check(matches(withText("0")))
                 scenario.recreate()
@@ -146,11 +152,21 @@ class PulseScreenTest {
     private fun switchTool(scenario: ActivityScenario<UtillitiesAndTools>, id: Int) {
         compose.selectShellDestination(id)
         compose.waitForShellDrawer(open = false)
-        scenario.onActivity {
-            it.supportFragmentManager.executePendingTransactions()
-            assertEquals(id == R.id.pulseCalc, it.supportFragmentManager.findFragmentById(R.id.frame) is PulseCalc)
-        }
+        awaitTool(scenario, id)
         compose.waitForIdle()
+    }
+
+    private fun awaitTool(scenario: ActivityScenario<UtillitiesAndTools>, id: Int) {
+        val expected = if (id == R.id.pulseCalc) PulseCalc::class.java else ApgarCalc::class.java
+        compose.waitForShellCondition("resumed-${expected.simpleName}") {
+            var ready = false
+            scenario.onActivity {
+                val fragment = it.supportFragmentManager.findFragmentById(R.id.frame)
+                ready = it.hasWindowFocus() && expected.isInstance(fragment) &&
+                    fragment?.isResumed == true && fragment.view?.isShown == true
+            }
+            ready
+        }
     }
 
     private fun timerDeadline(): Long {

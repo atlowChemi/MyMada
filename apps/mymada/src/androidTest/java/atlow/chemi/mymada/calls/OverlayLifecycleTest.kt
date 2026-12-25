@@ -32,8 +32,11 @@ class OverlayLifecycleTest {
     private fun node(id: String) = instrumentation.uiAutomation.windows.firstNotNullOfOrNull { find(it.root, id) }
     private fun await(predicate: () -> Boolean) {
         val deadline = SystemClock.uptimeMillis() + 5000
-        while (!predicate() && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(30)
-        assertTrue(predicate())
+        // A refreshed accessibility snapshot can disappear on the very next read.
+        while (!predicate()) {
+            assertTrue("Overlay condition timed out after 5s", SystemClock.uptimeMillis() < deadline)
+            SystemClock.sleep(30)
+        }
     }
     private fun intent(seconds: String) = Intent(context, FloatingWidgetService::class.java)
         .putExtra("sou", false).putExtra("vib", false).putExtra("ShabbatM", true).putExtra("timeK", seconds)
