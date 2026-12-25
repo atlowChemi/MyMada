@@ -70,10 +70,12 @@ class GrobootRec : BroadcastReceiver() {
             val dictation = PendingIntentCompat.getActivity(context, System.currentTimeMillis().toInt(),
                 Intent(context, MokedPage::class.java).putExtra("msg", true)
                     .addFlags(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or Intent.FLAG_ACTIVITY_NEW_TASK), 0, false)
-            val message = event.type == 4 || event.type == 6
+            val redacted = intent.getBooleanExtra("redacted", false)
+            val message = redacted || event.type == 4 || event.type == 6
             val notification = NotificationCompat.Builder(context, "notWithWin")
                 .setContentTitle(strings.getString(if (message) R.string.call_notification_message else R.string.call_notification_event))
-                    .setContentText(context.getString(R.string.call_open_alert)).setSmallIcon(R.drawable.ic_siren)
+                .setContentText(if (redacted) event.text else context.getString(R.string.call_open_alert))
+                .setSmallIcon(R.drawable.ic_siren)
                 .setLargeIcon(BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher))
                 .setVibrate(LongArray(9)).setSound(null).setContentIntent(dictation).setAutoCancel(true)
                 .addAction(R.drawable.ic_edit, strings.getString(R.string.call_dictate), dictation)

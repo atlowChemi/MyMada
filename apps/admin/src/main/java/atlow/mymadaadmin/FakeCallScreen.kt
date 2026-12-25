@@ -131,8 +131,9 @@ internal fun FakeCallScreen(modifier: Modifier, authorized: Boolean,
             onClick = {
                 if (canSend) {
                     val time = LocalTime.now().format(DateTimeFormatter.ofPattern("H:mm", Locale.ROOT))
+                    // Android can redact four-digit counters as verification codes for listeners.
                     val (title, body) = simulatedCall(mode, address.trim(), dispatch.substringAfter(' ').trim(),
-                        medical.substringAfter(' ').trim(), message.trim(), time, Random.nextInt(10, 10000))
+                        medical.substringAfter(' ').trim(), message.trim(), time, Random.nextInt(10, 100))
                     posted = post(context, title, body)
                 }
             },

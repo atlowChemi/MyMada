@@ -197,6 +197,7 @@ class AdminHomeTest {
         compose.runOnIdle {
             val (title, body) = posts.single()
             assertTrue(title.startsWith("*אירוע חדש*"))
+            assertTrue(Regex("מונה: [0-9]{2} כתובת:").containsMatchIn(body))
             assertTrue(body.endsWith("קוד הזנקה: שריפה. קוד רפואי: הכשת נחש."))
         }
     }
