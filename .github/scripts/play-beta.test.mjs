@@ -3,7 +3,19 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
-import { release } from './play-beta.mjs';
+import { release, validateBuild } from './play-beta.mjs';
+
+test('protected MyMada builds cannot submit an edit or dispatch the legacy publisher', async (t) => {
+  const mocked = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected request'));
+  validateBuild('build-beta', '12831', '4.0.0-beta.8');
+  for (const op of ['validate-admin', 'publish-admin']) validateBuild(op, '14', '2.1');
+  for (const op of ['publish-beta', 'validate-beta', 'inspect', 'build-admin'])
+    assert.throws(() => validateBuild(op, '12831', '4.0.0-beta.8'), /operation/);
+  assert.throws(() => validateBuild('build-beta', '0', '4.0.0-beta.8'), /version code/);
+  assert.throws(() => validateBuild('build-beta', '12831', '2.1'), /version name/);
+  await assert.rejects(release('fixture', 'build-beta', '12831', '4.0.0-beta.8', ''), /operation/);
+  assert.equal(mocked.mock.callCount(), 0);
+});
 
 test('rejects invalid release inputs and missing auth before network or file access', async (t) => {
   const mocked = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected request'));

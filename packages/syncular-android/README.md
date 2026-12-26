@@ -48,9 +48,9 @@ Linux. Both 64-bit Rust cores and JNI bridges must satisfy 16 KB ELF alignment.
 
 The deployed legacy pin has **no matching symbols**. During the producer transition
 only its exact archive and input hashes are accepted alongside the new build
-recipe. Normal builds use the committed package. The legacy Play workflow rejects
-stale pins and new development packages before building or signing. Inspection
-remains available.
+recipe. Normal builds use the committed package. The protected Android Play
+workflow builds both apps from source with matching symbols. MyMada's
+`build-beta` operation verifies the signed bundle without submitting it.
 
 Use `bash packages/syncular-android/build-native.sh verify-release` to build and
 check both consumers in the same job as the native link. This requires the
