@@ -25,3 +25,8 @@ export { default as resolveSuggestion } from './dictionary/resolve-suggestion.sq
 export { default as saveOperation } from './dictionary/save-operation.sql';
 export { default as saveSuggestion } from './dictionary/save-suggestion.sql';
 export { default as supersedeSuggestions } from './dictionary/supersede-suggestions.sql';
+export { default as claimReview } from './dictionary/claim-review.sql';
+export { default as chargeReview } from './dictionary/charge-review.sql';
+export { default as reviewInputs } from './dictionary/review-inputs.sql';
+export { default as finishReview } from './dictionary/finish-review.sql';
+export { default as reviewTarget } from './dictionary/review-target.sql';
