@@ -83,14 +83,9 @@ await test('dictionary AI claims are bounded, single-use and invalidated by edit
   assert.ok(await store.claim(term));
   await save('first', term);
   assert.equal(await read(), null);
-  assert.equal(await db.prepare('SELECT attempts FROM dictionary_ai_budget').first('attempts'), 3);
-  await db.prepare('UPDATE dictionary_ai_budget SET attempts=20').run();
-  assert.equal(await store.claim(term), null);
-  await db.prepare('UPDATE dictionary_ai_budget SET day=day-1').run();
   assert.ok(await store.claim(term));
   for (let i = 0; i < 8; i++) await save(`extra-${i}`, term);
   assert.equal(await store.claim(term), null);
-  assert.equal(await db.prepare('SELECT attempts FROM dictionary_ai_budget').first('attempts'), 1);
   await applyDictionaryCommand(db, 'admin', {
     kind: 'retire',
     id: crypto.randomUUID(),

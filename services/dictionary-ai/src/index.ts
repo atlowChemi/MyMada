@@ -132,15 +132,23 @@ export async function processReview(body: DictionaryReview, env: Env) {
   if (verdict) await env.REVIEWS.finish(body.term, job.claim, verdict);
 }
 
+export function retryDelay(error: unknown, now = Date.now()) {
+  // Workers AI prefixes binding errors with the internal code. Only 3036 is
+  // daily allocation exhaustion; other 429s can clear before midnight UTC.
+  if (!(error instanceof Error && error.message.startsWith('3036:'))) return 180;
+  const day = 86_400;
+  return Math.max(180, day - (Math.floor(now / 1000) % day));
+}
+
 export default {
   async queue(batch, env) {
     for (const msg of batch.messages) {
       try {
         await processReview(msg.body, env);
         msg.ack();
-      } catch {
+      } catch (error) {
         // Do not log input, generated text, or provider exceptions.
-        msg.retry({ delaySeconds: 180 });
+        msg.retry({ delaySeconds: retryDelay(error) });
       }
     }
   },

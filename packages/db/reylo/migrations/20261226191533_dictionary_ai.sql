@@ -1,8 +1,3 @@
-CREATE TABLE dictionary_ai_budget (
-  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
-  day INTEGER NOT NULL,
-  attempts INTEGER NOT NULL CHECK(attempts BETWEEN 1 AND 20)
-) STRICT;
 CREATE TABLE dictionary_ai_reviews (
   term_id TEXT PRIMARY KEY NOT NULL REFERENCES dictionary_terms(id),
   claim TEXT NOT NULL,

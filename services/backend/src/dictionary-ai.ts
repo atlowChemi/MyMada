@@ -1,10 +1,4 @@
-import {
-  chargeReview,
-  claimReview,
-  finishReview,
-  reviewInputs,
-  reviewTarget,
-} from '@mymada/db/dictionary';
+import { claimReview, finishReview, reviewInputs, reviewTarget } from '@mymada/db/dictionary';
 import type { ApiBindings } from './http.ts';
 import { validVerdict, type ReviewStore } from '@mymada/common/dictionary-ai';
 import { batch } from 'reylo';
@@ -37,12 +31,10 @@ export function reviewStore(db: D1Database): ReviewStore {
   return {
     async claim(term) {
       const now = Date.now();
-      const day = Math.floor(now / 86_400_000);
       const key = { term, claim: crypto.randomUUID() };
-      // Reserve quota and load the complete snapshot in one transaction, even on redelivery.
-      const [, , rows] = await batch(db, [
-        claimReview.bindParams({ ...key, now, day, expired: now - 120_000 }),
-        chargeReview.bindParams({ ...key, day }),
+      // Claim and load the complete snapshot in one transaction, even on redelivery.
+      const [, rows] = await batch(db, [
+        claimReview.bindParams({ ...key, now, expired: now - 120_000 }),
         reviewInputs.bindParams(key),
       ]);
       if (!rows.length) return null;

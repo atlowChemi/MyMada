@@ -1,13 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Verdict } from '@mymada/common/dictionary-ai';
-import { processReview } from '../src/index.ts';
+import { processReview, retryDelay } from '../src/index.ts';
 import config from '../cloudflare.config.ts';
 
 const entry = { name: 'CPR', definition: 'החייאה' };
 const draft = { name: 'CPR', definition: 'החייאת לב־ריאה' };
 const event = { type: 'dictionary.evaluate', term: 'private-id' } as const;
 const pick = { pick: 'a', suspicious: 'no', ...draft, reason: 'תיקון' };
+
+await test('only daily exhaustion waits for UTC reset, never retrying inside the claim lease', () => {
+  const exhausted = new Error('3036: Account limited');
+  assert.equal(retryDelay(exhausted, Date.parse('2026-12-26T10:00:00Z')), 14 * 3600);
+  assert.equal(retryDelay(exhausted, Date.parse('2026-12-26T23:59:55Z')), 180);
+  assert.equal(retryDelay(new Error('3040: Out of Capacity')), 180);
+  assert.equal(retryDelay(new Error('429: Too many requests')), 180);
+});
 
 async function run(answer: unknown, { flag = 'no', definition = entry.definition } = {}) {
   const saved: Verdict[] = [];
