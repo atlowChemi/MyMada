@@ -1,3 +1,5 @@
+export type DictionaryReview = { type: 'dictionary.evaluate'; term: string };
+
 export type Email =
   | { type: 'email'; event: 'activation'; requestId: string }
   | { type: 'email'; event: 'invitation'; invitationId: string };

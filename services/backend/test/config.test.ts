@@ -4,6 +4,7 @@ import config from '../cloudflare.config.ts';
 
 await test('deployment environments use supplied settings and separate resources', () => {
   const settings = {
+    ENABLE_DICTIONARY_AI: '',
     FIREBASE_PROJECT_ID: 'deployment-test-project',
     CLOUDFLARE_ACCOUNT_ID: 'test-account',
     BACKEND_D1_ID: 'test-database',
@@ -19,6 +20,8 @@ await test('deployment environments use supplied settings and separate resources
     assert.equal(local.worker.name, 'mymada-backend-development');
     assert.equal('id' in local.worker.env.DB, false);
     assert.equal('ACTIVATION_KEY' in local.worker.env, false);
+    assert.equal('DICTIONARY_AI' in local.worker.env, false);
+    process.env.ENABLE_DICTIONARY_AI = 'true';
     process.env.ACTIVATION_KEY = 'test-secret-binding';
     process.env.RESEND_API_KEY = 'test-resend-binding';
     for (const mode of ['staging', 'production']) {
@@ -29,6 +32,7 @@ await test('deployment environments use supplied settings and separate resources
       assert.deepEqual(result.worker.env.ACTIVATION_KEY, { type: 'secret' });
       assert.equal('RESEND_API_KEY' in result.worker.env, false);
       assert.equal(result.worker.env.NOTIFICATIONS.name, `mymada-notifications-${mode}`);
+      assert.equal(result.worker.env.DICTIONARY_AI?.name, `mymada-dictionary-ai-${mode}`);
       assert.equal(result.worker.env.ACTIVATION_LINK_URL.value, `${settings.BACKEND_URL}/activate`);
       assert.deepEqual(result.worker.triggers, [{ type: 'scheduled', schedule: '* * * * *' }]);
       assert.equal(result.worker.env.SEGMENTS.name, `mymada-backend-${mode}-segments`);

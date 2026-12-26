@@ -1,0 +1,21 @@
+{
+  "name": "@mymada/dictionary-ai",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "pnpm -w format --check services/dictionary-ai && TSRS_LINT_RUN_EXTERNAL_CODE=1 pnpm -w lint services/dictionary-ai",
+    "test": "node --test test/*.test.ts",
+    "build": "cf build --mode development"
+  },
+  "dependencies": {
+    "@mymada/common": "workspace:*",
+    "@mymada/notification-types": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.1",
+    "@cloudflare/workers-types": "5.20261208.1",
+    "@types/node": "26.6.11",
+    "cf": "1.0.0",
+    "vite": "8.4.2"
+  }
+}

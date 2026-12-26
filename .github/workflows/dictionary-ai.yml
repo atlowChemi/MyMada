@@ -1,0 +1,31 @@
+name: Dictionary AI
+on:
+  pull_request:
+    paths:
+      - 'services/dictionary-ai/**'
+      - 'packages/common/**'
+      - 'packages/notification-types/**'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - '.github/workflows/dictionary-ai.yml'
+      - '.oxfmtrc.json'
+      - '.oxlintrc.json'
+      - 'scripts/lint-rules.mjs'
+      - '.nvmrc'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1
+        with:
+          require-lockfile: true
+      - run: pnpm --filter @mymada/dictionary-ai check
+      - run: pnpm --filter @mymada/dictionary-ai test
+      - run: pnpm --filter @mymada/dictionary-ai build

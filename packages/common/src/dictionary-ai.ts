@@ -3,7 +3,7 @@ export type ReviewInput = { current: Entry; edits: Entry[] };
 export type Verdict = {
   recommendation: 'keep' | 'draft' | 'review';
   draft: Entry | null;
-  reason: string;
+  reason: string | null;
   disagreement: boolean;
   suspicious: boolean;
 };
@@ -29,7 +29,7 @@ export function validVerdict(value: unknown): value is Verdict {
   const v = value as Verdict;
   if (
     Object.keys(v).length !== 5 ||
-    !plain(v.reason, 500) ||
+    (v.suspicious ? v.reason !== null : !plain(v.reason, 500)) ||
     typeof v.disagreement !== 'boolean' ||
     typeof v.suspicious !== 'boolean'
   )

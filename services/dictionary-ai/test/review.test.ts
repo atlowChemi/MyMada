@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Verdict } from '@mymada/common/dictionary-ai';
+import { processReview } from '../src/index.ts';
+import config from '../cloudflare.config.ts';
+
+const entry = { name: 'CPR', definition: 'החייאה' };
+const draft = { name: 'CPR', definition: 'החייאת לב־ריאה' };
+const event = { type: 'dictionary.evaluate', term: 'private-id' } as const;
+const pick = { pick: 'a', suspicious: 'no', ...draft, reason: 'תיקון' };
+
+async function run(answer: unknown, { flag = 'no', definition = entry.definition } = {}) {
+  const saved: Verdict[] = [];
+  const calls: string[] = [];
+  await processReview(event, {
+    REVIEWS: {
+      async claim(term) {
+        assert.equal(term, event.term);
+        return { claim: 'opaque', input: { current: { ...entry, definition }, edits: [draft] } };
+      },
+      async finish(term, claim, result) {
+        assert.equal(term, event.term);
+        assert.equal(claim, 'opaque');
+        saved.push(result);
+      },
+    },
+    AI: {
+      async run(model, body) {
+        calls.push(model);
+        assert.doesNotMatch(JSON.stringify(body), /private-id|opaque|"tools"/);
+        if (model === '@cf/cloudflare/clef-2')
+          return { answers: { pick: { choice: 'keep' }, suspicious: { choice: flag } } };
+        assert.equal(model, '@cf/qwen/qwen3.8-27b');
+        return {
+          choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(answer) } }],
+        };
+      },
+    },
+  });
+  return { calls, saved };
+}
+
+await test('queue only, no database, HTTP route or moderation bindings', () => {
+  const { worker } = config({ mode: 'production', isPreview: false });
+  assert.equal(worker.workersDev, false);
+  assert.deepEqual(Object.keys(worker.env).sort(), ['AI', 'REVIEWS']);
+  assert.equal(worker.env.REVIEWS.exportName, 'DictionaryReviewStore');
+  assert.equal(worker.triggers[0]?.name, 'mymada-dictionary-ai-production');
+});
+
+await test('draft remains advisory and disagreement is retained', async () => {
+  const { calls, saved } = await run(pick);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(saved, [
+    { recommendation: 'draft', draft, reason: 'תיקון', suspicious: false, disagreement: true },
+  ]);
+});
+
+await test('either warning suppresses generated text, malformed choices and oversized inputs fail closed', async () => {
+  for (const result of [
+    await run(pick, { flag: 'yes' }),
+    await run({ ...pick, suspicious: 'yes' }),
+  ]) {
+    assert.deepEqual(result.saved, [
+      { recommendation: 'review', draft: null, reason: null, suspicious: true, disagreement: true },
+    ]);
+  }
+  for (const bad of [
+    { pick: 'b' },
+    { pick: 'approve' },
+    { reason: '\u202ehide' },
+    { definition: 'https://invalid.example' },
+    { sql: 'unexpected' },
+  ]) {
+    assert.deepEqual((await run({ ...pick, ...bad })).saved, []);
+  }
+  assert.deepEqual(await run(pick, { definition: 'א'.repeat(1500) }), { calls: [], saved: [] });
+});

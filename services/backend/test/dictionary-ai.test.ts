@@ -2,13 +2,31 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { migrationStatements } from '@mymada/db/migrations';
 import { emptyD1 } from './database.ts';
-import { reviewStore } from '../src/dictionary-ai.ts';
+import { outbox } from '@mymada/db/dictionary';
+import { enqueueReviews, reviewStore } from '../src/dictionary-ai.ts';
 import { applyDictionaryCommand } from '../src/dictionary.ts';
 
 await test('dictionary AI claims are bounded, single-use and invalidated by edits and moderation', async (t) => {
   const db = await emptyD1(t);
   for (const sql of migrationStatements()) await db.prepare(sql).run();
   const store = reviewStore(db);
+  const sent: unknown[] = [];
+  const enqueue = async () => {
+    sent.length = 0;
+    await enqueueReviews(
+      {
+        DB: db,
+        DICTIONARY_AI: {
+          async sendBatch(messages) {
+            sent.push(...messages);
+            return { metadata: { metrics: { backlogBytes: 0, backlogCount: 0 } } };
+          },
+        },
+      },
+      await outbox.run(db),
+    );
+    return sent;
+  };
   const save = (user: string, term_id: string | null) =>
     applyDictionaryCommand(db, user, {
       kind: 'save',
@@ -18,6 +36,7 @@ await test('dictionary AI claims are bounded, single-use and invalidated by edit
       term_id,
     });
   const created = await save('admin', null);
+  assert.deepEqual(await enqueue(), []);
   await db.prepare("INSERT INTO user_permissions VALUES ('admin','dictionary:view')").run();
   await db.prepare("INSERT INTO user_permissions VALUES ('admin','dictionary:approve')").run();
   const approved = await applyDictionaryCommand(db, 'admin', {
@@ -35,6 +54,9 @@ await test('dictionary AI claims are bounded, single-use and invalidated by edit
   assert.deepEqual(a.input.edits, [{ name: 'term', definition: 'definition' }]);
   assert.equal(await store.claim(term), null);
   const second = await save('second', term);
+  assert.deepEqual(await enqueue(), [
+    { body: { type: 'dictionary.evaluate', term }, delaySeconds: 60 },
+  ]);
   const b = await store.claim(term);
   assert.equal(b?.input.edits.length, 2);
   const verdict = {
@@ -66,6 +88,9 @@ await test('dictionary AI claims are bounded, single-use and invalidated by edit
   assert.equal(await store.claim(term), null);
   await db.prepare('UPDATE dictionary_ai_budget SET day=day-1').run();
   assert.ok(await store.claim(term));
+  for (let i = 0; i < 8; i++) await save(`extra-${i}`, term);
+  assert.equal(await store.claim(term), null);
+  assert.equal(await db.prepare('SELECT attempts FROM dictionary_ai_budget').first('attempts'), 1);
   await applyDictionaryCommand(db, 'admin', {
     kind: 'retire',
     id: crypto.randomUUID(),
@@ -74,4 +99,5 @@ await test('dictionary AI claims are bounded, single-use and invalidated by edit
   });
   assert.equal(await read(), null);
   assert.equal(await store.claim(term), null);
+  assert.deepEqual(await enqueue(), []);
 });
