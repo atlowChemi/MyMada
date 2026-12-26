@@ -27,6 +27,17 @@ Extract shared Compose components when both Android apps use them. Gradle, Cargo
 and the backend's package manager can own their respective builds; run Android
 commands below from the root. See the existing GitHub project for execution order.
 
+## MyMada beta build
+
+Run [Android Play](.github/workflows/android-publish.yml) on `master` with
+`build-beta`, a proposed version code and a name such as `4.0.0-beta.8`.
+Use `inspect` separately to check Play inventory. The build does not reserve a
+code, open a Play edit or upload to Crashlytics. It verifies the upload signer,
+the Crashlytics NDK runtime and all eight Syncular libraries against private
+symbols from the same build. Actions retains the signed AAB, checksum, source
+revision, native archive metadata, build IDs and R8 mapping for seven days.
+The private symbols are discarded, so this build cannot be promoted.
+
 ## Admin internal testing
 
 In GitHub Actions, run [Android Play](.github/workflows/android-publish.yml) on
@@ -42,8 +53,8 @@ inspect Play before attempting another release.
 The `production` environment supplies `ADMIN_UPLOAD_KEYSTORE_BASE64` (PKCS12,
 alias `mymada-admin-upload`) and `ADMIN_UPLOAD_KEYSTORE_PASSWORD`. The existing
 Play OIDC service account needs app-level read and testing release permissions
-for Admin. Only the signed bundle, checksum, source revision and R8 mapping are
-retained as Actions artifacts; native symbols go directly to Play.
+for Admin. Actions retains the same build records as for MyMada; private
+native symbols go directly to Play.
 
 ## Development
 

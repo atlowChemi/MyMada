@@ -54,6 +54,7 @@ jobs:
           ruby .github/scripts/android-shards.rb --self-test
           ruby .github/scripts/check-android-shard-runner.rb
           ruby .github/scripts/check-gradle-dependency-snapshot.rb
+          node --test .github/scripts/play-*.test.mjs
       - name: Select affected emulator lanes
         id: lanes
         env:

@@ -3,9 +3,14 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { request as playRequest, admin, myMada } from './play-preflight.mjs';
 
-export function validateRelease(operation, code, name) {
-  if (!['validate-beta', 'publish-beta', 'validate-admin', 'publish-admin'].includes(operation))
-    throw new Error('Unknown Play release operation');
+// Keep MyMada dispatch build-only until both symbol destinations are wired.
+export function validateBuild(operation, code, name) {
+  if (!['build-beta', 'validate-admin', 'publish-admin'].includes(operation))
+    throw new Error('Unknown protected build operation');
+  validateVersion(operation, code, name);
+}
+
+function validateVersion(operation, code, name) {
   if (!/^[1-9]\d*$/.test(code) || Number(code) > 2100000000)
     throw new Error('Invalid version code');
   if (operation.endsWith('-admin')) {
@@ -22,7 +27,9 @@ export async function release(
   bundlePath,
   { symbolsPath, notes = '' } = {},
 ) {
-  validateRelease(operation, code, name);
+  if (!['validate-beta', 'publish-beta', 'validate-admin', 'publish-admin'].includes(operation))
+    throw new Error('Unknown Play release operation');
+  validateVersion(operation, code, name);
   if (!token) throw new Error('PLAY_ACCESS_TOKEN is required');
   const isAdmin = operation.endsWith('-admin');
   const packageName = isAdmin ? admin : myMada;
