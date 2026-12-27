@@ -7,6 +7,8 @@ on:
       - 'apps/mymada/src/main/assets/dictionary-sync-schema.json'
       - 'apps/admin/src/main/assets/sync-schema.json'
       - 'services/backend/**'
+      - 'services/dictionary-ai/**'
+      - '.github/workflows/dictionary-ai.yml'
       - 'packages/db/**'
       - 'packages/common/**'
       - 'packages/notification-types/**'
@@ -69,9 +71,14 @@ jobs:
       - name: Build with cf and test the Worker
         run: pnpm backend:test
 
+  dictionary-ai:
+    needs: plan
+    if: needs.plan.outputs.required == 'true'
+    uses: ./.github/workflows/dictionary-ai.yml
+
   deploy:
     name: Deploy production backend
-    needs: check
+    needs: [check, dictionary-ai]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -91,7 +98,7 @@ jobs:
       ACTIVATION_LINK_URL: ${{ vars.ACTIVATION_LINK_URL }}
       ADMIN_INVITATION_LINK_URL: ${{ vars.ADMIN_INVITATION_LINK_URL || format('{0}/admin-invite', vars.BACKEND_URL) }}
       ADMIN_APP_SHA256_CERT_FINGERPRINTS: ${{ vars.ADMIN_APP_SHA256_CERT_FINGERPRINTS }}
-      ACTIVATION_KEY: ${{ secrets.ACTIVATION_KEY }}
+      ENABLE_DICTIONARY_AI: ${{ vars.ENABLE_DICTIONARY_AI || 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,6 +116,9 @@ jobs:
           ACTIVATION_KEY: ${{ secrets.ACTIVATION_KEY }}
         run: |
           node --input-type=module <<'JS'
+          if (!['true', 'false'].includes(process.env.ENABLE_DICTIONARY_AI)) {
+            throw new Error('ENABLE_DICTIONARY_AI must be true or false');
+          }
           for (const name of ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN',
             'FIREBASE_PROJECT_ID', 'BACKEND_D1_ID', 'BACKEND_URL', 'FIREBASE_SERVICE_ACCOUNT',
             'ACTIVATION_KEY', 'ADMIN_INVITATION_LINK_URL']) {
@@ -132,8 +142,12 @@ jobs:
           db="$GITHUB_WORKSPACE/packages/db"
           pnpm --filter @mymada/backend exec cf d1 migrations apply "$BACKEND_D1_ID" --mode production --dir "$db/migrations"
           pnpm --filter @mymada/backend exec cf d1 migrations apply "$BACKEND_D1_ID" --mode production --dir "$db/reylo/migrations" --pattern "$db/reylo/migrations/[0-9]*.sql"
+      - name: Provision dictionary queue and deploy its consumer before enabling the producer
+        if: env.ENABLE_DICTIONARY_AI == 'true'
+        run: pnpm --filter @mymada/dictionary-ai deploy:production
       - name: Deploy production Worker
         env:
+          ACTIVATION_KEY: ${{ secrets.ACTIVATION_KEY }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           set -euo pipefail
@@ -176,3 +190,6 @@ jobs:
             }
           }
           JS
+      - name: Verify dictionary queue wiring
+        if: env.ENABLE_DICTIONARY_AI == 'true'
+        run: pnpm --filter @mymada/dictionary-ai exec node provision.ts --verify

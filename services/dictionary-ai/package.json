@@ -5,7 +5,8 @@
   "scripts": {
     "check": "pnpm -w format --check services/dictionary-ai && TSRS_LINT_RUN_EXTERNAL_CODE=1 pnpm -w lint services/dictionary-ai",
     "test": "node --test test/*.test.ts",
-    "build": "cf build --mode development"
+    "build": "cf build --mode development",
+    "deploy:production": "node provision.ts && cf deploy --mode production"
   },
   "dependencies": {
     "@mymada/common": "workspace:*",

@@ -37,6 +37,7 @@ def component_paths_required?(component, paths)
     case component
     when 'notifications', 'backend'
       shared || tooling || path.start_with?("services/#{component}/", 'packages/db/', 'packages/common/') ||
+        (component == 'backend' && (path.start_with?('services/dictionary-ai/') || path == '.github/workflows/dictionary-ai.yml')) ||
         path.start_with?('packages/notification-types/') ||
         path == ".github/workflows/#{component}.yml"
     when 'syncular-android'
@@ -145,6 +146,17 @@ def component_ci_self_test
     end
     check.call(!triggers.fetch('push').key?('paths'), 'Every master push must plan unfinished work')
     jobs = config.fetch('jobs')
+    if component == 'backend'
+      %w[services/dictionary-ai/src/index.ts .github/workflows/dictionary-ai.yml].each do |path|
+        check.call(triggers.dig('pull_request', 'paths').any? { |glob| File.fnmatch?(glob, path) } &&
+          component_paths_required?(component, [path]), "#{path} must trigger backend checks and deployment")
+      end
+      check.call(jobs.dig('dictionary-ai', 'uses') == './.github/workflows/dictionary-ai.yml' &&
+        jobs.dig('deploy', 'needs') == %w[check dictionary-ai], 'Both Workers must pass before deployment')
+      commands = jobs.dig('deploy', 'steps').map { |step| step['run'].to_s }.join("\n")
+      check.call(commands.match?(/--require-current.*d1 migrations apply.*dictionary-ai deploy:production.*backend deploy:production.*provision.ts --verify/m),
+        'Deploy the dictionary consumer before its producer, then verify the queue')
+    end
     build = component == 'syncular-android' ? 'build' : 'check'
     release = component == 'syncular-android' ? 'publish' : 'deploy'
     check.call(jobs.dig(build, 'needs') == 'plan' &&
@@ -160,6 +172,8 @@ def component_ci_self_test
   end
   asset_workflow = YAML.load_file('.github/workflows/assets.yml')
   backend_env = YAML.load_file('.github/workflows/backend.yml').dig('jobs', 'deploy', 'env')
+  check.call(backend_env.fetch('ENABLE_DICTIONARY_AI') == "${{ vars.ENABLE_DICTIONARY_AI || 'true' }}",
+    'Production must enable dictionary reviews unless explicitly disabled')
   check.call(backend_env.fetch('ADMIN_INVITATION_LINK_URL') ==
     "${{ vars.ADMIN_INVITATION_LINK_URL || format('{0}/admin-invite', vars.BACKEND_URL) }}",
     'Production invitations must default to the existing backend landing route')

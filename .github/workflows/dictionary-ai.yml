@@ -1,18 +1,6 @@
 name: Dictionary AI
 on:
-  pull_request:
-    paths:
-      - 'services/dictionary-ai/**'
-      - 'packages/common/**'
-      - 'packages/notification-types/**'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'package.json'
-      - '.github/workflows/dictionary-ai.yml'
-      - '.oxfmtrc.json'
-      - '.oxlintrc.json'
-      - 'scripts/lint-rules.mjs'
-      - '.nvmrc'
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -28,4 +16,4 @@ jobs:
           require-lockfile: true
       - run: pnpm --filter @mymada/dictionary-ai check
       - run: pnpm --filter @mymada/dictionary-ai test
-      - run: pnpm --filter @mymada/dictionary-ai build
+      - run: pnpm --filter @mymada/dictionary-ai exec cf deploy --mode production --dry-run

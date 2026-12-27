@@ -201,9 +201,8 @@ releases continue reading their existing Firebase reference.
 `id`, `name`, `definition`, `current_revision_id`. Pages contain up to 100 rows;
 pass the returned `next` as `after` until null. Pagination is live, not a snapshot.
 With `DICTIONARY_KV_ID` configured, only these public pages are cached in KV.
-The D1 outbox sequence selects the generation on every request, so publication
-and retirement immediately bypass older keys. The 91-day TTL only controls cleanup.
-Suggestion changes also advance this sequence.
+D1 advances the cache generation in the publication or retirement transaction.
+Pending suggestion changes reuse existing pages. The 91-day TTL only controls cleanup.
 KV misses or failures fall back to D1. Use a separate namespace per environment.
 
 `QUERY /api/dictionary/directory` requires `dictionary:view`. Clients that cannot
@@ -824,31 +823,42 @@ are sent, and existing users are not test targets.
 
 ## Production deployment on merge
 
-The default branch is `master`. Every push to it (including a merge) runs backend
-checks and then deploys production; PR runs only check the code. Manual workflow
+The default branch is `master`. Every push to it (including a merge) checks for
+unfinished backend or dictionary AI changes. When needed, the Backend workflow
+checks both Workers and deploys production; PR runs only check the code. Manual workflow
 dispatch on `master` can repeat deployment. Deployments are serialized and are
 not cancelled mid-flight by a newer push.
 
 The `backend-production` GitHub environment allows only `master`, with no manual
 approval gate. It supplies these settings:
 
-| Type     | Name                       | Purpose                                                                  |
-| -------- | -------------------------- | ------------------------------------------------------------------------ |
-| Variable | `CLOUDFLARE_ACCOUNT_ID`    | Target Cloudflare account                                                |
-| Variable | `BACKEND_D1_ID`            | Production database UUID                                                 |
-| Variable | `DICTIONARY_KV_ID`         | Optional KV namespace ID for published dictionary pages                  |
-| Variable | `FIREBASE_PROJECT_ID`      | Firebase identity project                                                |
-| Variable | `BACKEND_URL`              | Production endpoint for the post-deploy check                            |
-| Secret   | `CLOUDFLARE_API_TOKEN`     | Account-scoped Workers Scripts, D1 and R2 edit; Account Settings read    |
-| Secret   | `FIREBASE_SERVICE_ACCOUNT` | Dedicated production Auth-reader credential                              |
-| Secret   | `ACTIVATION_KEY`           | Stable base64-encoded 32-byte activation encryption/HMAC key             |
-| Variable | `ACTIVATION_LINK_URL`      | Optional HTTPS activation link override; defaults to backend `/activate` |
+| Type     | Name                       | Purpose                                                                        |
+| -------- | -------------------------- | ------------------------------------------------------------------------------ |
+| Variable | `CLOUDFLARE_ACCOUNT_ID`    | Target Cloudflare account                                                      |
+| Variable | `BACKEND_D1_ID`            | Production database UUID                                                       |
+| Variable | `DICTIONARY_KV_ID`         | Optional KV namespace ID for published dictionary pages                        |
+| Variable | `ENABLE_DICTIONARY_AI`     | Defaults to `true` in production CI; set `false` and redeploy to pause reviews |
+| Variable | `FIREBASE_PROJECT_ID`      | Firebase identity project                                                      |
+| Variable | `BACKEND_URL`              | Production endpoint for the post-deploy check                                  |
+| Secret   | `CLOUDFLARE_API_TOKEN`     | Account-scoped Workers Scripts, Queues, D1 and R2 edit; Account Settings read  |
+| Secret   | `FIREBASE_SERVICE_ACCOUNT` | Dedicated production Auth-reader credential                                    |
+| Secret   | `ACTIVATION_KEY`           | Stable base64-encoded 32-byte activation encryption/HMAC key                   |
+| Variable | `ACTIVATION_LINK_URL`      | Optional HTTPS activation link override; defaults to backend `/activate`       |
 
 The job validates settings, deploys via `cf` with the
 Firebase credential supplied through a temporary secrets file, and verifies that
 unauthenticated `/api/me` returns 401. The secrets file is removed on exit.
 Future schema migrations must remain compatible with the running Worker until
 deployment completes.
+
+After migrations, the workflow creates `mymada-dictionary-ai-production` if
+missing and deploys the queue-only Worker of the same name before enabling
+the backend producer. The consumer binds Workers AI and the backend's
+`DictionaryReviewStore` RPC entrypoint, which must already be deployed.
+The final queue check inspects bindings without sending a message. A failed
+release can be retried by dispatching Backend on `master`. Disabling reviews
+removes the producer and disables RPC claims on redeployment; it leaves the
+queue and consumer in place. Skipped proposals are not automatically backfilled.
 
 Production resources are `mymada-backend-production-sync` (D1) and private
 `mymada-backend-production-segments` (R2). The first successful post-merge job
