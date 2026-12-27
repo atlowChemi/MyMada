@@ -107,7 +107,9 @@ class PermissionGuide : DialogFragment() {
 
     override fun onCreateDialog(state: Bundle?) = composeDialog {
         AppDialogContent(getString(R.string.permission_guide_title), Modifier.testTag("permission-guide"), buttons = {
-            AppDialogButton(R.string.dialog_no, "dialog-negative", pending == null) { finish(false) }
+            if (missing.isNotEmpty()) {
+                AppDialogButton(R.string.dialog_no, "dialog-negative", pending == null) { finish(false) }
+            }
             AppDialogButton(if (missing.isEmpty()) R.string.ok else R.string.permission_guide_continue,
                 "dialog-positive", pending == null) { requestNext() }
         }) {

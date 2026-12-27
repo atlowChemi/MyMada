@@ -162,6 +162,10 @@ class PermissionGuideTest {
                     compose.onNodeWithTag("dialog-positive").performClick()
                     compose.onNodeWithTag("permission-guide").assertDoesNotExist()
                     assertTrue(preferences.getBoolean("Mapp", false))
+                    scenario.onActivity { PermissionGuide.show(it) }
+                    compose.onNodeWithTag("dialog-negative").assertDoesNotExist()
+                    compose.onNodeWithTag("dialog-positive").performClick()
+                    compose.onNodeWithTag("permission-guide").assertDoesNotExist()
                     val success = listOf("detection_setup_started" to null, "detection_setup_finished" to "completed")
                     assertEquals(success, events)
                     scenario.onActivity {
