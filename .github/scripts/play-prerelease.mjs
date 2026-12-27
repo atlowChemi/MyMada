@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { myMada } from './play-preflight.mjs';
 import { validateBuild } from './play-beta.mjs';
+import { select } from './play-auto.mjs';
 
 const signer = '5941a1b4666c2e9483b22e16e7253a56aa61550ee8dc83bf0c9214de5fa80602';
 const env = process.env;
@@ -69,9 +70,14 @@ export async function universalApk(token, code) {
 export function verifyApk(path, { versionCode, versionName }, execute = run) {
   const tools = `${env.ANDROID_HOME}/build-tools/37.0.0`;
   const certs = execute(`${tools}/apksigner`, 'verify', '--print-certs', path);
-  const digests = [...certs.matchAll(/certificate SHA-256 digest: ([a-f0-9]+)/gi)].map((m) =>
-    m[1].toLowerCase(),
-  );
+  // Play prints its distribution stamp alongside the APK signing certificates.
+  const digests = certs
+    .split(/\r?\n/)
+    .filter(
+      (line) =>
+        !line.startsWith('Source Stamp Signer: ') && line.includes('certificate SHA-256 digest:'),
+    )
+    .map((line) => line.match(/certificate SHA-256 digest: ([a-f0-9]{64})$/i)?.[1].toLowerCase());
   if (!digests.length || digests.some((digest) => digest !== signer))
     throw new Error('Unexpected APK signing certificate');
   const manifest = execute(`${tools}/aapt`, 'dump', 'badging', path);
@@ -99,24 +105,69 @@ export function verifyAssets(published, apk, digest) {
     throw new Error('GitHub release assets differ from the verified Play download');
 }
 
+export function originalSource(producer, repositoryId) {
+  if (
+    producer.event !== 'workflow_run' ||
+    producer.path !== '.github/workflows/android-auto.yml' ||
+    producer.head_repository?.id !== Number(repositoryId) ||
+    producer.head_branch !== 'master' ||
+    producer.status !== 'completed' ||
+    !/^[0-9a-f]{40}$/.test(producer.head_sha)
+  )
+    throw new Error('Expected a completed automatic release from this repository on master');
+  return producer.head_sha;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dir = env.RUNNER_TEMP;
+  const repo = `repos/${env.GITHUB_REPOSITORY}`;
+  let source = env.GITHUB_SHA;
+  let originalRun;
+  if (env.RECOVER === 'true') {
+    if (!/^[1-9]\d*$/.test(env.ORIGINAL_RUN))
+      throw new Error('Expected an automatic release run ID');
+    originalRun = env.ORIGINAL_RUN;
+    const producer = JSON.parse(run('gh', 'api', `${repo}/actions/runs/${originalRun}`));
+    source = originalSource(producer, env.GITHUB_REPOSITORY_ID);
+    run('git', 'merge-base', '--is-ancestor', source, env.GITHUB_SHA);
+    run(
+      'gh',
+      'run',
+      'download',
+      originalRun,
+      '-n',
+      `beta-receipts-${producer.run_attempt}`,
+      '-D',
+      dir,
+    );
+  }
   const receipts = readFileSync(`${dir}/beta-receipts.jsonl`, 'utf8')
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line));
-  const release = candidate(env.TAG, receipts);
-  const repo = `repos/${env.GITHUB_REPOSITORY}`;
+  const release = candidate(originalRun ? `v${receipts.at(-1).releaseName}` : env.TAG, receipts);
   const ref = JSON.parse(run('gh', 'api', `${repo}/git/ref/tags/${release.tag}`));
-  if (ref.object.sha !== env.GITHUB_SHA) throw new Error('Testing tag moved');
+  if (ref.object.sha !== source) throw new Error('Testing tag moved');
+  if (originalRun) {
+    const existing = JSON.parse(
+      run('gh', 'api', `${repo}/actions/artifacts?name=mymada-release-${release.tag}`),
+    );
+    if (existing.artifacts.some((a) => !a.expired && a.workflow_run?.head_branch === 'master'))
+      throw new Error('A release record already exists; inspect before recovering');
+  }
   const apk = `MyMada-${release.versionCode}.apk`;
   const bytes = await universalApk(env.PLAY_ACCESS_TOKEN, release.versionCode);
   writeFileSync(`${dir}/${apk}`, bytes);
   verifyApk(`${dir}/${apk}`, release);
   const digest = createHash('sha256').update(bytes).digest('hex');
   writeFileSync(`${dir}/${apk}.sha256`, `${digest}  ${apk}\n`);
-  const notes = env.NOTES ? JSON.parse(env.NOTES) : { he: env.BETA_HE, en: env.BETA_EN };
-  const body = changelog(notes, env.GITHUB_SHA);
+  const notes = originalRun
+    ? select('mymada', run, source)
+    : env.NOTES
+      ? JSON.parse(env.NOTES)
+      : { he: env.BETA_HE, en: env.BETA_EN };
+  if (!notes) throw new Error('Cannot recover the original MyMada changes');
+  const body = changelog(notes, source);
   writeFileSync(`${dir}/notes.md`, body);
   const tags = run(
     'gh',
@@ -151,7 +202,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     `${dir}/release.json`,
     JSON.stringify({
       ...release,
-      source: env.GITHUB_SHA,
+      source,
+      originalRun,
       id: published.id,
       apk,
       digest,
@@ -159,4 +211,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       receipts,
     }),
   );
+  appendFileSync(env.GITHUB_OUTPUT, `tag=${release.tag}\n`);
 }

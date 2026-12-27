@@ -1,7 +1,43 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { promote, verifyRecord } from './play-promote.mjs';
+import { promote, verifyProducer, verifyRecord } from './play-promote.mjs';
+
+test('only trusted master recovery can bridge a newer workflow SHA to the original beta', () => {
+  const source = 'a'.repeat(40);
+  const original = {
+    event: 'workflow_run',
+    path: '.github/workflows/android-auto.yml',
+    head_repository: { id: 123 },
+    head_branch: 'master',
+    head_sha: source,
+    status: 'completed',
+  };
+  const recovery = {
+    ...original,
+    event: 'workflow_dispatch',
+    path: '.github/workflows/android-publish.yml',
+    head_sha: 'b'.repeat(40),
+  };
+  const check = (producer, changes = {}) =>
+    verifyProducer(producer, { originalRun: '42' }, source, 123, (id) => {
+      assert.equal(id, '42');
+      return { ...original, ...changes };
+    });
+  verifyProducer(original, {}, source, 123);
+  check(recovery);
+  assert.throws(() => verifyProducer(recovery, {}, source, 123));
+  assert.throws(() => check(original));
+  for (const change of [
+    { head_sha: recovery.head_sha },
+    { head_branch: 'feature' },
+    { head_repository: { id: 456 } },
+    { event: 'pull_request' },
+    { path: 'other.yml' },
+    { status: 'in_progress' },
+  ])
+    assert.throws(() => check(recovery, change));
+});
 
 const record = {
   source: 'c'.repeat(40),

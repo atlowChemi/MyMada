@@ -111,6 +111,7 @@ test('collect only relevant merged PRs since each app tag across skipped pushes'
   });
   assert.deepEqual(select('admin', command), { he: '', en: '', prs: [], lastTag: 'admin-v2.0-13' });
   git('tag', 'v4.0.0-beta.9');
+  const tagged = git('rev-parse', 'HEAD');
   assert.equal(select('mymada', command), null);
   const shared = 'packages/common-android/src/main/shared.kt';
   commit(shared, 6, '<!--\nrelease-notes:\nadmin-he: ניהול\nadmin-en: Manage\n-->');
@@ -139,6 +140,12 @@ test('collect only relevant merged PRs since each app tag across skipped pushes'
     lastTag: 'v4.0.0-beta.9',
   });
   commit('apps/admin/src/main/new.kt', 9, '');
+  assert.deepEqual(select('mymada', command, tagged), {
+    he: 'חיפוש',
+    en: 'Search',
+    prs: [4],
+    lastTag: 'v4.0.0-beta.8',
+  });
   assert.throws(() => select('admin', command), /footer/);
   assert.throws(() => combineNotes([{ he: 'א'.repeat(500) }, { he: 'ב' }]), /500/);
 });

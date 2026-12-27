@@ -22,8 +22,11 @@ on:
       operation:
         description: MyMada (open beta) or Admin (internal testers only)
         type: choice
-        options: [inspect, build-beta, publish-beta, inspect-admin, validate-admin, publish-admin]
+        options: [inspect, build-beta, publish-beta, inspect-admin, validate-admin, publish-admin, recover-prerelease]
         default: inspect
+      original_run:
+        description: Automatic release run ID (recover-prerelease only)
+        type: string
       version_code:
         description: Unused Play version code (leave both fields blank to auto-version a publish)
         type: string
@@ -80,7 +83,7 @@ jobs:
 
   release:
     needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.notes != ''
+    if: inputs.operation != 'recover-prerelease' && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.notes != '')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     outputs:
@@ -344,23 +347,29 @@ jobs:
 
   prerelease:
     needs: [changes, release, tag]
-    if: inputs.operation == 'publish-beta'
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      ((inputs.operation == 'publish-beta' && needs.tag.result == 'success') ||
+       (github.event_name == 'workflow_dispatch' && inputs.operation == 'recover-prerelease'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: production
     permissions:
       actions: read
       contents: write
+      pull-requests: read
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ inputs.operation == 'recover-prerelease' && '0' || '1' }}
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           cmdline-tools-version: '16111833'
           packages: 'build-tools;37.0.0'
       - name: Read the signed bundle and symbol upload receipts
+        if: inputs.operation == 'publish-beta'
         env:
           RECEIPTS: ${{ needs.release.outputs.receipts }}
         run: gh run download "$GITHUB_RUN_ID" -n "$RECEIPTS" -D "$RUNNER_TEMP"
@@ -368,7 +377,10 @@ jobs:
         id: auth
         with: *play-auth
       - name: Verify Play-signed universal APK and publish MyMada prerelease
+        id: publish
         env:
+          RECOVER: ${{ inputs.operation == 'recover-prerelease' }}
+          ORIGINAL_RUN: ${{ inputs.original_run }}
           TAG: ${{ needs.release.outputs.tag }}
           PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
           NOTES: ${{ needs.changes.outputs.notes }}
@@ -377,7 +389,7 @@ jobs:
         run: node .github/scripts/play-prerelease.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mymada-release-${{ needs.release.outputs.tag }}
+          name: mymada-release-${{ steps.publish.outputs.tag }}
           path: ${{ runner.temp }}/release.json
           retention-days: 90
           if-no-files-found: error

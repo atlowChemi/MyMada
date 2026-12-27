@@ -56,6 +56,17 @@ test('reject wrong signing identity, version, or changed public checksum', () =>
       ? `V3.0 Signer: certificate SHA-256 digest: ${cert}`
       : "package: name='atlow.chemi.mymada' versionCode='12834' versionName='4.0.0'";
   verifyApk('fixture', version, run);
+  const other = 'd'.repeat(64);
+  const stamp = `Source Stamp Signer: certificate SHA-256 digest: ${other}`;
+  verifyApk('fixture', version, (tool) =>
+    tool.endsWith('apksigner') ? `${run(tool)}\n${stamp}` : run(tool),
+  );
+  for (const output of [
+    stamp.replace(other, cert),
+    `${run('apksigner').replace(cert, other)}\n${stamp.replace(other, cert)}`,
+    `${run('apksigner')}\nV2 Signer: certificate SHA-256 digest: ${other}\n${stamp}`,
+  ])
+    assert.throws(() => verifyApk('fixture', version, () => output), /certificate/);
   assert.throws(() => verifyApk('fixture', version, () => 'unsigned'), /certificate/);
   assert.throws(() => verifyApk('fixture', { ...version, versionCode: '14' }, run), /version/);
   const digest = 'c'.repeat(64);
