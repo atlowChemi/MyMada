@@ -7,6 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal val adminPermissionLabels = mapOf(
+    "alert:view" to R.string.permission_alert_view,
     "chat:view_all" to R.string.permission_chat_all,
     "chat:reply" to R.string.permission_chat_reply,
     "chat:delete" to R.string.permission_chat_delete,
@@ -85,7 +86,9 @@ internal class AdminUsersApi(private val api: AdminApi) : AdminUsersBackend {
     }
     override fun save(user: AdminUser, grants: Set<String>) = api.call("PUT",
         "/api/admin/permissions/${Uri.encode(user.uid)}",
-        JSONObject().put("revision", user.revision).put("permissions", JSONArray(grants.toList()))).mapAdminResult { Unit }
+        JSONObject().put("revision", user.revision).put("permissions", JSONArray(grants.toList())).apply {
+            if ("alert:view" in user.permissions && "alert:view" !in grants) put("revoke_alert_view", true)
+        }).mapAdminResult { Unit }
     override fun rename(name: String) =
         api.call("PATCH", "/api/profile", JSONObject().put("name", name)).mapAdminResult { Unit }
 }

@@ -13,6 +13,7 @@ export async function testInvitations(
   const db = await mf.getD1Database('DB');
   const manager = 'invite-manager';
   const grants = [
+    'alert:view',
     'codes:view',
     'codes:approve',
     'admin_permissions:view',
@@ -507,7 +508,11 @@ export async function testInvitations(
         )
         .bind(manager)
         .run();
-      const row = await create(undefined, ['admin_permissions:view', 'admin_permissions:invite']);
+      const row = await create(undefined, [
+        'admin_permissions:view',
+        'admin_permissions:invite',
+        'alert:view',
+      ]);
       assert.equal(
         (await call(row.recipient, `/${row.id}/accept`, { token: row.token })).status,
         200,
@@ -517,6 +522,17 @@ export async function testInvitations(
       });
       const result = (await session.json()) as { grants: string[] };
       assert.ok(result.grants.includes('admin_permissions:invite'));
+      assert.ok(result.grants.includes('alert:view'));
+      accounts.disabled.add(row.recipient);
+      assert.equal(
+        (
+          await mf.dispatchFetch('https://backend/api/admin/session', {
+            headers: { authorization: `Bearer ${await token(row.recipient)}` },
+          })
+        ).status,
+        401,
+      );
+      accounts.disabled.delete(row.recipient);
       await assert.rejects(
         db
           .prepare(

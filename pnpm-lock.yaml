@@ -203,6 +203,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 5.20261208.1
         version: 5.20261208.1
+      '@mymada/notification-types':
+        specifier: workspace:*
+        version: link:../notification-types
 
   packages/db:
     dependencies:
@@ -218,6 +221,40 @@ importers:
         version: 26.6.11
 
   packages/notification-types: {}
+
+  services/alerts:
+    dependencies:
+      '@mymada/common':
+        specifier: workspace:*
+        version: link:../../packages/common
+      '@mymada/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@mymada/notification-types':
+        specifier: workspace:*
+        version: link:../../packages/notification-types
+      reylo:
+        specifier: 0.12.0
+        version: 0.12.0
+    devDependencies:
+      '@cloudflare/vite-plugin':
+        specifier: 2.0.1
+        version: 2.0.1(@types/node@26.6.11)(vite@8.4.2(@types/node@26.6.11))(workerd@1.20261207.1)
+      '@cloudflare/workers-types':
+        specifier: 5.20261208.1
+        version: 5.20261208.1
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      cf:
+        specifier: 1.0.0
+        version: 1.0.0(@types/node@26.6.11)
+      miniflare:
+        specifier: 5.20261207.1
+        version: 5.20261207.1(@types/node@26.6.11)
+      vite:
+        specifier: 8.4.2
+        version: 8.4.2(@types/node@26.6.11)
 
   services/backend:
     dependencies:

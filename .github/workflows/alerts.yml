@@ -1,0 +1,85 @@
+name: Alerts
+on:
+  pull_request:
+    paths:
+      - 'services/alerts/**'
+      - 'packages/db/**'
+      - 'packages/common/**'
+      - 'packages/notification-types/**'
+      - '.oxfmtrc.json'
+      - '.oxlintrc.json'
+      - 'scripts/lint-rules.mjs'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - '.github/workflows/alerts.yml'
+      - '.github/scripts/component-ci.rb'
+      - '.nvmrc'
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      required: ${{ steps.plan.outputs.required }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ruby .github/scripts/component-ci.rb --self-test
+          ruby .github/scripts/component-ci.rb alerts
+  check:
+    needs: plan
+    if: needs.plan.outputs.required == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1
+        with:
+          require-lockfile: true
+      - run: pnpm --filter @mymada/alerts check
+      - run: pnpm --filter @mymada/alerts test
+      - run: pnpm --filter @mymada/alerts exec cf deploy --mode production --dry-run
+        env:
+          CLOUDFLARE_ACCOUNT_ID: '00000000000000000000000000000000'
+          BACKEND_D1_ID: '00000000-0000-4000-8000-000000000001'
+  deploy:
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && vars.ALERTS_SCHEMA_READY == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: backend-production
+    concurrency:
+      group: alerts-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1
+        with:
+          require-lockfile: true
+      - name: Reject superseded deployment under the production lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ruby .github/scripts/component-ci.rb --require-current
+      - name: Deploy production Worker
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BACKEND_D1_ID: ${{ vars.BACKEND_D1_ID }}
+        run: pnpm --filter @mymada/alerts deploy:production

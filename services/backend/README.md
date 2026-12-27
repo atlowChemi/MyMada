@@ -351,6 +351,15 @@ requesting production application. `test/dictionary-ingestion.test.ts` exercises
 same apply function, concurrency, rollback, content conflicts and live-edit protection.
 Data import needs no schema change or new migration.
 
+### Notification incident access
+
+`alert:view` alone qualifies an active user for the Admin session. It grants no
+recovery authority. The [Alerts runbook](../alerts/README.md) covers first access
+and rollout. Delegation and invitation use the usual possession checks. Removing
+this grant through `PUT /api/admin/permissions/:uid` requires the reviewed
+`revision` and `revoke_alert_view: true` together with the replacement permission
+list. An omission without confirmation returns 409; reload with a current editor.
+
 ### Admin invitations
 
 `GET /api/admin/users` is the unified, view-gated Users feed. It accepts `filter`

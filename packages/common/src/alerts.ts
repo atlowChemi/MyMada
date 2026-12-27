@@ -1,0 +1,65 @@
+import type { Notification, NotificationFailure } from '@mymada/notification-types';
+
+// Only current producer UUIDs are recoverable. Never copy arbitrary payload strings.
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function reference(body: unknown) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const job = body as Notification;
+  let job_id: string;
+  let installation_id = null;
+  let owner = null;
+  if (job.type === 'email') {
+    if (job.event === 'activation') job_id = job.requestId;
+    else if (job.event === 'invitation') job_id = job.invitationId;
+    else return null;
+  } else if (job.type === 'fcm') {
+    installation_id = job.installationId;
+    if (typeof installation_id !== 'string' || !uuid.test(installation_id)) return null;
+    if (job.event === 'chat_message') job_id = job.messageId;
+    else if (job.event === 'activation_approved') job_id = job.requestId;
+    else if (job.event === 'activation_request' || job.event === 'dictionary_submission') {
+      job_id = job.event === 'activation_request' ? job.requestId : job.suggestionId;
+      owner = job.ownerUid;
+      if (typeof owner !== 'string' || !owner.trim() || owner.length > 128) return null;
+    } else return null;
+  } else return null;
+  if (
+    typeof job_id !== 'string' ||
+    !uuid.test(job_id) ||
+    Object.keys(job).length !== (owner ? 5 : installation_id ? 4 : 3)
+  )
+    return null;
+  return { channel: job.type, event: job.event, job_id, installation_id, owner };
+}
+
+async function digest(fields: unknown[]) {
+  const data = new TextEncoder().encode(JSON.stringify(fields));
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function failureRecord(failure: NotificationFailure) {
+  const { environment, source, occurredAt: now, attempts } = failure;
+  const ref = reference(failure.body);
+  const delivery_key = await digest([environment, source, failure.deliveryId]);
+  const target_key = ref
+    ? await digest([ref.event, ref.job_id, ref.installation_id, ref.owner])
+    : delivery_key;
+  const key = { environment, target_key, delivery_key, now };
+  return {
+    incident: {
+      ...key,
+      id: crypto.randomUUID(),
+      channel: ref?.channel ?? 'unknown',
+      event: ref?.event ?? 'unknown',
+      job_id: ref?.job_id ?? null,
+      installation_id: ref?.installation_id ?? null,
+    },
+    occurrence: {
+      ...key,
+      source,
+      attempts,
+      reason: !ref ? 'malformed' : source === 'provider' ? failure.reason : 'unknown',
+    },
+  };
+}

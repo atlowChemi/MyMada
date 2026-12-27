@@ -4,6 +4,7 @@ import type { Permission } from '../access.ts';
 
 export const session = authenticatedRoutes();
 export const adminPermissions = [
+  'alert:view',
   'codes:view',
   'codes:approve',
   'dictionary:view',

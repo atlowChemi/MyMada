@@ -54,7 +54,7 @@ CREATE TABLE "user_permissions" (
   permission TEXT NOT NULL CHECK (permission IN (
     'codes:view','codes:approve','admin_permissions:view','admin_permissions:add',
     'admin_permissions:delete','admin_permissions:invite','dispatch:read',
-    'chat:view','chat:view_all','chat:reply','chat:delete','dictionary:view','dictionary:approve','vitals:write'
+    'chat:view','chat:view_all','chat:reply','chat:delete','dictionary:view','dictionary:approve','vitals:write','alert:view'
   )),
   PRIMARY KEY(user_uid,permission)
 ) STRICT;

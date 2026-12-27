@@ -1,0 +1,71 @@
+# Notification failure retention
+
+Notifications owns `mymada-notifications-{mode}` and its `-dlq`. Alerts consumes
+only the latter and stores evidence in the matching backend D1 database. It has
+no HTTP endpoint, producer, provider credentials, or automatic replay. This
+consumer cannot observe failures acknowledged by Notifications before dead lettering.
+
+## Rollout and rollback
+
+1. Apply the backend migration `20261227132622_alert_incidents.sql` first. Verify
+   the migration receipt, permission projections and both tables. Confirm the
+   Notifications consumer routes to the matching DLQ after three retries. Check
+   backlog age and consumer ownership before attaching Alerts.
+2. For development run `pnpm --filter @mymada/alerts test` with disposable local
+   D1. For staging, provision the staging queues through Notifications, select
+   the staging account and backend D1 with `CLOUDFLARE_ACCOUNT_ID` and
+   `BACKEND_D1_ID`, and use `pnpm prepare-db` then `pnpm exec cf deploy --mode staging`
+   here. Verify the staging consumer and database binding before exercising fixtures.
+3. After production approval set the **repository** variable `ALERTS_SCHEMA_READY=true`
+   and dispatch **Alerts** on `master`. Subsequent relevant pushes deploy independently.
+   Use the `backend-production` environment's account, D1 ID and Cloudflare token
+   with Worker deployment and Queue read/write permissions. The deployment checks
+   routing before and after attachment. Verify the active version, environment,
+   database and consumer; do not inject production messages.
+4. To stop deployments unset the variable. This leaves the running consumer in
+   place. Roll back to a compatible version or detach only the Alerts consumer
+   from the DLQ. Preserve the queues and D1 evidence. Never roll the permission
+   editor back past the explicit revocation guard while grants are live.
+
+Each message commits its incident and occurrence together before acknowledgment.
+On storage failure, retry just that message after 60, 120, 240, 480, then 900
+seconds (100 retries maximum). There is no second dead-letter hop. If the
+consumer or D1 remains unavailable past retention (24 hours on Free), evidence
+can be lost. Check queue age, retries and Worker errors independently.
+
+## Access and handoff
+
+There is no automatic grant. Bootstrap the first recipient via a separately
+approved, single-UID operator migration. Verify a live, enabled Firebase identity
+and an existing active manager with `admin_permissions:view` and
+`admin_permissions:add`. Pin its reviewed `permissions_revision`, require the
+grant to be absent and a unique migration receipt unused, and atomically insert
+`alert:view`, advance the revision and record the before/after permission arrays
+in `permission_audit` with the migration actor. Verify the receipt, directory
+projection and session. Never reseed a revoked grant or use bulk legacy import.
+Subsequent grants use the Admin editor or invitations.
+
+- `NotificationFailure` identifies the environment, source, stable delivery ID,
+  reference-only body, occurrence time (Unix ms) and optional attempts. Pass
+  `failureRecord`'s `incident` and `occurrence` to `captureIncident` and
+  `recordOccurrence` in that order in one Reylo batch. For provider failures
+  use a stable job/installation/attempt identity, including the send generation
+  for an explicit resend. Reasons: `exhausted`, `permanent`, `configuration`.
+  DLQ attempts count consumer deliveries, not provider attempts. The original
+  reason is unknown. Unsupported envelopes produce `malformed` evidence without
+  job references and must never be replayed.
+- One open incident per environment, event, job UUID, installation and (for
+  review hints) original owner. Compare the derived target key with the current
+  owner before recovery. Never reconstruct a destination from stored evidence.
+  Delivery digests suppress redelivery even after resolution while receipts remain.
+  Distinct observations share the incident and retain separate source facts.
+- `notify_at` is a durable pending signal. Claim at most 25 due incidents, group
+  pre-cutover backlog into a summary per recipient, and clear the signal only
+  with durable delivery intents. Recheck active `alert:view`, Firebase account
+  status and verified email or current Admin installation ownership independently
+  at send time. A profile email is insufficient. No alerts or reports are sent yet.
+- Page open rows by descending `(last_at,id)`. A reviewed resolution or dismissal
+  must atomically set state, `resolved_at` and null `notify_at` with its audit.
+  Open evidence persists indefinitely. Hourly backend maintenance removes up to
+  100 observations across the oldest 25 closed incidents aged at least 30 days,
+  then deletes only empty expired parents. Extend cleanup for future action records.

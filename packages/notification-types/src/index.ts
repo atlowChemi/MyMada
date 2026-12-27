@@ -15,3 +15,13 @@ export type Push = { installationId: string } & (
 );
 
 export type Notification = Email | Push;
+
+export type NotificationFailure = {
+  environment: 'development' | 'staging' | 'production';
+  deliveryId: string;
+  attempts: number | null;
+  occurredAt: number;
+} & (
+  | { source: 'dlq'; body: unknown }
+  | { source: 'provider'; body: Notification; reason: 'permanent' | 'exhausted' | 'configuration' }
+);
