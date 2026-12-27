@@ -19,6 +19,8 @@ export { default as outbox } from './dictionary/outbox.sql';
 export { default as projectSuggestion } from './dictionary/project-suggestion.sql';
 export { default as projectTerm } from './dictionary/project-term.sql';
 export { default as publishRevision } from './dictionary/publish-revision.sql';
+export { default as publishOperation } from './dictionary/publish-operation.sql';
+export { default as publishDraft } from './dictionary/publish-draft.sql';
 export { default as publishTerm } from './dictionary/publish-term.sql';
 export { default as receipt } from './dictionary/receipt.sql';
 export { default as resolveSuggestion } from './dictionary/resolve-suggestion.sql';

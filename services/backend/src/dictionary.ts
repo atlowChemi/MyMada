@@ -1,9 +1,12 @@
 import { ensureUser } from '@mymada/db/users';
+import { validVerdict, type DuplicateCheck } from '@mymada/common/dictionary-ai';
 import {
   receipt as getReceipt,
   saveOperation,
   saveSuggestion,
   moderateOperation,
+  publishOperation,
+  publishDraft,
   publishRevision,
   publishTerm,
   supersedeSuggestions,
@@ -12,6 +15,7 @@ import {
   listTerms,
   listDirectory,
   detail,
+  reviewDuplicates,
   edits,
   history,
   pageGeneration,
@@ -38,7 +42,7 @@ import { chatHash } from './chat.ts';
 
 export type DictionaryCommand = {
   id: string;
-  kind: 'save' | 'approve' | 'reject' | 'retire';
+  kind: 'save' | 'publish' | 'approve' | 'reject' | 'retire';
   suggestion_id: string | null;
   term_id: string | null;
   name: string | null;
@@ -60,7 +64,10 @@ export function dictionaryCommand(input: unknown): DictionaryCommand {
   ]);
   const id = text(row.id, 36);
   if (!uuid.test(id)) fail(400, 'invalid_id');
-  if (typeof row.kind !== 'string' || !['save', 'approve', 'reject', 'retire'].includes(row.kind))
+  if (
+    typeof row.kind !== 'string' ||
+    !['save', 'publish', 'approve', 'reject', 'retire'].includes(row.kind)
+  )
     fail(400, 'invalid_kind');
   const kind = row.kind as DictionaryCommand['kind'];
   const optional = (key: string, max: number) => (row[key] == null ? null : text(row[key], max));
@@ -85,18 +92,30 @@ export function dictionaryCommand(input: unknown): DictionaryCommand {
       current_revision_id: text(row.current_revision_id, 200),
     };
   }
-  if (kind === 'save') {
-    if (row.suggestion_version != null || row.current_revision_id != null)
+  if (kind === 'save' || kind === 'publish') {
+    const term_id = optional('term_id', 200);
+    const suggestion_version = optional('suggestion_version', 36);
+    const current_revision_id = optional('current_revision_id', 200);
+    if (kind === 'save' && (suggestion_version || current_revision_id))
       fail(400, 'invalid_payload');
+    if (kind === 'publish') {
+      if (!Object.hasOwn(row, 'current_revision_id') || !!term_id !== !!current_revision_id)
+        fail(400, 'reviewed_revision_required');
+      if (
+        !!suggestion_id !== !!suggestion_version ||
+        (suggestion_version && !uuid.test(suggestion_version))
+      )
+        fail(400, 'invalid_revision');
+    }
     return {
       id,
       kind,
       suggestion_id,
-      term_id: optional('term_id', 200),
+      term_id,
       name: text(row.name, 200),
       definition: text(row.definition, 4000, { multiline: true }),
-      suggestion_version: null,
-      current_revision_id: null,
+      suggestion_version,
+      current_revision_id,
     };
   }
   if (!suggestion_id || row.name != null || row.definition != null || row.term_id != null)
@@ -126,8 +145,6 @@ export async function applyDictionaryCommand(db: D1Database, uid: string, input:
   const command = dictionaryCommand(input);
   const { id, kind } = command;
   const hash = await chatHash(JSON.stringify(command));
-  await ensureUser.run(db, { uid });
-  const receipt = () => getReceipt.run(db, { id });
   const response = (row: Receipt) => {
     if (row.actor_uid !== uid || row.input_hash !== hash) fail(409, 'operation_conflict');
     return {
@@ -137,8 +154,11 @@ export async function applyDictionaryCommand(db: D1Database, uid: string, input:
       revision_id: row.revision_id,
     };
   };
-  const previous = await receipt();
-  if (previous) return response(previous);
+  if (kind !== 'publish') {
+    await ensureUser.run(db, { uid });
+    const previous = await getReceipt.run(db, { id });
+    if (previous) return response(previous);
+  }
   const now = Date.now();
   const identity = { id, uid, hash };
   const statements: Parameters<typeof batch>[1][number][] = [];
@@ -173,44 +193,69 @@ export async function applyDictionaryCommand(db: D1Database, uid: string, input:
       retireTerm.bindParams(target),
     );
   } else {
-    statements.push(
-      moderateOperation.bindParams({
-        ...identity,
-        now,
-        cutoff: now - 60_000,
-        kind,
-        suggestion_id: command.suggestion_id!,
-        suggestion_version: command.suggestion_version!,
-        current_revision_id: command.current_revision_id,
-      }),
-    );
-    if (kind === 'approve') {
+    if (kind === 'publish') {
       statements.push(
-        publishRevision.bindParams({ ...identity, now, suggestion_id: command.suggestion_id! }),
+        publishOperation.bindParams({
+          ...identity,
+          now,
+          cutoff: now - 60_000,
+          term_id: command.term_id,
+          suggestion_id: command.suggestion_id,
+          suggestion_version: command.suggestion_version,
+          current_revision_id: command.current_revision_id,
+        }),
+      );
+    } else
+      statements.push(
+        moderateOperation.bindParams({
+          ...identity,
+          now,
+          cutoff: now - 60_000,
+          kind,
+          suggestion_id: command.suggestion_id!,
+          suggestion_version: command.suggestion_version!,
+          current_revision_id: command.current_revision_id,
+        }),
+      );
+    if (kind !== 'reject') {
+      statements.push(
+        kind === 'publish'
+          ? publishDraft.bindParams({
+              ...identity,
+              term_id: command.term_id,
+              name: command.name!,
+              definition: command.definition!,
+            })
+          : publishRevision.bindParams({ ...identity, now, suggestion_id: command.suggestion_id! }),
         publishTerm.bindParams(identity),
         supersedeSuggestions.bindParams({
           ...identity,
           now,
-          suggestion_id: command.suggestion_id!,
+          suggestion_id: command.suggestion_id,
         }),
       );
     }
-    statements.push(
-      resolveSuggestion.bindParams({
-        ...identity,
-        now,
-        suggestion_id: command.suggestion_id!,
-        status: kind === 'approve' ? 'approved' : 'rejected',
-        revision_id: kind === 'approve' ? id : null,
-        reason: kind === 'approve' ? 'approved' : 'rejected',
-      }),
-    );
+    if (command.suggestion_id)
+      statements.push(
+        resolveSuggestion.bindParams({
+          ...identity,
+          now,
+          suggestion_id: command.suggestion_id,
+          status: kind === 'reject' ? 'rejected' : 'approved',
+          revision_id: kind === 'reject' ? null : id,
+          reason: kind === 'reject' ? 'rejected' : 'approved',
+        }),
+      );
   }
   statements.push(
-    completeOperation.bindParams({ ...identity, revision_id: kind === 'approve' ? id : null }),
+    completeOperation.bindParams({
+      ...identity,
+      revision_id: kind === 'approve' || kind === 'publish' ? id : null,
+    }),
+    getReceipt.bindParams({ id }),
   );
-  await batch(db, statements);
-  return response((await receipt())!);
+  const results = await batch(db, statements);
+  return response(results.at(-1) as Receipt);
 }
 
 export async function publishedPage(
@@ -275,6 +320,20 @@ privateRoutes.on(['QUERY', 'POST'], '/directory', async (c) => {
     next: last && rows.length > 50 ? { name: last.name, id: last.id, source: last.source } : null,
   });
 });
+function duplicateSummary(row: Awaited<ReturnType<typeof reviewDuplicates.run>>) {
+  if (!row) return null;
+  const { complete, matches } = JSON.parse(row.duplicates) as DuplicateCheck;
+  const terms = row.candidates;
+  if (terms.length !== matches.length || matches.length > 3) return null;
+  const candidates = [];
+  for (const { id, revision, exact, relation } of matches) {
+    const term = terms.find((t) => t.id === id && t.current_revision_id === revision);
+    if (!term) return null;
+    candidates.push({ ...term, exact, relation });
+  }
+  return { complete, matches: candidates };
+}
+
 privateRoutes.on(['QUERY', 'POST'], '/detail', async (c) => {
   const uid = c.get('uid');
   await requireGrant(c.env.DB, uid, 'dictionary:view');
@@ -297,13 +356,29 @@ privateRoutes.on(['QUERY', 'POST'], '/detail', async (c) => {
   }
   if (!['term', 'creation', 'retired'].includes(source)) fail(400, 'invalid_source');
   const query = detail.bindParams({ uid, id, source });
-  const [entry, rows] =
-    source === 'term'
-      ? await batch(c.env.DB, [query, edits.bindParams({ uid, id, after })])
-      : [await detail.run(c.env.DB, { uid, id, source }), []];
-  if (!entry) fail(404, 'not_found');
+  let result;
+  let rows: Awaited<ReturnType<typeof edits.run>> = [];
+  let comparison = null;
+  if (source === 'term') {
+    [result, rows] = await batch(c.env.DB, [query, edits.bindParams({ uid, id, after })]);
+  } else if (source === 'creation') {
+    [result, comparison] = await batch(c.env.DB, [
+      query,
+      reviewDuplicates.bindParams({ suggestion: id }),
+    ]);
+  } else {
+    result = await detail.run(c.env.DB, { uid, id, source });
+  }
+  if (!result) fail(404, 'not_found');
+  const { verdict, evaluated_at, ...entry } = result;
+  const review: unknown = verdict && JSON.parse(verdict);
   return c.json({
     entry,
+    ai_review:
+      validVerdict(review) && !(source === 'creation' && review.recommendation === 'keep')
+        ? { ...review, evaluated_at }
+        : null,
+    ...(source === 'creation' && { duplicate_check: duplicateSummary(comparison) }),
     items: rows.slice(0, 15),
     next: rows.length > 15 ? { id: rows[14]!.id } : null,
   });

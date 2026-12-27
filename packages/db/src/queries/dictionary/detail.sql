@@ -10,7 +10,10 @@ WITH entry AS (
   FROM dictionary_suggestions
   WHERE :source='creation' AND id=:id AND term_id IS NULL AND status='pending'
 )
-SELECT * FROM entry WHERE EXISTS (
+SELECT entry.*,r.verdict,r.evaluated_at FROM entry
+LEFT JOIN dictionary_ai_reviews r ON
+  (r.term_id=entry.id AND :source='term') OR (r.suggestion_id=entry.id AND :source='creation')
+WHERE EXISTS (
   SELECT 1 FROM user_permissions JOIN users ON users.firebase_uid=user_uid AND users.state='active'
   WHERE user_uid=:uid AND permission='dictionary:view'
 ) LIMIT 1;
