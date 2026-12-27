@@ -7,7 +7,7 @@ import { request as playRequest, admin, myMada } from './play-preflight.mjs';
 export function validateBuild(operation, code, name) {
   if (!['build-beta', 'publish-beta', 'validate-admin', 'publish-admin'].includes(operation))
     throw new Error('Unknown protected build operation');
-  validateVersion(operation, code, name);
+  return validateVersion(operation, code, name);
 }
 
 function validateVersion(operation, code, name) {
@@ -17,6 +17,8 @@ function validateVersion(operation, code, name) {
     if (!/^\d+\.\d+(\.\d+)?$/.test(name)) throw new Error('Expected Admin version such as 2.0');
   } else if (!/^\d+\.\d+\.\d+-beta\.\d+$/.test(name))
     throw new Error('Expected version name such as 4.0.0-beta.5');
+  // Play track labels can change on promotion; the signed versionName cannot.
+  return name.split('-')[0];
 }
 
 export async function release(
@@ -36,7 +38,7 @@ export async function release(
 ) {
   if (!['validate-beta', 'publish-beta', 'validate-admin', 'publish-admin'].includes(operation))
     throw new Error('Unknown Play release operation');
-  validateVersion(operation, code, name);
+  const versionName = validateVersion(operation, code, name);
   if (!token) throw new Error('PLAY_ACCESS_TOKEN is required');
   const isAdmin = operation.endsWith('-admin');
   const packageName = isAdmin ? admin : myMada;
@@ -49,7 +51,8 @@ export async function release(
   const bundle = readFileSync(bundlePath);
   if (!bundle.length) throw new Error('Empty bundle');
   const sha256 = createHash('sha256').update(bundle).digest('hex');
-  const receipt = (stage) => record({ stage, packageName, versionCode: code, sha256 });
+  const version = { versionCode: code, versionName, releaseName: name };
+  const receipt = (stage) => record({ stage, packageName, ...version, sha256 });
   const edit = await request(token, '', 'POST', {});
   if (!/^\d+$/.test(edit.id)) throw new Error('Play returned an invalid edit ID');
   let committed = false;
@@ -82,7 +85,7 @@ export async function release(
         target.releases?.some((r) => r.versionCodes?.includes(code))
       ) {
         receipt('already-on-beta');
-        return { operation, track, versionCode: code, sha256, reviewSubmission: 'already-on-beta' };
+        return { operation, track, ...version, sha256, reviewSubmission: 'already-on-beta' };
       }
       throw new Error(`Version code must exceed Play inventory maximum ${highest}`);
     }
@@ -151,8 +154,7 @@ export async function release(
     return {
       operation,
       track,
-      versionCode: code,
-      versionName: name,
+      ...version,
       sha256,
       committed,
       packageName,
@@ -198,7 +200,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         process.env.PLAY_ACCESS_TOKEN,
         process.env.RELEASE_OPERATION,
         process.env.RELEASE_VERSION_CODE,
-        process.env.RELEASE_VERSION_NAME,
+        process.env.PLAY_RELEASE_NAME,
         process.env.RELEASE_BUNDLE,
         {
           symbolsPath: process.env.PLAY_SYMBOLS,

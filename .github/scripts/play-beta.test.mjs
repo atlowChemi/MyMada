@@ -7,9 +7,10 @@ import { release, validateBuild } from './play-beta.mjs';
 
 test('only explicit publishing can submit a MyMada edit', async (t) => {
   const mocked = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected request'));
-  validateBuild('build-beta', '12831', '4.0.0-beta.8');
-  for (const op of ['validate-admin', 'publish-admin']) validateBuild(op, '14', '2.1');
-  validateBuild('publish-beta', '12831', '4.0.0-beta.8');
+  for (const op of ['build-beta', 'publish-beta'])
+    assert.equal(validateBuild(op, '12834', '4.0.0-beta.9'), '4.0.0');
+  for (const op of ['validate-admin', 'publish-admin'])
+    assert.equal(validateBuild(op, '14', '2.1'), '2.1');
   for (const op of ['validate-beta', 'inspect', 'build-admin'])
     assert.throws(() => validateBuild(op, '12831', '4.0.0-beta.8'), /operation/);
   assert.throws(() => validateBuild('build-beta', '0', '4.0.0-beta.8'), /version code/);
@@ -204,6 +205,7 @@ for (const scenario of [
         assert.equal(options.method, 'PUT');
         betaWrite = JSON.parse(options.body);
         assert.equal(betaWrite.track, 'beta');
+        assert.equal(betaWrite.releases[0].name, '4.0.0-beta.5');
         assert.deepEqual(betaWrite.releases[0].versionCodes, ['12828']);
         assert.equal(betaWrite.releases[0].status, 'completed');
         assert.deepEqual(betaWrite.releases[0].releaseNotes, [
@@ -263,7 +265,8 @@ for (const scenario of [
         nativeSymbols: 'uploaded',
         track: 'beta',
         versionCode: '12828',
-        versionName: '4.0.0-beta.5',
+        versionName: '4.0.0',
+        releaseName: '4.0.0-beta.5',
         sha256: digest,
         committed: success,
         reviewSubmission: success ? 'submitted-automatically' : 'not-committed',
