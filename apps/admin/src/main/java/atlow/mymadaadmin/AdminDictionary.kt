@@ -137,6 +137,29 @@ internal data class DictionaryItem(val id: String, val name: String, val definit
 
 private fun JSONObject.stringOrNull(key: String) = if (isNull(key)) null else getString(key)
 
+internal data class DictionaryReview(val label: Int, val reason: String?, val disagreement: Boolean,
+    val draft: DictionaryItem?)
+
+internal data class DictionaryMatch(val term: DictionaryItem, val exact: Boolean, val relation: Int)
+
+private fun JSONObject.review(creation: Boolean): DictionaryReview? {
+    val ai = optJSONObject("ai_review") ?: return null
+    if (ai.optBoolean("suspicious")) return DictionaryReview(R.string.dict_ai_suspicious, null, false, null)
+    val label = when (ai.optString("recommendation")) {
+        "keep" -> if (creation) return null else R.string.dict_ai_keep
+        "review" -> R.string.dict_ai_review
+        "draft" -> R.string.dict_ai_draft
+        else -> return null
+    }
+    val draft = if (label == R.string.dict_ai_draft) ai.optJSONObject("draft")?.let {
+        val name = it.stringOrNull("name") ?: return@let null
+        val definition = it.stringOrNull("definition") ?: return@let null
+        if (name.isBlank() || name.length > 200 || definition.isBlank() || definition.length > 4000) return@let null
+        DictionaryItem("ai-draft", name, definition, null, null, null, null)
+    } else null
+    return DictionaryReview(label, ai.stringOrNull("reason"), ai.optBoolean("disagreement"), draft)
+}
+
 internal class DictionaryDetail(
     val row: DictionarySummary?,
     private val call: (String, String, JSONObject) -> Task<JSONObject>,
@@ -144,6 +167,9 @@ internal class DictionaryDetail(
 ) {
     var entry by mutableStateOf<DictionaryItem?>(null); private set
     var items by mutableStateOf(emptyList<DictionaryItem>()); private set
+    var review by mutableStateOf<DictionaryReview?>(null); private set
+    var matches by mutableStateOf(emptyList<DictionaryMatch>()); private set
+    var comparisonComplete by mutableStateOf(false); private set
     var history by mutableStateOf(false); private set
     var editing by mutableStateOf(row == null); private set
     var name by mutableStateOf("")
@@ -154,15 +180,16 @@ internal class DictionaryDetail(
     private var next by mutableStateOf<JSONObject?>(null)
     val more get() = next != null
     val retrying get() = command != null
-    private var publishAfterSave by mutableStateOf(false)
-    val needsApproval get() = publishAfterSave || !editing
-    private val saved get() = editing && command?.optString("kind") == "approve"
+    val needsApproval get() = command?.optString("kind") != "save"
+    val canSave get() = entry?.version == null || entry?.ownId == entry?.id
+    private val proposal get() = entry?.takeIf { it.version != null } ?: items.find { it.id == entry?.ownId }
+    val canEditDraft get() = entry?.ownId == null || proposal != null
     private var generation = 0
 
     fun back(): Boolean {
         if (busy && retrying) return true
         if (retrying) {
-            if (publishAfterSave) finish(if (saved) R.string.dict_saved_unknown else R.string.dict_unconfirmed)
+            if (command?.optString("kind") == "publish") finish(R.string.dict_unconfirmed)
             return false
         }
         if (editing && row != null) { editing = false; error = null }
@@ -181,6 +208,9 @@ internal class DictionaryDetail(
         next = null
         items = emptyList()
         entry = null
+        review = null
+        matches = emptyList()
+        comparisonComplete = false
         load()
     }
 
@@ -207,6 +237,22 @@ internal class DictionaryDetail(
                 val rows = json.getJSONArray("items")
                 val loaded = (0 until rows.length()).map { DictionaryItem(rows.getJSONObject(it)) }
                 require(history || loaded.all { it.version != null })
+                if (!history && target.source != "retired") {
+                    review = json.review(creation = target.source == "creation")
+                    val check = json.optJSONObject("duplicate_check")
+                    val candidates = check?.optJSONArray("matches")
+                    matches = if (candidates == null) emptyList() else (0 until candidates.length()).mapNotNull { i ->
+                        val match = candidates.optJSONObject(i) ?: return@mapNotNull null
+                        val term = try { DictionaryItem(match) } catch (_: org.json.JSONException) { return@mapNotNull null }
+                        DictionaryMatch(term, match.optBoolean("exact"), when (match.optString("relation")) {
+                            "same" -> R.string.dict_ai_same
+                            "related" -> R.string.dict_ai_related
+                            "uncertain" -> R.string.dict_ai_uncertain
+                            else -> R.string.dict_ai_unchecked
+                        })
+                    }
+                    comparisonComplete = check?.optBoolean("complete") == true && candidates?.length() == matches.size
+                }
                 entry = current
                 items = items + loaded
                 next = json.optJSONObject("next")
@@ -223,11 +269,14 @@ internal class DictionaryDetail(
 
     fun propose(publish: Boolean = false) {
         if (busy || retrying) return
-        publishAfterSave = publish
-        submit(JSONObject().put("kind", "save")
+        if (!canEditDraft || (!publish && !canSave)) return
+        val body = JSONObject().put("kind", if (publish) "publish" else "save")
             .put("term_id", row?.takeIf { it.source == "term" }?.id ?: JSONObject.NULL)
-            .put("suggestion_id", entry?.ownId ?: JSONObject.NULL)
-            .put("name", name.trim()).put("definition", definition.trim()))
+            .put("suggestion_id", proposal?.id ?: JSONObject.NULL)
+            .put("name", name.trim()).put("definition", definition.trim())
+        if (publish) body.put("current_revision_id", entry?.revision ?: JSONObject.NULL)
+            .put("suggestion_version", proposal?.version)
+        submit(body)
     }
 
     fun decide(item: DictionaryItem, kind: String) {
@@ -253,19 +302,9 @@ internal class DictionaryDetail(
             val receipt = task.result
             if (receipt.optString("id") != body.getString("id")) return@addOnCompleteListener fail(null)
             when (receipt.optString("result")) {
-                "accepted" -> {
-                    if (!publishAfterSave || body.getString("kind") != "save")
-                        return@addOnCompleteListener finish(R.string.dict_done)
-                    // A save's command ID is the suggestion version, even when replacing an older proposal.
-                    val id = receipt.stringOrNull("suggestion_id") ?: return@addOnCompleteListener fail(null)
-                    command = null
-                    submit(JSONObject().put("kind", "approve").put("suggestion_id", id)
-                        .put("suggestion_version", body.getString("id"))
-                        .put("current_revision_id", entry?.revision ?: JSONObject.NULL))
-                }
+                "accepted" -> finish(R.string.dict_done)
                 "forbidden" -> finish(R.string.requests_denied)
-                "rate_limited" -> if (saved) finish(R.string.dict_saved_rate)
-                    else { command = null; error = R.string.dict_rate }
+                "rate_limited" -> { command = null; error = R.string.dict_rate }
                 "suggestion_conflict", "revision_conflict", "term_not_found" -> finish(R.string.dict_conflict)
                 else -> fail(null)
             }
@@ -276,13 +315,8 @@ internal class DictionaryDetail(
         when ((exception as? AdminApiException)?.status) {
             401, 403 -> finish(R.string.requests_denied)
             404, 409 -> finish(R.string.dict_conflict)
-            400, 413 -> if (saved) finish(R.string.dict_saved_failed)
-                else { command = null; error = R.string.dict_invalid }
-            else -> error = when {
-                saved -> R.string.dict_saved_unknown
-                retrying -> R.string.dict_unconfirmed
-                else -> R.string.dict_failed
-            }
+            400, 413 -> { command = null; error = R.string.dict_invalid }
+            else -> error = if (retrying) R.string.dict_unconfirmed else R.string.dict_failed
         }
     }
 }
