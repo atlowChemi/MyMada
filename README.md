@@ -59,6 +59,33 @@ release. If Play is still generating the APK, retry only the failed prerelease
 job. Inspect any existing draft or conflicting assets first. The public APK
 can be available before Play finishes review.
 
+### Promote a tested MyMada beta
+
+Keep `PLAY_PRODUCTION_ENABLED` unset until release acceptance and production
+access are approved. Configure a separate `play-production` GitHub environment
+restricted to `master` with required reviewers. Set its
+`PLAY_PRODUCTION_WORKLOAD_IDENTITY_PROVIDER` and `PLAY_PRODUCTION_SERVICE_ACCOUNT`
+to an identity restricted to MyMada production and the `android-promote.yml`
+workflow on `master` in this environment. Keep the testing account testing-only.
+Set `PRODUCTION_ROLLOUT_PERCENT` (integer 1–100, default 10) and then set
+repository variable `PLAY_PRODUCTION_ENABLED=true`.
+
+After confirming Play availability and testing the upgrade, a repository admin
+can edit the latest MyMada GitHub prerelease and uncheck **Set as a pre-release**.
+Keep its beta tag and assets intact. GitHub changes the public status immediately,
+even if promotion fails. Approve the protected job only after checking the
+version, rollout and current Play review. The job needs the original Actions
+record (retained for up to 90 days). It submits the same bundle by version code
+with the beta's Play notes, then moves the GitHub release to the stable tag.
+The beta tag remains. Verify review and rollout separately in Play Console.
+
+If submission is uncertain, inspect Play before retrying. Retry only finalization
+if submission succeeded and GitHub failed. Restore the prerelease flag if
+promotion was declined. For staged releases monitor crashes and upgrade reports
+before increasing the percentage in Play Console. Halt a faulty rollout there;
+users already updated need a higher-code fix. Increment `MYMADA_VERSION` before
+the next beta series and test the fix before promoting again.
+
 ## MyMada beta build
 
 Run [Android Play](.github/workflows/android-publish.yml) on `master` with

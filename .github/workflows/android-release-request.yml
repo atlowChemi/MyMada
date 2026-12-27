@@ -1,0 +1,21 @@
+name: MyMada stable release request
+
+# This runs at a tag. Never check out the tag or grant it production credentials.
+on:
+  release:
+    types: [released]
+
+permissions: {}
+
+jobs:
+  request:
+    if: ${{ !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') && contains(github.event.release.tag_name, '-beta.') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Identify the GitHub release
+        run: jq -e '.release | {id, tag:.tag_name}' "$GITHUB_EVENT_PATH" > request.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: promotion-request
+          path: request.json
+          retention-days: 7
