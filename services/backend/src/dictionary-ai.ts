@@ -18,7 +18,6 @@ export async function enqueueReviews(
       await DICTIONARY_AI.sendBatch(
         targets.map(({ term_id }) => ({
           body: { type: 'dictionary.evaluate' as const, term: term_id! },
-          delaySeconds: 60,
         })),
       );
   } catch {

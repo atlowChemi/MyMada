@@ -54,9 +54,7 @@ await test('dictionary AI claims are bounded, single-use and invalidated by edit
   assert.deepEqual(a.input.edits, [{ name: 'term', definition: 'definition' }]);
   assert.equal(await store.claim(term), null);
   const second = await save('second', term);
-  assert.deepEqual(await enqueue(), [
-    { body: { type: 'dictionary.evaluate', term }, delaySeconds: 60 },
-  ]);
+  assert.deepEqual(await enqueue(), [{ body: { type: 'dictionary.evaluate', term } }]);
   const b = await store.claim(term);
   assert.equal(b?.input.edits.length, 2);
   const verdict = {
