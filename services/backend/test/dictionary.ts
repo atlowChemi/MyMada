@@ -165,7 +165,7 @@ export async function testDictionary(
       ]);
       const cache = await mf.getKVNamespace('PUBLISHED_DICTIONARY');
       const page = await pageGeneration.run(DB, { after: '' });
-      const cacheKey = `terms:v1:${String(page!.generation)}:${await chatHash('')}`;
+      const cacheKey = `terms:v2:${String(page!.generation)}:${await chatHash('')}`;
       assert.deepEqual(await cache.get(cacheKey, 'json'), published);
       const queries: string[] = [];
       const cached = await dictionary.request(
@@ -184,7 +184,7 @@ export async function testDictionary(
       );
       assert.deepEqual(await cached.json(), published);
       assert.equal(queries.length, 1);
-      assert.match(queries[0]!, /sqlite_sequence/);
+      assert.match(queries[0]!, /dictionary_page_generation/);
       assert.equal(await pageGeneration.run(DB, { after: 'not-a-term' }), null);
       assert.deepEqual(await (await api(null, `/terms?after=${term}`)).json(), {
         terms: [],
@@ -206,6 +206,8 @@ export async function testDictionary(
   await t.test(
     'dictionary replacement invalidates review and approval supersedes every other owner',
     async () => {
+      const generation = () => pageGeneration.run(DB, { after: '' });
+      const before = await generation();
       const first = await save('dict-editor', { term_id: term });
       const replacement = await save('dict-editor', {
         term_id: term,
@@ -230,7 +232,9 @@ export async function testDictionary(
       );
       const other = await save('dict-editor-other', { term_id: term, definition: 'other field' });
       const third = await save('dict-editor-third', { term_id: term, name: 'third owner' });
+      assert.deepEqual(await generation(), before);
       const accepted = await approve(first.suggestion_id, implicit.id, revision);
+      assert.notDeepEqual(await generation(), before);
       assert.equal(accepted.result, 'accepted');
       revision = accepted.revision_id!;
       const refreshed = (await (await api(null, '/terms')).json()) as {
@@ -257,6 +261,7 @@ export async function testDictionary(
         (await save('dict-editor', { term_id: term, suggestion_id: first.suggestion_id })).result,
         'suggestion_conflict',
       );
+      const beforeReject = await pageGeneration.run(DB, { after: '' });
       const explicit = await save('dict-reject');
       const rejected = await command('dict-admin', {
         kind: 'reject',
@@ -264,6 +269,7 @@ export async function testDictionary(
         suggestion_version: explicit.id,
       });
       assert.equal(rejected.result, 'accepted');
+      assert.deepEqual(await pageGeneration.run(DB, { after: '' }), beforeReject);
       assert.equal(rejected.revision_id, null);
       const row = await DB.prepare('SELECT * FROM dictionary_suggestions WHERE id=?')
         .bind(explicit.suggestion_id)
@@ -578,11 +584,13 @@ export async function testDictionary(
         'revision_conflict',
       );
       assert.match(await (await api(null, '/terms')).text(), /updated sync term/);
+      const beforeRetire = await pageGeneration.run(DB, { after: '' });
       const request = { ...retire, id: crypto.randomUUID() };
       const receipt = await command('dict-admin', request);
       assert.equal(receipt.result, 'accepted');
       assert.deepEqual(await command('dict-admin', request), receipt);
       assert.equal((await command('dict-admin', retire)).result, 'revision_conflict');
+      assert.notDeepEqual(await pageGeneration.run(DB, { after: '' }), beforeRetire);
       assert.equal((await api('dict-reviewer', '/detail', key)).status, 404);
       const retired = (await (
         await api('dict-reviewer', '/detail', { ...key, source: 'retired' })
