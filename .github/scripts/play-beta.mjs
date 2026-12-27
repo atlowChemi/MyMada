@@ -2,7 +2,7 @@ import { readFileSync, appendFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { request as playRequest, admin, myMada } from './play-preflight.mjs';
+import { request as playRequest, admin, myMada, highestCode } from './play-preflight.mjs';
 
 export function validateBuild(operation, code, name) {
   if (!['build-beta', 'publish-beta', 'validate-admin', 'publish-admin'].includes(operation))
@@ -62,14 +62,11 @@ export async function release(
     const { tracks = [] } = await request(token, `/${edit.id}/tracks`);
     const { bundles = [] } = await request(token, `/${edit.id}/bundles`);
     const { apks = [] } = await request(token, `/${edit.id}/apks`);
-    const highest = Math.max(
-      0,
-      ...bundles.map((b) => Number(b.versionCode)),
-      ...apks.map((a) => Number(a.versionCode)),
-      ...tracks.flatMap((t) =>
-        (t.releases ?? []).flatMap((r) => (r.versionCodes ?? []).map(Number)),
-      ),
-    );
+    const highest = highestCode({
+      tracks,
+      bundleVersionCodes: bundles.map((b) => b.versionCode),
+      apkVersionCodes: apks.map((a) => a.versionCode),
+    });
     const target = tracks.find((t) => t.track === track);
     if (!target || (target.releases ?? []).some((r) => r.status !== 'completed'))
       throw new Error(
@@ -77,7 +74,6 @@ export async function release(
       );
     if (!isAdmin && tracks.some((t) => t.releases?.some((r) => r.status === 'draft')))
       throw new Error('Resolve existing Play drafts before publishing');
-    if (!Number.isFinite(highest)) throw new Error('Invalid Play inventory; inspect Play first');
     if (Number(code) <= highest) {
       if (
         operation === 'publish-beta' &&

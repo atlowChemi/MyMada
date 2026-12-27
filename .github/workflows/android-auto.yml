@@ -1,0 +1,37 @@
+name: Android testing releases
+
+on:
+  workflow_run:
+    workflows: [Android build]
+    types: [completed]
+    branches: [master]
+
+permissions: {}
+
+# Keep both package jobs together. Non-push events must not evict a queued release.
+concurrency:
+  group: android-testing-${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == github.sha && 'master' || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      vars.AUTO_TESTING_RELEASES == 'true' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_sha == github.sha
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        operation: ${{ fromJSON(vars.ADMIN_INTERNAL_UPGRADE_VERIFIED == 'true' && '["publish-beta","publish-admin"]' || '["publish-beta"]') }}
+    uses: ./.github/workflows/android-publish.yml
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+      packages: read
+      id-token: write
+    with:
+      operation: ${{ matrix.operation }}
