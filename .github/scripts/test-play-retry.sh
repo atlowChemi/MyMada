@@ -1,6 +1,20 @@
 #!/usr/bin/env bash
 # Offline, with disposable artifacts and a local replacement for gh.
 set -euo pipefail
+# GitHub resolves omitted environment secrets to empty strings in reusable jobs.
+ruby -ryaml <<'RUBY'
+caller = YAML.safe_load(File.read('.github/workflows/android-auto.yml'), aliases: true)
+publisher = YAML.safe_load(File.read('.github/workflows/android-publish.yml'), aliases: true)
+forwarded = caller.fetch('jobs').fetch('publish').fetch('secrets')
+declared = publisher.fetch(true).fetch('workflow_call').fetch('secrets') # YAML 1.1 parses on as true
+names = %w[ANDROID_UPLOAD_KEYSTORE_BASE64 ANDROID_UPLOAD_KEYSTORE_PASSWORD
+           ADMIN_UPLOAD_KEYSTORE_BASE64 ADMIN_UPLOAD_KEYSTORE_PASSWORD BETA_RETRY_KEY]
+abort 'Unexpected publisher secrets' unless forwarded.keys.sort == names.sort
+names.each do |name|
+  abort "Missing publisher input: #{name}" unless declared.fetch(name)['required'] &&
+    forwarded.fetch(name) == "${{ secrets.#{name} }}"
+end
+RUBY
 script="$PWD/.github/scripts/play-beta-candidate.sh"
 build="$PWD/.github/scripts/play-build.sh"
 verify="$PWD/packages/syncular-android/native/verify-release-symbols.sh"

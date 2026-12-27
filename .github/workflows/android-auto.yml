@@ -27,6 +27,13 @@ jobs:
       matrix:
         operation: ${{ fromJSON(vars.ADMIN_INTERNAL_UPGRADE_VERIFIED == 'true' && '["publish-beta","publish-admin"]' || '["publish-beta"]') }}
     uses: ./.github/workflows/android-publish.yml
+    # Forward only the publisher's names. Values stay in the protected environment.
+    secrets:
+      ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+      ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+      ADMIN_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ADMIN_UPLOAD_KEYSTORE_BASE64 }}
+      ADMIN_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ADMIN_UPLOAD_KEYSTORE_PASSWORD }}
+      BETA_RETRY_KEY: ${{ secrets.BETA_RETRY_KEY }}
     permissions:
       actions: read
       contents: write

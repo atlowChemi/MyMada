@@ -2,6 +2,17 @@ name: Android Play — MyMada beta or Admin internal testing
 
 on:
   workflow_call:
+    secrets:
+      ANDROID_UPLOAD_KEYSTORE_BASE64:
+        required: true
+      ANDROID_UPLOAD_KEYSTORE_PASSWORD:
+        required: true
+      ADMIN_UPLOAD_KEYSTORE_BASE64:
+        required: true
+      ADMIN_UPLOAD_KEYSTORE_PASSWORD:
+        required: true
+      BETA_RETRY_KEY:
+        required: true
     inputs:
       operation:
         required: true
@@ -92,6 +103,22 @@ jobs:
       packages: read
       id-token: write
     steps:
+      - name: Check package signing inputs before building
+        if: ${{ !startsWith(inputs.operation, 'inspect') }}
+        env: &signing-inputs
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets[endsWith(inputs.operation, '-admin') && 'ADMIN_UPLOAD_KEYSTORE_BASE64' || 'ANDROID_UPLOAD_KEYSTORE_BASE64'] }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets[endsWith(inputs.operation, '-admin') && 'ADMIN_UPLOAD_KEYSTORE_PASSWORD' || 'ANDROID_UPLOAD_KEYSTORE_PASSWORD'] }}
+          UPLOAD_KEY_ALIAS: ${{ endsWith(inputs.operation, '-admin') && 'mymada-admin-upload' || vars.ANDROID_UPLOAD_KEY_ALIAS }}
+        run: |
+          : "${UPLOAD_KEYSTORE_BASE64:?Missing upload keystore for $PLAY_APP}"
+          : "${UPLOAD_KEYSTORE_PASSWORD:?Missing upload password for $PLAY_APP}"
+          : "${UPLOAD_KEY_ALIAS:?Missing upload alias for $PLAY_APP}"
+      - name: Check beta encryption key before building
+        if: inputs.operation == 'publish-beta'
+        env:
+          BETA_RETRY_KEY: ${{ secrets.BETA_RETRY_KEY }}
+        run: |
+          [[ $BETA_RETRY_KEY =~ ^[0-9a-f]{64}$ ]] || { echo 'Missing or invalid BETA_RETRY_KEY' >&2; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -210,10 +237,7 @@ jobs:
         run: bash .github/scripts/play-beta-candidate.sh restore
       - name: Sign with the package-specific upload key
         if: ${{ !startsWith(inputs.operation, 'inspect') }}
-        env:
-          UPLOAD_KEYSTORE_BASE64: ${{ secrets[endsWith(inputs.operation, '-admin') && 'ADMIN_UPLOAD_KEYSTORE_BASE64' || 'ANDROID_UPLOAD_KEYSTORE_BASE64'] }}
-          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets[endsWith(inputs.operation, '-admin') && 'ADMIN_UPLOAD_KEYSTORE_PASSWORD' || 'ANDROID_UPLOAD_KEYSTORE_PASSWORD'] }}
-          UPLOAD_KEY_ALIAS: ${{ endsWith(inputs.operation, '-admin') && 'mymada-admin-upload' || vars.ANDROID_UPLOAD_KEY_ALIAS }}
+        env: *signing-inputs
         run: |
           set -euo pipefail
           umask 077
