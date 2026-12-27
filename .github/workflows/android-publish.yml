@@ -2,6 +2,17 @@ name: Android Play — MyMada beta or Admin internal testing
 
 on:
   workflow_call:
+    secrets:
+      ANDROID_UPLOAD_KEYSTORE_BASE64:
+        required: true
+      ANDROID_UPLOAD_KEYSTORE_PASSWORD:
+        required: true
+      ADMIN_UPLOAD_KEYSTORE_BASE64:
+        required: true
+      ADMIN_UPLOAD_KEYSTORE_PASSWORD:
+        required: true
+      BETA_RETRY_KEY:
+        required: true
     inputs:
       operation:
         required: true
@@ -92,6 +103,22 @@ jobs:
       packages: read
       id-token: write
     steps:
+      - name: Check package signing inputs before building
+        if: ${{ !startsWith(inputs.operation, 'inspect') }}
+        env: &signing-inputs
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets[endsWith(inputs.operation, '-admin') && 'ADMIN_UPLOAD_KEYSTORE_BASE64' || 'ANDROID_UPLOAD_KEYSTORE_BASE64'] }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets[endsWith(inputs.operation, '-admin') && 'ADMIN_UPLOAD_KEYSTORE_PASSWORD' || 'ANDROID_UPLOAD_KEYSTORE_PASSWORD'] }}
+          UPLOAD_KEY_ALIAS: ${{ endsWith(inputs.operation, '-admin') && 'mymada-admin-upload' || vars.ANDROID_UPLOAD_KEY_ALIAS }}
+        run: |
+          : "${UPLOAD_KEYSTORE_BASE64:?Missing upload keystore for $PLAY_APP}"
+          : "${UPLOAD_KEYSTORE_PASSWORD:?Missing upload password for $PLAY_APP}"
+          : "${UPLOAD_KEY_ALIAS:?Missing upload alias for $PLAY_APP}"
+      - name: Check beta encryption key before building
+        if: inputs.operation == 'publish-beta'
+        env:
+          BETA_RETRY_KEY: ${{ secrets.BETA_RETRY_KEY }}
+        run: |
+          [[ $BETA_RETRY_KEY =~ ^[0-9a-f]{64}$ ]] || { echo 'Missing or invalid BETA_RETRY_KEY' >&2; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -159,13 +186,24 @@ jobs:
         if: ${{ !startsWith(inputs.operation, 'inspect') }}
         run: |
           bash .github/scripts/install-sdk.sh
-          if [[ $RETRY_BETA == true ]]; then sdkmanager 'ndk;30.0.16248370'; fi
+          sdkmanager 'ndk;30.0.16248370'
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         if: ${{ !startsWith(inputs.operation, 'inspect') }}
         with:
           cache-read-only: true
+      - name: Check for the MyMada native build from this run
+        id: native
+        if: github.event_name == 'workflow_run' && inputs.operation == 'publish-admin'
+        run: |
+          reuse=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=syncular-$GITHUB_SHA" --jq '.total_count > 0')
+          echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
+      - name: Restore the verified native archive and encrypted companions
+        if: steps.native.outputs.reuse == 'true'
+        env:
+          BETA_RETRY_KEY: ${{ secrets.BETA_RETRY_KEY }}
+        run: bash .github/scripts/play-beta-candidate.sh restore-native
       - name: Cache locked Cargo downloads only
-        if: ${{ !startsWith(inputs.operation, 'inspect') && env.RETRY_BETA != 'true' }}
+        if: ${{ !startsWith(inputs.operation, 'inspect') && env.RETRY_BETA != 'true' && steps.native.outputs.reuse != 'true' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -174,7 +212,24 @@ jobs:
           key: play-cargo-${{ runner.os }}-${{ hashFiles('packages/syncular-android/build-native.sh', 'packages/syncular-android/native/*.patch') }}
       - name: Build with verified same-link native libraries and symbols
         if: ${{ !startsWith(inputs.operation, 'inspect') && env.RETRY_BETA != 'true' }}
+        env:
+          REUSE_NATIVE: ${{ steps.native.outputs.reuse }}
         run: bash .github/scripts/play-build.sh
+      - name: Encrypt the native build for Admin
+        id: share
+        if: github.event_name == 'workflow_run' && inputs.operation == 'publish-beta' && env.RETRY_BETA != 'true' && vars.ADMIN_INTERNAL_UPGRADE_VERIFIED == 'true'
+        env:
+          BETA_RETRY_KEY: ${{ secrets.BETA_RETRY_KEY }}
+        run: bash .github/scripts/play-beta-candidate.sh seal-native
+      - name: Share only encrypted native inputs within this run
+        if: steps.share.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: syncular-${{ github.sha }}
+          path: ${{ runner.temp }}/syncular.gpg
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
       - name: Restore the original signed beta and private companions
         if: env.RETRY_BETA == 'true'
         env:
@@ -182,10 +237,7 @@ jobs:
         run: bash .github/scripts/play-beta-candidate.sh restore
       - name: Sign with the package-specific upload key
         if: ${{ !startsWith(inputs.operation, 'inspect') }}
-        env:
-          UPLOAD_KEYSTORE_BASE64: ${{ secrets[endsWith(inputs.operation, '-admin') && 'ADMIN_UPLOAD_KEYSTORE_BASE64' || 'ANDROID_UPLOAD_KEYSTORE_BASE64'] }}
-          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets[endsWith(inputs.operation, '-admin') && 'ADMIN_UPLOAD_KEYSTORE_PASSWORD' || 'ANDROID_UPLOAD_KEYSTORE_PASSWORD'] }}
-          UPLOAD_KEY_ALIAS: ${{ endsWith(inputs.operation, '-admin') && 'mymada-admin-upload' || vars.ANDROID_UPLOAD_KEY_ALIAS }}
+        env: *signing-inputs
         run: |
           set -euo pipefail
           umask 077
