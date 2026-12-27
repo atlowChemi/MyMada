@@ -52,6 +52,13 @@ increments the beta number for the same base version. Successful submissions
 create `v4.0.0-beta.9` or `admin-v2.0-14` style tags. Tags record submission;
 check Play for approval and availability.
 
+After a MyMada beta submission, the prerelease job downloads the Play-signed
+universal APK, verifies its signing certificate, package and version, and
+publishes it with a SHA-256 file on the beta tag. Admin receives no GitHub
+release. If Play is still generating the APK, retry only the failed prerelease
+job. Inspect any existing draft or conflicting assets first. The public APK
+can be available before Play finishes review.
+
 ## MyMada beta build
 
 Run [Android Play](.github/workflows/android-publish.yml) on `master` with

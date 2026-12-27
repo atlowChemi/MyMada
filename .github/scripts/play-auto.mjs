@@ -118,6 +118,7 @@ export function select(app, command = run) {
   }
   return {
     ...combineNotes([...notes.values()]),
+    prs: [...notes.keys()],
     lastTag: since === baseline ? (app === 'admin' ? 'admin-v2.0-13' : 'v4.0.0-beta.8') : since,
   };
 }

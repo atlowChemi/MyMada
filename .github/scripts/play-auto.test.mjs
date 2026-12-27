@@ -106,9 +106,10 @@ test('collect only relevant merged PRs since each app tag across skipped pushes'
   assert.deepEqual(select('mymada', command), {
     he: 'חיפוש',
     en: 'Search',
+    prs: [4],
     lastTag: 'v4.0.0-beta.8',
   });
-  assert.deepEqual(select('admin', command), { he: '', en: '', lastTag: 'admin-v2.0-13' });
+  assert.deepEqual(select('admin', command), { he: '', en: '', prs: [], lastTag: 'admin-v2.0-13' });
   git('tag', 'v4.0.0-beta.9');
   assert.equal(select('mymada', command), null);
   commit('apps/admin/src/main/new.kt', 6, '');
