@@ -1,0 +1,161 @@
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { admin, highestCode, inspectPlay, myMada } from './play-preflight.mjs';
+import { validateBuild } from './play-beta.mjs';
+import { releaseNotes } from './release-notes.mjs';
+
+const env = process.env;
+const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8' }).trim();
+
+export function nextVersion(inventory, base, lastTag) {
+  const isAdmin = inventory.packageName === admin;
+  const target = isAdmin ? 'internal' : 'beta';
+  const releases = inventory.tracks.find((t) => t.track === target)?.releases ?? [];
+  if (
+    releases.length !== 1 ||
+    releases[0].status !== 'completed' ||
+    releases[0].versionCodes?.length !== 1 ||
+    inventory.tracks.some((t) => t.releases?.some((r) => r.status === 'draft'))
+  )
+    throw new Error(`Inspect Play: expected one completed ${target} release and no drafts`);
+  const previousCode = releases[0].versionCodes[0];
+  const expectedTag = isAdmin
+    ? `admin-v${releases[0].name}-${previousCode}`
+    : `v${releases[0].name}`;
+  if (lastTag && lastTag !== expectedTag)
+    throw new Error(
+      'Play and the last testing tag disagree; reconcile the prior publication first',
+    );
+  const code = String(highestCode(inventory) + 1);
+  let name = base;
+  if (!isAdmin) {
+    const previous = /^(\d+\.\d+\.\d+)-beta\.(\d+)$/.exec(releases[0].name);
+    if (!previous) throw new Error('Unexpected open beta label; inspect Play');
+    if (base.localeCompare(previous[1], 'en', { numeric: true }) < 0)
+      throw new Error('Configured MyMada version is older than the current beta');
+    name = `${base}-beta.${previous[1] === base ? Number(previous[2]) + 1 : 1}`;
+  }
+  validateBuild(isAdmin ? 'publish-admin' : 'publish-beta', code, name);
+  return { code, name };
+}
+
+// Include missed/cancelled pushes since this app's last release. Both apps consume
+// the three Android libraries. Start with the last master before automation.
+const baseline = '6066313b81e45197bce0b81ebd55b715c8ebc92f';
+export function inputs(app) {
+  return [
+    ...[
+      `apps/${app}`,
+      'packages/common-android',
+      'packages/ui-android',
+      'packages/syncular-android',
+    ].flatMap((dir) => [
+      `${dir}/src/main`,
+      `${dir}/src/release`,
+      `${dir}/build.gradle`,
+      `${dir}/*.pro`,
+    ]),
+    'packages/syncular-android/bridge.c',
+    'packages/syncular-android/build-native.sh',
+    'packages/syncular-android/native-bundle.gradle',
+    'packages/syncular-android/native/*.patch',
+    ...(app === 'mymada' ? ['apps/mymada/google-services.json'] : []),
+    'build.gradle',
+    'settings.gradle',
+    'gradle.properties',
+    'gradle',
+    'gradlew',
+  ];
+}
+
+export function combineNotes(entries) {
+  const notes = {};
+  for (const lang of ['he', 'en']) {
+    notes[lang] = entries.map((entry) => entry[lang]).join('\n');
+    if ([...notes[lang]].length > 500)
+      throw new Error(
+        'Combined Play notes exceed 500 characters; publish manually with shorter notes',
+      );
+  }
+  return notes;
+}
+
+export function select(app, command = run) {
+  const pattern = app === 'admin' ? 'admin-v*-*' : 'v*-beta.*';
+  const last = command(
+    'git',
+    'describe',
+    '--first-parent',
+    '--tags',
+    '--match',
+    pattern,
+    '--always',
+    '--abbrev=0',
+  );
+  const since = last.startsWith(app === 'admin' ? 'admin-v' : 'v') ? last : baseline;
+  const revisions = command(
+    'git',
+    'log',
+    '--first-parent',
+    '--format=%H',
+    '--reverse',
+    `${since}..HEAD`,
+    '--',
+    ...inputs(app),
+  );
+  if (!revisions) return null;
+  const notes = new Map();
+  for (const sha of revisions.split('\n')) {
+    const prs = JSON.parse(
+      command('gh', 'api', `repos/${env.GITHUB_REPOSITORY}/commits/${sha}/pulls`),
+    );
+    const merged = prs.filter((pr) => pr.merged_at && pr.base.ref === 'master');
+    if (merged.length !== 1) throw new Error(`Cannot identify merged PR for ${sha}`);
+    const pr = merged[0];
+    const entry = releaseNotes(pr.body ?? '');
+    if (entry) notes.set(pr.number, entry);
+  }
+  return {
+    ...combineNotes([...notes.values()]),
+    lastTag: since === baseline ? (app === 'admin' ? 'admin-v2.0-13' : 'v4.0.0-beta.8') : since,
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv[2] === 'select') {
+    const notes = select(env.RELEASE_OPERATION === 'publish-admin' ? 'admin' : 'mymada');
+    if (notes) appendFileSync(env.GITHUB_OUTPUT, `notes=${JSON.stringify(notes)}\n`);
+    else console.log('No release inputs changed for this app.');
+  } else {
+    const isAdmin = env.PLAY_APP === 'admin';
+    const file = `${env.RUNNER_TEMP}/version.json`;
+    let version;
+    if (env.GITHUB_RUN_ATTEMPT === '1') {
+      const inventory = await inspectPlay(env.PLAY_ACCESS_TOKEN, isAdmin ? admin : myMada);
+      version = nextVersion(
+        inventory,
+        isAdmin ? env.ADMIN_VERSION : env.MYMADA_VERSION,
+        env.LAST_TAG,
+      );
+      writeFileSync(file, JSON.stringify(version));
+    } else {
+      run(
+        'gh',
+        'run',
+        'download',
+        env.GITHUB_RUN_ID,
+        '-n',
+        `version-${env.PLAY_APP}`,
+        '-D',
+        env.RUNNER_TEMP,
+      );
+      version = JSON.parse(readFileSync(file));
+      validateBuild(env.RELEASE_OPERATION, version.code, version.name);
+    }
+    appendFileSync(
+      env.GITHUB_ENV,
+      `RELEASE_VERSION_CODE=${version.code}\nPLAY_RELEASE_NAME=${version.name}\n`,
+    );
+  }
+}

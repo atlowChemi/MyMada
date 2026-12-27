@@ -4,6 +4,17 @@ import { pathToFileURL } from 'node:url';
 export const myMada = 'atlow.chemi.mymada';
 export const admin = 'atlow.mymadaadmin';
 
+export function highestCode({ tracks, bundleVersionCodes, apkVersionCodes }) {
+  const codes = [
+    ...bundleVersionCodes,
+    ...apkVersionCodes,
+    ...tracks.flatMap((t) => (t.releases ?? []).flatMap((r) => r.versionCodes ?? [])),
+  ].map(Number);
+  if (codes.some((code) => !Number.isSafeInteger(code) || code < 1))
+    throw new Error('Invalid Play inventory; inspect Play first');
+  return Math.max(0, ...codes);
+}
+
 export async function request(packageName, token, path, method = 'GET', body) {
   if (![myMada, admin].includes(packageName)) throw new Error('Unknown Play package');
   const base = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${packageName}/edits`;

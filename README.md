@@ -27,6 +27,29 @@ Extract shared Compose components when both Android apps use them. Gradle, Cargo
 and the backend's package manager can own their respective builds; run Android
 commands below from the root. See the existing GitHub project for execution order.
 
+## Automatic testing releases
+
+After **Android build** succeeds for a push to `master`, [Android testing
+releases](.github/workflows/android-auto.yml) checks each app's release inputs
+since its last testing tag (initial baseline `6066313b`). Shared Android changes
+count for both apps. MyMada uses open testing. Enable Admin internal testing
+by setting repository variable `ADMIN_INTERNAL_UPGRADE_VERIFIED=true` after
+verifying an in-place update. Production requires separate approval.
+
+The publisher combines the relevant PR descriptions using the markers in
+`AGENTS.md`. Internal-only changes contribute no text. If the combined notes
+exceed 500 characters per language, submit shorter notes manually. Inspect
+failed runs in Actions before retrying. If the Play release and Git tag
+disagree, reconcile the published source revision before another submission.
+
+For automatic releases, or manual `publish-beta` / `publish-admin` with both
+version fields blank, the publisher selects the next code above all Play
+tracks, bundles and APKs for that app. `MYMADA_VERSION` (default `4.0.0`)
+and `ADMIN_VERSION` (default `2.0`) control the installed versions. MyMada
+increments the beta number for the same base version. Successful submissions
+create `v4.0.0-beta.9` or `admin-v2.0-14` style tags. Tags record submission;
+check Play for approval and availability.
+
 ## MyMada beta build
 
 Run [Android Play](.github/workflows/android-publish.yml) on `master` with
