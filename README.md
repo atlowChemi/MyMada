@@ -38,6 +38,24 @@ symbols from the same build. Actions retains the signed AAB, checksum, source
 revision, native archive metadata, build IDs and R8 mapping for seven days.
 The private symbols are discarded, so this build cannot be promoted.
 
+### Submit a MyMada open beta
+
+After approval, select `publish-beta` on `master` with a fresh version code,
+beta name and optional Hebrew and English notes. The `production` environment
+must have `BETA_RETRY_KEY` (32 independent random bytes as lowercase hex).
+Keep that key stable while runs are retryable. The workflow validates the Play
+bundle and native metadata, uploads native symbols and the embedded R8 mapping
+to Crashlytics, then submits the same edit. An existing review blocks submission.
+Check Play Console for approval and tester availability.
+
+For a partial failure, inspect Play first, especially after a lost commit
+response. Once safe, **re-run the original Actions run** within seven days.
+It restores the signed AAB and encrypted private inputs, verifies them again,
+checks Play inventory and skips confirmed Crashlytics uploads for that digest.
+An interrupted upload without a receipt can repeat. A matching bundle already
+on beta needs no submission. If the candidate was never saved or has expired,
+the rerun stops. Check inventory before authorizing a fresh dispatch.
+
 ## Admin internal testing
 
 In GitHub Actions, run [Android Play](.github/workflows/android-publish.yml) on
