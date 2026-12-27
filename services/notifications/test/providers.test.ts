@@ -95,9 +95,37 @@ await test('provider retry waits for Retry-After and preserves the job on queue 
   };
   await consume([message], env, request);
   assert.deepEqual(results, ['ack', { delaySeconds: 600 }]);
+  assert.equal(await env.DB.prepare('SELECT count(*) n FROM alert_incidents').first('n'), 0);
   await env.DB.prepare('UPDATE invitation_emails SET next_attempt_at=0').run();
   await consume([message], env, async () => new Response(null, { status: 422 }));
   assert.equal(results.at(-1), 'ack');
+  assert.deepEqual(
+    await env.DB.prepare(`SELECT event,job_id,source,reason,attempts FROM alert_incidents
+    JOIN alert_occurrences ON incident_id=id`).first(),
+    {
+      event: 'invitation',
+      job_id: id,
+      source: 'provider',
+      reason: 'permanent',
+      attempts: 3,
+    },
+  );
+});
+
+await test('a revoked invitation or lost lease cannot record a terminal failure', async (t) => {
+  const { env, id } = await seedInvitation(t);
+  const job = { type: 'email', event: 'invitation', invitationId: id } as const;
+  for (const sql of [
+    "UPDATE invitation_emails SET lease_id='replacement', lease_until=0",
+    'UPDATE admin_invitations SET revoked_at=1',
+  ]) {
+    await handleEmail(env, job, async () => {
+      await env.DB.prepare(sql).run();
+      return new Response(null, { status: 400 });
+    });
+  }
+  assert.equal(await env.DB.prepare('SELECT attempts FROM invitation_emails').first('attempts'), 2);
+  assert.equal(await env.DB.prepare('SELECT count(*) n FROM alert_incidents').first('n'), 0);
 });
 
 await test('invitation retries preserve bytes and key, resend rotates both, revocation stops sends', async (t) => {
@@ -303,6 +331,41 @@ await test('activation delivery', async (t) => {
     });
     assert.equal(sent, false);
   });
+  await t.test(
+    'terminal failures roll back together and group explicit resend generations',
+    async () => {
+      const { id } = await seed();
+      const reject = async () => new Response(null, { status: 422 });
+      await db
+        .prepare(`CREATE TRIGGER fail_capture BEFORE INSERT ON alert_occurrences
+      BEGIN SELECT RAISE(ABORT,'storage unavailable'); END`)
+        .run();
+      await assert.rejects(deliverEmail(id, reject), /storage unavailable/);
+      assert.equal((await email(id))!.last_error, null);
+      assert.equal(
+        await db.prepare('SELECT id FROM alert_incidents WHERE job_id=?').bind(id).first(),
+        null,
+      );
+      await db.prepare('DROP TRIGGER fail_capture').run();
+      for (const generation of [0, 0, 1]) {
+        await db
+          .prepare(
+            'UPDATE activation_emails SET lease_until=0,next_attempt_at=0,resend_count=? WHERE request_id=?',
+          )
+          .bind(generation, id)
+          .run();
+        await deliverEmail(id, reject);
+      }
+      assert.deepEqual(
+        await db
+          .prepare(`SELECT occurrences,count(*) n FROM alert_incidents
+      JOIN alert_occurrences ON incident_id=id WHERE job_id=? GROUP BY id`)
+          .bind(id)
+          .first(),
+        { occurrences: 2, n: 2 },
+      );
+    },
+  );
   await t.test(
     'ambiguous delivery retries identical bytes/key; leases prevent parallel sends and acceptance queues push',
     async () => {

@@ -1,6 +1,7 @@
-import type { Notification } from '@mymada/notification-types';
+import type { Notification, NotificationFailure } from '@mymada/notification-types';
 
 export interface DeliveryBindings {
+  ENVIRONMENT?: NotificationFailure['environment'];
   NOTIFICATIONS: Pick<Queue<Notification>, 'sendBatch'>;
   DB: D1Database;
   FIREBASE_PROJECT_ID: string;

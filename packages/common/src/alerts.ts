@@ -1,4 +1,4 @@
-import type { Notification, NotificationFailure } from '@mymada/notification-types';
+import type { Email, Notification, NotificationFailure } from '@mymada/notification-types';
 
 // Only current producer UUIDs are recoverable. Never copy arbitrary payload strings.
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -38,7 +38,31 @@ async function digest(fields: unknown[]) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export async function failureRecord(failure: NotificationFailure) {
+export function emailFailure(
+  environment: NotificationFailure['environment'],
+  event: Email['event'],
+  id: string,
+  job: { resend_count: number; attempts: number },
+  reason: 'permanent' | 'configuration' | 'exhausted',
+) {
+  return failureRecord(
+    {
+      environment,
+      source: 'provider',
+      body:
+        event === 'activation'
+          ? { type: 'email', event, requestId: id }
+          : { type: 'email', event, invitationId: id },
+      deliveryId: `${event}/${id}/${job.resend_count}`,
+      occurredAt: Date.now(),
+      attempts: job.attempts || null,
+      reason,
+    },
+    { requireChange: true },
+  );
+}
+
+export async function failureRecord(failure: NotificationFailure, { requireChange = false } = {}) {
   const { environment, source, occurredAt: now, attempts } = failure;
   const ref = reference(failure.body);
   const delivery_key = await digest([environment, source, failure.deliveryId]);
@@ -49,6 +73,7 @@ export async function failureRecord(failure: NotificationFailure) {
   return {
     incident: {
       ...key,
+      require_change: Number(requireChange),
       id: crypto.randomUUID(),
       channel: ref?.channel ?? 'unknown',
       event: ref?.event ?? 'unknown',

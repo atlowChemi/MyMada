@@ -5,6 +5,7 @@ export { default as claimActivation } from './delivery/claim-activation.sql';
 export { default as claimInvitation } from './delivery/claim-invitation.sql';
 export { default as claimNotification } from './delivery/claim-notification.sql';
 export { default as dueJobs } from './delivery/due-jobs.sql';
+export { default as expiredEmails } from './delivery/expired-emails.sql';
 export { default as expireActivations } from './delivery/expire-activations.sql';
 export { default as expireInvitations } from './delivery/expire-invitations.sql';
 export { default as freezeActivation } from './delivery/freeze-activation.sql';

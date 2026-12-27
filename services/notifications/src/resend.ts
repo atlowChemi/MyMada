@@ -18,6 +18,8 @@ import {
   encrypt,
 } from '@mymada/common/activation';
 import { batch } from 'reylo';
+import { captureIncident, recordOccurrence } from '@mymada/db/alerts';
+import { emailFailure } from '@mymada/common/alerts';
 import type { DeliveryBindings } from './bindings.ts';
 import { backoff, leaseTime } from './retry.ts';
 
@@ -97,18 +99,36 @@ export async function deliverEmail(
   } catch {
     // Includes ambiguous provider acceptance and database failures: same key, same bytes.
   }
-  const saved = await (invitation ? invitationFailed : activationFailed).run(env.DB, {
+  const save = (invitation ? invitationFailed : activationFailed).bindParams({
     id,
     lease,
+    generation: claimed.resend_count,
     error,
     next,
   });
-  if (
-    saved?.first_attempt_at != null &&
-    next < row.expires_at &&
-    next < saved.first_attempt_at + emailRetryWindowMs
-  )
-    return next;
+  if (next < Math.min(row.expires_at, (claimed.first_attempt_at ?? now) + emailRetryWindowMs)) {
+    const [saved] = await batch(env.DB, [save]);
+    if (saved) return next;
+    return;
+  }
+  const reason =
+    error === 'resend_http_400' || error === 'resend_http_422'
+      ? 'permanent'
+      : error === 'resend_http_401' || error === 'resend_http_403'
+        ? 'configuration'
+        : 'exhausted';
+  const { incident, occurrence } = await emailFailure(
+    env.ENVIRONMENT ?? 'development',
+    invitation ? 'invitation' : 'activation',
+    id,
+    claimed,
+    reason,
+  );
+  await batch(env.DB, [
+    save,
+    captureIncident.bindParams(incident),
+    recordOccurrence.bindParams(occurrence),
+  ]);
 }
 
 async function publishActivationPushes(

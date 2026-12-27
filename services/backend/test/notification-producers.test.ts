@@ -158,6 +158,16 @@ await test('failed publishes leave claims to the consumer and retry only record 
     WHEN OLD.last_error='retry_window_elapsed' BEGIN SELECT RAISE(ABORT,'duplicate expiry'); END`).run();
   await publishPending(env);
   await publishChat(env);
+  assert.deepEqual(
+    await DB.prepare(`SELECT event,job_id,reason,occurrences FROM alert_incidents
+    JOIN alert_occurrences ON incident_id=id`).first(),
+    {
+      event: 'invitation',
+      job_id: invites[0],
+      reason: 'exhausted',
+      occurrences: 1,
+    },
+  );
   const scheduled = [
     ...invites
       .slice(1)

@@ -1,12 +1,16 @@
 import { emailRetryWindowMs } from '@mymada/common/activation';
 import { due, newTargets } from '@mymada/db/chat-notifications';
-import { dueJobs, expireActivations, expireInvitations } from '@mymada/db/delivery';
+import { dueJobs, expiredEmails, expireActivations, expireInvitations } from '@mymada/db/delivery';
+import { captureIncident, recordOccurrence } from '@mymada/db/alerts';
+import { emailFailure } from '@mymada/common/alerts';
 import { batch } from 'reylo';
-import type { Email, Notification } from '@mymada/notification-types';
+import type { Email, Notification, NotificationFailure } from '@mymada/notification-types';
 import type { Context } from 'hono';
 import type { ApiBindings, ApiEnv } from './http.ts';
 
-export type NotificationBindings = Pick<ApiBindings, 'DB' | 'NOTIFICATIONS'>;
+export type NotificationBindings = Pick<ApiBindings, 'DB' | 'NOTIFICATIONS'> & {
+  ENVIRONMENT?: NotificationFailure['environment'];
+};
 
 // Call only after the transaction commits. Recovery can republish an unclaimed row.
 export function publishEmail(c: Context<ApiEnv>, body: Email) {
@@ -14,24 +18,56 @@ export function publishEmail(c: Context<ApiEnv>, body: Email) {
 }
 
 // Only the consumer claims jobs. Failed or ambiguous publishes remain due for recovery.
-export async function publishPending({ DB, NOTIFICATIONS }: NotificationBindings) {
+export async function publishPending({
+  DB,
+  NOTIFICATIONS,
+  ENVIRONMENT = 'development',
+}: NotificationBindings) {
   const now = Date.now();
   const window = { now, cutoff: now - emailRetryWindowMs };
-  const [, , rows] = await batch(DB, [
-    expireInvitations.bindParams(window),
-    expireActivations.bindParams(window),
+  const [expired, rows] = await batch(DB, [
+    expiredEmails.bindParams(window),
     dueJobs.bindParams(window),
   ]);
-  if (!rows.length) return;
-  const jobs = rows.map(({ event, request_id, installation_id }): Notification => {
-    if (event === 'invitation') return { type: 'email', event, invitationId: request_id };
-    if (event === 'activation') return { type: 'email', event, requestId: request_id };
-    if (event === 'activation_approved' && installation_id)
-      return { type: 'fcm', event, requestId: request_id, installationId: installation_id };
-    throw new Error('Invalid scheduled notification');
-  });
-  for (let i = 0; i < jobs.length; i += 100)
-    await NOTIFICATIONS.sendBatch(jobs.slice(i, i + 100).map((body) => ({ body })));
+  try {
+    for (const job of expired) {
+      const invitation = job.event === 'invitation';
+      const params = {
+        ...window,
+        id: job.request_id,
+        generation: job.resend_count,
+        eligible: Number(job.eligible),
+      };
+      const expire = invitation ? expireInvitations : expireActivations;
+      if (!job.eligible) {
+        await expire.run(DB, params);
+        continue;
+      }
+      const { incident, occurrence } = await emailFailure(
+        ENVIRONMENT,
+        invitation ? 'invitation' : 'activation',
+        job.request_id,
+        job,
+        'exhausted',
+      );
+      await batch(DB, [
+        expire.bindParams(params),
+        captureIncident.bindParams(incident),
+        recordOccurrence.bindParams(occurrence),
+      ]);
+    }
+  } finally {
+    // A failure writing evidence must not starve unrelated queued work.
+    const jobs = rows.map(({ event, request_id, installation_id }): Notification => {
+      if (event === 'invitation') return { type: 'email', event, invitationId: request_id };
+      if (event === 'activation') return { type: 'email', event, requestId: request_id };
+      if (event === 'activation_approved' && installation_id)
+        return { type: 'fcm', event, requestId: request_id, installationId: installation_id };
+      throw new Error('Invalid scheduled notification');
+    });
+    for (let i = 0; i < jobs.length; i += 100)
+      await NOTIFICATIONS.sendBatch(jobs.slice(i, i + 100).map((body) => ({ body })));
+  }
 }
 
 export async function publishMessage(

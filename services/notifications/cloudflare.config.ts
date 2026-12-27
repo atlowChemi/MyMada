@@ -37,6 +37,7 @@ export default defineConfig(({ mode = 'development' }) => {
       workersDev: false,
       previewUrls: false,
       env: {
+        ENVIRONMENT: bindings.text(mode),
         NOTIFICATIONS: bindings.queue<Notification>({ name }),
         DB: bindings.d1({
           name: `mymada-backend-${mode}-sync`,

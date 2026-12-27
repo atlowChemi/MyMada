@@ -41,6 +41,7 @@ await test('the built consumer isolates unexpected work without acknowledging de
   assert.equal(config.workersDev, false);
   assert.equal(config.previewUrls, false);
   assert.deepEqual(config.env, {
+    ENVIRONMENT: { type: 'text', value: 'production' },
     NOTIFICATIONS: { type: 'queue', name: 'mymada-notifications-production' },
     DB: { type: 'd1', name: 'mymada-backend-production-sync', id: database },
     FIREBASE_PROJECT_ID: { type: 'text', value: 'demo-mymada' },
