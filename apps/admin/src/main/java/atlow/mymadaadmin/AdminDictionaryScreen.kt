@@ -138,7 +138,7 @@ private fun DictionaryDetails(store: DictionaryDetail, authorized: Boolean, appr
                 item {
                     val valid = enabled && store.name.isNotBlank() && store.definition.isNotBlank()
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton({ store.propose() }, modifier = Modifier.testTag("dict-submit"), enabled = valid) {
+                        if (store.canSave) OutlinedButton({ store.propose() }, modifier = Modifier.testTag("dict-submit"), enabled = valid) {
                             Text(stringResource(R.string.dict_propose))
                         }
                         if (approve) Button({ confirm = null to "publish" },
@@ -161,6 +161,9 @@ private fun DictionaryDetails(store: DictionaryDetail, authorized: Boolean, appr
                             Text(stringResource(R.string.dict_retire), color = MaterialTheme.colorScheme.error)
                         }
                     }
+                }
+                if (entry != null && (store.review != null || entry.version != null)) {
+                    item { DictionaryAdvice(store, entry, enabled = enabled, approve = approve) }
                 }
                 val proposals = if (entry?.version != null) listOf(entry) else store.items
                 itemsIndexed(proposals, key = { _, item -> item.id }) { index, item ->
@@ -202,6 +205,43 @@ private fun DictionaryDetails(store: DictionaryDetail, authorized: Boolean, appr
             },
                 modifier = Modifier.testTag("dict-confirm")) { Text(stringResource(R.string.requests_confirm_action)) } },
             dismissButton = { TextButton({ confirm = null }) { Text(stringResource(R.string.requests_cancel)) } })
+    }
+}
+
+@Composable
+private fun DictionaryAdvice(store: DictionaryDetail, entry: DictionaryItem, enabled: Boolean, approve: Boolean) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val review = store.review
+        if (review != null || store.matches.isNotEmpty() || store.comparisonComplete) {
+            Text(stringResource(R.string.dict_ai_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.dict_ai_disclosure), style = MaterialTheme.typography.bodyMedium)
+        }
+        if (entry.version != null) {
+            if (!store.comparisonComplete) Text(stringResource(R.string.dict_ai_incomplete))
+            else if (store.matches.isEmpty()) Text(stringResource(R.string.dict_ai_none))
+            store.matches.forEach { match ->
+                var compare by remember(match) { mutableStateOf(false) }
+                if (match.exact) Text(stringResource(R.string.dict_ai_exact), color = MaterialTheme.colorScheme.error)
+                Text(stringResource(match.relation))
+                TextButton({ compare = !compare }, modifier = Modifier.testTag("dict-compare-${match.term.id}")) {
+                    Text(stringResource(if (compare) R.string.dict_ai_hide else R.string.dict_ai_compare, match.term.name))
+                }
+                if (compare) DictionaryContent(match.term, R.string.dict_published, previous = entry) {}
+            }
+        }
+        if (review != null) {
+            if (review.disagreement) Text(stringResource(R.string.dict_ai_disagreement), color = MaterialTheme.colorScheme.error)
+            if (review.draft == null) Text(stringResource(review.label), style = MaterialTheme.typography.titleMedium)
+            review.reason?.let { Text(it) }
+            review.draft?.let { draft ->
+                DictionaryContent(draft, review.label, previous = entry) {
+                    if (store.canSave || approve) TextButton({ store.edit(draft) },
+                        enabled = enabled && store.canEditDraft, modifier = Modifier.testTag("dict-use-draft")) {
+                        Text(stringResource(R.string.dict_ai_use))
+                    }
+                }
+            }
+        }
     }
 }
 

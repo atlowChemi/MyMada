@@ -364,7 +364,7 @@ class AdminHomeTest {
         assertEquals(TextDecoration.Underline, dictionaryDiff("", "B").spanStyles.single().item.textDecoration)
     }
 
-    @Test fun dictionarySubmitAndApproveRetriesOnlyTheLostApproval() {
+    @Test fun dictionaryPublishRetriesTheSameAtomicCommand() {
         val commands = mutableListOf<JSONObject>()
         val term = JSONObject().put("id", "acls").put("name", "ACLS").put("source", "term")
             .put("preview", "Old").put("state", "published").put("current_revision_id", "reviewed")
@@ -378,9 +378,8 @@ class AdminHomeTest {
                         "/api/dictionary/detail" -> Tasks.forResult(JSONObject().put("entry", term).put("items", org.json.JSONArray()))
                         else -> {
                             commands += JSONObject(body.toString())
-                            if (commands.size == 2) Tasks.forException(java.io.IOException())
-                            else Tasks.forResult(JSONObject().put("id", body.getString("id")).put("result", "accepted")
-                                .put("suggestion_id", "existing"))
+                            if (commands.size == 1) Tasks.forException(java.io.IOException())
+                            else Tasks.forResult(JSONObject().put("id", body.getString("id")).put("result", "accepted"))
                         }
                     }
                 }
@@ -392,20 +391,103 @@ class AdminHomeTest {
         compose.onNodeWithTag("dict-term:acls").performClick()
         compose.onNodeWithTag("dict-edit").performScrollTo().performClick()
         compose.onNodeWithTag("dict-definition").performTextReplacement("Combined")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
         compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-publish"))
         compose.onNodeWithTag("dict-publish").performScrollTo().performClick()
         compose.runOnIdle { assertTrue(commands.isEmpty()) }
         compose.onNodeWithTag("dict-confirm").performClick()
-        compose.onNodeWithText(compose.activity.getString(R.string.dict_saved_unknown)).assertExists()
+        val unconfirmed = compose.activity.getString(R.string.dict_unconfirmed)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(unconfirmed).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(unconfirmed).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, commands.size) }
         compose.onNodeWithText(compose.activity.getString(R.string.retry)).performClick()
         compose.onNodeWithTag("dictionary-list").assertExists()
         compose.runOnIdle {
-            assertEquals(listOf("save", "approve", "approve"), commands.map { it.getString("kind") })
+            assertEquals(listOf("publish", "publish"), commands.map { it.getString("kind") })
             assertEquals("Combined", commands[0].getString("definition"))
-            assertEquals("existing", commands[1].getString("suggestion_id"))
-            assertEquals(commands[0].getString("id"), commands[1].getString("suggestion_version"))
+            assertEquals("acls", commands[0].getString("term_id"))
+            assertTrue(commands[0].isNull("suggestion_id"))
+            assertTrue(commands[0].isNull("suggestion_version"))
             assertEquals("reviewed", commands[1].getString("current_revision_id"))
-            assertEquals(commands[1].toString(), commands[2].toString())
+            assertEquals(commands[0].toString(), commands[1].toString())
+        }
+    }
+
+    @Test fun suspiciousDictionaryReviewSuppressesGeneratedTextAndReloadClearsIt() {
+        val term = JSONObject("""{"id":"term","name":"Original","definition":"Text","current_revision_id":"r"}""")
+        val response = JSONObject("""{"items":[],"ai_review":{"recommendation":"draft","suspicious":true,
+            "reason":"Hidden","draft":{"name":"Hidden","definition":"Hidden"}}}""").put("entry", term)
+        val detail = DictionaryDetail(DictionarySummary("term", "term", "Original", "Text", R.string.dict_published),
+            { _, path, _ ->
+                assertEquals("/api/dictionary/detail", path)
+                Tasks.forResult(response)
+            }, { fail("Unexpected action") })
+        compose.runOnIdle { detail.load() }
+        compose.waitUntil(5_000) { !detail.busy }
+        compose.runOnIdle {
+            assertEquals(DictionaryReview(R.string.dict_ai_suspicious, null, false, null), detail.review)
+            response.remove("ai_review")
+            detail.reload()
+        }
+        compose.waitUntil(5_000) { !detail.busy }
+        compose.runOnIdle {
+            assertNull(detail.review)
+            assertEquals("Original", detail.entry?.name)
+        }
+    }
+
+    @Test fun dictionaryAiDraftRequiresHumanConfirmationAndPreservesCreationVersion() {
+        val commands = mutableListOf<JSONObject>()
+        val creation = JSONObject("""{"id":"new","source":"creation","state":"creation","name":"Term",
+            "definition":"Original","preview":"Original","version":"v1"}""")
+        val detail = JSONObject("""{"items":[],"ai_review":{"recommendation":"draft","reason":"בדיקה",
+            "disagreement":true,"suspicious":false,"draft":{"name":"Edited","definition":"Suggested"}},
+            "duplicate_check":{"complete":false,"matches":[{"id":"ref","current_revision_id":"r",
+            "name":"Term","definition":"Published text","exact":true,"relation":"unchecked"}]}}""").put("entry", creation)
+        compose.runOnIdle {
+            auth.grants = setOf("dictionary:view", "dictionary:approve")
+            MainActivity.dictionaryOverride = {
+                AdminDictionary { _, path, body ->
+                    Tasks.forResult(when (path) {
+                        "/api/dictionary/directory" -> JSONObject().put("entries", org.json.JSONArray().put(creation))
+                        "/api/dictionary/detail" -> detail
+                        else -> {
+                            commands += body
+                            JSONObject().put("id", body.getString("id")).put("result", "accepted")
+                        }
+                    })
+                }
+            }
+            auth.session.refresh()
+        }
+        compose.waitUntil(5_000) { auth.session.state == LoginState.Ready }
+        compose.runOnIdle { auth.session.navigation.navigate(AdminDestination.dicAdmin) }
+        compose.onNodeWithTag("dict-creation:new").performClick()
+        for (message in listOf(R.string.dict_ai_disclosure, R.string.dict_ai_incomplete,
+            R.string.dict_ai_exact, R.string.dict_ai_disagreement)) {
+            compose.onNodeWithText(compose.activity.getString(message)).performScrollTo().assertIsDisplayed()
+        }
+        compose.onNodeWithTag("dict-compare-ref").performScrollTo().performClick()
+        compose.onNodeWithTag("dict-diff-ref").performScrollTo().assertExists()
+        compose.onNodeWithTag("dict-compare-ref").performScrollTo().performClick()
+        compose.onNodeWithTag("dict-diff-ai-draft").performScrollTo().assertExists()
+        compose.onNodeWithTag("dict-use-draft").performScrollTo().performClick()
+        compose.onNodeWithTag("dict-name").assertTextContains("Edited")
+        compose.onNodeWithTag("dict-definition").assertTextContains("Suggested").performTextReplacement("Human edit")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-publish"))
+        compose.onNodeWithTag("dict-submit").assertDoesNotExist()
+        compose.onNodeWithTag("dict-publish").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(commands.isEmpty()) }
+        compose.onNodeWithTag("dict-confirm").performClick()
+        compose.runOnIdle {
+            val body = commands.single()
+            assertEquals("publish", body.getString("kind"))
+            assertEquals("new", body.getString("suggestion_id"))
+            assertEquals("v1", body.getString("suggestion_version"))
+            assertTrue(body.has("current_revision_id") && body.isNull("current_revision_id"))
+            assertEquals("Human edit", body.getString("definition"))
+            assertFalse(body.has("ai_review"))
         }
     }
 
