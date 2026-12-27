@@ -7,10 +7,21 @@
   checklists from verified evidence; use `Fixes #N` only when that issue's scope
   is complete. Partial slices use `Refs #N`.
 - Every PR description must pass **Release notes**. For internal changes use
-  `<!-- internal-only -->` alone on its own line. For user-facing changes use
-  `<!-- release notes he -->` and `<!-- release notes en -->` once each, on
-  separate lines, each immediately followed by one line of user-facing text
-  in that language (up to 500 characters). Remove unused template markers.
+  `<!-- internal-only -->` alone on its own line. For user-facing changes end
+  the description with one hidden footer as below. Keep only the relevant
+  app pairs (`mymada` and/or `admin`), both languages per app, one line of
+  up to 500 characters per language. Do not wrap the footer in a code fence.
+
+  ```html
+  <!--
+  release-notes:
+  mymada-he: החיפוש מהיר יותר.
+  mymada-en: Search is faster.
+  admin-he: ניתן לסנן הצעות במילון.
+  admin-en: You can filter dictionary proposals.
+  -->
+  ```
+
 - After an approved merge, reconcile linked issues and project status. Close only
   fully completed scopes, add verification evidence, and mark completed items Done;
   `Refs #N` does not close an issue automatically.

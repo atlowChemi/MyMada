@@ -112,7 +112,33 @@ test('collect only relevant merged PRs since each app tag across skipped pushes'
   assert.deepEqual(select('admin', command), { he: '', en: '', prs: [], lastTag: 'admin-v2.0-13' });
   git('tag', 'v4.0.0-beta.9');
   assert.equal(select('mymada', command), null);
-  commit('apps/admin/src/main/new.kt', 6, '');
-  assert.throws(() => select('admin', command), /exactly once/);
+  const shared = 'packages/common-android/src/main/shared.kt';
+  commit(shared, 6, '<!--\nrelease-notes:\nadmin-he: ניהול\nadmin-en: Manage\n-->');
+  assert.deepEqual(select('mymada', command), {
+    he: '',
+    en: '',
+    prs: [],
+    lastTag: 'v4.0.0-beta.9',
+  });
+  commit(shared, 7, '<!--\nrelease-notes:\nmymada-he: עזרה\nmymada-en: Help\n-->');
+  commit(
+    shared,
+    8,
+    '<!--\nrelease-notes:\nmymada-he: בית\nmymada-en: Home\nadmin-he: דוח\nadmin-en: Report\n-->',
+  );
+  assert.deepEqual(select('admin', command), {
+    he: 'ניהול\nדוח',
+    en: 'Manage\nReport',
+    prs: [6, 8],
+    lastTag: 'admin-v2.0-13',
+  });
+  assert.deepEqual(select('mymada', command), {
+    he: 'עזרה\nבית',
+    en: 'Help\nHome',
+    prs: [7, 8],
+    lastTag: 'v4.0.0-beta.9',
+  });
+  commit('apps/admin/src/main/new.kt', 9, '');
+  assert.throws(() => select('admin', command), /footer/);
   assert.throws(() => combineNotes([{ he: 'א'.repeat(500) }, { he: 'ב' }]), /500/);
 });

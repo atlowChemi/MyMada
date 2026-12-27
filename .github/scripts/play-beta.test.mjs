@@ -86,7 +86,10 @@ for (const scenario of ['validate', 'publish', 'pending', 'missing-symbols', 'co
         const target = JSON.parse(options.body);
         assert.equal(target.track, 'internal');
         assert.deepEqual(target.releases[0].versionCodes, ['13']);
-        assert.deepEqual(target.releases[0].releaseNotes, [{ language: 'iw-IL', text: 'בדיקה' }]);
+        assert.deepEqual(target.releases[0].releaseNotes, [
+          { language: 'iw-IL', text: 'בדיקה' },
+          ...(scenario === 'publish' ? [{ language: 'en-US', text: 'Testing' }] : []),
+        ]);
         return Response.json(target);
       }
       if (path.endsWith(':validate')) {
@@ -103,7 +106,8 @@ for (const scenario of ['validate', 'publish', 'pending', 'missing-symbols', 'co
     const operation = scenario === 'validate' ? 'validate-admin' : 'publish-admin';
     const run = release('fixture', operation, '13', '2.0', `${dir}/app.aab`, {
       symbolsPath: `${dir}/native.zip`,
-      notes: 'בדיקה',
+      hebrewNotes: 'בדיקה',
+      notes: scenario === 'publish' ? 'Testing' : '',
     });
     if (['validate', 'publish'].includes(scenario))
       assert.equal((await run).committed, scenario === 'publish');
