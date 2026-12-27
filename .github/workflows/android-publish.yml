@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: MyMada (inspect or build only) or Admin (internal testers only)
+        description: MyMada (open beta) or Admin (internal testers only)
         type: choice
-        options: [inspect, build-beta, inspect-admin, validate-admin, publish-admin]
+        options: [inspect, build-beta, publish-beta, inspect-admin, validate-admin, publish-admin]
         default: inspect
       version_code:
         description: Unused Play version code (must exceed current inventory)
@@ -16,6 +16,12 @@ on:
         type: string
       admin_notes:
         description: Optional Hebrew release notes for Admin internal testers
+        type: string
+      beta_notes:
+        description: Optional English release notes for MyMada beta testers
+        type: string
+      beta_notes_he:
+        description: Optional Hebrew release notes for MyMada beta testers
         type: string
 
 permissions:
@@ -38,6 +44,7 @@ jobs:
       RELEASE_OPERATION: ${{ inputs.operation }}
       RELEASE_VERSION_CODE: ${{ inputs.version_code }}
       RELEASE_VERSION_NAME: ${{ inputs.version_name }}
+      RETRY_BETA: ${{ inputs.operation == 'publish-beta' && github.run_attempt > 1 }}
       PLAY_APP: ${{ endsWith(inputs.operation, '-admin') && 'admin' || 'mymada' }}
       APP_DIR: ${{ endsWith(inputs.operation, '-admin') && 'apps/admin' || 'apps/mymada' }}
       RELEASE_BUNDLE: ${{ endsWith(inputs.operation, '-admin') && 'apps/admin/build/outputs/bundle/release/admin-release.aab' || 'apps/mymada/build/outputs/bundle/release/app-release.aab' }}
@@ -45,6 +52,7 @@ jobs:
     environment: production
     permissions:
       contents: read
+      actions: read
       packages: read
       id-token: write
     steps:
@@ -72,14 +80,21 @@ jobs:
           packages: ''
       - name: Install SDK build packages
         if: ${{ !startsWith(inputs.operation, 'inspect') }}
-        run: bash .github/scripts/install-sdk.sh
+        run: |
+          bash .github/scripts/install-sdk.sh
+          if [[ $RETRY_BETA == true ]]; then sdkmanager 'ndk;30.0.16248370'; fi
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         if: ${{ !startsWith(inputs.operation, 'inspect') }}
         with:
           cache-read-only: true
       - name: Build with verified same-link native libraries and symbols
-        if: ${{ !startsWith(inputs.operation, 'inspect') }}
+        if: ${{ !startsWith(inputs.operation, 'inspect') && env.RETRY_BETA != 'true' }}
         run: bash .github/scripts/play-build.sh
+      - name: Restore the original signed beta and private companions
+        if: env.RETRY_BETA == 'true'
+        env:
+          BETA_RETRY_KEY: ${{ secrets.BETA_RETRY_KEY }}
+        run: bash .github/scripts/play-beta-candidate.sh restore
       - name: Sign with the package-specific upload key
         if: ${{ !startsWith(inputs.operation, 'inspect') }}
         env:
@@ -96,8 +111,10 @@ jobs:
           test -n "$UPLOAD_KEY_ALIAS"
           printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$key"
           bundle="$RELEASE_BUNDLE"
-          jarsigner -keystore "$key" -storetype PKCS12 -storepass:env UPLOAD_KEYSTORE_PASSWORD \
-            -keypass:env UPLOAD_KEYSTORE_PASSWORD "$bundle" "$UPLOAD_KEY_ALIAS"
+          if [[ $RETRY_BETA != true ]]; then
+            jarsigner -keystore "$key" -storetype PKCS12 -storepass:env UPLOAD_KEYSTORE_PASSWORD \
+              -keypass:env UPLOAD_KEYSTORE_PASSWORD "$bundle" "$UPLOAD_KEY_ALIAS"
+          fi
           jarsigner -verify -strict -keystore "$key" -storetype PKCS12 -storepass:env UPLOAD_KEYSTORE_PASSWORD \
             "$bundle" "$UPLOAD_KEY_ALIAS"
           bash .github/scripts/play-verify-signer.sh "$PLAY_APP" "$bundle"
@@ -114,14 +131,24 @@ jobs:
           export PATH="$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
           ruby packages/syncular-android/native/verify-symbols.rb "$private" "$RUNNER_TEMP/play-signed/base/lib"
           out="$APP_DIR/build/outputs/bundle/release"
-          cp packages/syncular-android/build/native-bundle/native-bundle.properties "$out/"
+          if [[ $RETRY_BETA != true ]]; then
+            cp packages/syncular-android/build/native-bundle/native-bundle.properties "$out/"
+          fi
           jq 'map_values(.id)' "$private/manifest.json" > "$out/native-build-ids.json"
           cat "$out/native-bundle.properties" "$out/native-build-ids.json" "$RELEASE_BUNDLE.sha256"
-          if [[ $PLAY_APP == admin ]]; then
-            (cd "$private" && zip -q "$RUNNER_TEMP/admin-symbols.zip" ./*/libsyncular*.so)
+          if [[ $RELEASE_OPERATION != build-beta ]]; then
+            (cd "$private" && zip -q "$RUNNER_TEMP/play-symbols.zip" ./*/libsyncular*.so)
           fi
+      - name: Encrypt original beta inputs for same-run retries
+        if: inputs.operation == 'publish-beta' && env.RETRY_BETA != 'true'
+        env:
+          BETA_RETRY_KEY: ${{ secrets.BETA_RETRY_KEY }}
+        run: bash .github/scripts/play-beta-candidate.sh seal
+      - name: Verify embedded R8 mapping and generate matching Crashlytics symbols
+        if: inputs.operation == 'publish-beta'
+        run: bash .github/scripts/play-crashlytics.sh prepare
       - name: Retain signed candidate and R8 mapping
-        if: ${{ !startsWith(inputs.operation, 'inspect') }}
+        if: ${{ !startsWith(inputs.operation, 'inspect') && env.RETRY_BETA != 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: play-${{ inputs.operation }}-${{ inputs.version_code }}-${{ github.sha }}-${{ github.run_id }}
@@ -141,16 +168,26 @@ jobs:
           access_token_scopes: https://www.googleapis.com/auth/androidpublisher
           create_credentials_file: false
           export_environment_variables: false
-      - name: Validate or publish Admin internal testing
-        if: inputs.operation == 'validate-admin' || inputs.operation == 'publish-admin'
+      - name: Validate and submit the selected testing release
+        if: inputs.operation == 'publish-beta' || inputs.operation == 'validate-admin' || inputs.operation == 'publish-admin'
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-          ADMIN_SYMBOLS: ${{ runner.temp }}/admin-symbols.zip
+          PLAY_SYMBOLS: ${{ runner.temp }}/play-symbols.zip
+          RELEASE_NOTES: ${{ inputs.beta_notes }}
+          BETA_NOTES_HE: ${{ inputs.beta_notes_he }}
           ADMIN_NOTES: ${{ inputs.admin_notes }}
         run: node .github/scripts/play-beta.mjs
+      - name: Save beta upload receipts even on partial failure
+        if: always() && inputs.operation == 'publish-beta' && steps.auth.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: beta-receipts-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/beta-receipts.jsonl
+          if-no-files-found: error
+          retention-days: 7
       - name: Remove temporary libraries and private symbols
         if: always() && !startsWith(inputs.operation, 'inspect')
-        run: rm -rf "$RUNNER_TEMP/play-symbols" "$RUNNER_TEMP/play-signed" "$RUNNER_TEMP/admin-symbols.zip"
+        run: rm -rf "$RUNNER_TEMP"/{play-symbols,play-signed,play-symbols.zip,breakpad,candidate.tar.gz,mapping.txt}
       - name: Inspect current Play releases
         if: inputs.operation != 'build-beta'
         env:

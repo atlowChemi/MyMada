@@ -5,11 +5,12 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { release, validateBuild } from './play-beta.mjs';
 
-test('protected MyMada builds cannot submit an edit or dispatch the legacy publisher', async (t) => {
+test('only explicit publishing can submit a MyMada edit', async (t) => {
   const mocked = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected request'));
   validateBuild('build-beta', '12831', '4.0.0-beta.8');
   for (const op of ['validate-admin', 'publish-admin']) validateBuild(op, '14', '2.1');
-  for (const op of ['publish-beta', 'validate-beta', 'inspect', 'build-admin'])
+  validateBuild('publish-beta', '12831', '4.0.0-beta.8');
+  for (const op of ['validate-beta', 'inspect', 'build-admin'])
     assert.throws(() => validateBuild(op, '12831', '4.0.0-beta.8'), /operation/);
   assert.throws(() => validateBuild('build-beta', '0', '4.0.0-beta.8'), /version code/);
   assert.throws(() => validateBuild('build-beta', '12831', '2.1'), /version name/);
@@ -114,7 +115,7 @@ for (const scenario of ['validate', 'publish', 'pending', 'missing-symbols', 'co
         'missing-symbols': ['bundle', 'symbols', 'delete'],
         validate: [...valid, 'delete'],
         publish: [...valid, 'commit'],
-        'commit-unknown': [...valid, 'commit', 'delete'],
+        'commit-unknown': [...valid, 'commit'],
       }[scenario],
     );
   });
@@ -131,6 +132,14 @@ for (const scenario of [
   'validation-denied',
   'in-review',
   'commit-unknown',
+  'already-committed',
+  'missing-commit',
+  'other-draft',
+  'missing-native',
+  'crashlytics-native',
+  'crashlytics-mapping',
+  'retry-mapping',
+  'retry-commit',
 ]) {
   test(`beta transaction: ${scenario}`, async (t) => {
     const directory = mkdtempSync(`${tmpdir()}/play-beta-test-`);
@@ -138,12 +147,15 @@ for (const scenario of [
     const bundle = Buffer.from('signed candidate fixture');
     const bundlePath = `${directory}/candidate.aab`;
     writeFileSync(bundlePath, bundle);
+    const symbolsPath = `${directory}/native.zip`;
+    writeFileSync(symbolsPath, 'symbols');
     const digest = createHash('sha256').update(bundle).digest('hex');
     const originalProduction = {
       track: 'production',
       releases: [{ name: '3.5.7', versionCodes: ['12822'], status: 'completed' }],
     };
     let betaWrite;
+    if (scenario === 'other-draft') originalProduction.releases[0].status = 'draft';
     const mocked = t.mock.method(globalThis, 'fetch', async (url, options) => {
       assert.equal(options.headers.Authorization, 'Bearer fixture');
       const path = new URL(url).pathname;
@@ -157,7 +169,7 @@ for (const scenario of [
               track: 'beta',
               releases: [
                 {
-                  versionCodes: ['12827'],
+                  versionCodes: [scenario === 'already-committed' ? '12828' : '12827'],
                   status: scenario === 'pending-beta' ? 'draft' : 'completed',
                 },
               ],
@@ -166,9 +178,20 @@ for (const scenario of [
         });
       if (path.endsWith('/bundles') && options.method === 'GET')
         return Response.json({
-          bundles: [{ versionCode: scenario === 'used-code' ? 12828 : 12827 }],
+          bundles: [
+            {
+              versionCode: ['used-code', 'already-committed'].includes(scenario) ? 12828 : 12827,
+              sha256: scenario === 'already-committed' ? digest : 'other',
+            },
+          ],
         });
       if (path.endsWith('/apks')) return Response.json({ apks: [] });
+      if (path.endsWith('/apks/12828/deobfuscationFiles/nativeCode')) {
+        assert.equal(options.body.toString(), 'symbols');
+        return Response.json(
+          scenario === 'missing-native' ? {} : { deobfuscationFile: { symbolType: 'nativeCode' } },
+        );
+      }
       if (path.includes('/upload/')) {
         assert.deepEqual(options.body, bundle);
         if (scenario === 'upload-denied') return new Response('wrong upload key', { status: 403 });
@@ -183,6 +206,10 @@ for (const scenario of [
         assert.equal(betaWrite.track, 'beta');
         assert.deepEqual(betaWrite.releases[0].versionCodes, ['12828']);
         assert.equal(betaWrite.releases[0].status, 'completed');
+        assert.deepEqual(betaWrite.releases[0].releaseNotes, [
+          { language: 'iw-IL', text: 'בדיקה' },
+          { language: 'en-US', text: 'Testing' },
+        ]);
         return Response.json(betaWrite);
       }
       if (path.endsWith(':validate')) {
@@ -205,21 +232,61 @@ for (const scenario of [
       }
       assert.fail(`Unexpected request ${options.method} ${path}`);
     });
-    const operation = ['publish', 'in-review', 'commit-unknown'].includes(scenario)
-      ? 'publish-beta'
-      : 'validate-beta';
-    const result = release('fixture', operation, '12828', '4.0.0-beta.5', bundlePath);
-    if (['validate', 'publish'].includes(scenario))
+    const operation = scenario === 'validate' ? 'validate-beta' : 'publish-beta';
+    const stages = [];
+    const uploads = [];
+    const confirmed = [{ stage: 'crashlytics-mapping', sha256: 'other' }];
+    if (scenario === 'missing-commit') confirmed.push({ stage: 'play-committed', sha256: digest });
+    if (scenario.startsWith('retry-'))
+      confirmed.push({ stage: 'crashlytics-native', sha256: digest });
+    if (scenario === 'retry-commit')
+      confirmed.push({ stage: 'crashlytics-mapping', sha256: digest });
+    const result = release('fixture', operation, '12828', '4.0.0-beta.5', bundlePath, {
+      notes: 'Testing',
+      hebrewNotes: 'בדיקה',
+      symbolsPath,
+      confirmed,
+      record: ({ stage }) => stages.push(stage),
+      uploadCrashlytics(stage) {
+        assert.ok(stages.includes('play-validated'));
+        uploads.push(stage);
+        if (scenario === stage) throw new Error(stage);
+      },
+    });
+    const success = ['publish', 'retry-mapping', 'retry-commit'].includes(scenario);
+    if (scenario === 'already-committed')
+      assert.equal((await result).reviewSubmission, 'already-on-beta');
+    else if (scenario === 'validate' || success)
       assert.deepEqual(await result, {
         operation,
+        packageName: 'atlow.chemi.mymada',
+        nativeSymbols: 'uploaded',
         track: 'beta',
         versionCode: '12828',
         versionName: '4.0.0-beta.5',
         sha256: digest,
-        committed: scenario === 'publish',
-        reviewSubmission: scenario === 'publish' ? 'submitted-automatically' : 'not-committed',
+        committed: success,
+        reviewSubmission: success ? 'submitted-automatically' : 'not-committed',
       });
     else await assert.rejects(result);
+    const commit = success || ['in-review', 'commit-unknown'].includes(scenario);
+    const both = ['crashlytics-native', 'crashlytics-mapping'];
+    assert.deepEqual(
+      uploads,
+      {
+        'retry-mapping': [both[1]],
+        'retry-commit': [],
+        'crashlytics-native': [both[0]],
+        'crashlytics-mapping': both,
+      }[scenario] ?? (commit ? both : []),
+    );
+    if (scenario === 'crashlytics-mapping')
+      assert.deepEqual(stages, [
+        'play-bundle',
+        'play-native',
+        'play-validated',
+        'crashlytics-native',
+      ]);
     const calls = mocked.mock.calls.map(({ arguments: [url, options] }) => ({
       url,
       method: options.method,
@@ -228,12 +295,12 @@ for (const scenario of [
     assert.deepEqual(originalProduction.releases[0].versionCodes, ['12822']);
     assert.equal(
       calls.filter((c) => new URL(c.url).pathname.endsWith(':commit')).length,
-      ['publish', 'in-review', 'commit-unknown'].includes(scenario) ? 1 : 0,
+      commit ? 1 : 0,
     );
     if (scenario === 'validation-denied')
       assert.ok(calls.every((c) => !new URL(c.url).pathname.endsWith(':commit')));
-    assert.equal(calls.filter((c) => c.method === 'DELETE').length, scenario === 'publish' ? 0 : 1);
-    if (['used-code', 'pending-beta'].includes(scenario))
+    assert.equal(calls.filter((c) => c.method === 'DELETE').length, commit ? 0 : 1);
+    if (['used-code', 'pending-beta', 'already-committed', 'other-draft'].includes(scenario))
       assert.ok(calls.every((c) => !c.url.includes('/upload/')));
   });
 }

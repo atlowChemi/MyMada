@@ -70,8 +70,10 @@ Do not promote a disposable CI candidate or attempt to recreate its symbols.
 Local `build-native.sh` prints a fresh private directory under `build/` containing
 the eight unstripped ELFs and a SHA-256/build-ID manifest. Keep them together in
 approved private storage **before cleaning**. They can expose source paths and
-function names. Never commit, cache or attach them to CI, packages or app artifacts.
-Hosted builds delete these intermediates. Only stripped copies enter `build/native`.
+function names. Never commit, cache or attach plaintext companions to artifacts.
+Only protected `publish-beta` retains an encrypted copy for same-run retries
+for seven days. Hosted builds remove plaintext intermediates. Only stripped
+copies enter `build/native`.
 
 With the pinned NDK LLVM `bin` first on `PATH`, check the same-link companions
 against a fresh extraction of the actual APK (`lib/`), AAB (`base/lib/`) or native
