@@ -29,7 +29,9 @@ commands below from the root. See the existing GitHub project for execution orde
 
 ## Automatic testing releases
 
-After **Android build** succeeds for a push to `master`, [Android testing
+Set repository variable `AUTO_TESTING_RELEASES=true` after installing the
+release workflows. Leave it unset to keep manual dispatch only. Once enabled,
+after **Android build** succeeds for a push to `master`, [Android testing
 releases](.github/workflows/android-auto.yml) checks each app's release inputs
 since its last testing tag (initial baseline `6066313b`). Shared Android changes
 count for both apps. MyMada uses open testing. Enable Admin internal testing
