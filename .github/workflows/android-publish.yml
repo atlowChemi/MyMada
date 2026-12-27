@@ -255,6 +255,7 @@ jobs:
           RELEASE_NOTES: ${{ inputs.beta_notes || fromJSON(needs.changes.outputs.notes || '{}').en }}
           BETA_NOTES_HE: ${{ inputs.beta_notes_he || fromJSON(needs.changes.outputs.notes || '{}').he }}
           ADMIN_NOTES: ${{ inputs.admin_notes || fromJSON(needs.changes.outputs.notes || '{}').he }}
+          ADMIN_NOTES_EN: ${{ fromJSON(needs.changes.outputs.notes || '{}').en }}
         run: |
           if [[ $GITHUB_EVENT_NAME == workflow_run && $GITHUB_RUN_ATTEMPT == 1 ]]; then
             test "$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)" = "$GITHUB_SHA"

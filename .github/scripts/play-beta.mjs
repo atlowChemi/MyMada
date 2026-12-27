@@ -118,8 +118,8 @@ export async function release(
           status: 'completed',
           inAppUpdatePriority: 2,
           releaseNotes: [
-            { language: 'iw-IL', text: (isAdmin ? notes : hebrewNotes).trim() },
-            { language: 'en-US', text: isAdmin ? '' : notes.trim() },
+            { language: 'iw-IL', text: hebrewNotes.trim() },
+            { language: 'en-US', text: notes.trim() },
           ].filter(({ text }) => text),
         },
       ],
@@ -200,8 +200,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         process.env.RELEASE_BUNDLE,
         {
           symbolsPath: process.env.PLAY_SYMBOLS,
-          notes: beta ? process.env.RELEASE_NOTES : process.env.ADMIN_NOTES,
-          hebrewNotes: process.env.BETA_NOTES_HE,
+          notes: beta ? process.env.RELEASE_NOTES : process.env.ADMIN_NOTES_EN,
+          hebrewNotes: beta ? process.env.BETA_NOTES_HE : process.env.ADMIN_NOTES,
           confirmed,
           record(entry) {
             console.log(JSON.stringify(entry));

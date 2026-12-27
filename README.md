@@ -38,8 +38,10 @@ count for both apps. MyMada uses open testing. Enable Admin internal testing
 by setting repository variable `ADMIN_INTERNAL_UPGRADE_VERIFIED=true` after
 verifying an in-place update. Production requires separate approval.
 
-The publisher combines the relevant PR descriptions using the markers in
-`AGENTS.md`. Internal-only changes contribute no text. If the combined notes
+The publisher combines each app's Hebrew and English notes from the hidden PR
+footers in `AGENTS.md`. Changed files determine release eligibility. Internal
+changes and notes for the other app contribute no text. Older unscoped notes
+follow the original file selection. If the combined notes
 exceed 500 characters per language, submit shorter notes manually. Inspect
 failed runs in Actions before retrying. If the Play release and Git tag
 disagree, reconcile the published source revision before another submission.
@@ -67,8 +69,9 @@ restricted to `master` with required reviewers. Set its
 `PLAY_PRODUCTION_WORKLOAD_IDENTITY_PROVIDER` and `PLAY_PRODUCTION_SERVICE_ACCOUNT`
 to an identity restricted to MyMada production and the `android-promote.yml`
 workflow on `master` in this environment. Keep the testing account testing-only.
-Set `PRODUCTION_ROLLOUT_PERCENT` (integer 1–100, default 10) and then set
-repository variable `PLAY_PRODUCTION_ENABLED=true`.
+Production defaults to 100% of eligible users. For a staged rollout, set
+`PRODUCTION_ROLLOUT_PERCENT` to an integer from 1 to 99. Enable promotion
+by setting repository variable `PLAY_PRODUCTION_ENABLED=true`.
 
 After confirming Play availability and testing the upgrade, a repository admin
 can edit the latest MyMada GitHub prerelease and uncheck **Set as a pre-release**.

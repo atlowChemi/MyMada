@@ -113,7 +113,7 @@ export function select(app, command = run) {
     const merged = prs.filter((pr) => pr.merged_at && pr.base.ref === 'master');
     if (merged.length !== 1) throw new Error(`Cannot identify merged PR for ${sha}`);
     const pr = merged[0];
-    const entry = releaseNotes(pr.body ?? '');
+    const entry = releaseNotes(pr.body ?? '', { legacyApp: app })?.[app];
     if (entry) notes.set(pr.number, entry);
   }
   return {
