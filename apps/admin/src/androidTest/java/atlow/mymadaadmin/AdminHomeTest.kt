@@ -334,10 +334,14 @@ class AdminHomeTest {
         compose.onNodeWithTag("dict-reject-new").assertDoesNotExist()
         compose.onNodeWithTag("dict-edit").performScrollTo().performClick()
         compose.onNodeWithTag("dict-definition").assertTextContains("Existing proposal").performTextReplacement("Updated")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
         compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-submit"))
         compose.onNodeWithTag("dict-publish").assertDoesNotExist()
-        compose.onNodeWithTag("dict-submit").performClick()
-        compose.onNodeWithText(compose.activity.getString(R.string.dict_rate)).assertExists()
+        compose.onNodeWithTag("dict-submit").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals("Expected one save after Submit", 1, commands.size) }
+        val rateLimit = compose.activity.getString(R.string.dict_rate)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(rateLimit).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(rateLimit).assertIsDisplayed()
         compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-definition"))
         compose.onNodeWithTag("dict-definition").assertTextContains("Updated").assertIsEnabled()
         compose.runOnIdle {
