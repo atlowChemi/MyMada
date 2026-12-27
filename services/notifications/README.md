@@ -24,7 +24,8 @@ pnpm exec cf deploy --mode "$mode" --secrets-file "$SECRETS_FILE"
 Deploy the consumer before the backend producer for each environment.
 The consumer also binds its own queue as `NOTIFICATIONS` to publish activation
 pushes and delayed retries. Queue transport failures retry independently, then
-move to the dead-letter queue after three retries. Dead letters expire under queue retention.
+move to the dead-letter queue after three retries. [Alerts](../alerts/README.md)
+captures dead letters when enabled. Unconsumed messages expire under queue retention.
 
 Use `Notification` from `@mymada/notification-types` for record references only. Email events
 reference an existing delivery job. Each FCM event targets one installation so

@@ -70,7 +70,7 @@ export async function testAccessApi(
       ).results,
       [{ permission: 'chat:view' }],
     );
-    for (const grant of ['chat:view_all', 'chat:reply', 'chat:delete']) {
+    for (const grant of ['chat:view_all', 'chat:reply', 'chat:delete', 'alert:view']) {
       const uid = `session-${grant}`;
       await seed(uid, [grant]);
       const chatAdmin = await call(uid, '/admin/session');
@@ -620,6 +620,47 @@ export async function testAccessApi(
     },
   );
 
+  cases[cases.length] = t.test(
+    'alert access requires possession to grant and a reviewed explicit removal',
+    async () => {
+      await seed('alerts-manager', [...all, 'alert:view']);
+      await seed('alerts-other', all);
+      await seed('alerts-target', []);
+      const path = '/admin/permissions/alerts-target';
+      const grant = { permissions: ['chat:view', 'alert:view'] };
+      assert.equal((await call('alerts-other', path, 'PUT', grant)).status, 403);
+      assert.equal((await call('alerts-manager', path, 'PUT', grant)).status, 200);
+      const detail = (await (await call('alerts-manager', path)).json()) as {
+        revision: string;
+        permissions: string[];
+      };
+      assert.deepEqual(detail.permissions, ['alert:view', 'chat:view']);
+      const edit = { revision: detail.revision, permissions: ['chat:view', 'codes:view'] };
+      assert.equal((await call('alerts-manager', path, 'PUT', edit)).status, 409);
+      assert.equal((await call('alerts-target', '/admin/session')).status, 200);
+      assert.equal(
+        (await call('alerts-manager', path, 'PUT', { ...edit, revoke_alert_view: true })).status,
+        200,
+      );
+      const { results } = await db
+        .prepare(
+          "SELECT previous_permissions,permissions FROM permission_audit WHERE target_uid='alerts-target'",
+        )
+        .all();
+      assert.equal(results.length, 2);
+      assert.ok(
+        results.some(
+          (r) =>
+            String(r.previous_permissions).includes('alert:view') &&
+            !String(r.permissions).includes('alert:view'),
+        ),
+      );
+      assert.deepEqual(await (await call('alerts-target', '/admin/session')).json(), {
+        uid: 'alerts-target',
+        grants: ['codes:view'],
+      });
+    },
+  );
   cases[cases.length] = t.test(
     'normalized grants enforce prerequisites and roll back a failed replacement',
     async () => {

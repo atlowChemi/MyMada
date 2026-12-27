@@ -1,7 +1,7 @@
 require 'json'
 require 'open3'
 
-WORKERS = %w[backend notifications dictionary-ai].freeze
+WORKERS = %w[backend notifications dictionary-ai alerts].freeze
 COMPONENTS = (WORKERS + ['syncular-android']).freeze
 
 # Workflow-scoped: a green backend or PR run is not Android verification.
@@ -90,6 +90,7 @@ def component_ci_self_test
     backend = repo.commit_file('services/backend/src/index.ts')
     repo.commit_file('services/notifications/src/index.ts')
     repo.commit_file('services/dictionary-ai/src/index.ts')
+    repo.commit_file('services/alerts/src/index.ts')
     syncular = repo.commit_file('packages/syncular-android/build.gradle')
     head = repo.commit_file('docs/example.md')
     completed = {'event' => 'push', 'head_branch' => 'master', 'status' => 'completed',
@@ -145,8 +146,9 @@ def component_ci_self_test
         end
       end
       queue = 'services/dictionary-ai/provision.ts'
-      check.call(component_paths_required?(component, [queue]) == (component != 'notifications') &&
-        triggers.dig('pull_request', 'paths').any? { |glob| File.fnmatch?(glob, queue) } == (component != 'notifications'),
+      dictionary = %w[backend dictionary-ai].include?(component)
+      check.call(component_paths_required?(component, [queue]) == dictionary &&
+        triggers.dig('pull_request', 'paths').any? { |glob| File.fnmatch?(glob, queue) } == dictionary,
         'Only the dictionary producer and consumer share queue provisioning')
       packages = %w[packages/common packages/notification-types]
       packages << 'packages/db' unless component == 'dictionary-ai'

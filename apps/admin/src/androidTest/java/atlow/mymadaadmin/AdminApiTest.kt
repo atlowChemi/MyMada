@@ -120,6 +120,19 @@ class AdminApiTest {
         runCatching { Tasks.await(denied, 5, TimeUnit.SECONDS) }
         assertEquals(403, (denied.exception as AdminApiException).status)
     }
+    @Test fun alertRevocationIsExplicitAndBoundToTheReviewedPermissionRevision() {
+        val requests = mutableListOf<Response>()
+        val account = AdminAccount("manager") { Tasks.forResult("bearer") }
+        val api = AdminUsersApi(AdminApi(account) { Response(it, 200, "{}").also(requests::add) })
+        val target = AdminUser("recipient", null, setOf("alert:view"), "reviewed")
+        Tasks.await(api.save(target, setOf("alert:view", "codes:view")), 5, TimeUnit.SECONDS)
+        assertFalse(JSONObject(requests.single().written.toString()).has("revoke_alert_view"))
+        Tasks.await(api.save(target, emptySet()), 5, TimeUnit.SECONDS)
+        val body = JSONObject(requests.last().written.toString())
+        assertTrue(body.getBoolean("revoke_alert_view"))
+        assertEquals("reviewed", body.getString("revision"))
+    }
+
     @Test fun userDirectoryAndDetailDecodeEmailWithoutInventingMissingContactData() {
         val account = AdminAccount("a") { Tasks.forResult("bearer") }
         val row = org.json.JSONObject("""{"uid":"target","name":"Name","email":"contact@example.test","permissions":["codes:view"],"revision":"r"}""")
@@ -260,7 +273,7 @@ class AdminApiTest {
         Tasks.await(backend.resend("i", "resend-operation"), 5, TimeUnit.SECONDS)
         assertEquals("operation", org.json.JSONObject(requests[1].written.toString("UTF-8")).getString("id"))
         assertEquals("resend-operation", org.json.JSONObject(requests[2].written.toString("UTF-8")).getString("id"))
-        for (grant in listOf("admin_permissions:invite", "chat:reply", "dictionary:view", "vitals:write")) {
+        for (grant in listOf("admin_permissions:invite", "chat:reply", "dictionary:view", "vitals:write", "alert:view")) {
             Tasks.await(AdminApi(account) { Response(it, 200, """{"uid":"a","grants":["$grant"]}""") }.authorize(), 5, TimeUnit.SECONDS)
         }
         val wrongUid = AdminApi(account) { Response(it, 200, """{"uid":"other","grants":["admin_permissions:invite"]}""") }.authorize()

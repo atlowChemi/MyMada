@@ -3,10 +3,12 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./alerts": "./src/alerts.ts",
     "./dictionary-ai": "./src/dictionary-ai.ts",
     "./activation": "./src/activation.ts"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261208.1"
+    "@cloudflare/workers-types": "5.20261208.1",
+    "@mymada/notification-types": "workspace:*"
   }
 }

@@ -2,6 +2,7 @@ import { hasGrants } from '@mymada/db/permissions';
 import { fail } from './http.ts';
 
 export const permissions = [
+  'alert:view',
   'chat:view',
   'chat:view_all',
   'chat:reply',

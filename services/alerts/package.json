@@ -1,0 +1,26 @@
+{
+  "name": "@mymada/alerts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare-db": "pnpm --filter @mymada/db migrations:prepare",
+    "check": "pnpm prepare-db && pnpm -w format --check services/alerts && TSRS_LINT_RUN_EXTERNAL_CODE=1 pnpm -w lint services/alerts",
+    "build": "pnpm prepare-db && cf build --mode development",
+    "test": "pnpm build && node --import reylo/register --test test/*.test.ts",
+    "deploy:production": "pnpm prepare-db && node provision.ts check && cf deploy --mode production && node provision.ts verify"
+  },
+  "dependencies": {
+    "@mymada/common": "workspace:*",
+    "@mymada/db": "workspace:*",
+    "@mymada/notification-types": "workspace:*",
+    "reylo": "0.12.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.1",
+    "@cloudflare/workers-types": "5.20261208.1",
+    "@types/node": "26.6.11",
+    "cf": "1.0.0",
+    "miniflare": "5.20261207.1",
+    "vite": "8.4.2"
+  }
+}
