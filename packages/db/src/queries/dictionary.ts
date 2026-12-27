@@ -29,3 +29,5 @@ export { default as claimReview } from './dictionary/claim-review.sql';
 export { default as reviewInputs } from './dictionary/review-inputs.sql';
 export { default as finishReview } from './dictionary/finish-review.sql';
 export { default as reviewTarget } from './dictionary/review-target.sql';
+export { default as recordExact } from './dictionary/record-exact.sql';
+export { default as reviewDuplicates } from './dictionary/review-duplicates.sql';

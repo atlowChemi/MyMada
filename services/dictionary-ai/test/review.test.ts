@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Verdict } from '@mymada/common/dictionary-ai';
+import type { DuplicateCheck, Verdict } from '@mymada/common/dictionary-ai';
 import { processReview, retryDelay } from '../src/index.ts';
 import config from '../cloudflare.config.ts';
 
@@ -62,6 +62,82 @@ await test('new entries can yield a draft or human review but never keep', async
   assert.deepEqual((await create('a')).saved[0]?.draft, draft);
   assert.equal((await create('review')).saved[0]?.recommendation, 'review');
   assert.deepEqual((await create('keep')).saved, []);
+});
+
+await test('duplicate selection accepts only published names, preserves exact matches and treats disagreement as uncertain', async () => {
+  async function check(matches: string[], { name = 'החייאה', suspicious = 'no' } = {}) {
+    const terms = [
+      { ...entry, id: 'private-id', current_revision_id: 'private-revision' },
+      {
+        name: 'VF',
+        definition: 'unselected text',
+        id: 'other-id',
+        current_revision_id: 'other-revision',
+      },
+    ];
+    let result: { verdict: Verdict; duplicates?: DuplicateCheck } | undefined;
+    await processReview(
+      { type: event.type, suggestion: 'proposal-id' },
+      {
+        REVIEWS: {
+          async claim() {
+            return {
+              claim: 'opaque',
+              input: { current: null, edits: [{ ...draft, name }] },
+              catalog: { generation: 5, terms },
+            };
+          },
+          async finish(_, verdict, duplicates) {
+            result = { verdict, duplicates };
+          },
+        },
+        AI: {
+          async run(model, body) {
+            const text = JSON.stringify(body);
+            assert.doesNotMatch(
+              text,
+              /private-id|private-revision|other-id|other-revision|unselected text|opaque|proposal-id/,
+            );
+            const candidate = text.includes('"matches"');
+            const compare = text.includes('reference0');
+            if (model.includes('clef'))
+              return {
+                answers: {
+                  pick: { choice: 'a' },
+                  suspicious: { choice: 'no' },
+                  reference0: { choice: 'related' },
+                },
+              };
+            const answer = candidate
+              ? { matches, suspicious }
+              : compare
+                ? { ...pick, reference0: 'same' }
+                : pick;
+            return {
+              choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(answer) } }],
+            };
+          },
+        },
+      },
+    );
+    return result;
+  }
+  const match = await check(['CPR']);
+  assert.equal(match?.verdict.disagreement, true);
+  assert.deepEqual(match?.duplicates, {
+    generation: 5,
+    complete: true,
+    matches: [
+      { id: 'private-id', revision: 'private-revision', exact: false, relation: 'uncertain' },
+    ],
+  });
+  assert.equal((await check([], { name: 'c.p.r.' }))?.duplicates?.matches[0]?.exact, true);
+  assert.deepEqual((await check([]))?.duplicates, { generation: 5, complete: true, matches: [] });
+  assert.equal((await check(['n123']))?.duplicates, undefined);
+  const suspicious = await check(['CPR'], { suspicious: 'yes' });
+  assert.equal(suspicious?.verdict.suspicious, true);
+  assert.equal(suspicious?.verdict.draft, null);
+  assert.equal(suspicious?.duplicates, undefined);
 });
 
 await test('queue only, no database, HTTP route or moderation bindings', () => {

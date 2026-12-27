@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { migrationStatements } from '@mymada/db/migrations';
 import { emptyD1 } from './database.ts';
-import { outbox } from '@mymada/db/dictionary';
+import { outbox, reviewDuplicates } from '@mymada/db/dictionary';
 import { enqueueReviews, reviewStore } from '../src/dictionary-ai.ts';
 import { applyDictionaryCommand } from '../src/dictionary.ts';
 
 await test('dictionary AI claims are bounded, single-use and invalidated by edits and moderation', async (t) => {
   const db = await emptyD1(t);
   for (const sql of migrationStatements()) await db.prepare(sql).run();
-  const store = reviewStore(db);
+  const store = reviewStore({ DB: db }, () => {});
   const sent: unknown[] = [];
   const enqueue = async () => {
     sent.length = 0;
@@ -106,6 +106,7 @@ await test('dictionary AI claims are bounded, single-use and invalidated by edit
   await save('first', term);
   const a = await store.claim({ term });
   assert.ok(a);
+  assert.equal(a.catalog, undefined);
   assert.deepEqual(a.input.edits, [{ name: 'term', definition: 'definition' }]);
   assert.deepEqual(a.input.current, { name: 'term', definition: 'updated' });
   assert.equal(await store.claim({ term }), null);
@@ -133,6 +134,25 @@ await test('dictionary AI claims are bounded, single-use and invalidated by edit
   assert.ok(await store.claim({ term }));
   for (let i = 0; i < 8; i++) await save(`extra-${i}`, term);
   assert.equal(await store.claim({ term }), null);
+  const duplicate = (await save('proposer', null)).suggestion_id!;
+  const check = async () => {
+    const row = await reviewDuplicates.run(db, { suggestion: duplicate });
+    return row?.duplicates ? JSON.parse(row.duplicates) : null;
+  };
+  const job = await store.claim({ suggestion: duplicate });
+  assert.ok(job?.catalog);
+  assert.deepEqual(job.catalog.terms, [
+    { id: term, current_revision_id: term, name: 'term', definition: 'updated' },
+  ]);
+  const matches = [{ id: term, revision: term, exact: true, relation: 'unchecked' }];
+  assert.deepEqual(await check(), { generation: job.catalog.generation, complete: false, matches });
+  const result = {
+    generation: job.catalog.generation,
+    complete: true,
+    matches: [{ id: term, revision: term, exact: true, relation: 'same' as const }],
+  };
+  await store.finish(job.claim, draft, result);
+  assert.deepEqual(await check(), result);
   await applyDictionaryCommand(db, 'admin', {
     kind: 'retire',
     id: crypto.randomUUID(),
@@ -141,5 +161,12 @@ await test('dictionary AI claims are bounded, single-use and invalidated by edit
   });
   assert.equal(await read(), null);
   assert.equal(await store.claim({ term }), null);
+  assert.equal(await check(), null);
+  await applyDictionaryCommand(db, 'admin', {
+    kind: 'reject',
+    id: crypto.randomUUID(),
+    suggestion_id: duplicate,
+    suggestion_version: duplicate,
+  });
   assert.deepEqual(await enqueue(), []);
 });

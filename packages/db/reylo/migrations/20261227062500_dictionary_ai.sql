@@ -3,6 +3,7 @@ CREATE TABLE dictionary_ai_reviews (
   suggestion_id TEXT UNIQUE REFERENCES dictionary_suggestions(id),
   claim TEXT PRIMARY KEY NOT NULL,
   claimed_at INTEGER NOT NULL,
+  duplicates TEXT CHECK(duplicates IS NULL OR (suggestion_id IS NOT NULL AND json_valid(duplicates) AND length(duplicates)<=8000)),
   verdict TEXT CHECK(verdict IS NULL OR (json_valid(verdict) AND length(verdict)<=16000)),
   evaluated_at INTEGER,
   CHECK((term_id IS NULL)<>(suggestion_id IS NULL)),

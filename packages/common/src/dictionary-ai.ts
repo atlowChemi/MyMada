@@ -1,4 +1,29 @@
 export type Entry = { name: string; definition: string };
+export type Published = Entry & { id: string; current_revision_id: string };
+export type Catalog = { generation: number; terms: Published[] };
+export type DuplicateCheck = {
+  generation: number;
+  complete: boolean;
+  matches: {
+    id: string;
+    revision: string;
+    exact: boolean;
+    relation: 'same' | 'related' | 'uncertain' | 'unchecked';
+  }[];
+};
+
+export function normalizedName(name: string) {
+  return name
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7]/gu, '')
+    .replace(/[\s.״"'׳‐‑־–-]+/gu, '');
+}
+
+export function exactMatches(terms: Published[], proposal: Entry) {
+  const name = normalizedName(proposal.name);
+  return terms.filter((t) => name && normalizedName(t.name) === name);
+}
 export type ReviewInput = { current: Entry | null; edits: Entry[] };
 export type ReviewTarget = { term: string } | { suggestion: string };
 export type Verdict = {
@@ -9,10 +34,12 @@ export type Verdict = {
   suspicious: boolean;
 };
 
-// The consumer receives only text and an opaque, single-use write capability.
+// Only new proposals need the public catalog. Never pass record IDs to models.
 export interface ReviewStore {
-  claim(target: ReviewTarget): Promise<{ claim: string; input: ReviewInput } | null>;
-  finish(claim: string, verdict: Verdict): Promise<void>;
+  claim(
+    target: ReviewTarget,
+  ): Promise<{ claim: string; input: ReviewInput; catalog?: Catalog } | null>;
+  finish(claim: string, verdict: Verdict, duplicates?: DuplicateCheck): Promise<void>;
 }
 
 export function plain(value: unknown, max: number): value is string {

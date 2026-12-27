@@ -1,5 +1,10 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import type { ReviewStore, ReviewTarget, Verdict } from '@mymada/common/dictionary-ai';
+import type {
+  ReviewStore,
+  ReviewTarget,
+  Verdict,
+  DuplicateCheck,
+} from '@mymada/common/dictionary-ai';
 import { reviewStore } from './dictionary-ai.ts';
 import {
   createWorkersFetchHandler,
@@ -53,11 +58,16 @@ interface Env extends AuthConfig, ApiBindings {
 export class DictionaryReviewStore extends WorkerEntrypoint<Env> implements ReviewStore {
   async claim(target: ReviewTarget) {
     if (!this.env.DICTIONARY_AI) return null;
-    return reviewStore(this.env.DB).claim(target);
+    return reviewStore(this.env, (task) => this.ctx.waitUntil(task)).claim(target);
   }
 
-  async finish(claim: string, verdict: Verdict) {
-    if (this.env.DICTIONARY_AI) await reviewStore(this.env.DB).finish(claim, verdict);
+  async finish(claim: string, verdict: Verdict, duplicates?: DuplicateCheck) {
+    if (this.env.DICTIONARY_AI)
+      await reviewStore(this.env, (task) => this.ctx.waitUntil(task)).finish(
+        claim,
+        verdict,
+        duplicates,
+      );
   }
 }
 
