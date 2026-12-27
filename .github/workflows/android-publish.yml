@@ -74,6 +74,7 @@ jobs:
     timeout-minutes: 90
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      receipts: ${{ steps.tag.outputs.receipts }}
     env:
       AUTO_VERSION: ${{ startsWith(inputs.operation, 'publish-') && !inputs.version_code && !inputs.version_name }}
       RELEASE_OPERATION: ${{ inputs.operation }}
@@ -142,6 +143,7 @@ jobs:
           refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag")
           jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)' <<< "$refs"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "receipts=beta-receipts-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         if: ${{ !startsWith(inputs.operation, 'inspect') }}
         with:
@@ -286,3 +288,43 @@ jobs:
         env:
           TAG: ${{ needs.release.outputs.tag }}
         run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
+
+  prerelease:
+    needs: [changes, release, tag]
+    if: inputs.operation == 'publish-beta'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          cmdline-tools-version: '16111833'
+          packages: 'build-tools;37.0.0'
+      - name: Read the signed bundle and symbol upload receipts
+        env:
+          RECEIPTS: ${{ needs.release.outputs.receipts }}
+        run: gh run download "$GITHUB_RUN_ID" -n "$RECEIPTS" -D "$RUNNER_TEMP"
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        id: auth
+        with: *play-auth
+      - name: Verify Play-signed universal APK and publish MyMada prerelease
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+          PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          NOTES: ${{ needs.changes.outputs.notes }}
+          BETA_EN: ${{ inputs.beta_notes }}
+          BETA_HE: ${{ inputs.beta_notes_he }}
+        run: node .github/scripts/play-prerelease.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mymada-release-${{ needs.release.outputs.tag }}
+          path: ${{ runner.temp }}/release.json
+          retention-days: 90
+          if-no-files-found: error
