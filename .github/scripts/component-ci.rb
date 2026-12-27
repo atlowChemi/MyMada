@@ -1,6 +1,9 @@
 require 'json'
 require 'open3'
 
+WORKERS = %w[backend notifications dictionary-ai].freeze
+COMPONENTS = (WORKERS + ['syncular-android']).freeze
+
 # Workflow-scoped: a green backend or PR run is not Android verification.
 def verified_component_base(head, directory = '.', workflow: 'android-build.yml', fetch_page: nil)
   fetch_page ||= lambda do |page|
@@ -35,8 +38,10 @@ def component_paths_required?(component, paths)
     tooling = %w[package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc .oxfmtrc.json .oxlintrc.json
                  scripts/lint-rules.mjs].include?(path)
     case component
-    when 'notifications', 'backend'
-      shared || tooling || path.start_with?("services/#{component}/", 'packages/db/', 'packages/common/') ||
+    when *WORKERS
+      shared || tooling || path.start_with?("services/#{component}/", 'packages/common/') ||
+        (component != 'dictionary-ai' && path.start_with?('packages/db/')) ||
+        (component == 'backend' && path == 'services/dictionary-ai/provision.ts') ||
         path.start_with?('packages/notification-types/') ||
         path == ".github/workflows/#{component}.yml"
     when 'syncular-android'
@@ -84,6 +89,7 @@ def component_ci_self_test
     baseline = repo.commit_file('.github/scripts/component-ci.rb')
     backend = repo.commit_file('services/backend/src/index.ts')
     repo.commit_file('services/notifications/src/index.ts')
+    repo.commit_file('services/dictionary-ai/src/index.ts')
     syncular = repo.commit_file('packages/syncular-android/build.gradle')
     head = repo.commit_file('docs/example.md')
     completed = {'event' => 'push', 'head_branch' => 'master', 'status' => 'completed',
@@ -94,7 +100,7 @@ def component_ci_self_test
       verified_component_base(sha, directory, workflow: workflow,
         fetch_page: ->(_) { [completed.merge('head_sha' => syncular, 'conclusion' => 'failure'), completed] })
     end
-    %w[backend notifications syncular-android].each do |component|
+    COMPONENTS.each do |component|
       report = component_plan(component, 'push', head, dir, resolver: resolver)
       check.call(report[:required] && report[:base] == baseline,
         "#{component}: failed release must carry work across a docs-only push")
@@ -126,14 +132,25 @@ def component_ci_self_test
       raise if error.message == 'Stale release accepted'
     end
   end
-  %w[backend notifications syncular-android].each do |component|
+  COMPONENTS.each do |component|
     config = YAML.load_file(".github/workflows/#{component}.yml")
     triggers = config.fetch('on', config[true])
     if component != 'syncular-android'
-      other = component == 'notifications' ? 'backend' : 'notifications'
-      check.call(!component_paths_required?(component, ["services/#{other}/src/index.ts"]),
-        "#{other} changes must not redeploy #{component}")
-      %w[packages/db packages/common packages/notification-types].each do |package|
+      WORKERS.each do |other|
+        ["services/#{other}/src/index.ts", ".github/workflows/#{other}.yml"].each do |path|
+          expected = component == other
+          check.call(component_paths_required?(component, [path]) == expected &&
+            triggers.dig('pull_request', 'paths').any? { |glob| File.fnmatch?(glob, path) } == expected,
+            "#{path} must only trigger #{other}")
+        end
+      end
+      queue = 'services/dictionary-ai/provision.ts'
+      check.call(component_paths_required?(component, [queue]) == (component != 'notifications') &&
+        triggers.dig('pull_request', 'paths').any? { |glob| File.fnmatch?(glob, queue) } == (component != 'notifications'),
+        'Only the dictionary producer and consumer share queue provisioning')
+      packages = %w[packages/common packages/notification-types]
+      packages << 'packages/db' unless component == 'dictionary-ai'
+      packages.each do |package|
         check.call(triggers.dig('pull_request', 'paths').include?("#{package}/**") &&
           component_paths_required?(component, ["#{package}/package.json"]),
           "#{package} must check #{component} on PR and push")
@@ -145,6 +162,11 @@ def component_ci_self_test
     end
     check.call(!triggers.fetch('push').key?('paths'), 'Every master push must plan unfinished work')
     jobs = config.fetch('jobs')
+    if WORKERS.include?(component)
+      check.call(jobs.dig('deploy', 'needs') == 'check' &&
+        jobs.dig('deploy', 'concurrency', 'group') == "#{component}-production",
+        "#{component} must own its checks and deployment lock")
+    end
     build = component == 'syncular-android' ? 'build' : 'check'
     release = component == 'syncular-android' ? 'publish' : 'deploy'
     check.call(jobs.dig(build, 'needs') == 'plan' &&
@@ -160,6 +182,8 @@ def component_ci_self_test
   end
   asset_workflow = YAML.load_file('.github/workflows/assets.yml')
   backend_env = YAML.load_file('.github/workflows/backend.yml').dig('jobs', 'deploy', 'env')
+  check.call(backend_env.fetch('ENABLE_DICTIONARY_AI') == "${{ vars.ENABLE_DICTIONARY_AI || 'true' }}",
+    'Production must enable dictionary reviews unless explicitly disabled')
   check.call(backend_env.fetch('ADMIN_INVITATION_LINK_URL') ==
     "${{ vars.ADMIN_INVITATION_LINK_URL || format('{0}/admin-invite', vars.BACKEND_URL) }}",
     'Production invitations must default to the existing backend landing route')
@@ -199,7 +223,7 @@ if $PROGRAM_NAME == __FILE__
     exit
   end
   component = ARGV.fetch(0)
-  abort 'Unknown component' unless %w[backend notifications syncular-android].include?(component)
+  abort 'Unknown component' unless COMPONENTS.include?(component)
   report = component_plan(component, ENV.fetch('GITHUB_EVENT_NAME'), ENV.fetch('GITHUB_SHA'))
   json = JSON.pretty_generate(report)
   puts json
