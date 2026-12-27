@@ -38,6 +38,12 @@ count for both apps. MyMada uses open testing. Enable Admin internal testing
 by setting repository variable `ADMIN_INTERNAL_UPGRADE_VERIFIED=true` after
 verifying an in-place update. Production requires separate approval.
 
+When both apps publish in one automatic run, Admin reuses MyMada's native
+archive and matching symbols, encrypted with `BETA_RETRY_KEY` and bound to
+the run and commit. Each signed bundle is verified independently. Admin
+builds Syncular locally when no shared artifact exists; a failed restore
+stops publication.
+
 The publisher combines each app's Hebrew and English notes from the hidden PR
 footers in `AGENTS.md`. Changed files determine release eligibility. Internal
 changes and notes for the other app contribute no text. Older unscoped notes

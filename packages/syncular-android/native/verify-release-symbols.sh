@@ -5,7 +5,11 @@ private=${1:?Expected an absolute private symbol directory}
 cd "$(dirname "$0")/../../.."
 gradle=(./gradlew --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx3g')
 if [[ -n ${PLAY_APP:-} ]]; then gradle+=(--build-cache); fi
-"${gradle[@]}" :syncular-android:bundleNativeLibraries -PsyncularNativeSource=local
+if [[ ${2:-} == --reuse-native ]]; then
+  [[ $PLAY_APP == admin && $private == "$RUNNER_TEMP/play-symbols" ]]
+else
+  "${gradle[@]}" :syncular-android:bundleNativeLibraries -PsyncularNativeSource=local
+fi
 args=(-PsyncularNativeLock=build/native-bundle/native-bundle.properties
   -PsyncularNativeArchive=build/native-bundle/syncular-android-native.zip)
 case "${PLAY_APP:-}" in
@@ -31,6 +35,7 @@ fi
 "${gradle[@]}" "${args[@]}"
 if [[ -n ${PLAY_APP:-} ]]; then
   dest="${RUNNER_TEMP:?}/play-symbols"
+  if [[ $private == "$dest" ]]; then exit; fi
   mkdir -m 700 "$dest"
   cp -R "$private"/{arm64-v8a,armeabi-v7a,x86,x86_64,manifest.json} "$dest/"
   exit

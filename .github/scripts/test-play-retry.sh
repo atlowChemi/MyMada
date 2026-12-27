@@ -2,6 +2,8 @@
 # Offline, with disposable artifacts and a local replacement for gh.
 set -euo pipefail
 script="$PWD/.github/scripts/play-beta-candidate.sh"
+build="$PWD/.github/scripts/play-build.sh"
+verify="$PWD/packages/syncular-android/native/verify-release-symbols.sh"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
@@ -24,6 +26,8 @@ cat > gh <<'EOF'
 set -eu
 if [[ $1 == api ]]; then
   echo beta-receipts-1
+elif [[ $5 == syncular-* ]]; then
+  cp first/syncular.gpg "$7/"
 elif [[ $5 == beta-receipts-1 ]]; then
   mkdir "$7"
   echo '{}' > "$7/beta-receipts.jsonl"
@@ -38,6 +42,34 @@ mkdir retry
 bash "$script" restore
 diff -r first/play-symbols retry/play-symbols
 grep -qx '{}' retry/beta-receipts.jsonl
+
+# Only the native archive, pin and companions cross the app boundary.
+native=packages/syncular-android/build/native-bundle
+mkdir -p "$native" admin packages/syncular-android/native
+echo archive > "$native/syncular-android-native.zip"
+echo pin > "$native/native-bundle.properties"
+RUNNER_TEMP="$PWD/first" bash "$script" seal-native
+mv "$native" original
+export RUNNER_TEMP="$PWD/admin"
+bash "$script" restore-native
+diff -r original "$native"
+diff -r first/play-symbols admin/play-symbols
+test "$(ls admin)" = play-symbols
+cp "$verify" packages/syncular-android/native/
+cat > gradlew <<'EOF'
+#!/usr/bin/env bash
+[[ $* == *:admin:bundleRelease* && $* == *:admin:lintRelease* && $* == *-PsyncularNativeArchive=* ]]
+EOF
+chmod +x gradlew
+PLAY_APP=admin REUSE_NATIVE=true RELEASE_VERSION_NAME=2.0 bash "$build"
+mkdir wrong-run wrong-sha damaged
+if GITHUB_RUN_ID=43 RUNNER_TEMP="$PWD/wrong-run" bash "$script" restore-native; then exit 1; fi
+if GITHUB_SHA=def RUNNER_TEMP="$PWD/wrong-sha" bash "$script" restore-native; then exit 1; fi
+head -c 80 first/syncular.gpg > truncated
+mv truncated first/syncular.gpg
+if RUNNER_TEMP="$PWD/damaged" bash "$script" restore-native; then exit 1; fi
+test ! -e damaged/play-symbols
+
 rm -rf apps/mymada/build/outputs
 echo tampered >> saved/bundle/release/app-release.aab
 export RUNNER_TEMP="$PWD/changed"
