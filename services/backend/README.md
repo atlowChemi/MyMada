@@ -221,6 +221,17 @@ its reviewed version and the caller's own pending proposal ID if present. `items
 lists competing edits. Use `source:"history"` with a term ID for newest-first
 revisions instead. Pass `next` as `after` for subsequent 15-item pages.
 
+Term and creation details include `ai_review` (null until available), with
+`recommendation` (`keep`, `draft` or `review`), nullable `draft` (`name`,
+`definition`) and `reason`, `disagreement`, `suspicious` and `evaluated_at`
+(Unix milliseconds). Creations cannot recommend `keep`. These results can be
+wrong: disclose AI use and require a human decision. Opening details never runs AI.
+Creations also include `duplicate_check`: null for unavailable or stale results,
+otherwise `{complete,matches}`. Each match includes `id`, `current_revision_id`,
+`name`, `definition`, `exact` (normalized name) and `relation` (`same`, `related`,
+`uncertain` or `unchecked`). Exact matches may precede the verdict. An incomplete
+check cannot rule out duplicates.
+
 Authenticated `/api/dictionary/pending[?term_id=…]` returns only the caller's
 pending proposals (100-row `after`/`next` pagination). Reopen those whole-term
 values when present. `POST /api/dictionary/commands` accepts:
@@ -231,6 +242,14 @@ values when present. `POST /api/dictionary/commands` accepts:
   moderation race returns `suggestion_conflict` instead of starting a new proposal.
   New-term names are not unique; independent saves without a suggestion ID create
   independent proposals. No user-editor base revision is required.
+- Publish edited text: `{id, kind:"publish", term_id, current_revision_id, name,
+  definition, suggestion_id?, suggestion_version?}`. Send null term and explicit
+  null revision for a creation, or the published term ID and reviewed revision
+  for an edit. When resolving a proposal, send both its ID and reviewed version.
+  The original proposal stays intact and is marked approved; the revision records
+  the administrator's wording. Without a proposal, publish directly. All other
+  pending edits on the term are superseded. This requires both moderation grants,
+  uses one command receipt and never saves an intermediate proposal.
 - Approve: `{id, kind:"approve", suggestion_id, suggestion_version, current_revision_id}`.
   Copy **both** reviewed versions from `/api/dictionary/review` or `/api/dictionary/detail`; explicit null
   `current_revision_id` is required for a new term. The backend atomically checks

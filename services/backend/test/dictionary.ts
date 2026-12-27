@@ -390,6 +390,18 @@ export async function testDictionary(
         'accepted',
       );
     assert.equal((await applyDictionaryCommand(DB, 'dict-rate', throttled)).result, 'rate_limited');
+    await grant('dict-rate', ['dictionary:view', 'dictionary:approve']);
+    assert.equal(
+      (
+        await command('dict-rate', {
+          kind: 'publish',
+          current_revision_id: null,
+          name: 'limited',
+          definition: 'limited',
+        })
+      ).result,
+      'rate_limited',
+    );
     await DB.prepare(
       "DELETE FROM user_permissions WHERE user_uid='dict-reviewer' AND permission='dictionary:view'",
     ).run();
@@ -696,4 +708,184 @@ export async function testDictionary(
     );
     assert.deepEqual((await page('creations', 'literal_')).entries, []);
   });
+  await t.test(
+    'dictionary publish checks the reviewed snapshot and resolves edits atomically',
+    async () => {
+      const create = {
+        kind: 'publish',
+        name: 'direct',
+        definition: 'published',
+        current_revision_id: null,
+      };
+      const publish = (fields: Record<string, unknown>) =>
+        command('dict-admin', { ...create, ...fields });
+      assert.equal((await command('dict-reviewer', create)).result, 'forbidden');
+      for (const fields of [
+        { current_revision_id: undefined },
+        { term_id: term },
+        { suggestion_id: crypto.randomUUID() },
+      ])
+        assert.equal(
+          (await api('dict-admin', '/commands', { ...create, id: crypto.randomUUID(), ...fields }))
+            .status,
+          400,
+        );
+      const first = await publish({});
+      assert.equal(first.result, 'accepted');
+      assert.equal(first.suggestion_id, null);
+      const term_id = first.id;
+      const proposed = await save('dict-admin', { term_id, name: 'original' });
+      const competing = await save('dict-editor', { term_id });
+      const edit = {
+        term_id,
+        suggestion_id: proposed.suggestion_id,
+        suggestion_version: proposed.id,
+        current_revision_id: term_id,
+        name: 'final',
+      };
+      assert.equal(
+        (await publish({ ...edit, suggestion_version: crypto.randomUUID() })).result,
+        'suggestion_conflict',
+      );
+      assert.equal(
+        (await publish({ ...edit, current_revision_id: 'stale' })).result,
+        'revision_conflict',
+      );
+      assert.equal(
+        (await pending('dict-admin', `?term_id=${term_id}`)).suggestions[0]?.name,
+        'original',
+      );
+      const request = { ...edit, id: crypto.randomUUID() };
+      const accepted = await publish(request);
+      assert.equal(accepted.revision_id, request.id);
+      assert.deepEqual(await publish(request), accepted);
+      assert.equal(
+        (await api('dict-admin', '/commands', { ...create, ...request, name: 'changed' })).status,
+        409,
+      );
+      assert.deepEqual(
+        await DB.prepare(
+          'SELECT name,approved_by,suggestion_id FROM dictionary_revisions WHERE id=?',
+        )
+          .bind(request.id)
+          .first(),
+        { name: 'final', approved_by: 'dict-admin', suggestion_id: proposed.suggestion_id },
+      );
+      for (const [id, reason] of [
+        [proposed.suggestion_id, 'approved'],
+        [competing.suggestion_id, 'superseded'],
+      ])
+        assert.deepEqual(
+          await DB.prepare(
+            'SELECT reason,resolution_revision_id FROM dictionary_suggestions WHERE id=?',
+          )
+            .bind(id)
+            .first(),
+          { reason, resolution_revision_id: request.id },
+        );
+    },
+  );
+  await t.test(
+    'dictionary detail exposes advisory results independently of fresh duplicate checks',
+    async () => {
+      const store = reviewStore({ DB }, () => {});
+      const reference = await command('dict-admin', {
+        kind: 'publish',
+        current_revision_id: null,
+        name: 'reference',
+        definition: 'original',
+      });
+      const proposal = await save('dict-owner', { name: 'reference' });
+      const suggestion = proposal.suggestion_id;
+      const detail = async (source = 'creation', id = suggestion) => {
+        const response = await api('dict-reviewer', '/detail', { source, id }, 'QUERY');
+        assert.equal(response.status, 200);
+        return (await response.json()) as {
+          ai_review: { evaluated_at: number } | null;
+          duplicate_check: unknown;
+        };
+      };
+      assert.equal((await detail()).duplicate_check, null);
+      const job = await store.claim({ suggestion });
+      assert.ok(job?.catalog);
+      const candidate = job.catalog.terms.find((row) => row.id === reference.id)!;
+      const exact = await detail();
+      assert.equal(exact.ai_review, null);
+      assert.deepEqual(exact.duplicate_check, {
+        complete: false,
+        matches: [{ ...candidate, exact: true, relation: 'unchecked' }],
+      });
+      const verdict = {
+        recommendation: 'draft' as const,
+        draft: { name: 'new', definition: 'draft' },
+        reason: 'בדיקה',
+        suspicious: false,
+        disagreement: true,
+      };
+      await store.finish(job.claim, verdict, {
+        generation: job.catalog.generation,
+        complete: true,
+        matches: [
+          {
+            id: candidate.id,
+            revision: candidate.current_revision_id,
+            exact: true,
+            relation: 'uncertain',
+          },
+        ],
+      });
+      const ready = await detail();
+      assert.ok(ready.ai_review?.evaluated_at);
+      assert.deepEqual(ready.ai_review, { ...verdict, evaluated_at: ready.ai_review.evaluated_at });
+      assert.deepEqual(ready.duplicate_check, {
+        complete: true,
+        matches: [{ ...candidate, exact: true, relation: 'uncertain' }],
+      });
+      assert.ok(!JSON.stringify(ready).includes(job.claim));
+      const other = await save('dict-owner', { name: 'unrelated' });
+      const otherJob = await store.claim({ suggestion: other.id });
+      assert.ok(otherJob?.catalog);
+      await store.finish(otherJob.claim, verdict, {
+        generation: otherJob.catalog.generation,
+        complete: true,
+        matches: [],
+      });
+      assert.deepEqual((await detail('creation', other.id)).duplicate_check, {
+        complete: true,
+        matches: [],
+      });
+      await save('dict-owner', { term_id: candidate.id });
+      const edits = await store.claim({ term: candidate.id });
+      assert.ok(edits);
+      await store.finish(edits.claim, verdict);
+      assert.ok((await detail('term', candidate.id)).ai_review);
+      const published = await command('dict-admin', {
+        kind: 'publish',
+        term_id: candidate.id,
+        current_revision_id: candidate.current_revision_id,
+        name: 'changed',
+        definition: 'changed',
+      });
+      assert.equal(published.result, 'accepted');
+      assert.equal((await detail('term', candidate.id)).ai_review, null);
+      const stale = await detail();
+      assert.equal(stale.duplicate_check, null);
+      assert.deepEqual(stale.ai_review, ready.ai_review);
+      const accepted = await command('dict-admin', {
+        kind: 'publish',
+        suggestion_id: suggestion,
+        suggestion_version: proposal.id,
+        current_revision_id: null,
+        name: 'human',
+        definition: 'edited',
+      });
+      assert.equal(accepted.result, 'accepted');
+      assert.deepEqual(
+        await DB.prepare('SELECT name,owner_id,status FROM dictionary_suggestions WHERE id=?')
+          .bind(suggestion)
+          .first(),
+        { name: 'reference', owner_id: 'dict-owner', status: 'approved' },
+      );
+    },
+  );
 }
