@@ -823,11 +823,10 @@ are sent, and existing users are not test targets.
 
 ## Production deployment on merge
 
-The default branch is `master`. Every push to it (including a merge) checks for
-unfinished backend or dictionary AI changes. When needed, the Backend workflow
-checks both Workers and deploys production; PR runs only check the code. Manual workflow
-dispatch on `master` can repeat deployment. Deployments are serialized and are
-not cancelled mid-flight by a newer push.
+On each push to `master`, Backend and Dictionary AI independently select
+unfinished work, run checks and deploy their own Worker when needed. PR runs
+only check the code. Each workflow has its own deployment lock and can be
+retried by manual dispatch on `master`.
 
 The `backend-production` GitHub environment allows only `master`, with no manual
 approval gate. It supplies these settings:
@@ -851,14 +850,15 @@ unauthenticated `/api/me` returns 401. The secrets file is removed on exit.
 Future schema migrations must remain compatible with the running Worker until
 deployment completes.
 
-After migrations, the workflow creates `mymada-dictionary-ai-production` if
-missing and deploys the queue-only Worker of the same name before enabling
-the backend producer. The consumer binds Workers AI and the backend's
-`DictionaryReviewStore` RPC entrypoint, which must already be deployed.
-The final queue check inspects bindings without sending a message. A failed
-release can be retried by dispatching Backend on `master`. Disabling reviews
-removes the producer and disables RPC claims on redeployment; it leaves the
-queue and consumer in place. Skipped proposals are not automatically backfilled.
+Both workflows can create `mymada-dictionary-ai-production` if missing.
+Backend verifies its producer binding; Dictionary AI verifies the queue-only
+consumer of the same name. Either can deploy first. Messages queued before
+the consumer attaches expire after 24 hours on Workers Free. The consumer
+binds Workers AI and the backend's `DictionaryReviewStore` RPC entrypoint.
+Keep RPC changes compatible with the running counterpart. To pause reviews,
+set `ENABLE_DICTIONARY_AI=false` and dispatch Backend. This removes the
+producer and disables RPC claims while leaving the queue and consumer in
+place. Skipped proposals are not automatically backfilled.
 
 Production resources are `mymada-backend-production-sync` (D1) and private
 `mymada-backend-production-segments` (R2). The first successful post-merge job

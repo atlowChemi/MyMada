@@ -7,8 +7,7 @@ on:
       - 'apps/mymada/src/main/assets/dictionary-sync-schema.json'
       - 'apps/admin/src/main/assets/sync-schema.json'
       - 'services/backend/**'
-      - 'services/dictionary-ai/**'
-      - '.github/workflows/dictionary-ai.yml'
+      - 'services/dictionary-ai/provision.ts'
       - 'packages/db/**'
       - 'packages/common/**'
       - 'packages/notification-types/**'
@@ -71,14 +70,9 @@ jobs:
       - name: Build with cf and test the Worker
         run: pnpm backend:test
 
-  dictionary-ai:
-    needs: plan
-    if: needs.plan.outputs.required == 'true'
-    uses: ./.github/workflows/dictionary-ai.yml
-
   deploy:
     name: Deploy production backend
-    needs: [check, dictionary-ai]
+    needs: check
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -142,9 +136,9 @@ jobs:
           db="$GITHUB_WORKSPACE/packages/db"
           pnpm --filter @mymada/backend exec cf d1 migrations apply "$BACKEND_D1_ID" --mode production --dir "$db/migrations"
           pnpm --filter @mymada/backend exec cf d1 migrations apply "$BACKEND_D1_ID" --mode production --dir "$db/reylo/migrations" --pattern "$db/reylo/migrations/[0-9]*.sql"
-      - name: Provision dictionary queue and deploy its consumer before enabling the producer
+      - name: Ensure dictionary queue exists before binding the producer
         if: env.ENABLE_DICTIONARY_AI == 'true'
-        run: pnpm --filter @mymada/dictionary-ai deploy:production
+        run: node services/dictionary-ai/provision.ts provision
       - name: Deploy production Worker
         env:
           ACTIVATION_KEY: ${{ secrets.ACTIVATION_KEY }}
@@ -190,6 +184,6 @@ jobs:
             }
           }
           JS
-      - name: Verify dictionary queue wiring
+      - name: Verify dictionary queue producer
         if: env.ENABLE_DICTIONARY_AI == 'true'
-        run: pnpm --filter @mymada/dictionary-ai exec node provision.ts --verify
+        run: node services/dictionary-ai/provision.ts producer
