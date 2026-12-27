@@ -283,6 +283,31 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
 
+  services/dictionary-ai:
+    dependencies:
+      '@mymada/common':
+        specifier: workspace:*
+        version: link:../../packages/common
+      '@mymada/notification-types':
+        specifier: workspace:*
+        version: link:../../packages/notification-types
+    devDependencies:
+      '@cloudflare/vite-plugin':
+        specifier: 2.0.1
+        version: 2.0.1(@types/node@26.6.11)(vite@8.4.2(@types/node@26.6.11))(workerd@1.20261207.1)
+      '@cloudflare/workers-types':
+        specifier: 5.20261208.1
+        version: 5.20261208.1
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      cf:
+        specifier: 1.0.0
+        version: 1.0.0(@types/node@26.6.11)
+      vite:
+        specifier: 8.4.2
+        version: 8.4.2(@types/node@26.6.11)
+
   services/notifications:
     dependencies:
       '@mymada/common':

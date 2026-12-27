@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./dictionary-ai": "./src/dictionary-ai.ts",
     "./activation": "./src/activation.ts"
   },
   "devDependencies": {

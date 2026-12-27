@@ -16,6 +16,7 @@ import {
 import { schema } from '../src/schema.ts';
 import { dictionaryPartition } from '../src/dictionary-sync.ts';
 import { applyDictionaryCommand, dictionary } from '../src/dictionary.ts';
+import { reviewStore } from '../src/dictionary-ai.ts';
 import { chatHash } from '../src/chat.ts';
 import { pageGeneration } from '@mymada/db/dictionary';
 
@@ -185,6 +186,11 @@ export async function testDictionary(
       assert.deepEqual(await cached.json(), published);
       assert.equal(queries.length, 1);
       assert.match(queries[0]!, /dictionary_page_generation/);
+      const snapshotForAI = await reviewStore(
+        { DB, PUBLISHED_DICTIONARY: cache as unknown as KVNamespace },
+        () => assert.fail('expected warm KV page'),
+      ).claim({ suggestion: duplicate.suggestion_id });
+      assert.deepEqual(snapshotForAI?.catalog?.terms, published.terms);
       assert.equal(await pageGeneration.run(DB, { after: 'not-a-term' }), null);
       assert.deepEqual(await (await api(null, `/terms?after=${term}`)).json(), {
         terms: [],

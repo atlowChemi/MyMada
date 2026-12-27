@@ -1,6 +1,6 @@
 import { bindings, defineConfig, exports, triggers } from 'cf/config';
 import { loadEnv } from 'vite';
-import type { Notification } from '@mymada/notification-types';
+import type { DictionaryReview, Notification } from '@mymada/notification-types';
 
 export default defineConfig(({ mode }) => {
   const environment = mode ?? 'development';
@@ -32,6 +32,13 @@ export default defineConfig(({ mode }) => {
         NOTIFICATIONS: bindings.queue<Notification>({
           name: `mymada-notifications-${environment}`,
         }),
+        ...(env.ENABLE_DICTIONARY_AI === 'true'
+          ? {
+              DICTIONARY_AI: bindings.queue<DictionaryReview>({
+                name: `mymada-dictionary-ai-${environment}`,
+              }),
+            }
+          : {}),
         DB: bindings.d1({
           name: `${name}-sync`,
           ...(!local ? { id: env.BACKEND_D1_ID } : {}),
@@ -60,6 +67,7 @@ export default defineConfig(({ mode }) => {
           : {}),
       },
       exports: {
+        DictionaryReviewStore: exports.worker(),
         Coordinator: exports.durableObject({ storage: 'sqlite' }),
       },
       triggers: [triggers.scheduled({ schedule: '* * * * *' })],

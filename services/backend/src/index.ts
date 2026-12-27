@@ -1,3 +1,11 @@
+import { WorkerEntrypoint } from 'cloudflare:workers';
+import type {
+  ReviewStore,
+  ReviewTarget,
+  Verdict,
+  DuplicateCheck,
+} from '@mymada/common/dictionary-ai';
+import { reviewStore } from './dictionary-ai.ts';
 import {
   createWorkersFetchHandler,
   D1ServerStorage,
@@ -44,6 +52,23 @@ interface Env extends AuthConfig, ApiBindings {
   SEGMENTS: R2Bucket;
   COORDINATOR: DurableObjectNamespace;
   ACTIVATION_KEY?: string;
+}
+
+// Named RPC entrypoint only. No HTTP route or credentials for the inference Worker.
+export class DictionaryReviewStore extends WorkerEntrypoint<Env> implements ReviewStore {
+  async claim(target: ReviewTarget) {
+    if (!this.env.DICTIONARY_AI) return null;
+    return reviewStore(this.env, (task) => this.ctx.waitUntil(task)).claim(target);
+  }
+
+  async finish(claim: string, verdict: Verdict, duplicates?: DuplicateCheck) {
+    if (this.env.DICTIONARY_AI)
+      await reviewStore(this.env, (task) => this.ctx.waitUntil(task)).finish(
+        claim,
+        verdict,
+        duplicates,
+      );
+  }
 }
 
 const schemaWindow = supportedSchemas.map(compileSchema);

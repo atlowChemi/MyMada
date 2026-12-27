@@ -1,4 +1,6 @@
 import { outbox, projectTerm, projectSuggestion, ackEvent } from '@mymada/db/dictionary';
+import { enqueueReviews } from './dictionary-ai.ts';
+import type { ApiBindings } from './http.ts';
 import {
   ReactionRunner,
   seedMutations,
@@ -121,7 +123,10 @@ const publish = registerRemoteCommand(
   },
 );
 
-export async function drainDictionarySync(env: NotificationBindings, config: SyncServerConfig) {
+export async function drainDictionarySync(
+  env: NotificationBindings & Pick<ApiBindings, 'DICTIONARY_AI'>,
+  config: SyncServerConfig,
+) {
   const { storage } = config;
   if (!(await schemaReady(config))) return;
   await storage.touchPartition(dictionaryPartition, Date.now(), crypto.randomUUID());
@@ -168,6 +173,7 @@ export async function drainDictionarySync(env: NotificationBindings, config: Syn
   }).runOnce();
   const results = await outbox.run(env.DB);
   const notified = new Set<string>();
+  await enqueueReviews(env, results);
   for (const event of results) {
     const term = event.table_name === 'dictionary_terms';
     const table = term ? 'dictionary_term_rows' : 'dictionary_pending_rows';
