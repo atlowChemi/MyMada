@@ -69,8 +69,9 @@ restricted to `master` with required reviewers. Set its
 `PLAY_PRODUCTION_WORKLOAD_IDENTITY_PROVIDER` and `PLAY_PRODUCTION_SERVICE_ACCOUNT`
 to an identity restricted to MyMada production and the `android-promote.yml`
 workflow on `master` in this environment. Keep the testing account testing-only.
-Set `PRODUCTION_ROLLOUT_PERCENT` (integer 1–100, default 10) and then set
-repository variable `PLAY_PRODUCTION_ENABLED=true`.
+Production defaults to 100% of eligible users. For a staged rollout, set
+`PRODUCTION_ROLLOUT_PERCENT` to an integer from 1 to 99. Enable promotion
+by setting repository variable `PLAY_PRODUCTION_ENABLED=true`.
 
 After confirming Play availability and testing the upgrade, a repository admin
 can edit the latest MyMada GitHub prerelease and uncheck **Set as a pre-release**.

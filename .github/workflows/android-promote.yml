@@ -83,7 +83,7 @@ jobs:
       - name: Promote the existing Play version code
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-          ROLLOUT_PERCENT: ${{ vars.PRODUCTION_ROLLOUT_PERCENT || '10' }}
+          ROLLOUT_PERCENT: ${{ vars.PRODUCTION_ROLLOUT_PERCENT || '100' }}
         run: node .github/scripts/play-promote.mjs promote
 
   finalize:
