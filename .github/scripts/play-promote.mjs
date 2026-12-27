@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { candidate, verifyAssets } from './play-prerelease.mjs';
+import { candidate, originalSource, verifyAssets } from './play-prerelease.mjs';
 import { highestCode, myMada, request } from './play-preflight.mjs';
 
 const env = process.env;
@@ -28,6 +28,25 @@ export function verifyRecord(record, release, { tag, id, source }) {
   verifyAssets(release, record.apk, record.digest);
 }
 
+export function verifyProducer(run, record, source, repositoryId, lookup) {
+  const path = { workflow_dispatch: 'android-publish', workflow_run: 'android-auto' }[run.event];
+  if (
+    !path ||
+    run.path !== `.github/workflows/${path}.yml` ||
+    run.head_branch !== 'master' ||
+    run.status !== 'completed'
+  )
+    throw new Error('Untrusted release record producer');
+  if (record.originalRun !== undefined) {
+    if (
+      run.event !== 'workflow_dispatch' ||
+      !/^[1-9]\d*$/.test(record.originalRun) ||
+      originalSource(lookup(record.originalRun), repositoryId) !== source
+    )
+      throw new Error('Recovery does not match the original automatic publisher');
+  } else if (run.head_sha !== source) throw new Error('Publisher source mismatch');
+}
+
 function verifyGitHub() {
   const { TAG: tag, SOURCE: source, RELEASE_ID: id } = env;
   const { artifacts } = api(`actions/artifacts?name=mymada-release-${tag}`);
@@ -35,20 +54,12 @@ function verifyGitHub() {
     (a) =>
       !a.expired &&
       a.workflow_run?.head_branch === 'master' &&
-      a.workflow_run.head_sha === source &&
       a.workflow_run.head_repository_id === Number(env.GITHUB_REPOSITORY_ID),
   );
   if (matches.length !== 1) throw new Error('Expected one unexpired master release record');
   const run = api(`actions/runs/${matches[0].workflow_run.id}`);
-  const path = { workflow_dispatch: 'android-publish', workflow_run: 'android-auto' }[run.event];
-  if (
-    !path ||
-    run.path !== `.github/workflows/${path}.yml` ||
-    run.head_sha !== source ||
-    run.head_branch !== 'master' ||
-    run.status !== 'completed'
-  )
-    throw new Error('Untrusted release record producer');
+  if (run.head_sha !== matches[0].workflow_run.head_sha)
+    throw new Error('Release artifact source mismatch');
   gh(
     'run',
     'download',
@@ -59,6 +70,7 @@ function verifyGitHub() {
     `${env.RUNNER_TEMP}/verified`,
   );
   const record = readRecord();
+  verifyProducer(run, record, source, env.GITHUB_REPOSITORY_ID, (id) => api(`actions/runs/${id}`));
   verifyRecord(record, api(`releases/${id}`), { tag, id, source });
   if (api(`git/ref/tags/${tag}`).object.sha !== source) throw new Error('Beta tag moved');
   const stable = `refs/tags/v${record.versionName}`;

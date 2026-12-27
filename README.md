@@ -67,6 +67,14 @@ release. If Play is still generating the APK, retry only the failed prerelease
 job. Inspect any existing draft or conflicting assets first. The public APK
 can be available before Play finishes review.
 
+If an automatic submission created the beta tag but the prerelease needs a
+workflow fix, run **Android Play** on `master` with `recover-prerelease` and
+the original automatic release run ID in `original_run`. Do this within seven
+days while that attempt's beta receipts exist. Check the included PR descriptions
+first: recovery reads their current text for the original commit range. It verifies
+the original submission, tag and Play APK and creates only the GitHub prerelease
+and promotion record. It never rebuilds or submits a Play edit.
+
 ### Promote a tested MyMada beta
 
 Keep `PLAY_PRODUCTION_ENABLED` unset until release acceptance and production

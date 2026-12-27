@@ -81,7 +81,7 @@ export function combineNotes(entries) {
   return notes;
 }
 
-export function select(app, command = run) {
+export function select(app, command = run, recoverySource) {
   const pattern = app === 'admin' ? 'admin-v*-*' : 'v*-beta.*';
   const last = command(
     'git',
@@ -92,6 +92,8 @@ export function select(app, command = run) {
     pattern,
     '--always',
     '--abbrev=0',
+    // The recovered release is already tagged. Find its predecessor.
+    ...(recoverySource ? [`${recoverySource}^`] : []),
   );
   const since = last.startsWith(app === 'admin' ? 'admin-v' : 'v') ? last : baseline;
   const revisions = command(
@@ -100,7 +102,7 @@ export function select(app, command = run) {
     '--first-parent',
     '--format=%H',
     '--reverse',
-    `${since}..HEAD`,
+    `${since}..${recoverySource ?? 'HEAD'}`,
     '--',
     ...inputs(app),
   );
