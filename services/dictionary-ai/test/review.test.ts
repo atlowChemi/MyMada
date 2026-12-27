@@ -17,17 +17,23 @@ await test('only daily exhaustion waits for UTC reset, never retrying inside the
   assert.equal(retryDelay(new Error('429: Too many requests')), 180);
 });
 
-async function run(answer: unknown, { flag = 'no', definition = entry.definition } = {}) {
+async function run(
+  answer: unknown,
+  { flag = 'no', definition = entry.definition, creation = false } = {},
+) {
   const saved: Verdict[] = [];
   const calls: string[] = [];
-  await processReview(event, {
+  const message = creation ? { type: event.type, suggestion: 'private-id' } : event;
+  await processReview(message, {
     REVIEWS: {
-      async claim(term) {
-        assert.equal(term, event.term);
-        return { claim: 'opaque', input: { current: { ...entry, definition }, edits: [draft] } };
+      async claim(target) {
+        assert.deepEqual(target, message);
+        return {
+          claim: 'opaque',
+          input: { current: creation ? null : { ...entry, definition }, edits: [draft] },
+        };
       },
-      async finish(term, claim, result) {
-        assert.equal(term, event.term);
+      async finish(claim, result) {
         assert.equal(claim, 'opaque');
         saved.push(result);
       },
@@ -36,8 +42,11 @@ async function run(answer: unknown, { flag = 'no', definition = entry.definition
       async run(model, body) {
         calls.push(model);
         assert.doesNotMatch(JSON.stringify(body), /private-id|opaque|"tools"/);
+        if (creation) assert.doesNotMatch(JSON.stringify(body), /"keep"|"current"/);
         if (model === '@cf/cloudflare/clef-2')
-          return { answers: { pick: { choice: 'keep' }, suspicious: { choice: flag } } };
+          return {
+            answers: { pick: { choice: creation ? 'a' : 'keep' }, suspicious: { choice: flag } },
+          };
         assert.equal(model, '@cf/qwen/qwen3.8-27b');
         return {
           choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(answer) } }],
@@ -47,6 +56,13 @@ async function run(answer: unknown, { flag = 'no', definition = entry.definition
   });
   return { calls, saved };
 }
+
+await test('new entries can yield a draft or human review but never keep', async () => {
+  const create = (choice: string) => run({ ...pick, pick: choice }, { creation: true });
+  assert.deepEqual((await create('a')).saved[0]?.draft, draft);
+  assert.equal((await create('review')).saved[0]?.recommendation, 'review');
+  assert.deepEqual((await create('keep')).saved, []);
+});
 
 await test('queue only, no database, HTTP route or moderation bindings', () => {
   const { worker } = config({ mode: 'production', isPreview: false });

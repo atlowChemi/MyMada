@@ -1,5 +1,5 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import type { ReviewStore, Verdict } from '@mymada/common/dictionary-ai';
+import type { ReviewStore, ReviewTarget, Verdict } from '@mymada/common/dictionary-ai';
 import { reviewStore } from './dictionary-ai.ts';
 import {
   createWorkersFetchHandler,
@@ -51,13 +51,13 @@ interface Env extends AuthConfig, ApiBindings {
 
 // Named RPC entrypoint only. No HTTP route or credentials for the inference Worker.
 export class DictionaryReviewStore extends WorkerEntrypoint<Env> implements ReviewStore {
-  async claim(term: string) {
+  async claim(target: ReviewTarget) {
     if (!this.env.DICTIONARY_AI) return null;
-    return reviewStore(this.env.DB).claim(term);
+    return reviewStore(this.env.DB).claim(target);
   }
 
-  async finish(term: string, claim: string, verdict: Verdict) {
-    if (this.env.DICTIONARY_AI) await reviewStore(this.env.DB).finish(term, claim, verdict);
+  async finish(claim: string, verdict: Verdict) {
+    if (this.env.DICTIONARY_AI) await reviewStore(this.env.DB).finish(claim, verdict);
   }
 }
 

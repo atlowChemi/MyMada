@@ -35,10 +35,62 @@ await test('dictionary AI claims are bounded, single-use and invalidated by edit
       definition: 'definition',
       term_id,
     });
-  const created = await save('admin', null);
-  assert.deepEqual(await enqueue(), []);
+  const verdict = {
+    recommendation: 'keep' as const,
+    draft: null,
+    reason: 'בדיקה',
+    disagreement: false,
+    suspicious: false,
+  };
+  const original = await save('admin', null);
+  const suggestion = original.suggestion_id!;
+  assert.deepEqual(await enqueue(), [{ body: { type: 'dictionary.evaluate', suggestion } }]);
+  const initial = await store.claim({ suggestion });
+  assert.ok(initial);
+  assert.deepEqual(initial.input, {
+    current: null,
+    edits: [{ name: 'term', definition: 'definition' }],
+  });
+  assert.equal(await store.claim({ suggestion }), null);
+  const created = await applyDictionaryCommand(db, 'admin', {
+    kind: 'save',
+    id: crypto.randomUUID(),
+    suggestion_id: suggestion,
+    term_id: null,
+    name: 'term',
+    definition: 'updated',
+  });
+  const revised = await store.claim({ suggestion });
+  assert.ok(revised);
+  assert.equal(revised.input.edits[0]?.definition, 'updated');
+  const creationReview = () =>
+    db
+      .prepare('SELECT verdict FROM dictionary_ai_reviews WHERE suggestion_id=?')
+      .bind(suggestion)
+      .first();
+  const draft = { ...verdict, recommendation: 'draft' as const, draft: revised.input.edits[0]! };
+  await store.finish(initial.claim, draft);
+  await store.finish(revised.claim, verdict);
+  assert.deepEqual(await creationReview(), { verdict: null });
+  await store.finish(revised.claim, draft);
+  assert.deepEqual(await creationReview(), { verdict: JSON.stringify(draft) });
   await db.prepare("INSERT INTO user_permissions VALUES ('admin','dictionary:view')").run();
   await db.prepare("INSERT INTO user_permissions VALUES ('admin','dictionary:approve')").run();
+  const other = await save('other', null);
+  const otherTarget = { suggestion: other.suggestion_id! };
+  assert.equal((await enqueue()).length, 2);
+  const pending = await store.claim(otherTarget);
+  assert.ok(pending);
+  await applyDictionaryCommand(db, 'admin', {
+    kind: 'reject',
+    id: crypto.randomUUID(),
+    suggestion_id: other.suggestion_id,
+    suggestion_version: other.id,
+  });
+  await store.finish(pending.claim, draft);
+  assert.equal(await store.claim(otherTarget), null);
+  assert.deepEqual(await creationReview(), { verdict: JSON.stringify(draft) });
+  assert.deepEqual(await enqueue(), [{ body: { type: 'dictionary.evaluate', suggestion } }]);
   const approved = await applyDictionaryCommand(db, 'admin', {
     kind: 'approve',
     id: crypto.randomUUID(),
@@ -47,29 +99,26 @@ await test('dictionary AI claims are bounded, single-use and invalidated by edit
     current_revision_id: null,
   });
   const term = approved.revision_id!;
-  assert.equal(await store.claim(term), null);
+  assert.equal(await creationReview(), null);
+  assert.equal(await store.claim({ suggestion }), null);
+  assert.deepEqual(await enqueue(), []);
+  assert.equal(await store.claim({ term }), null);
   await save('first', term);
-  const a = await store.claim(term);
+  const a = await store.claim({ term });
   assert.ok(a);
   assert.deepEqual(a.input.edits, [{ name: 'term', definition: 'definition' }]);
-  assert.equal(await store.claim(term), null);
+  assert.deepEqual(a.input.current, { name: 'term', definition: 'updated' });
+  assert.equal(await store.claim({ term }), null);
   const second = await save('second', term);
   assert.deepEqual(await enqueue(), [{ body: { type: 'dictionary.evaluate', term } }]);
-  const b = await store.claim(term);
+  const b = await store.claim({ term });
   assert.equal(b?.input.edits.length, 2);
-  const verdict = {
-    recommendation: 'keep' as const,
-    draft: null,
-    reason: 'בדיקה',
-    disagreement: false,
-    suspicious: false,
-  };
   const read = () =>
     db.prepare('SELECT verdict FROM dictionary_ai_reviews WHERE term_id=?').bind(term).first();
-  await store.finish(term, a.claim, verdict);
+  await store.finish(a.claim, verdict);
   assert.deepEqual(await read(), { verdict: null });
-  await store.finish(term, b!.claim, verdict);
-  await store.finish(term, b!.claim, { ...verdict, reason: 'overwrite' });
+  await store.finish(b!.claim, verdict);
+  await store.finish(b!.claim, { ...verdict, reason: 'overwrite' });
   assert.deepEqual(await read(), { verdict: JSON.stringify(verdict) });
   await applyDictionaryCommand(db, 'admin', {
     kind: 'reject',
@@ -78,12 +127,12 @@ await test('dictionary AI claims are bounded, single-use and invalidated by edit
     suggestion_version: second.id,
   });
   assert.equal(await read(), null);
-  assert.ok(await store.claim(term));
+  assert.ok(await store.claim({ term }));
   await save('first', term);
   assert.equal(await read(), null);
-  assert.ok(await store.claim(term));
+  assert.ok(await store.claim({ term }));
   for (let i = 0; i < 8; i++) await save(`extra-${i}`, term);
-  assert.equal(await store.claim(term), null);
+  assert.equal(await store.claim({ term }), null);
   await applyDictionaryCommand(db, 'admin', {
     kind: 'retire',
     id: crypto.randomUUID(),
@@ -91,6 +140,6 @@ await test('dictionary AI claims are bounded, single-use and invalidated by edit
     current_revision_id: approved.revision_id,
   });
   assert.equal(await read(), null);
-  assert.equal(await store.claim(term), null);
+  assert.equal(await store.claim({ term }), null);
   assert.deepEqual(await enqueue(), []);
 });

@@ -16,8 +16,11 @@ export async function enqueueReviews(
     });
     if (targets.length)
       await DICTIONARY_AI.sendBatch(
-        targets.map(({ term_id }) => ({
-          body: { type: 'dictionary.evaluate' as const, term: term_id! },
+        targets.map(({ term_id, suggestion_id }) => ({
+          body: {
+            type: 'dictionary.evaluate' as const,
+            ...(term_id ? { term: term_id } : { suggestion: suggestion_id! }),
+          },
         })),
       );
   } catch {
@@ -28,28 +31,31 @@ export async function enqueueReviews(
 
 export function reviewStore(db: D1Database): ReviewStore {
   return {
-    async claim(term) {
+    async claim(target) {
       const now = Date.now();
-      const key = { term, claim: crypto.randomUUID() };
+      const claim = crypto.randomUUID();
+      const key =
+        'term' in target
+          ? { term: target.term, suggestion: null }
+          : { term: null, suggestion: target.suggestion };
       // Claim and load the complete snapshot in one transaction, even on redelivery.
       const [, rows] = await batch(db, [
-        claimReview.bindParams({ ...key, now, expired: now - 120_000 }),
-        reviewInputs.bindParams(key),
+        claimReview.bindParams({ ...key, claim, now, expired: now - 120_000 }),
+        reviewInputs.bindParams({ claim }),
       ]);
       if (!rows.length) return null;
       const { name, definition } = rows[0]!;
       return {
-        claim: key.claim,
+        claim,
         input: {
-          current: { name, definition },
+          current: name === null || definition === null ? null : { name, definition },
           edits: rows.map((r) => ({ name: r.edit_name, definition: r.edit_definition })),
         },
       };
     },
-    async finish(term, claim, verdict) {
+    async finish(claim, verdict) {
       if (!validVerdict(verdict)) throw new Error('Invalid dictionary review');
       await finishReview.run(db, {
-        term,
         claim,
         verdict: JSON.stringify(verdict),
         now: Date.now(),

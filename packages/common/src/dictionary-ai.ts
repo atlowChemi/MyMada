@@ -1,5 +1,6 @@
 export type Entry = { name: string; definition: string };
-export type ReviewInput = { current: Entry; edits: Entry[] };
+export type ReviewInput = { current: Entry | null; edits: Entry[] };
+export type ReviewTarget = { term: string } | { suggestion: string };
 export type Verdict = {
   recommendation: 'keep' | 'draft' | 'review';
   draft: Entry | null;
@@ -10,8 +11,8 @@ export type Verdict = {
 
 // The consumer receives only text and an opaque, single-use write capability.
 export interface ReviewStore {
-  claim(term: string): Promise<{ claim: string; input: ReviewInput } | null>;
-  finish(term: string, claim: string, verdict: Verdict): Promise<void>;
+  claim(target: ReviewTarget): Promise<{ claim: string; input: ReviewInput } | null>;
+  finish(claim: string, verdict: Verdict): Promise<void>;
 }
 
 export function plain(value: unknown, max: number): value is string {
