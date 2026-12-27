@@ -126,7 +126,10 @@ async function evaluate(
   const edits = Object.fromEntries(
     input.edits.map((entry, i) => [String.fromCharCode(97 + i), entry]),
   );
-  const state: Record<string, Entry> = input.current ? { current: input.current, ...edits } : edits;
+  // References added to the model context must never become editorial choices.
+  const state: Record<string, Entry> = input.current
+    ? { current: input.current, ...edits }
+    : { ...edits };
   if (bytes(JSON.stringify(state)) > 2500) return null;
   const selection =
     !input.current && catalog ? await candidates(ai, input.edits[0]!, catalog) : undefined;

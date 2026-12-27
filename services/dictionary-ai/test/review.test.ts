@@ -100,6 +100,16 @@ await test('duplicate selection accepts only published names, preserves exact ma
             );
             const candidate = text.includes('"matches"');
             const compare = text.includes('reference0');
+            if (compare) {
+              const choices = JSON.parse(text);
+              if (model.includes('clef'))
+                assert.deepEqual(Object.keys(choices.questions.pick.criteria), ['review', 'a']);
+              else
+                assert.deepEqual(choices.response_format.json_schema.schema.properties.pick.enum, [
+                  'review',
+                  'a',
+                ]);
+            }
             if (model.includes('clef'))
               return {
                 answers: {
