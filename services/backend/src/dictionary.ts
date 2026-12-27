@@ -24,7 +24,15 @@ import {
 } from '@mymada/db/dictionary';
 import { Hono } from 'hono';
 import { batch } from 'reylo';
-import { authenticatedRoutes, fail, object, text, uuid, type ApiEnv } from './http.ts';
+import {
+  authenticatedRoutes,
+  fail,
+  object,
+  text,
+  uuid,
+  type ApiEnv,
+  type ApiBindings,
+} from './http.ts';
 import { requireGrant } from './access.ts';
 import { chatHash } from './chat.ts';
 
@@ -205,27 +213,33 @@ export async function applyDictionaryCommand(db: D1Database, uid: string, input:
   return response((await receipt())!);
 }
 
+export async function publishedPage(
+  { DB, PUBLISHED_DICTIONARY: cache }: Pick<ApiBindings, 'DB' | 'PUBLISHED_DICTIONARY'>,
+  after: string,
+  waitUntil: (task: Promise<unknown>) => void,
+) {
+  const page = cache && (await pageGeneration.run(DB, { after }));
+  const key = page && `terms:v2:${String(page.generation)}:${await chatHash(after)}`;
+  if (cache && key) {
+    const hit = await cache.get(key).catch(() => null);
+    if (hit !== null) return hit;
+  }
+  const results = await listTerms.run(DB, { after });
+  const body = JSON.stringify({
+    terms: results.slice(0, 100),
+    next: results.length > 100 ? results[99]!.id : null,
+  });
+  if (cache && key)
+    waitUntil(cache.put(key, body, { expirationTtl: 91 * 24 * 60 * 60 }).catch(() => {}));
+  return body;
+}
+
 export const dictionary = new Hono<ApiEnv>();
 dictionary.get('/terms', async (c) => {
   const after = c.req.query('after') ?? '';
   if (after.length > 200) fail(400, 'invalid_cursor');
-  const cache = c.env.PUBLISHED_DICTIONARY;
-  const page = cache && (await pageGeneration.run(c.env.DB, { after }));
-  const key = page && `terms:v1:${String(page.generation)}:${await chatHash(after)}`;
-  if (cache && key) {
-    const hit = await cache.get(key).catch(() => null);
-    if (hit !== null) return c.body(hit, 200, { 'Content-Type': 'application/json' });
-  }
-  const results = await listTerms.run(c.env.DB, { after });
-  const body = {
-    terms: results.slice(0, 100),
-    next: results.length > 100 ? results[99]!.id : null,
-  };
-  if (cache && key)
-    c.executionCtx.waitUntil(
-      cache.put(key, JSON.stringify(body), { expirationTtl: 91 * 24 * 60 * 60 }).catch(() => {}),
-    );
-  return c.json(body);
+  const body = await publishedPage(c.env, after, (task) => c.executionCtx.waitUntil(task));
+  return c.body(body, 200, { 'Content-Type': 'application/json' });
 });
 
 const privateRoutes = authenticatedRoutes();
