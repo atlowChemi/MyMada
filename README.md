@@ -30,7 +30,10 @@ commands below from the root. See the existing GitHub project for execution orde
 ## MyMada beta build
 
 Run [Android Play](.github/workflows/android-publish.yml) on `master` with
-`build-beta`, a proposed version code and a name such as `4.0.0-beta.8`.
+`build-beta`, a proposed version code and a Play release name such as `4.0.0-beta.9`.
+Both MyMada build and publish operations embed `4.0.0` as the Android version
+so the tested bundle can later move to production unchanged. The numeric
+version code distinguishes builds; the beta suffix stays in Play Console.
 Use `inspect` separately to check Play inventory. The build does not reserve a
 code, open a Play edit or upload to Crashlytics. It verifies the upload signer,
 the Crashlytics NDK runtime and all eight Syncular libraries against private

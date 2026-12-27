@@ -12,7 +12,7 @@ on:
         description: Unused Play version code (must exceed current inventory)
         type: string
       version_name:
-        description: Version name (Admin 2.0 or MyMada 4.0.0-beta.5)
+        description: Play release name (Admin 2.0 or MyMada 4.0.0-beta.9, installed as 4.0.0)
         type: string
       admin_notes:
         description: Optional Hebrew release notes for Admin internal testers
@@ -43,7 +43,7 @@ jobs:
     env:
       RELEASE_OPERATION: ${{ inputs.operation }}
       RELEASE_VERSION_CODE: ${{ inputs.version_code }}
-      RELEASE_VERSION_NAME: ${{ inputs.version_name }}
+      PLAY_RELEASE_NAME: ${{ inputs.version_name }}
       RETRY_BETA: ${{ inputs.operation == 'publish-beta' && github.run_attempt > 1 }}
       PLAY_APP: ${{ endsWith(inputs.operation, '-admin') && 'admin' || 'mymada' }}
       APP_DIR: ${{ endsWith(inputs.operation, '-admin') && 'apps/admin' || 'apps/mymada' }}
@@ -66,7 +66,8 @@ jobs:
         run: >-
           node --input-type=module -e
           'import { validateBuild } from "./.github/scripts/play-beta.mjs";
-          validateBuild(process.env.RELEASE_OPERATION, process.env.RELEASE_VERSION_CODE, process.env.RELEASE_VERSION_NAME);'
+          const version = validateBuild(process.env.RELEASE_OPERATION, process.env.RELEASE_VERSION_CODE, process.env.PLAY_RELEASE_NAME);
+          console.log("RELEASE_VERSION_NAME=" + version);' >> "$GITHUB_ENV"
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         if: ${{ !startsWith(inputs.operation, 'inspect') }}
         with:
