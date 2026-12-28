@@ -42,3 +42,12 @@ same D1 transaction as the failed attempt. Hourly recovery checks up to ten
 expired jobs per email type, including abandoned leases. The Resend key identifies
 the generation across both paths. Accepted, activated or revoked work is excluded.
 Exhaustion after a timeout means acceptance is unknown. No alert is sent here.
+
+Chat and activation pushes record failure with the last outcome at attempt ten,
+or when the next activation retry would reach expiry. A redelivery with an
+uncommitted tenth outcome retries toward the DLQ without submitting to FCM
+again. Acceptance is unknown in that case. Review hints record provider failure
+on the last queue attempt and still dead-letter. Both observations share one
+open incident. Missing FCM settings follow the same retry budgets. Terminal
+401/403 and missing settings are configuration failures. A stale token, changed
+target or lost grant at the final check suppresses provider evidence.

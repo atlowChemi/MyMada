@@ -11,6 +11,7 @@ await test('mixed delivery isolates retries and rechecks current recipients', as
   const installationId = crypto.randomUUID();
   const phone = crypto.randomUUID();
   const requestId = crypto.randomUUID();
+  const pending = crypto.randomUUID();
   const issued = Date.now();
   const expires = issued + 259200000;
   const { aes } = await activationKeys(env.ACTIVATION_KEY);
@@ -27,8 +28,9 @@ await test('mixed delivery isolates retries and rechecks current recipients', as
       "INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at,app) VALUES ('admin',?,'current',1,'admin')",
     ).bind(installationId),
     DB.prepare(`INSERT INTO access_requests(id,installation_uid,name,email,reason,status,created_at)
-      VALUES (?,'owner','Test','test@example.invalid','Test','pending',1),('pending','other','Test','a@example.invalid','Test','pending',1)`).bind(
+      VALUES (?,'owner','Test','test@example.invalid','Test','pending',1),(?,'other','Test','a@example.invalid','Test','pending',1)`).bind(
       requestId,
+      pending,
     ),
     DB.prepare(
       `UPDATE access_requests SET status='approved',reviewed_by='admin',reviewed_at=2,issued_at=?,expires_at=? WHERE id=?`,
@@ -56,7 +58,7 @@ await test('mixed delivery isolates retries and rechecks current recipients', as
   };
   const email = { type: 'email', event: 'activation', requestId } as const;
   const push = { type: 'fcm', installationId, ownerUid: 'admin' } as const;
-  const activation = { ...push, event: 'activation_request', requestId: 'pending' } as const;
+  const activation = { ...push, event: 'activation_request', requestId: pending } as const;
   const dictionary = {
     ...push,
     event: 'dictionary_submission',
@@ -112,5 +114,99 @@ await test('mixed delivery isolates retries and rechecks current recipients', as
       .bind(requestId, phone)
       .first(),
     { attempts: 1, last_error: 'fcm_http_503', completed_at: null },
+  );
+  assert.equal(await DB.prepare('SELECT count(*) n FROM alert_incidents').first('n'), 0);
+  const results: string[] = [];
+  const message = {
+    id: crypto.randomUUID(),
+    attempts: 4,
+    body: activation,
+    ack: () => results.push('ack'),
+    retry: () => results.push('retry'),
+  };
+  await consume([{ ...message, attempts: 3 }], env, request);
+  assert.equal(await DB.prepare('SELECT count(*) n FROM alert_incidents').first('n'), 0);
+  await consume([message, message], env, request);
+  assert.deepEqual(
+    await DB.prepare(`SELECT job_id,occurrences,reason,attempts FROM alert_incidents
+    JOIN alert_occurrences ON incident_id=id`).first(),
+    { job_id: pending, occurrences: 1, reason: 'exhausted', attempts: 4 },
+  );
+  await consume([{ ...message, id: crypto.randomUUID() }], env, async (url, init) => {
+    if ((url instanceof Request ? url.url : url.toString()).includes('fcm.googleapis.com'))
+      await DB.prepare("DELETE FROM user_permissions WHERE permission='codes:view'").run();
+    return request(url, init);
+  });
+  assert.deepEqual(results, ['retry', 'retry', 'retry', 'ack']);
+  assert.equal(await DB.prepare('SELECT occurrences FROM alert_incidents').first('occurrences'), 1);
+  await DB.prepare('UPDATE activation_notifications SET attempts=9,next_attempt_at=0').run();
+  await consume(
+    [{ ...message, body: approved }],
+    { ...env, FIREBASE_SERVICE_ACCOUNT: '' },
+    request,
+  );
+  assert.deepEqual(
+    await DB.prepare(`SELECT reason,attempts FROM alert_incidents
+    JOIN alert_occurrences ON incident_id=id WHERE job_id=?`)
+      .bind(requestId)
+      .first(),
+    { reason: 'configuration', attempts: 10 },
+  );
+});
+
+await test('chat records only current exhausted targets and never repeats a lost final submission', async (t) => {
+  const env = await fixture(t);
+  const { DB } = env;
+  const phone = crypto.randomUUID();
+  const ids = Array.from({ length: 3 }, () => crypto.randomUUID());
+  await DB.batch([
+    DB.prepare("INSERT INTO users(firebase_uid) VALUES ('owner'),('admin')"),
+    DB.prepare(
+      "INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES ('owner',?,'private',1)",
+    ).bind(phone),
+    DB.prepare("INSERT INTO chat_rooms(id,owner_uid,created_at) VALUES ('room','owner',1)"),
+    ...ids.map((id) =>
+      DB.prepare(`INSERT INTO chat_messages(id,room_id,text,sender_kind,sender_uid,sent_at)
+      VALUES (?,'room','private','admin','admin',1)`).bind(id),
+    ),
+    DB.prepare('UPDATE chat_notifications SET attempts=9'),
+  ]);
+  let calls = 0;
+  const request: typeof fetch = async (url) => {
+    if ((url instanceof Request ? url.url : url.toString()).includes('oauth2.googleapis.com'))
+      return Response.json({ access_token: 'mock', expires_in: 3600 });
+    calls++;
+    if (calls === 2) await DB.prepare("UPDATE user_devices SET fcm_token='changed'").run();
+    return Response.json({}, { status: 403 });
+  };
+  const results: string[] = [];
+  const run = (messageId: string, attempts = 1) =>
+    consume(
+      [
+        {
+          attempts,
+          body: { type: 'fcm', event: 'chat_message', messageId, installationId: phone },
+          ack: () => results.push('ack'),
+          retry: () => results.push('retry'),
+        },
+      ],
+      env,
+      request,
+    );
+  await run(ids[0]!);
+  await run(ids[1]!);
+  await DB.prepare(`CREATE TRIGGER fail_capture BEFORE INSERT ON alert_occurrences
+    BEGIN SELECT RAISE(ABORT,'storage unavailable'); END`).run();
+  await run(ids[2]!);
+  await DB.prepare('DROP TRIGGER fail_capture').run();
+  await run(ids[2]!, 2);
+  assert.equal(calls, 3);
+  assert.deepEqual(results, ['ack', 'ack', 'retry', 'retry']);
+  assert.deepEqual(
+    (
+      await DB.prepare(`SELECT job_id,reason,attempts FROM alert_incidents
+    JOIN alert_occurrences ON incident_id=id`).all()
+    ).results,
+    [{ job_id: ids[0], reason: 'configuration', attempts: 10 }],
   );
 });

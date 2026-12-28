@@ -46,6 +46,8 @@ export async function deliverHint(
   fetcher: typeof fetch,
 ) {
   let status: number | null = null;
+  if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SERVICE_ACCOUNT)
+    return { outcome: 'retryable_failure', status, error: 'fcm_configuration' };
   try {
     const response = await sendFcmHint(env, token, data, fetcher);
     status = response.status;

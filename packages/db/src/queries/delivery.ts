@@ -17,3 +17,4 @@ export { default as queueNotifications } from './delivery/queue-notifications.sq
 export { default as reviewDevices } from './delivery/review-devices.sql';
 export { default as reviewTarget } from './delivery/review-target.sql';
 export { default as saveNotification } from './delivery/save-notification.sql';
+export { default as unfinishedPush } from './delivery/unfinished-push.sql';

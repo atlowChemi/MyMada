@@ -1,2 +1,3 @@
-SELECT user_uid,fcm_token FROM user_devices
-WHERE installation_id=:installation AND app='mymada' AND user_uid=(SELECT installation_uid FROM access_requests WHERE id=:id);
+SELECT d.user_uid,d.fcm_token,r.expires_at FROM user_devices d
+JOIN access_requests r ON r.installation_uid=d.user_uid
+WHERE d.installation_id=:installation AND d.app='mymada' AND r.id=:id AND r.activated_at IS NULL;
