@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
 import { Miniflare, Response as MiniflareResponse, type WorkerOptions } from 'miniflare';
@@ -630,6 +631,111 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
           );
         } finally {
           await run(adb, ['-s', serial, 'reverse', '--remove', 'tcp:19090']);
+        }
+      });
+    if (process.env.NATIVE_SYNC_SERIAL === 'emulator-5554')
+      await t.test('two emulator Android backup and recovery', async () => {
+        const run = promisify(execFile);
+        const uid = 'transfer-owner';
+        const issued = Date.now();
+        const request = crypto.randomUUID();
+        await db.batch([
+          db
+            .prepare(`INSERT INTO access_requests(id,installation_uid,name,email,reason,status,created_at)
+            VALUES (?,?,'Transfer','transfer@example.test','transfer','pending',?)`)
+            .bind(request, uid, issued),
+          db
+            .prepare(`UPDATE access_requests SET status='approved',reviewed_by='admin',reviewed_at=?,
+            issued_at=?,expires_at=? WHERE id=?`)
+            .bind(issued, issued, issued + 259200000, request),
+          db.prepare('UPDATE access_requests SET activated_at=? WHERE id=?').bind(issued, request),
+        ]);
+        const original = await token(uid, now, { firebase: { sign_in_provider: 'anonymous' } });
+        const exchange = createServer(async (req, res) => {
+          try {
+            let text = '';
+            for await (const chunk of req) text += chunk;
+            const { payload } = await jwtVerify(text, publicKey, { algorithms: ['RS256'] });
+            assert.equal(payload.uid, uid);
+            assert.deepEqual(payload.claims, { mymadaRecovery: true });
+            res.end(
+              await token(uid, now, {
+                firebase: { sign_in_provider: 'custom' },
+                mymadaRecovery: true,
+              }),
+            );
+          } catch {
+            res.writeHead(403).end();
+          }
+        });
+        await new Promise<void>((resolve) => exchange.listen(19091, '127.0.0.1', resolve));
+        const phase = async (serial: string, name: string, bearer = 'none') => {
+          const result = await run(
+            'adb',
+            [
+              '-s',
+              serial,
+              'shell',
+              'am',
+              'instrument',
+              '-w',
+              '--no-window-animation',
+              '-e',
+              'class',
+              'atlow.chemi.mymada.integrations.TransferTest#transfer',
+              '-e',
+              'phase',
+              name,
+              '-e',
+              'bearer',
+              bearer,
+              'atlow.chemi.mymada.debug.test/androidx.test.runner.AndroidJUnitRunner',
+            ],
+            { timeout: 120000 },
+          );
+          assert.match(result.stdout, /OK \(1 test\)/, result.stdout);
+          console.log(name, 'passed');
+        };
+        const a = 'emulator-5554',
+          b = 'emulator-5556';
+        try {
+          for (const serial of [a, b])
+            await run('adb', [
+              '-s',
+              serial,
+              'reverse',
+              'tcp:19090',
+              `tcp:${(await mf.ready).port}`,
+            ]);
+          await run('adb', ['-s', b, 'reverse', 'tcp:19091', 'tcp:19091']);
+          await phase(
+            b,
+            'fresh',
+            await token('fresh-owner', now, { firebase: { sign_in_provider: 'anonymous' } }),
+          );
+          await phase(a, 'source', original);
+          const result = await run('bash', ['../../.github/scripts/backup-transfer.sh'], {
+            timeout: 180000,
+          });
+          console.log(result.stdout);
+          await phase(b, 'restore');
+          await phase(a, 'reconnect', original);
+          assert.equal(
+            await db
+              .prepare('SELECT count(*) n FROM user_devices WHERE user_uid=?')
+              .bind(uid)
+              .first('n'),
+            2,
+          );
+          assert.equal(
+            await db
+              .prepare('SELECT count(*) n FROM chat_messages WHERE room_id=?')
+              .bind(`installation:${uid}`)
+              .first('n'),
+            2,
+          );
+        } finally {
+          exchange.close();
         }
       });
     await t.test('activation delivery and redemption', { concurrency: true }, (t) =>
