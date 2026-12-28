@@ -35,3 +35,10 @@ the consumer publishes a fresh delayed reference before acknowledging the
 original. If that publish fails it retries the original with the same delay.
 The backend reconciles missed handoffs hourly. Admin review hints use queue
 retries and check the current owner, grant and pending record at send time.
+
+For activation and invitation email, HTTP 400/422 or a retry that would reach
+the request expiry or the 23-hour provider deadline records an incident in the
+same D1 transaction as the failed attempt. Hourly recovery checks up to ten
+expired jobs per email type, including abandoned leases. The Resend key identifies
+the generation across both paths. Accepted, activated or revoked work is excluded.
+Exhaustion after a timeout means acceptance is unknown. No alert is sent here.

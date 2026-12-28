@@ -29,6 +29,7 @@ export default defineConfig(({ mode }) => {
         issues: { enabled: true },
       },
       env: {
+        ENVIRONMENT: bindings.text(environment),
         NOTIFICATIONS: bindings.queue<Notification>({
           name: `mymada-notifications-${environment}`,
         }),
