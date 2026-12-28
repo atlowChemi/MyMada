@@ -4,3 +4,6 @@ export { default as pruneOccurrences } from './alerts/prune-occurrences.sql';
 export { default as pruneIncidents } from './alerts/prune-incidents.sql';
 export { default as openIncidents } from './alerts/open-incidents.sql';
 export { default as dueIncidents } from './alerts/due-incidents.sql';
+export { default as viewers } from './alerts/viewers.sql';
+export { default as installations } from './alerts/installations.sql';
+export { default as recipient } from './alerts/recipient.sql';

@@ -45,6 +45,16 @@ in `permission_audit` with the migration actor. Verify the receipt, directory
 projection and session. Never reseed a revoked grant or use bulk legacy import.
 Subsequent grants use the Admin editor or invitations.
 
+Page `viewers` by UID and `installations` by installation ID per viewer (25 per
+page). These are candidates only. Before every send, `resolveTarget` checks a
+live Firebase account and then D1. Treat a lookup error as unavailable, never
+as an empty audience. A null result means skip this target. Use the returned
+destination only in memory. Deduplicate each event by `destinationKey` and pass
+that key back on retries. A changed address invalidates the email intent;
+a rotated token remains usable for the same owned Admin installation. Firebase
+account lookup is a shared dependency for both channels. No credentials are
+bound to Alerts until delivery rollout.
+
 - `NotificationFailure` identifies the environment, source, stable delivery ID,
   reference-only body, occurrence time (Unix ms) and optional attempts. Pass
   `failureRecord`'s `incident` and `occurrence` to `captureIncident` and

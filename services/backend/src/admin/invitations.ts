@@ -30,31 +30,11 @@ import { requireGrant, validatePermissions, type Permission } from '../access.ts
 import { adminPermissions } from './session.ts';
 import { activationKeys, encrypt, linkVerifier } from '@mymada/common/activation';
 import { firebaseAuth } from '../auth.ts';
+import { normalizedEmail } from '@mymada/common/email';
 
 const lifetime = 72 * 60 * 60_000;
-// Preserve local-part spelling, including case, dots and plus tags; only DNS domains are case-insensitive.
 export function invitationEmail(value: unknown) {
-  const email = text(value, 254);
-  if (
-    !/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$/.test(
-      email,
-    )
-  )
-    fail(400, 'invalid_email');
-  const at = email.lastIndexOf('@');
-  const local = email.slice(0, at);
-  if (
-    local.length > 64 ||
-    local.startsWith('.') ||
-    local.endsWith('.') ||
-    local.includes('..') ||
-    email
-      .slice(at + 1)
-      .split('.')
-      .some((label) => label.length > 63 || label.startsWith('-') || label.endsWith('-'))
-  )
-    fail(400, 'invalid_email');
-  return local + '@' + email.slice(at + 1).toLowerCase();
+  return normalizedEmail(text(value, 254)) ?? fail(400, 'invalid_email');
 }
 const requestId = (value: unknown) => {
   const id = text(value, 36).toLowerCase();

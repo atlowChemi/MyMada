@@ -32,7 +32,7 @@ function reference(body: unknown) {
   return { channel: job.type, event: job.event, job_id, installation_id, owner };
 }
 
-async function digest(fields: unknown[]) {
+export async function digest(fields: unknown[]) {
   const data = new TextEncoder().encode(JSON.stringify(fields));
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
