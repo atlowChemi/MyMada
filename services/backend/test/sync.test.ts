@@ -618,6 +618,11 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
         'offline submission behind 112 pending events and scheduled recovery',
         async () => {
           await phase('offline');
+          const backlog = () =>
+            db.prepare('SELECT count(*) n FROM access_sync_outbox').first<number>('n');
+          const baseline = await backlog();
+          assert.ok(baseline !== null);
+          console.log('existing events', baseline);
           const owners = Array.from({ length: 112 }, (_, i) => `load-${i}`);
           await db.batch(
             owners.map((owner) =>
@@ -632,9 +637,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
                 .bind(crypto.randomUUID(), owner, Date.now()),
             ),
           );
-          const backlog = () =>
-            db.prepare('SELECT count(*) n FROM access_sync_outbox').first<number>('n');
-          assert.equal(await backlog(), 112);
+          assert.equal(await backlog(), baseline + owners.length);
           await phase('submit', 'queued');
           const count = () =>
             db
@@ -678,7 +681,11 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
             btoa(String.fromCharCode(...new Uint8Array(32).fill(7))),
           );
           const mail = await decrypt(keys.aes, id, encrypted!);
-          assert.ok(JSON.stringify(mail.message).includes(mail.token));
+          assert.ok(
+            JSON.parse(mail.message!)
+              .text.split('\n')
+              .includes(`https://activation.invalid/activate#id=${id}&token=${mail.token}`),
+          );
           const redeem = `requests/${id}/redeem`;
           assert.equal((await api('unrelated', redeem, { token: mail.token })).status, 404);
           await phase('redeem', 'none', mail.token);
