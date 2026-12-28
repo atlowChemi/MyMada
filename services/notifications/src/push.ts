@@ -6,7 +6,7 @@ import {
   unfinishedPush,
 } from '@mymada/db/delivery';
 import { captureIncident, recordOccurrence } from '@mymada/db/alerts';
-import { failureRecord } from '@mymada/common/alerts';
+import { failureRecord, pushFailureReason } from '@mymada/common/alerts';
 import { batch } from 'reylo';
 import { claim, save, target } from '@mymada/db/chat-notifications';
 import type { DeliveryBindings } from './bindings.ts';
@@ -36,10 +36,7 @@ export async function push(
         deliveryId: `fcm/${deliveryId}`,
         attempts,
         occurredAt: Date.now(),
-        reason:
-          result.status === 401 || result.status === 403 || result.error === 'fcm_configuration'
-            ? 'configuration'
-            : 'exhausted',
+        reason: pushFailureReason(result.error, result.status),
       },
       { requireChange },
     );
