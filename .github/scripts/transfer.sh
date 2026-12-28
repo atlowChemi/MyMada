@@ -20,11 +20,14 @@ for avd in test second; do
   adb shell 'iptables -w -I OUTPUT ! -o lo -j REJECT && ip6tables -w -I OUTPUT ! -o lo -j REJECT'
   adb shell 'iptables -w -C OUTPUT ! -o lo -j REJECT && ip6tables -w -C OUTPUT ! -o lo -j REJECT'
   adb shell bmgr enable true
+  timeout 90 bash -c 'until adb shell bmgr list transports | grep -q com.android.localtransport; do sleep 2; done' || { adb shell dumpsys backup | head -50; exit 1; }
   adb shell bmgr list transports
   adb shell bmgr transport com.android.localtransport/.LocalTransport
   adb shell settings put secure backup_local_transport_parameters fake_encryption_flag=true,is_device_transfer=true
   adb shell settings get secure backup_local_transport_parameters
   adb shell 'pm path com.android.localtransport'
+  adb pull /system/priv-app/LocalTransport/LocalTransport.apk "$RUNNER_TEMP/transport.apk"
+  unzip -p "$RUNNER_TEMP/transport.apk" classes.dex | strings | grep -Ei 'flag|encrypt|parameters|device_transfer' || true
   adb install -t apps/mymada/build/outputs/apk/debug/app-debug.apk
   adb install -t apps/mymada/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
   echo "$avd ready, guest IPv4/IPv6 isolated"
