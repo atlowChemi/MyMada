@@ -19,8 +19,8 @@ for avd in test second; do
   [[ $(adb shell id -u) == 0 ]]
   adb shell 'iptables -w -I OUTPUT ! -o lo -j REJECT && ip6tables -w -I OUTPUT ! -o lo -j REJECT'
   adb shell 'iptables -w -C OUTPUT ! -o lo -j REJECT && ip6tables -w -C OUTPUT ! -o lo -j REJECT'
-  adb shell bmgr enable true
   timeout 90 bash -c 'until adb shell bmgr list transports | grep -q com.android.localtransport; do sleep 2; done' || { adb shell dumpsys backup | head -50; exit 1; }
+  adb shell bmgr enable true
   adb shell bmgr list transports
   adb shell bmgr transport com.android.localtransport/.LocalTransport
   adb shell settings put secure backup_local_transport_parameters fake_encryption_flag=true

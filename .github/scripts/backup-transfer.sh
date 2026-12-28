@@ -4,6 +4,8 @@ a() { adb -s emulator-5554 "$@"; }
 b() { adb -s emulator-5556 "$@"; }
 a shell bmgr list transports | grep -F '* com.android.localtransport/.LocalTransport'
 b shell bmgr list transports | grep -F '* com.android.localtransport/.LocalTransport'
+a shell bmgr enable true
+b shell bmgr enable true
 a shell bmgr backupnow "$pkg"
 a shell bmgr list sets
 dir=$(a shell "find /cache /data -path '*/1/_full/$pkg' 2>/dev/null | head -1" | tr -d '\r')
