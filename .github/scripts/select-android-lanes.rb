@@ -83,7 +83,9 @@ def domain(path)
   return 'messaging' if path == 'packages/common-android/src/main/java/dev/mymada/common/DeviceRegistration.kt'
   return 'shared-vitals' if path == 'packages/common-android/src/main/java/dev/mymada/common/VitalRange.kt'
   return 'jvm-tests' if path.start_with?('packages/common-android/src/test/')
+  return 'jvm-tests' if path.start_with?('packages/ui-android/src/test/')
   return 'typography' if %w[
+    packages/ui-android/src/main/java/dev/mymada/ui/MyMadaTheme.kt
     packages/ui-android/src/main/java/dev/mymada/ui/AppTypography.kt
     packages/ui-android/src/main/res/font/opensans_hebrew.ttf
     apps/mymada/src/main/res/font/opensans_hebrew.ttf
