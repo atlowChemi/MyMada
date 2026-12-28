@@ -51,3 +51,9 @@ on the last queue attempt and still dead-letter. Both observations share one
 open incident. Missing FCM settings follow the same retry budgets. Terminal
 401/403 and missing settings are configuration failures. A stale token, changed
 target or lost grant at the final check suppresses provider evidence.
+
+Hourly backend recovery checks the first 100 due activation pushes and closes
+up to ten expired or already activated targets. Only a saved retryable failure
+for a still-owned MyMada installation creates an incident at expiry. An
+abandoned lease leaves acceptance unknown. No expired push is replayed.
+During a queue outage, older due work can delay this reconciliation.

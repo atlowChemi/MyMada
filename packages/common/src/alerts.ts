@@ -38,6 +38,16 @@ async function digest(fields: unknown[]) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+export function pushFailureReason(error: string | null, status?: number | null) {
+  return status === 401 ||
+    status === 403 ||
+    error === 'fcm_http_401' ||
+    error === 'fcm_http_403' ||
+    error === 'fcm_configuration'
+    ? 'configuration'
+    : 'exhausted';
+}
+
 export function emailFailure(
   environment: NotificationFailure['environment'],
   event: Email['event'],

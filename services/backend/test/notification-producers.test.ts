@@ -210,6 +210,78 @@ await test('failed publishes leave claims to the consumer and retry only record 
   assert.deepEqual(batches.at(-1), scheduled);
 });
 
+await test('hourly recovery closes expired activation pushes and records only current failed targets', async (t) => {
+  const DB = await database(t);
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const [phone, missing, activeLease, unknown, unsent] = Array.from({ length: 5 }, () =>
+    crypto.randomUUID(),
+  );
+  await DB.batch([
+    DB.prepare("INSERT INTO users(firebase_uid) VALUES ('owner')"),
+    DB.prepare(`INSERT INTO access_requests(id,installation_uid,name,email,reason,status,created_at)
+      VALUES (?,'owner','Name','user@example.invalid','Reason','pending',1)`).bind(id),
+    DB.prepare(
+      `UPDATE access_requests SET status='approved',reviewed_by='admin',reviewed_at=2,issued_at=?,expires_at=?`,
+    ).bind(now - 259200000, now),
+    ...[phone, activeLease, unknown, unsent].map((installation) =>
+      DB.prepare(
+        "INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES ('owner',?,?,1)",
+      ).bind(installation, crypto.randomUUID()),
+    ),
+    ...[phone, missing, activeLease, unknown].map((installation) =>
+      DB.prepare(`INSERT INTO activation_notifications
+      (request_id,installation_id,attempts,lease_id,lease_until,next_attempt_at,outcome,last_error)
+      VALUES (?,?,2,?,?,?,'retryable_failure','fcm_http_403')`).bind(
+        id,
+        installation,
+        crypto.randomUUID(),
+        installation === activeLease ? now + 1 : installation === unknown ? now - 1 : 0,
+        now - 1,
+      ),
+    ),
+    DB.prepare(
+      'INSERT INTO activation_notifications(request_id,installation_id) VALUES (?,?)',
+    ).bind(id, unsent),
+  ]);
+  const sweep = () =>
+    publishPending({
+      DB,
+      NOTIFICATIONS: {
+        async sendBatch() {
+          return assert.fail('expired work must not send');
+        },
+      },
+    });
+  await DB.prepare(`CREATE TRIGGER fail_capture BEFORE INSERT ON alert_occurrences
+    BEGIN SELECT RAISE(ABORT,'storage unavailable'); END`).run();
+  await assert.rejects(sweep(), /storage unavailable/);
+  assert.equal(
+    await DB.prepare('SELECT completed_at FROM activation_notifications WHERE installation_id=?')
+      .bind(phone)
+      .first('completed_at'),
+    null,
+  );
+  await DB.prepare('DROP TRIGGER fail_capture').run();
+  await Promise.all([sweep(), sweep()]);
+  assert.deepEqual(
+    (
+      await DB.prepare(`SELECT installation_id,occurrences,reason,attempts FROM alert_incidents
+    JOIN alert_occurrences ON incident_id=id`).all()
+    ).results,
+    [{ installation_id: phone, occurrences: 1, reason: 'configuration', attempts: 2 }],
+  );
+  assert.deepEqual(
+    (
+      await DB.prepare(
+        'SELECT installation_id FROM activation_notifications WHERE completed_at IS NULL',
+      ).all()
+    ).results,
+    [{ installation_id: activeLease }],
+  );
+});
+
 await test('both email queues expire unleased retries at exactly 23 hours', async (t) => {
   const DB = await database(t);
   const now = Date.UTC(2030, 0, 2);

@@ -1,8 +1,15 @@
 import { emailRetryWindowMs } from '@mymada/common/activation';
 import { due, newTargets } from '@mymada/db/chat-notifications';
-import { dueJobs, expiredEmails, expireActivations, expireInvitations } from '@mymada/db/delivery';
+import {
+  dueJobs,
+  expiredEmails,
+  expireActivations,
+  expireInvitations,
+  expiredPushes,
+  expirePush,
+} from '@mymada/db/delivery';
 import { captureIncident, recordOccurrence } from '@mymada/db/alerts';
-import { emailFailure } from '@mymada/common/alerts';
+import { emailFailure, failureRecord, pushFailureReason } from '@mymada/common/alerts';
 import { batch } from 'reylo';
 import type { Email, Notification, NotificationFailure } from '@mymada/notification-types';
 import type { Context } from 'hono';
@@ -25,11 +32,50 @@ export async function publishPending({
 }: NotificationBindings) {
   const now = Date.now();
   const window = { now, cutoff: now - emailRetryWindowMs };
-  const [expired, rows] = await batch(DB, [
+  const [expired, pushes, rows] = await batch(DB, [
     expiredEmails.bindParams(window),
+    expiredPushes.bindParams({ now }),
     dueJobs.bindParams(window),
   ]);
   try {
+    for (const job of pushes) {
+      const {
+        request_id: requestId,
+        installation_id: installationId,
+        lease_id: lease,
+        attempts,
+        last_error,
+      } = job;
+      const actionable = job.actionable && lease && attempts > 0;
+      const params = {
+        id: requestId,
+        installation: installationId,
+        now,
+        lease,
+        actionable: Number(!!actionable),
+      };
+      if (!actionable) {
+        await expirePush.run(DB, params);
+        continue;
+      }
+      const { incident, occurrence } = await failureRecord(
+        {
+          environment: ENVIRONMENT,
+          source: 'provider',
+          body: { type: 'fcm', event: 'activation_approved', requestId, installationId },
+          deliveryId: `fcm/${lease}`,
+          attempts,
+          occurredAt: now,
+          reason: pushFailureReason(last_error),
+        },
+        { requireChange: true },
+      );
+      await batch(DB, [
+        expirePush.bindParams(params),
+        captureIncident.bindParams(incident),
+        recordOccurrence.bindParams(occurrence),
+      ]);
+    }
     for (const job of expired) {
       const invitation = job.event === 'invitation';
       const params = {
