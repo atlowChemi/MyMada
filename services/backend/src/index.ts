@@ -1,5 +1,5 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { pruneOccurrences, pruneIncidents } from '@mymada/db/alerts';
+import { pruneOccurrences, pruneIncidents, pruneDeliveries } from '@mymada/db/alerts';
 import { batch } from 'reylo';
 import type {
   ReviewStore,
@@ -377,7 +377,11 @@ export default {
       ctx.waitUntil(publishChat(env));
       const expiry = { cutoff: event.scheduledTime - 30 * 86_400_000 };
       ctx.waitUntil(
-        batch(env.DB, [pruneOccurrences.bindParams(expiry), pruneIncidents.bindParams(expiry)]),
+        batch(env.DB, [
+          pruneOccurrences.bindParams(expiry),
+          pruneIncidents.bindParams(expiry),
+          pruneDeliveries.bindParams(expiry),
+        ]),
       );
     }
     const work = await scheduledSync(env.DB, event.scheduledTime);
