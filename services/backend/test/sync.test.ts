@@ -125,7 +125,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
                       localId: uid,
                       validSince: String(revoked.get(uid) ?? 0),
                       disabled: disabled.has(uid),
-                      ...(uid === 'mobile-owner'
+                      ...(['mobile-owner', 'transfer-owner', 'fresh-owner'].includes(uid)
                         ? {}
                         : { email: `${uid}@example.test`, emailVerified: true }),
                     },
