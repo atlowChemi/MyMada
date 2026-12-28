@@ -12,7 +12,12 @@ import {
   pruneOccurrences,
   viewers,
   installations,
+  enqueueDelivery,
+  pruneDeliveries,
+  claimDeliveries,
+  saveDelivery,
 } from '@mymada/db/alerts';
+import { dispatch } from '../src/delivery.ts';
 import { resolveTarget } from '../src/recipients.ts';
 import type { Notification } from '@mymada/notification-types';
 import { checkQueues } from '../provision.ts';
@@ -157,6 +162,142 @@ await test('alert recipients use live accounts, grants and owned Admin installat
       return user;
     }),
     null,
+  );
+});
+
+await test('delivery leases isolate channels, deduplicate and stop retries without a queue', async (t) => {
+  const DB = await database(t, { type: 'd1', name: 'delivery' });
+  const env = { DB, FIREBASE_PROJECT_ID: 'demo', FIREBASE_SERVICE_ACCOUNT: '' };
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const uid = 'viewer';
+  const installation = crypto.randomUUID();
+  const lookup = async () => ({
+    uid,
+    email: 'private@example.invalid',
+    emailVerified: true,
+    disabled: false,
+  });
+  await DB.batch([
+    DB.prepare("INSERT INTO users(firebase_uid) VALUES ('viewer')"),
+    DB.prepare("INSERT INTO user_permissions VALUES ('viewer','alert:view')"),
+    DB.prepare(`INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at,app)
+      VALUES ('viewer',?,'private-token',1,'admin')`).bind(installation),
+  ]);
+  const email = await resolveTarget(env, { uid, channel: 'email' }, lookup);
+  const push = await resolveTarget(env, { uid, channel: 'fcm', installation }, lookup);
+  const event = crypto.randomUUID();
+  const enqueue = (channel: 'email' | 'fcm', ref: string = event, kind = 'report') =>
+    enqueueDelivery.bindParams({
+      id: crypto.randomUUID(),
+      event: ref,
+      kind,
+      uid,
+      channel,
+      now: Date.now(),
+      installation: channel === 'email' ? null : installation,
+      key: channel === 'email' ? email!.destinationKey : push!.destinationKey,
+    });
+  await batch(DB, [enqueue('email'), enqueue('email'), enqueue('fcm')]);
+  const sent: string[] = [];
+  const run = () =>
+    dispatch(
+      env,
+      {
+        email: async ({ id }) => {
+          sent.push(`email/${id}`);
+          return 'accepted';
+        },
+        fcm: async ({ id }) => {
+          sent.push(`push/${id}`);
+          throw new Error('private-token');
+        },
+      },
+      lookup,
+    );
+  await Promise.all([run(), run()]);
+  await run();
+  assert.equal(sent.length, 2);
+  for (let i = 0; i < 6; i++) {
+    t.mock.timers.tick(60_000 * 2 ** i);
+    await run();
+  }
+  assert.equal(sent.filter((id) => id.startsWith('email/')).length, 1);
+  assert.equal(sent.filter((id) => id.startsWith('push/')).length, 6);
+  assert.equal(new Set(sent).size, 2);
+  const rows = (await DB.prepare('SELECT * FROM alert_deliveries ORDER BY channel').all()).results;
+  assert.deepEqual(
+    rows.map((r) => [r.channel, r.outcome, r.attempts, r.due_at]),
+    [
+      ['email', 'accepted', 1, null],
+      ['fcm', 'ambiguous', 6, null],
+    ],
+  );
+  assert.doesNotMatch(JSON.stringify(rows), /private/);
+  assert.equal(await DB.prepare('SELECT count(*) n FROM alert_incidents').first('n'), 0);
+
+  const second = crypto.randomUUID();
+  await batch(DB, [enqueue('email', second)]);
+  const [abandoned] = await claimDeliveries.run(DB, {
+    channel: 'email',
+    lease: 'old',
+    now: Date.now(),
+    until: Date.now() + 90_000,
+  });
+  await run();
+  assert.equal(sent.length, 7);
+  t.mock.timers.tick(90_000);
+  await run();
+  assert.equal(sent.at(-1), `email/${abandoned!.id}`);
+  await saveDelivery.run(DB, {
+    id: abandoned!.id,
+    lease: 'old',
+    outcome: 'temporary',
+    now: Date.now(),
+    next: Date.now(),
+  });
+  await run();
+  assert.equal(sent.length, 8);
+  await batch(DB, [enqueue('fcm', crypto.randomUUID())]);
+  await DB.prepare("DELETE FROM user_permissions WHERE permission='alert:view'").run();
+  await run();
+  assert.equal(sent.length, 8);
+  assert.equal(
+    await DB.prepare("SELECT count(*) n FROM alert_deliveries WHERE outcome='ineligible'").first(
+      'n',
+    ),
+    1,
+  );
+  await pruneDeliveries.run(DB, { cutoff: now });
+  assert.equal(await DB.prepare('SELECT count(*) n FROM alert_deliveries').first('n'), 3);
+
+  await DB.prepare("INSERT INTO user_permissions VALUES ('viewer','alert:view')").run();
+  await persist(DB, {
+    environment: 'development',
+    source: 'dlq',
+    deliveryId: crypto.randomUUID(),
+    attempts: 1,
+    occurredAt: Date.now(),
+    body: { type: 'email', event: 'activation', requestId: crypto.randomUUID() },
+  });
+  const incident = await DB.prepare('SELECT id FROM alert_incidents').first<string>('id');
+  await batch(DB, [enqueue('email', incident!, 'incident')]);
+  await DB.prepare("UPDATE alert_incidents SET state='resolved',resolved_at=?,notify_at=NULL")
+    .bind(Date.now())
+    .run();
+  await run();
+  assert.equal(sent.length, 8);
+  assert.equal(
+    await DB.prepare("SELECT outcome FROM alert_deliveries WHERE kind='incident'").first('outcome'),
+    'ineligible',
+  );
+  await batch(DB, [enqueue('email', crypto.randomUUID())]);
+  t.mock.timers.tick(23 * 60 * 60_000);
+  await run();
+  assert.equal(sent.length, 8);
+  assert.equal(
+    await DB.prepare('SELECT count(*) n FROM alert_deliveries WHERE due_at IS NOT NULL').first('n'),
+    0,
   );
 });
 

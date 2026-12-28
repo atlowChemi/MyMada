@@ -55,6 +55,18 @@ a rotated token remains usable for the same owned Admin installation. Firebase
 account lookup is a shared dependency for both channels. No credentials are
 bound to Alerts until delivery rollout.
 
+`enqueueDelivery` binds one intent per event, channel and destination key.
+Keep the same event UUID when retrying fanout. Each dispatch claims up to two
+due jobs per channel for 90 seconds. Providers must honor the 15-second abort
+signal. Use the delivery UUID as the Resend idempotency key and FCM client
+deduplication reference. Reuse identical email content. Acceptance means
+provider submission only. Lost responses or commits can cause duplicate FCM
+delivery; an abandoned lease consumes one of six attempts. Temporary, unknown
+and lookup failures become eligible after 1, 2, 4, 8 and 16 minutes, subject
+to a 23-hour deadline from enqueue. These times are lower bounds, not polls.
+Backend hourly maintenance deletes at most 50 finished receipts after 30 days.
+Dispatch has no entrypoint or production provider bindings yet.
+
 - `NotificationFailure` identifies the environment, source, stable delivery ID,
   reference-only body, occurrence time (Unix ms) and optional attempts. Pass
   `failureRecord`'s `incident` and `occurrence` to `captureIncident` and

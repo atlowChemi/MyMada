@@ -7,3 +7,8 @@ export { default as dueIncidents } from './alerts/due-incidents.sql';
 export { default as viewers } from './alerts/viewers.sql';
 export { default as installations } from './alerts/installations.sql';
 export { default as recipient } from './alerts/recipient.sql';
+export { default as enqueueDelivery } from './alerts/enqueue-delivery.sql';
+export { default as claimDeliveries } from './alerts/claim-deliveries.sql';
+export { default as currentDelivery } from './alerts/current-delivery.sql';
+export { default as saveDelivery } from './alerts/save-delivery.sql';
+export { default as pruneDeliveries } from './alerts/prune-deliveries.sql';
