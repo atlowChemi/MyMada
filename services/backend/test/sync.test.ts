@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { activationKeys, decrypt } from '@mymada/common/activation';
 import { test } from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
 import { Miniflare, Response as MiniflareResponse, type WorkerOptions } from 'miniflare';
@@ -561,6 +562,163 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
       assert.deepEqual(await response.json(), { uid });
     }
     assert.equal((await mf.dispatchFetch('https://backend/api/unknown')).status, 404);
+    if (process.env.NATIVE_SYNC_SERIAL === 'emulator-5554') {
+      const run = promisify(execFile);
+      const uid = 'acceptance-owner',
+        admin = 'acceptance-admin',
+        id = crypto.randomUUID();
+      const serial = 'emulator-5554';
+      await run('adb', ['-s', serial, 'reverse', 'tcp:19090', `tcp:${(await mf.ready).port}`]);
+      const phase = async (method: string, expected = 'none', link = 'none') => {
+        const { stdout } = await run(
+          'adb',
+          [
+            '-s',
+            serial,
+            'shell',
+            'am',
+            'instrument',
+            '-w',
+            '--no-window-animation',
+            '-e',
+            'class',
+            `atlow.chemi.mymada.integrations.AcceptanceTest#${method}`,
+            '-e',
+            'bearer',
+            await token(uid),
+            '-e',
+            'request',
+            id,
+            '-e',
+            'expected',
+            expected,
+            '-e',
+            'link',
+            link,
+            'atlow.chemi.mymada.debug.test/androidx.test.runner.AndroidJUnitRunner',
+          ],
+          { timeout: 90000 },
+        );
+        assert.match(stdout, /OK \(1 test\)/, stdout);
+        console.log('Android', method, expected, 'passed');
+      };
+      const api = async (who: string, path: string, body?: object) =>
+        mf.dispatchFetch(`https://backend/api/${path}`, {
+          method: body ? 'POST' : 'GET',
+          headers: {
+            authorization: `Bearer ${await token(who)}`,
+            'content-type': 'application/json',
+          },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        });
+      await db.prepare('INSERT INTO users(firebase_uid) VALUES (?)').bind(admin).run();
+      for (const grant of ['codes:view', 'codes:approve', 'dictionary:view', 'dictionary:approve'])
+        await db.prepare('INSERT INTO user_permissions VALUES (?,?)').bind(admin, grant).run();
+      await t.test(
+        'offline submission behind 112 pending events and scheduled recovery',
+        async () => {
+          await phase('offline');
+          const owners = Array.from({ length: 112 }, (_, i) => `load-${i}`);
+          await db.batch(
+            owners.map((owner) =>
+              db.prepare('INSERT INTO users(firebase_uid) VALUES (?)').bind(owner),
+            ),
+          );
+          await db.batch(
+            owners.map((owner) =>
+              db
+                .prepare(`INSERT INTO access_requests(id,installation_uid,name,email,reason,status,created_at)
+          VALUES (?,?,'Test','load@example.test','Test','pending',?)`)
+                .bind(crypto.randomUUID(), owner, Date.now()),
+            ),
+          );
+          const backlog = () =>
+            db.prepare('SELECT count(*) n FROM access_sync_outbox').first<number>('n');
+          assert.equal(await backlog(), 112);
+          await phase('submit', 'queued');
+          const count = () =>
+            db
+              .prepare('SELECT count(*) n FROM access_requests WHERE installation_uid=?')
+              .bind(uid)
+              .first('n');
+          assert.equal(await count(), 1);
+          const worker = await mf.getWorker();
+          const hour = Math.floor(Date.now() / 3600000) * 3600000;
+          console.log('initial backlog after push', await backlog());
+          for (let minute = 1; minute <= 8; minute++) {
+            const before = await backlog();
+            if (!before) break;
+            const result = await worker.scheduled({
+              scheduledTime: new Date(hour + minute * 60000),
+            });
+            assert.equal(result.outcome, 'ok');
+            await t.waitFor(async () => assert.equal(await backlog(), Math.max(0, before - 20)), {
+              timeout: 15000,
+            });
+            console.log('simulated minute', minute, 'remaining', await backlog());
+          }
+          assert.equal(await backlog(), 0);
+          await phase('refresh', 'pending');
+          assert.equal(await count(), 1);
+        },
+      );
+      await t.test(
+        'request approval through queued email and Android link redemption',
+        async () => {
+          const path = `admin/codes/${id}/review`;
+          assert.equal((await api(uid, path, { decision: 'approved' })).status, 403);
+          assert.equal((await api(admin, path, { decision: 'approved' })).status, 200);
+          await t.waitFor(() => assert.ok(emails.has(id)), { timeout: 10000 });
+          await phase('refresh', 'approved');
+          const encrypted = await db
+            .prepare('SELECT encrypted_payload FROM activation_emails WHERE request_id=?')
+            .bind(id)
+            .first<string>('encrypted_payload');
+          const keys = await activationKeys(
+            btoa(String.fromCharCode(...new Uint8Array(32).fill(7))),
+          );
+          const mail = await decrypt(keys.aes, id, encrypted!);
+          assert.ok(JSON.stringify(mail.message).includes(mail.token));
+          const redeem = `requests/${id}/redeem`;
+          assert.equal((await api('unrelated', redeem, { token: mail.token })).status, 404);
+          await phase('redeem', 'none', mail.token);
+          assert.equal((await api(uid, redeem, { token: mail.token })).status, 409);
+          await phase('refresh', 'activated');
+        },
+      );
+      await t.test(
+        'Android offline dictionary replacement through admin approval to public pull',
+        async () => {
+          await phase('drafts');
+          await phase('syncDrafts');
+          const pending = async (who: string) =>
+            ((await (await api(who, 'dictionary/pending')).json()) as any).suggestions;
+          const own = await pending(uid);
+          assert.equal(own.length, 1);
+          assert.equal(own[0].definition, 'Replacement');
+          assert.equal((await pending('unrelated')).length, 0);
+          const terms = async () =>
+            ((await (await mf.dispatchFetch('https://backend/api/dictionary/terms')).json()) as any)
+              .terms;
+          assert.equal((await terms()).length, 0);
+          const approval = await api(admin, 'dictionary/commands', {
+            id: crypto.randomUUID(),
+            kind: 'approve',
+            suggestion_id: own[0].id,
+            suggestion_version: own[0].version,
+            current_revision_id: null,
+          });
+          assert.equal(((await approval.json()) as any).result, 'accepted');
+          await phase('published');
+          assert.equal((await pending(uid)).length, 0);
+          assert.deepEqual(
+            (await terms()).map((r: any) => r.definition),
+            ['Replacement'],
+          );
+        },
+      );
+      return;
+    }
     await testAccessSync(t, mf, token);
     await testAccessApi(t, mf, token);
     await testInvitations(t, mf, token, { disabled, revoked });
