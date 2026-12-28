@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:networkSecurityConfig="@xml/transfer_network">
+    <application android:networkSecurityConfig="@xml/transfer_network"
+        android:backupAgent="atlow.chemi.mymada.BackupProbe"
+        android:fullBackupOnly="true">
         <activity android:name="atlow.chemi.mymada.LocalizedComposeTestActivity"
             android:exported="false" />
     </application>

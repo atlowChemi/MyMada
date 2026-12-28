@@ -26,6 +26,13 @@ class TransferTest {
         val marker = InstallationIdentity.ensureMarker(File(app.noBackupFilesDir, "installation")) {}
         val secret = InstallationIdentity.restoreSecret(backup, marker)
         val local = "http://127.0.0.1:19090"
+        if (phase == "unprotected") {
+            check(settings.getString("testPreference", null) == "portable")
+            check(!backup.contains("uid") && !backup.contains("secret"))
+            check(!pending.contains("chat_commands:$uid"))
+            check(!File(app.noBackupFilesDir, "source-only").exists())
+            return
+        }
         fun api(key: String) = FirebaseActivationBackend(app, { Tasks.forResult(key) },
             { URL(local + it.file).openConnection() as HttpURLConnection })
         val bearer = when (phase) {

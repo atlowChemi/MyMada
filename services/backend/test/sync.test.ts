@@ -733,22 +733,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
             timeout: 180000,
           });
           console.log(result.stdout);
-          await phase(b, 'restore');
-          await phase(a, 'reconnect', original);
-          assert.equal(
-            await db
-              .prepare('SELECT count(*) n FROM user_devices WHERE user_uid=?')
-              .bind(uid)
-              .first('n'),
-            2,
-          );
-          assert.equal(
-            await db
-              .prepare('SELECT count(*) n FROM chat_messages WHERE room_id=?')
-              .bind(`installation:${uid}`)
-              .first('n'),
-            2,
-          );
+          await phase(b, 'unprotected');
         } finally {
           exchange.close();
         }

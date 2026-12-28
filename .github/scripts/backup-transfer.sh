@@ -6,9 +6,7 @@ a shell bmgr list transports | grep -F '* com.android.localtransport/.LocalTrans
 b shell bmgr list transports | grep -F '* com.android.localtransport/.LocalTransport'
 a shell bmgr enable true
 b shell bmgr enable true
-a shell locksettings set-pin 572930
-b shell locksettings set-pin 572930
-a shell settings put secure backup_local_transport_parameters fake_encryption_flag=true,non_incremental_only=true
+a shell settings put secure backup_local_transport_parameters fake_encryption_flag=true
 a shell settings get secure backup_local_transport_parameters
 a shell bmgr transport com.android.localtransport/.LocalTransport
 a shell bmgr backupnow "$pkg"
@@ -22,7 +20,11 @@ fi
 root=${dir%/1/_full/*}
 [[ "$root" == /cache/* || "$root" == /data/* ]]
 a shell "ls -l '$dir'"
-a exec-out "cat '$dir'" | tar tf - || true
+a logcat -d -s BackupProbe | tee "$RUNNER_TEMP/probe.log"
+grep -F 'flags=0x80000000 encrypted=false' "$RUNNER_TEMP/probe.log"
+a exec-out "cat '$dir'" | tar tf - | tee "$RUNNER_TEMP/paths"
+grep -F "/sp/Settings.xml" "$RUNNER_TEMP/paths"
+if grep -E '/sp/(PhoneRecovery|PendingCommands).xml' "$RUNNER_TEMP/paths"; then exit 1; fi
 a exec-out "cd '$root' && tar cf - 1" > "$RUNNER_TEMP/transport.tar"
 b shell "cd '$root' && tar xf - && restorecon -RF 1" < "$RUNNER_TEMP/transport.tar"
 b shell bmgr list sets
