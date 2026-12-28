@@ -6,6 +6,11 @@ a shell bmgr list transports | grep -F '* com.android.localtransport/.LocalTrans
 b shell bmgr list transports | grep -F '* com.android.localtransport/.LocalTransport'
 a shell bmgr enable true
 b shell bmgr enable true
+a shell locksettings set-pin 572930
+b shell locksettings set-pin 572930
+a shell settings put secure backup_local_transport_parameters fake_encryption_flag=true,non_incremental_only=true
+a shell settings get secure backup_local_transport_parameters
+a shell bmgr transport com.android.localtransport/.LocalTransport
 a shell bmgr backupnow "$pkg"
 a shell bmgr list sets
 dir=$(a shell "find /cache /data -path '*/1/_full/$pkg' 2>/dev/null | head -1" | tr -d '\r')
