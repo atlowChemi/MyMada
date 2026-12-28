@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
 import { URL } from 'node:url';
@@ -167,7 +168,18 @@ await test('alert recipients use live accounts, grants and owned Admin installat
 
 await test('delivery leases isolate channels, deduplicate and stop retries without a queue', async (t) => {
   const DB = await database(t, { type: 'd1', name: 'delivery' });
-  const env = { DB, FIREBASE_PROJECT_ID: 'demo', FIREBASE_SERVICE_ACCOUNT: '' };
+  const env = {
+    DB,
+    FIREBASE_PROJECT_ID: 'demo',
+    RESEND_API_KEY: 'test',
+    FIREBASE_SERVICE_ACCOUNT: JSON.stringify({
+      client_email: 'mock@example.invalid',
+      private_key: generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({
+        format: 'pem',
+        type: 'pkcs8',
+      }),
+    }),
+  };
   const now = Date.now();
   t.mock.timers.enable({ apis: ['Date'], now });
   const uid = 'viewer';
@@ -200,21 +212,36 @@ await test('delivery leases isolate channels, deduplicate and stop retries witho
     });
   await batch(DB, [enqueue('email'), enqueue('email'), enqueue('fcm')]);
   const sent: string[] = [];
+  const emails: string[] = [];
+  const pushes: { token: string; data: Record<string, string>; android: Record<string, string> }[] =
+    [];
+  let failing: 'email' | 'fcm' = 'fcm';
+  const request: typeof fetch = async (url, init) => {
+    const address = url instanceof Request ? url.url : url.toString();
+    if (address === 'https://oauth2.googleapis.com/token')
+      return Response.json({ access_token: 'mock', expires_in: 3600 });
+    assert.equal(init?.redirect, 'manual');
+    assert.ok(init?.signal);
+    if (address === 'https://api.resend.com/emails') {
+      const key = new Headers(init.headers).get('idempotency-key');
+      assert.match(key!, /^alert\//);
+      sent.push(`email/${key!.slice(6)}`);
+      emails.push(init.body as string);
+      if (failing === 'email') return new Response('sensitive', { status: 503 });
+      return Response.json({ id: 'accepted' });
+    }
+    assert.equal(address, 'https://fcm.googleapis.com/v1/projects/demo/messages:send');
+    const { message } = JSON.parse(init.body as string);
+    pushes.push(message);
+    sent.push(`push/${message.data.delivery_id}`);
+    if (failing === 'fcm') throw new Error('private-token');
+    return Response.json({ name: 'accepted' });
+  };
   const run = () =>
-    dispatch(
-      env,
-      {
-        email: async ({ id }) => {
-          sent.push(`email/${id}`);
-          return 'accepted';
-        },
-        fcm: async ({ id }) => {
-          sent.push(`push/${id}`);
-          throw new Error('private-token');
-        },
-      },
+    dispatch(env, async () => ({ severity: 'healthy', text: 'Frozen report' }), {
       lookup,
-    );
+      request,
+    });
   await Promise.all([run(), run()]);
   await run();
   assert.equal(sent.length, 2);
@@ -225,6 +252,19 @@ await test('delivery leases isolate channels, deduplicate and stop retries witho
   assert.equal(sent.filter((id) => id.startsWith('email/')).length, 1);
   assert.equal(sent.filter((id) => id.startsWith('push/')).length, 6);
   assert.equal(new Set(sent).size, 2);
+  assert.deepEqual(JSON.parse(emails[0]!).to, ['private@example.invalid']);
+  assert.equal(JSON.parse(emails[0]!).text, 'Frozen report');
+  assert.deepEqual(pushes[0], {
+    token: 'private-token',
+    android: { ttl: '3600s', priority: 'NORMAL', collapse_key: 'admin_alert_status' },
+    data: {
+      event: 'admin_alert_status',
+      reference: event,
+      delivery_id: pushes[0]!.data.delivery_id,
+      severity: 'healthy',
+      destination: 'alerts',
+    },
+  });
   const rows = (await DB.prepare('SELECT * FROM alert_deliveries ORDER BY channel').all()).results;
   assert.deepEqual(
     rows.map((r) => [r.channel, r.outcome, r.attempts, r.due_at]),
@@ -299,6 +339,49 @@ await test('delivery leases isolate channels, deduplicate and stop retries witho
     await DB.prepare('SELECT count(*) n FROM alert_deliveries WHERE due_at IS NOT NULL').first('n'),
     0,
   );
+  await t.test('a Resend outage does not block urgent Admin push', async () => {
+    failing = 'email';
+    await persist(DB, {
+      environment: 'development',
+      source: 'dlq',
+      deliveryId: crypto.randomUUID(),
+      attempts: 1,
+      occurredAt: Date.now(),
+      body: { type: 'email', event: 'activation', requestId: crypto.randomUUID() },
+    });
+    const ref = await DB.prepare("SELECT id FROM alert_incidents WHERE state='open'").first<string>(
+      'id',
+    );
+    await batch(DB, [enqueue('email', ref!, 'incident'), enqueue('fcm', ref!, 'incident')]);
+    await run();
+    t.mock.timers.tick(60_000);
+    await run();
+    const rows = (
+      await DB.prepare(
+        'SELECT id,channel,outcome,attempts FROM alert_deliveries WHERE event_id=? ORDER BY channel',
+      )
+        .bind(ref)
+        .all()
+    ).results;
+    assert.deepEqual(
+      rows.map((row) => [row.channel, row.outcome, row.attempts]),
+      [
+        ['email', 'temporary', 2],
+        ['fcm', 'accepted', 1],
+      ],
+    );
+    assert.equal(emails.at(-1), emails.at(-2));
+    assert.equal(sent.filter((key) => key === `email/${String(rows[0]!.id)}`).length, 2);
+    assert.deepEqual(pushes.at(-1)?.data, {
+      event: 'admin_alert_incident',
+      reference: ref,
+      delivery_id: rows[1]!.id,
+      severity: 'critical',
+      destination: 'alerts',
+    });
+    assert.equal(pushes.at(-1)?.android.priority, 'HIGH');
+    assert.equal(pushes.at(-1)?.android.collapse_key, 'admin_alert_incident');
+  });
 });
 
 await test('built DLQ consumer retains sanitized evidence, deduplicates and prunes bounded history', async (t) => {

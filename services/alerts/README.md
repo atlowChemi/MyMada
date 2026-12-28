@@ -67,6 +67,32 @@ to a 23-hour deadline from enqueue. These times are lower bounds, not polls.
 Backend hourly maintenance deletes at most 50 finished receipts after 30 days.
 Dispatch has no entrypoint or production provider bindings yet.
 
+## Direct delivery and Admin push contract
+
+Alerts calls the shared HTTP transports in `services/notifications/providers`
+directly. It has no dependency on the normal queue or Notifications Worker at
+runtime. Before enabling delivery, bind `RESEND_API_KEY` for the verified sender
+and `FIREBASE_PROJECT_ID` / `FIREBASE_SERVICE_ACCOUNT` for account lookup and
+FCM on the matching project. Both paths require D1, Cloudflare and Firebase Auth.
+Use an immutable report snapshot for every attempt. Submit one Resend request
+per address with `alert/<delivery UUID>` as its idempotency key.
+
+FCM data is `AlertHint` in `@mymada/notification-types`. All fields are strings:
+
+| Field         | Incident or channel outage | 48-hour report                                      |
+| ------------- | -------------------------- | --------------------------------------------------- |
+| `event`       | `admin_alert_incident`     | `admin_alert_status`                                |
+| `severity`    | `critical`                 | `healthy`, `attention`, `critical` or `unavailable` |
+| `reference`   | Opaque event UUID          | Opaque report UUID                                  |
+| `delivery_id` | Stable delivery UUID       | Stable delivery UUID                                |
+| `destination` | `alerts`                   | `alerts`                                            |
+
+Use the event name as the collapse key and a one-hour TTL. FCM transport
+priority is HIGH for incidents and NORMAL for reports. Android controls local
+channel importance separately. Deduplicate on `delivery_id`, display generic
+localized text and reauthorize before opening the dashboard. Treat the hint as
+untrusted. It contains no provider details, account data, links or message text.
+
 - `NotificationFailure` identifies the environment, source, stable delivery ID,
   reference-only body, occurrence time (Unix ms) and optional attempts. Pass
   `failureRecord`'s `incident` and `occurrence` to `captureIncident` and

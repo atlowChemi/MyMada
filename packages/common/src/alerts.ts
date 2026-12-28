@@ -1,7 +1,7 @@
 import type { Email, Notification, NotificationFailure } from '@mymada/notification-types';
 
 // Only current producer UUIDs are recoverable. Never copy arbitrary payload strings.
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function reference(body: unknown) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
   const job = body as Notification;

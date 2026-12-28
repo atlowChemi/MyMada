@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'services/alerts/**'
+      - 'services/notifications/providers/**'
       - 'packages/db/**'
       - 'packages/common/**'
       - 'packages/notification-types/**'

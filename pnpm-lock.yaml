@@ -237,6 +237,9 @@ importers:
       '@mymada/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@mymada/notification-providers':
+        specifier: workspace:*
+        version: link:../notifications/providers
       '@mymada/notification-types':
         specifier: workspace:*
         version: link:../../packages/notification-types
@@ -357,12 +360,12 @@ importers:
       '@mymada/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@mymada/notification-providers':
+        specifier: workspace:*
+        version: link:providers
       '@mymada/notification-types':
         specifier: workspace:*
         version: link:../../packages/notification-types
-      google-auth-library:
-        specifier: 11.4.0
-        version: 11.4.0(supports-color@10.2.2)
       reylo:
         specifier: 0.12.0
         version: 0.12.0
@@ -385,6 +388,12 @@ importers:
       vite:
         specifier: 8.4.2
         version: 8.4.2(@types/node@26.6.11)
+
+  services/notifications/providers:
+    dependencies:
+      google-auth-library:
+        specifier: 11.4.0
+        version: 11.4.0(supports-color@10.2.2)
 
 packages:
 

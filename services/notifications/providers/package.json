@@ -1,0 +1,9 @@
+{
+  "name": "@mymada/notification-providers",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": {
+    "google-auth-library": "11.4.0"
+  }
+}

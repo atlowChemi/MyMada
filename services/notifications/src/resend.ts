@@ -20,6 +20,7 @@ import {
 import { batch } from 'reylo';
 import { captureIncident, recordOccurrence } from '@mymada/db/alerts';
 import { emailFailure } from '@mymada/common/alerts';
+import { sendResend } from '@mymada/notification-providers';
 import type { DeliveryBindings } from './bindings.ts';
 import { backoff, leaseTime } from './retry.ts';
 
@@ -63,17 +64,12 @@ export async function deliverEmail(
         payload: await encrypt(keys.aes, id, payload),
       });
     }
-    const response = await fetcher('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${env.RESEND_API_KEY}`,
-        'content-type': 'application/json',
-        'idempotency-key': `${invitation ? 'invitation' : 'activation'}/${id}/${claimed.resend_count}`,
-      },
-      body: payload.message,
-      signal: AbortSignal.timeout(15_000),
-      redirect: 'manual',
-    });
+    const response = await sendResend(
+      env.RESEND_API_KEY!,
+      `${invitation ? 'invitation' : 'activation'}/${id}/${claimed.resend_count}`,
+      payload.message,
+      fetcher,
+    );
     if (response.ok) {
       const accepted = (await response.json()) as { id?: unknown };
       if (typeof accepted.id !== 'string' || !accepted.id) throw new Error('Invalid acceptance');

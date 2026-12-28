@@ -12,8 +12,8 @@
   "dependencies": {
     "@mymada/common": "workspace:*",
     "@mymada/db": "workspace:*",
+    "@mymada/notification-providers": "workspace:*",
     "@mymada/notification-types": "workspace:*",
-    "google-auth-library": "11.4.0",
     "reylo": "0.12.0"
   },
   "devDependencies": {

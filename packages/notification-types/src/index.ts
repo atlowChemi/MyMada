@@ -16,6 +16,15 @@ export type Push = { installationId: string } & (
 
 export type Notification = Email | Push;
 
+// Data-only Admin navigation hints. Never authorize access from these fields.
+export type AlertHint = {
+  event: 'admin_alert_incident' | 'admin_alert_status';
+  reference: string;
+  delivery_id: string;
+  severity: 'healthy' | 'attention' | 'critical' | 'unavailable';
+  destination: 'alerts';
+};
+
 export type NotificationFailure = {
   environment: 'development' | 'staging' | 'production';
   deliveryId: string;
