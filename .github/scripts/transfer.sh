@@ -1,6 +1,6 @@
 set -euo pipefail
 [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]
-image='system-images;android-34;google_apis;x86_64'
+image='system-images;android-30;google_apis;x86_64'
 sdkmanager "$image" emulator platform-tools
 sudo chmod 666 /dev/kvm
 mkdir -p "$ANDROID_AVD_HOME"
@@ -23,7 +23,7 @@ for avd in test second; do
   timeout 90 bash -c 'until adb shell bmgr list transports | grep -q com.android.localtransport; do sleep 2; done' || { adb shell dumpsys backup | head -50; exit 1; }
   adb shell bmgr list transports
   adb shell bmgr transport com.android.localtransport/.LocalTransport
-  adb shell settings put secure backup_local_transport_parameters fake_encryption_flag=true,is_device_transfer=true
+  adb shell settings put secure backup_local_transport_parameters fake_encryption_flag=true
   adb shell settings get secure backup_local_transport_parameters
   adb shell 'pm path com.android.localtransport'
   adb pull /system/priv-app/LocalTransport/LocalTransport.apk "$RUNNER_TEMP/transport.apk"
