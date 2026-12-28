@@ -562,32 +562,34 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
       assert.deepEqual(await response.json(), { uid });
     }
     assert.equal((await mf.dispatchFetch('https://backend/api/unknown')).status, 404);
-    await testAccessSync(t, mf, token);
-    await testAccessApi(t, mf, token);
-    await testInvitations(t, mf, token, { disabled, revoked });
-    await testUsers(t, mf, token);
-    await testAdminRequests(t, mf, token);
-    await testAdminChats(t, mf, token);
-    await testDispatch(t, mf, token);
-    await testChat(t, mf, token);
-    await t.test(
-      'committed invitations, approvals and chat replies reach the queue without cron',
-      async () => {
-        const id = await db
-          .prepare("SELECT message_id FROM chat_notifications WHERE owner_uid='chat-push'")
-          .first<string>('message_id');
-        await t.waitFor(
-          () => {
-            assert.ok(invitations.size);
-            assert.ok(emails.has('page-001'));
-            assert.ok(id && chatPushes.has(id));
-          },
-          { timeout: 5000 },
-        );
-      },
-    );
-    await testDictionary(t, mf, token);
-    await t.test('public Vitals and atomic admin publication', () => testVitals(mf, token));
+    if (!process.env.NATIVE_SYNC_SERIAL) {
+      await testAccessSync(t, mf, token);
+      await testAccessApi(t, mf, token);
+      await testInvitations(t, mf, token, { disabled, revoked });
+      await testUsers(t, mf, token);
+      await testAdminRequests(t, mf, token);
+      await testAdminChats(t, mf, token);
+      await testDispatch(t, mf, token);
+      await testChat(t, mf, token);
+      await t.test(
+        'committed invitations, approvals and chat replies reach the queue without cron',
+        async () => {
+          const id = await db
+            .prepare("SELECT message_id FROM chat_notifications WHERE owner_uid='chat-push'")
+            .first<string>('message_id');
+          await t.waitFor(
+            () => {
+              assert.ok(invitations.size);
+              assert.ok(emails.has('page-001'));
+              assert.ok(id && chatPushes.has(id));
+            },
+            { timeout: 5000 },
+          );
+        },
+      );
+      await testDictionary(t, mf, token);
+      await t.test('public Vitals and atomic admin publication', () => testVitals(mf, token));
+    }
     if (process.env.NATIVE_SYNC_SERIAL)
       await t.test('native Android binding reconnects through the built Worker', async () => {
         const adb = process.env.ADB ?? 'adb';
@@ -619,6 +621,10 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
               'atlow.chemi.mymada.debug.test/androidx.test.runner.AndroidJUnitRunner',
             ],
             { timeout: 120000 },
+          );
+          console.log(
+            'access outbox',
+            await db.prepare('SELECT count(*) n FROM access_sync_outbox').first('n'),
           );
           console.log(
             'server access count',
@@ -747,6 +753,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
           exchange.close();
         }
       });
+    if (process.env.NATIVE_SYNC_SERIAL) return;
     await t.test('activation delivery and redemption', { concurrency: true }, (t) =>
       testDelivery(t, mf, token, (id) =>
         t.waitFor(() => assert.ok(emails.has(id)), { timeout: 5000 }),

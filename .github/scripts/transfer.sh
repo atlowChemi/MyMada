@@ -1,6 +1,6 @@
 set -euo pipefail
 [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]
-image='system-images;android-30;google_apis;x86_64'
+image='system-images;android-34;google_apis;x86_64'
 sdkmanager "$image" emulator platform-tools
 sudo chmod 666 /dev/kvm
 mkdir -p "$ANDROID_AVD_HOME"
@@ -19,10 +19,12 @@ for avd in test second; do
   [[ $(adb shell id -u) == 0 ]]
   adb shell 'iptables -w -I OUTPUT ! -o lo -j REJECT && ip6tables -w -I OUTPUT ! -o lo -j REJECT'
   adb shell 'iptables -w -C OUTPUT ! -o lo -j REJECT && ip6tables -w -C OUTPUT ! -o lo -j REJECT'
-  adb shell settings put secure backup_local_transport_parameters fake_encryption_flag=true
   adb shell bmgr enable true
   adb shell bmgr list transports
   adb shell bmgr transport com.android.localtransport/.LocalTransport
+  adb shell settings put secure backup_local_transport_parameters fake_encryption_flag=true,is_device_transfer=true
+  adb shell settings get secure backup_local_transport_parameters
+  adb shell 'pm path com.android.localtransport'
   adb install -t apps/mymada/build/outputs/apk/debug/app-debug.apk
   adb install -t apps/mymada/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
   echo "$avd ready, guest IPv4/IPv6 isolated"

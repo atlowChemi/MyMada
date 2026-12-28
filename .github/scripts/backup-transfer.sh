@@ -15,6 +15,7 @@ fi
 root=${dir%/1/_full/*}
 [[ "$root" == /cache/* || "$root" == /data/* ]]
 a shell "ls -l '$dir'"
+a exec-out "cat '$dir'" | tar tf - || true
 a exec-out "cd '$root' && tar cf - 1" > "$RUNNER_TEMP/transport.tar"
 b shell "cd '$root' && tar xf - && restorecon -RF 1" < "$RUNNER_TEMP/transport.tar"
 b shell bmgr list sets
