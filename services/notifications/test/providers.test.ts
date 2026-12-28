@@ -635,6 +635,31 @@ await test('activation delivery', async (t) => {
       );
     },
   );
+  await t.test('activation expiry stops retries before the tenth attempt', async () => {
+    const row = await seed(259200000 - 60_000);
+    const installation = crypto.randomUUID();
+    await db
+      .prepare(
+        'INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at) VALUES (?,?,?,?)',
+      )
+      .bind(row.uid, installation, `expiring-${row.id}`, Date.now())
+      .run();
+    await deliverEmail(row.id, async () => Response.json({ id: 'accepted' }));
+    assert.equal(
+      await notifyActivation(row.id, installation, async () => {
+        throw new Error('timeout');
+      }),
+      undefined,
+    );
+    assert.deepEqual(
+      await db
+        .prepare(`SELECT attempts,reason FROM alert_incidents
+      JOIN alert_occurrences ON incident_id=id WHERE job_id=?`)
+        .bind(row.id)
+        .first(),
+      { attempts: 1, reason: 'exhausted' },
+    );
+  });
   await t.test('missing device is terminal but is not reported as FCM acceptance', async () => {
     const row = await seed();
     const installation = crypto.randomUUID();

@@ -772,7 +772,7 @@ and `retryable_failure`. `completed_at` means processing is terminal, not that a
 notification arrived. Historical rows retain a NULL outcome because their original
 result cannot be inferred. The outcome stores the latest attempt; retry limits and
 expiry still apply to `retryable_failure`. Each saved attempt also emits an
-`activation_fcm_outcome` JSON log with request/installation IDs, attempt, outcome,
+`activation_fcm_outcome` JSON log with attempt, outcome,
 HTTP status and sanitized error category. Provider bodies, FCM tokens and activation
 secrets are excluded. `cloudflare.config.ts` enables persisted invocation/application
 logs, traces and Issues, with 100% sampling and query-string redaction. Keep these

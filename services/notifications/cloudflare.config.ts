@@ -1,6 +1,7 @@
 import { bindings, defineConfig, triggers } from 'cf/config';
 import type { Notification } from '@mymada/notification-types';
 import { loadEnv } from 'vite';
+import { queueRetries } from './src/retry.ts';
 
 export default defineConfig(({ mode = 'development' }) => {
   if (!['development', 'staging', 'production'].includes(mode))
@@ -55,7 +56,7 @@ export default defineConfig(({ mode = 'development' }) => {
           name,
           deadLetterQueue: `${name}-dlq`,
           maxBatchTimeout: 0,
-          maxRetries: 3,
+          maxRetries: queueRetries,
           retryDelay: 60,
         }),
       ],
