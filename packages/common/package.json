@@ -4,8 +4,14 @@
   "type": "module",
   "exports": {
     "./alerts": "./src/alerts.ts",
+    "./firebase": "./src/firebase.ts",
+    "./email": "./src/email.ts",
     "./dictionary-ai": "./src/dictionary-ai.ts",
     "./activation": "./src/activation.ts"
+  },
+  "dependencies": {
+    "firebase-admin": "14.6.0",
+    "google-auth-library": "11.4.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261208.1",

@@ -60,6 +60,7 @@ CREATE TABLE "user_permissions" (
 ) STRICT;
 
 CREATE INDEX admin_review_devices ON user_devices(app,installation_id,user_uid) WHERE app='admin';
+CREATE INDEX alert_viewers ON user_permissions(user_uid) WHERE permission='alert:view';
 
 create unique index pending_user_email ON users(invited_email) WHERE state='pending';
 CREATE INDEX admin_directory ON users(id) WHERE directory_permissions IS NOT NULL OR state='pending';

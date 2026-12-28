@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { URL } from 'node:url';
 import { Miniflare } from 'miniflare';
 import { batch } from 'reylo';
 import { migrationStatements } from '@mymada/db/migrations';
-import { dueIncidents, openIncidents, pruneIncidents, pruneOccurrences } from '@mymada/db/alerts';
+import {
+  dueIncidents,
+  openIncidents,
+  pruneIncidents,
+  pruneOccurrences,
+  viewers,
+  installations,
+} from '@mymada/db/alerts';
+import { resolveTarget } from '../src/recipients.ts';
 import type { Notification } from '@mymada/notification-types';
 import { checkQueues } from '../provision.ts';
 import { persist } from '../src/index.ts';
@@ -47,6 +55,111 @@ await test('only consume the existing DLQ and refuse competing consumers or loop
   await assert.rejects(checkQueues('test', 'test', 'check', request));
 });
 
+async function database(t: TestContext, binding: { type: 'd1'; name: string }) {
+  const mf = new Miniflare({
+    workers: [
+      {
+        config: {
+          name: 'local-fixture',
+          compatibilityDate: '2026-12-08',
+          env: { DB: binding },
+          manifest: {
+            mainModule: 'index.js',
+            modules: { 'index.js': { type: 'esm', contents: 'export default {}' } },
+          },
+        },
+      },
+    ],
+  });
+  t.after(() => mf.dispose());
+  const DB = await mf.getD1Database('DB');
+  for (const sql of migrationStatements()) await DB.prepare(sql).run();
+  return DB;
+}
+
+await test('alert recipients use live accounts, grants and owned Admin installations', async (t) => {
+  const DB = await database(t, { type: 'd1', name: 'recipients' });
+  const env = { DB, FIREBASE_PROJECT_ID: 'demo', FIREBASE_SERVICE_ACCOUNT: '' };
+  const uid = 'viewer';
+  const installation = crypto.randomUUID();
+  const phone = crypto.randomUUID();
+  const email = { uid, channel: 'email' } as const;
+  const push = { uid, channel: 'fcm', installation } as const;
+  const user = { uid, disabled: false, emailVerified: true, email: 'A+Tag@Example.INVALID' };
+  const lookup = async () => user;
+  await DB.batch([
+    DB.prepare(
+      `INSERT INTO users(firebase_uid,email) VALUES ('viewer','profile@example.invalid'),('other',NULL)`,
+    ),
+    DB.prepare(
+      `INSERT INTO users(state,invited_email) VALUES ('pending','pending@example.invalid')`,
+    ),
+    DB.prepare(`INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at,app)
+      VALUES ('viewer',?,'private',1,'admin'),('viewer',?,'phone',1,'mymada')`).bind(
+      installation,
+      phone,
+    ),
+  ]);
+  assert.deepEqual(await viewers.run(DB, { after: '' }), []);
+  assert.equal(await resolveTarget(env, email, lookup), null);
+  await DB.prepare("INSERT INTO user_permissions VALUES ('viewer','alert:view')").run();
+  assert.deepEqual(await viewers.run(DB, { after: '' }), [{ user_uid: uid }]);
+  assert.deepEqual(await viewers.run(DB, { after: uid }), []);
+  assert.deepEqual(await installations.run(DB, { uid, after: '' }), [
+    { installation_id: installation },
+  ]);
+  assert.equal(await resolveTarget(env, { ...push, installation: phone }, lookup), null);
+  const mail = await resolveTarget(env, email, lookup);
+  assert.equal(mail?.destination, 'A+Tag@example.invalid');
+  await DB.prepare("INSERT INTO user_permissions VALUES ('other','alert:view')").run();
+  const duplicate = await resolveTarget(env, { ...email, uid: 'other' }, async () => ({
+    ...user,
+    uid: 'other',
+    email: 'A+Tag@example.invalid',
+  }));
+  assert.equal(duplicate?.destinationKey, mail!.destinationKey);
+  const device = await resolveTarget(env, push, lookup);
+  assert.equal(device?.destination, 'private');
+  user.email = 'changed@example.invalid';
+  assert.equal(
+    await resolveTarget(env, { ...email, destinationKey: mail!.destinationKey }, lookup),
+    null,
+  );
+  user.emailVerified = false;
+  assert.equal(await resolveTarget(env, email, lookup), null);
+  await DB.prepare("UPDATE user_devices SET fcm_token='rotated' WHERE app='admin'").run();
+  assert.equal(
+    (await resolveTarget(env, { ...push, destinationKey: device!.destinationKey }, lookup))
+      ?.destination,
+    'rotated',
+  );
+  assert.equal(await resolveTarget(env, push, async () => ({ ...user, disabled: true })), null);
+  assert.equal(await resolveTarget(env, push, async () => ({ ...user, uid: 'other' })), null);
+  assert.equal(
+    await resolveTarget(env, push, async () => {
+      throw Object.assign(new Error('deleted'), { code: 'auth/user-not-found' });
+    }),
+    null,
+  );
+  await assert.rejects(
+    resolveTarget(env, push, async () => {
+      throw new Error('sensitive');
+    }),
+    { message: 'Alert account lookup unavailable' },
+  );
+  await DB.prepare("UPDATE user_devices SET user_uid='other' WHERE app='admin'").run();
+  assert.equal(await resolveTarget(env, push, lookup), null);
+  user.emailVerified = true;
+  assert.ok(await resolveTarget(env, email, lookup));
+  assert.equal(
+    await resolveTarget(env, email, async () => {
+      await DB.prepare("DELETE FROM user_permissions WHERE permission='alert:view'").run();
+      return user;
+    }),
+    null,
+  );
+});
+
 await test('built DLQ consumer retains sanitized evidence, deduplicates and prunes bounded history', async (t) => {
   const output = '../.cloudflare/output/v1/workers/default';
   const config = JSON.parse(
@@ -66,24 +179,7 @@ await test('built DLQ consumer retains sanitized evidence, deduplicates and prun
   ]);
   const { default: worker } = await import(`${output}/bundle/${config.manifest.mainModule}`);
   assert.equal(worker.fetch, undefined);
-  const mf = new Miniflare({
-    workers: [
-      {
-        config: {
-          name: 'local-fixture',
-          compatibilityDate: '2026-12-08',
-          env: { DB: config.env.DB },
-          manifest: {
-            mainModule: 'index.js',
-            modules: { 'index.js': { type: 'esm', contents: 'export default {}' } },
-          },
-        },
-      },
-    ],
-  });
-  t.after(() => mf.dispose());
-  const DB = await mf.getD1Database('DB');
-  for (const sql of migrationStatements()) await DB.prepare(sql).run();
+  const DB = await database(t, config.env.DB);
   const environment = 'development';
   const day = 86_400_000;
   const now = Date.now();
