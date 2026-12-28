@@ -137,14 +137,17 @@ class AccessSyncOfflineTest {
                 // Each round is actual protocol work: bootstrap, push acknowledgement and
                 // subsequent authority projection. No timers or simulated callbacks.
                 var rows = AccessSync.history(it)
-                repeat(10) { _ ->
-                    if (rows.singleOrNull()?.state != "pending") {
-                        it.sync(false)
-                        rows = AccessSync.history(it)
-                    }
+                val deadline = android.os.SystemClock.elapsedRealtime() + 15000
+                val outcomes = mutableSetOf<String>()
+                for (round in 1..50) {
+                    if (rows.singleOrNull()?.state == "pending" || android.os.SystemClock.elapsedRealtime() >= deadline) break
+                    val outcome = it.command("sync")
+                    outcomes += "${outcome.optBoolean("ok")}:${outcome.optString("errorCode")}"
+                    rows = AccessSync.history(it)
+                    if (outcomes.size == 1 && !outcome.optBoolean("ok") && !refreshed.get()) break
                 }
                 assertTrue("401 must ask the header provider for refreshed credentials", refreshed.get())
-                assertEquals("pending", rows.single().state)
+                assertEquals("rounds $outcomes, pending commits ${it.command("pendingCommitIds").getJSONArray("ids").length()}", "pending", rows.single().state)
                 assertEquals(id, rows.single().id)
                 assertEquals(0, it.command("pendingCommitIds").getJSONArray("ids").length())
                 val rejectedId = UUID.randomUUID().toString()

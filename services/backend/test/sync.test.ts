@@ -620,6 +620,14 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
             ],
             { timeout: 120000 },
           );
+          console.log(
+            'server access count',
+            await db
+              .prepare(
+                "SELECT count(*) n FROM access_requests WHERE installation_uid='native-owner'",
+              )
+              .first('n'),
+          );
           assert.match(stdout, /OK \(1 test\)/, stdout);
           assert.equal(
             (await db
@@ -640,6 +648,7 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
         const issued = Date.now();
         const request = crypto.randomUUID();
         await db.batch([
+          db.prepare('INSERT INTO users(firebase_uid) VALUES (?)').bind(uid),
           db
             .prepare(`INSERT INTO access_requests(id,installation_uid,name,email,reason,status,created_at)
             VALUES (?,?,'Transfer','transfer@example.test','transfer','pending',?)`)
