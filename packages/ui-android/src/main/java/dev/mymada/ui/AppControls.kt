@@ -127,11 +127,11 @@ fun AppConfirmation(
 fun AppStatus(message: String, modifier: Modifier = Modifier, isError: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = modifier,
         shape = MaterialTheme.shapes.medium,
         color = if (isError) colors.errorContainer else colors.primaryContainer,
     ) {
-        Text(message, Modifier.padding(AppSpacing.medium))
+        Text(message, Modifier.padding(AppSpacing.medium).semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
 

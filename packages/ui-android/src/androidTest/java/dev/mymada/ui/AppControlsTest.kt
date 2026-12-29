@@ -58,7 +58,8 @@ class AppControlsTest {
         assertTrue(toggle.bottom <= body.top)
         assertTrue(compose.onNodeWithText("עצירה").fetchSemanticsNode().boundsInRoot.top >= body.bottom)
         compose.onNodeWithText("דיווחים").assertIsDisplayed().performClick().assertIsSelected()
-        backButton.assertHeightIsAtLeast(48.dp).performClick()
+        // Material expands the hit area beyond the painted icon button.
+        backButton.assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp).performClick()
         compose.runOnIdle { assertTrue(back) }
     }
 
