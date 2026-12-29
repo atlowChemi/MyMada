@@ -19,6 +19,7 @@ import {
   saveDelivery,
 } from '@mymada/db/alerts';
 import { dispatch } from '../src/delivery.ts';
+import { fanout } from '../src/fanout.ts';
 import { resolveTarget } from '../src/recipients.ts';
 import type { Notification } from '@mymada/notification-types';
 import { checkQueues } from '../provision.ts';
@@ -163,6 +164,79 @@ await test('alert recipients use live accounts, grants and owned Admin installat
       return user;
     }),
     null,
+  );
+});
+
+await test('grouped incidents survive empty audiences, failed commits and overlapping pages', async (t) => {
+  const DB = await database(t, { type: 'd1', name: 'fanout' });
+  const env = { DB, FIREBASE_PROJECT_ID: 'demo', FIREBASE_SERVICE_ACCOUNT: '' };
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const lookup = async (uid: string) => ({
+    uid,
+    disabled: false,
+    emailVerified: true,
+    email: `${uid}@example.invalid`,
+  });
+  for (let i = 0; i < 3; i++)
+    await persist(DB, {
+      environment: 'development',
+      source: 'dlq',
+      deliveryId: crypto.randomUUID(),
+      attempts: 1,
+      occurredAt: now,
+      body: { type: 'email', event: 'activation', requestId: crypto.randomUUID() },
+    });
+  const run = () => fanout(env, lookup);
+  await run();
+  assert.deepEqual(
+    await DB.prepare(
+      'SELECT json_array_length(members) n,no_recipients,due_at FROM alert_fanout',
+    ).first(),
+    { n: 3, no_recipients: 1, due_at: now + 3_600_000 },
+  );
+  assert.equal(
+    await DB.prepare('SELECT count(*) n FROM alert_incidents WHERE notify_at IS NOT NULL').first(
+      'n',
+    ),
+    0,
+  );
+  await DB.batch([
+    DB.prepare("INSERT INTO users(firebase_uid) VALUES ('a'),('b'),('c'),('d'),('e')"),
+    DB.prepare("INSERT INTO user_permissions SELECT firebase_uid,'alert:view' FROM users"),
+    DB.prepare(`WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i<26)
+      INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at,app)
+      SELECT 'a',printf('%036d',i),'token-'||i,1,'admin' FROM ids`),
+  ]);
+  await run();
+  const count = () => DB.prepare('SELECT count(*) n FROM alert_deliveries').first('n');
+  assert.equal(await count(), 0);
+  t.mock.timers.tick(3_600_000);
+  await DB.prepare(`CREATE TRIGGER fail_page BEFORE UPDATE ON alert_fanout
+    BEGIN SELECT RAISE(ABORT,'page failed'); END`).run();
+  await assert.rejects(run(), /page failed/);
+  assert.equal(await count(), 0);
+  await DB.prepare('DROP TRIGGER fail_page').run();
+  await run();
+  assert.equal(await count(), 26);
+  await fanout(env, async (uid) => {
+    if (uid === 'b') throw new Error('Firebase unavailable');
+    return lookup(uid);
+  });
+  assert.equal(await count(), 29);
+  await run();
+  assert.equal(await count(), 29);
+  t.mock.timers.tick(3_600_000);
+  await Promise.all([run(), run()]);
+  await run();
+  assert.equal(await count(), 31);
+  assert.deepEqual(await DB.prepare('SELECT no_recipients,due_at FROM alert_fanout').first(), {
+    no_recipients: 0,
+    due_at: null,
+  });
+  assert.doesNotMatch(
+    JSON.stringify((await DB.prepare('SELECT * FROM alert_deliveries').all()).results),
+    /token-|@example/,
   );
 });
 
@@ -349,10 +423,8 @@ await test('delivery leases isolate channels, deduplicate and stop retries witho
       occurredAt: Date.now(),
       body: { type: 'email', event: 'activation', requestId: crypto.randomUUID() },
     });
-    const ref = await DB.prepare("SELECT id FROM alert_incidents WHERE state='open'").first<string>(
-      'id',
-    );
-    await batch(DB, [enqueue('email', ref!, 'incident'), enqueue('fcm', ref!, 'incident')]);
+    await fanout(env, lookup);
+    const ref = await DB.prepare('SELECT id FROM alert_fanout').first<string>('id');
     await run();
     t.mock.timers.tick(60_000);
     await run();

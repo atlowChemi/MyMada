@@ -2,8 +2,8 @@
 
 Notifications owns `mymada-notifications-{mode}` and its `-dlq`. Alerts consumes
 only the latter and stores evidence in the matching backend D1 database. It has
-no HTTP endpoint, producer, provider credentials, or automatic replay. This
-consumer cannot observe failures acknowledged by Notifications before dead lettering.
+no HTTP endpoint, producer or automatic replay. Notifications and the backend
+also write provider incidents directly to D1.
 
 ## Rollout and rollback
 
@@ -65,7 +65,23 @@ delivery; an abandoned lease consumes one of six attempts. Temporary, unknown
 and lookup failures become eligible after 1, 2, 4, 8 and 16 minutes, subject
 to a 23-hour deadline from enqueue. These times are lower bounds, not polls.
 Backend hourly maintenance deletes at most 50 finished receipts after 30 days.
-Dispatch has no entrypoint or production provider bindings yet.
+
+## Incident dispatch (nonproduction only)
+
+Apply migrations through `20261229104428_alert_fanout.sql` before rollout.
+For an authorized isolated environment only, use `ENABLE_ALERT_DELIVERY=true`
+with the matching Firebase project, D1 and provider secrets below. Production
+rejects this flag. Unset it and redeploy to stop sending while retaining pending
+work. `ALERTS_SCHEMA_READY` controls deployment independently.
+
+After a DLQ batch and hourly, transfer up to 25 open signals to one durable
+group in a transaction. Each wake expands one page (up to four accounts and
+25 devices per account), saving the delivery intents and cursor together.
+Retry empty groups or unavailable lookups after an hour. `no_recipients` means
+no eligible destinations were found during enumeration, not a delivery result.
+If all group members close, skip outstanding submissions. Backend maintenance
+prunes up to 25 completed groups per hour after 30 days. Provider-only incidents
+currently wait for the next wake. Large audiences can take multiple wakes.
 
 ## Direct delivery and Admin push contract
 
@@ -107,11 +123,8 @@ untrusted. It contains no provider details, account data, links or message text.
   owner before recovery. Never reconstruct a destination from stored evidence.
   Delivery digests suppress redelivery even after resolution while receipts remain.
   Distinct observations share the incident and retain separate source facts.
-- `notify_at` is a durable pending signal. Claim at most 25 due incidents, group
-  pre-cutover backlog into a summary per recipient, and clear the signal only
-  with durable delivery intents. Recheck active `alert:view`, Firebase account
-  status and verified email or current Admin installation ownership independently
-  at send time. A profile email is insufficient. No alerts or reports are sent yet.
+- `notify_at` is a durable pending signal until group creation. The push
+  reference identifies a group; the dashboard remains authoritative.
 - Page open rows by descending `(last_at,id)`. A reviewed resolution or dismissal
   must atomically set state, `resolved_at` and null `notify_at` with its audit.
   Open evidence persists indefinitely. Hourly backend maintenance removes up to
