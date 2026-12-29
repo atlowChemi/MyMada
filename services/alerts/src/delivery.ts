@@ -1,8 +1,9 @@
 import { emailRetryWindowMs } from '@mymada/common/activation';
 import { claimDeliveries, currentDelivery, saveDelivery } from '@mymada/db/alerts';
 import { resolveTarget } from './recipients.ts';
+import { alertProviders, type Report } from './providers.ts';
 
-type Channel = 'email' | 'fcm';
+export type Channel = 'email' | 'fcm';
 type Outcome =
   | 'accepted'
   | 'temporary'
@@ -11,7 +12,7 @@ type Outcome =
   | 'configuration'
   | 'ineligible'
   | 'unavailable';
-type Submit = (request: {
+export type Submit = (request: {
   id: string;
   kind: string;
   eventId: string;
@@ -31,10 +32,14 @@ async function settle(work: Promise<void>[]) {
 }
 
 export async function dispatch(
-  env: Parameters<typeof resolveTarget>[0],
-  providers: Record<Channel, Submit>,
-  lookup?: Parameters<typeof resolveTarget>[2],
+  env: Parameters<typeof resolveTarget>[0] & { RESEND_API_KEY?: string },
+  report: (eventId: string) => Promise<Report | null>,
+  {
+    lookup,
+    request,
+  }: { lookup?: Parameters<typeof resolveTarget>[2]; request?: typeof fetch } = {},
 ) {
+  const providers = alertProviders(env, report, request);
   async function deliver(channel: Channel) {
     const now = Date.now();
     const lease = crypto.randomUUID();

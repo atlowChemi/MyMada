@@ -12,6 +12,7 @@
   "dependencies": {
     "@mymada/common": "workspace:*",
     "@mymada/db": "workspace:*",
+    "@mymada/notification-providers": "workspace:*",
     "@mymada/notification-types": "workspace:*",
     "reylo": "0.12.0"
   },

@@ -42,6 +42,7 @@ def component_paths_required?(component, paths)
       shared || tooling || path.start_with?("services/#{component}/", 'packages/common/') ||
         (component != 'dictionary-ai' && path.start_with?('packages/db/')) ||
         (component == 'backend' && path == 'services/dictionary-ai/provision.ts') ||
+        (component == 'alerts' && path.start_with?('services/notifications/providers/')) ||
         path.start_with?('packages/notification-types/') ||
         path == ".github/workflows/#{component}.yml"
     when 'syncular-android'
@@ -146,6 +147,11 @@ def component_ci_self_test
         end
       end
       queue = 'services/dictionary-ai/provision.ts'
+      provider = 'services/notifications/providers/index.ts'
+      uses_provider = %w[notifications alerts].include?(component)
+      check.call(component_paths_required?(component, [provider]) == uses_provider &&
+        triggers.dig('pull_request', 'paths').any? { |glob| File.fnmatch?(glob, provider) } == uses_provider,
+        'Only Notifications and Alerts share provider transports')
       dictionary = %w[backend dictionary-ai].include?(component)
       check.call(component_paths_required?(component, [queue]) == dictionary &&
         triggers.dig('pull_request', 'paths').any? { |glob| File.fnmatch?(glob, queue) } == dictionary,

@@ -6,6 +6,7 @@ packages:
   - services/alerts
   - services/dictionary-ai
   - services/notifications
+  - services/notifications/providers
 allowBuilds:
   '@firebase/util': false
   protobufjs: false
