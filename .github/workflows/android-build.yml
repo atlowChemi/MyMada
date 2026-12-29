@@ -157,7 +157,7 @@ jobs:
       - name: Run JVM tests and Android Lint
         run: >-
           ./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest :common-android:testDebugUnitTest :common-android:testReleaseUnitTest :app:lintDebug :app:lintRelease
-          :ui-android:lintDebug :ui-android:lintRelease
+          :ui-android:testDebugUnitTest :ui-android:testReleaseUnitTest :ui-android:lintDebug :ui-android:lintRelease
           :common-android:lintDebug :common-android:lintRelease
           :admin:lintDebug :admin:lintRelease
           --continue --no-daemon --build-cache '-Dorg.gradle.jvmargs=-Xmx3g'
@@ -181,6 +181,8 @@ jobs:
             apps/mymada/build/test-results/test*UnitTest/TEST-*.xml
             apps/mymada/build/reports/tests/test*UnitTest/
             packages/ui-android/build/reports/lint-results-*
+            packages/ui-android/build/test-results/test*UnitTest/TEST-*.xml
+            packages/ui-android/build/reports/tests/test*UnitTest/
             packages/common-android/build/test-results/test*UnitTest/TEST-*.xml
             packages/common-android/build/reports/tests/test*UnitTest/
             packages/common-android/build/reports/lint-results-*
