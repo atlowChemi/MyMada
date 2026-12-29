@@ -137,8 +137,14 @@ await test('failed publishes leave claims to the consumer and retry only record 
     ),
   ]);
   const batches: unknown[] = [];
+  let wakes = 0;
   const env: NotificationBindings = {
     DB,
+    ALERTS: {
+      async wake() {
+        wakes++;
+      },
+    },
     NOTIFICATIONS: {
       async sendBatch(messages) {
         batches.push(Array.from(messages));
@@ -148,6 +154,7 @@ await test('failed publishes leave claims to the consumer and retry only record 
     },
   };
   await assert.rejects(publishPending(env), /Queue unavailable/);
+  assert.equal(wakes, 1);
   assert.equal(
     await DB.prepare('SELECT last_error FROM invitation_emails WHERE request_id=?')
       .bind(invites[0])
@@ -158,6 +165,7 @@ await test('failed publishes leave claims to the consumer and retry only record 
     WHEN OLD.last_error='retry_window_elapsed' BEGIN SELECT RAISE(ABORT,'duplicate expiry'); END`).run();
   await publishPending(env);
   await publishChat(env);
+  assert.equal(wakes, 1);
   assert.deepEqual(
     await DB.prepare(`SELECT event,job_id,reason,occurrences FROM alert_incidents
     JOIN alert_occurrences ON incident_id=id`).first(),

@@ -1,6 +1,9 @@
 import type { Notification, NotificationFailure } from '@mymada/notification-types';
+import type { AlertWake, pendingAlerts } from '@mymada/common/alerts';
 
 export interface DeliveryBindings {
+  ALERTS?: AlertWake;
+  captured?: ReturnType<typeof pendingAlerts>['captured'];
   ENVIRONMENT?: NotificationFailure['environment'];
   NOTIFICATIONS: Pick<Queue<Notification>, 'sendBatch'>;
   DB: D1Database;

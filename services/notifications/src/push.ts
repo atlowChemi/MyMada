@@ -90,10 +90,11 @@ export async function push(
         completed: result.error && !terminal ? null : Date.now(),
       };
       if (terminal && device && (await current())?.fcm_token === device.fcm_token) {
-        await batch(env.DB, [
+        const [, captured] = await batch(env.DB, [
           save.bindParams(params),
           ...(await evidence(lease, row.attempts, result)),
         ]);
+        env.captured?.(captured);
         return;
       }
       const saved = await save.run(env.DB, params);
@@ -140,15 +141,14 @@ export async function push(
         completed: error && !terminal ? null : Date.now(),
         error,
       };
-      const saved =
+      const [saved, captured] =
         terminal && device && (await current())?.fcm_token === device.fcm_token
-          ? (
-              await batch(env.DB, [
-                saveNotification.bindParams(params),
-                ...(await evidence(lease, row.attempts, { status, error })),
-              ])
-            )[0]
-          : await saveNotification.run(env.DB, params);
+          ? await batch(env.DB, [
+              saveNotification.bindParams(params),
+              ...(await evidence(lease, row.attempts, { status, error })),
+            ])
+          : [await saveNotification.run(env.DB, params)];
+      env.captured?.(captured);
       if (saved)
         console.info(
           JSON.stringify({
@@ -174,9 +174,10 @@ export async function push(
       if (!result.error) return;
       if (transport.id && transport.attempts && transport.attempts > queueRetries) {
         if ((await current())?.fcm_token !== device.fcm_token) return;
-        await batch(env.DB, [
+        const [captured] = await batch(env.DB, [
           ...(await evidence(transport.id, transport.attempts, result, { requireChange: false })),
         ]);
+        env.captured?.(captured);
       }
       throw new Error('Retry review hint');
     }

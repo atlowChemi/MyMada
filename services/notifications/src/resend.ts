@@ -120,11 +120,12 @@ export async function deliverEmail(
     claimed,
     reason,
   );
-  await batch(env.DB, [
+  const [, captured] = await batch(env.DB, [
     save,
     captureIncident.bindParams(incident),
     recordOccurrence.bindParams(occurrence),
   ]);
+  env.captured?.(captured);
 }
 
 async function publishActivationPushes(

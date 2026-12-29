@@ -124,27 +124,42 @@ await test('mixed delivery isolates retries and rechecks current recipients', as
     ack: () => results.push('ack'),
     retry: () => results.push('retry'),
   };
-  await consume([{ ...message, attempts: 3 }], env, request);
+  const wakes: unknown[] = [];
+  const waking = {
+    ...env,
+    ALERTS: {
+      async wake() {
+        wakes.push(await DB.prepare('SELECT count(*) n FROM alert_occurrences').first('n'));
+        throw new Error('unreachable');
+      },
+    },
+  };
+  await consume([{ ...message, attempts: 3 }], waking, request);
+  assert.equal(wakes.length, 0);
   assert.equal(await DB.prepare('SELECT count(*) n FROM alert_incidents').first('n'), 0);
-  await consume([message, message], env, request);
+  await consume([message, message], waking, request);
+  assert.deepEqual(wakes, [1]);
+  await consume([message, { ...message, id: crypto.randomUUID() }], waking, request);
+  assert.deepEqual(wakes, [1]);
   assert.deepEqual(
     await DB.prepare(`SELECT job_id,occurrences,reason,attempts FROM alert_incidents
     JOIN alert_occurrences ON incident_id=id`).first(),
-    { job_id: pending, occurrences: 1, reason: 'exhausted', attempts: 4 },
+    { job_id: pending, occurrences: 2, reason: 'exhausted', attempts: 4 },
   );
   await consume([{ ...message, id: crypto.randomUUID() }], env, async (url, init) => {
     if ((url instanceof Request ? url.url : url.toString()).includes('fcm.googleapis.com'))
       await DB.prepare("DELETE FROM user_permissions WHERE permission='codes:view'").run();
     return request(url, init);
   });
-  assert.deepEqual(results, ['retry', 'retry', 'retry', 'ack']);
-  assert.equal(await DB.prepare('SELECT occurrences FROM alert_incidents').first('occurrences'), 1);
+  assert.deepEqual(results, ['retry', 'retry', 'retry', 'retry', 'retry', 'ack']);
+  assert.equal(await DB.prepare('SELECT occurrences FROM alert_incidents').first('occurrences'), 2);
   await DB.prepare('UPDATE activation_notifications SET attempts=9,next_attempt_at=0').run();
   await consume(
     [{ ...message, body: approved }],
-    { ...env, FIREBASE_SERVICE_ACCOUNT: '' },
+    { ...waking, FIREBASE_SERVICE_ACCOUNT: '' },
     request,
   );
+  assert.deepEqual(wakes, [1, 3]);
   assert.deepEqual(
     await DB.prepare(`SELECT reason,attempts FROM alert_incidents
     JOIN alert_occurrences ON incident_id=id WHERE job_id=?`)

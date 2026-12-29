@@ -9,7 +9,13 @@ import {
   expirePush,
 } from '@mymada/db/delivery';
 import { captureIncident, recordOccurrence } from '@mymada/db/alerts';
-import { emailFailure, failureRecord, pushFailureReason } from '@mymada/common/alerts';
+import {
+  emailFailure,
+  failureRecord,
+  pendingAlerts,
+  pushFailureReason,
+  type AlertWake,
+} from '@mymada/common/alerts';
 import { batch } from 'reylo';
 import type { Email, Notification, NotificationFailure } from '@mymada/notification-types';
 import type { Context } from 'hono';
@@ -17,6 +23,7 @@ import type { ApiBindings, ApiEnv } from './http.ts';
 
 export type NotificationBindings = Pick<ApiBindings, 'DB' | 'NOTIFICATIONS'> & {
   ENVIRONMENT?: NotificationFailure['environment'];
+  ALERTS?: AlertWake;
 };
 
 // Call only after the transaction commits. Recovery can republish an unclaimed row.
@@ -28,9 +35,11 @@ export function publishEmail(c: Context<ApiEnv>, body: Email) {
 export async function publishPending({
   DB,
   NOTIFICATIONS,
+  ALERTS,
   ENVIRONMENT = 'development',
 }: NotificationBindings) {
   const now = Date.now();
+  const alerts = pendingAlerts(ALERTS);
   const window = { now, cutoff: now - emailRetryWindowMs };
   const [expired, pushes, rows] = await batch(DB, [
     expiredEmails.bindParams(window),
@@ -70,11 +79,12 @@ export async function publishPending({
         },
         { requireChange: true },
       );
-      await batch(DB, [
+      const [, captured] = await batch(DB, [
         expirePush.bindParams(params),
         captureIncident.bindParams(incident),
         recordOccurrence.bindParams(occurrence),
       ]);
+      alerts.captured(captured);
     }
     for (const job of expired) {
       const invitation = job.event === 'invitation';
@@ -96,11 +106,12 @@ export async function publishPending({
         job,
         'exhausted',
       );
-      await batch(DB, [
+      const [, captured] = await batch(DB, [
         expire.bindParams(params),
         captureIncident.bindParams(incident),
         recordOccurrence.bindParams(occurrence),
       ]);
+      alerts.captured(captured);
     }
   } finally {
     // A failure writing evidence must not starve unrelated queued work.
@@ -111,8 +122,12 @@ export async function publishPending({
         return { type: 'fcm', event, requestId: request_id, installationId: installation_id };
       throw new Error('Invalid scheduled notification');
     });
-    for (let i = 0; i < jobs.length; i += 100)
-      await NOTIFICATIONS.sendBatch(jobs.slice(i, i + 100).map((body) => ({ body })));
+    try {
+      for (let i = 0; i < jobs.length; i += 100)
+        await NOTIFICATIONS.sendBatch(jobs.slice(i, i + 100).map((body) => ({ body })));
+    } finally {
+      await alerts.flush();
+    }
   }
 }
 

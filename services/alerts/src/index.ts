@@ -6,7 +6,7 @@ import type { AuthConfig } from '@mymada/common/firebase';
 import { fanout } from './fanout.ts';
 import { dispatch } from './delivery.ts';
 
-type Env = { DB: D1Database; ENVIRONMENT: NotificationFailure['environment'] } & (
+export type Env = { DB: D1Database; ENVIRONMENT: NotificationFailure['environment'] } & (
   | { ENABLE_ALERT_DELIVERY?: undefined }
   | (AuthConfig & { ENABLE_ALERT_DELIVERY: 'true'; RESEND_API_KEY?: string })
 );
@@ -39,7 +39,7 @@ export async function consume(
   }
 }
 
-async function recover(env: Env) {
+export async function recover(env: Env) {
   if (env.ENABLE_ALERT_DELIVERY !== 'true' || env.ENVIRONMENT === 'production') return;
   try {
     await fanout(env);
