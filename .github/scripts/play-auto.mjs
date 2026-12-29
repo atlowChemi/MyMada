@@ -112,9 +112,12 @@ export function select(app, command = run, recoverySource) {
     const prs = JSON.parse(
       command('gh', 'api', `repos/${env.GITHUB_REPOSITORY}/commits/${sha}/pulls`),
     );
-    const merged = prs.filter((pr) => pr.merged_at && pr.base.ref === 'master');
-    if (merged.length !== 1) throw new Error(`Cannot identify merged PR for ${sha}`);
-    const pr = merged[0];
+    // Stacked PRs can retain their original base even after landing on master.
+    const merged = prs.filter((pr) => pr.merged_at);
+    const exact = merged.filter((pr) => pr.merge_commit_sha === sha);
+    const matches = exact.length ? exact : merged.filter((pr) => pr.base.ref === 'master');
+    if (matches.length !== 1) throw new Error(`Cannot identify merged PR for ${sha}`);
+    const pr = matches[0];
     const entry = releaseNotes(pr.body ?? '', { legacyApp: app })?.[app];
     if (entry) notes.set(pr.number, entry);
   }

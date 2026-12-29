@@ -62,6 +62,25 @@ test('stop on ambiguous labels, invalid inventory, exhausted codes and drafts', 
   assert.throws(() => nextVersion(play, '4.0.0'), /draft/);
 });
 
+test('identify stacked PRs by exact merge commit and reject ambiguous matches', () => {
+  const stacked = {
+    number: 558,
+    merged_at: 'today',
+    merge_commit_sha: 'abc',
+    base: { ref: 'redesign/shared-material-theme' },
+    body: '<!-- internal-only -->',
+  };
+  const selectWith = (...prs) =>
+    select('mymada', (cmd, op) => {
+      if (cmd === 'gh') return JSON.stringify(prs);
+      return op === 'describe' ? 'v4.0.0-beta.9' : 'abc';
+    });
+  assert.deepEqual(selectWith(stacked).prs, []);
+  assert.throws(() => selectWith({ ...stacked, merge_commit_sha: 'def' }), /Cannot identify/);
+  assert.throws(() => selectWith({ ...stacked, merged_at: null }), /Cannot identify/);
+  assert.throws(() => selectWith(stacked, { ...stacked, number: 559 }), /Cannot identify/);
+});
+
 test('collect only relevant merged PRs since each app tag across skipped pushes', (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'play-selection-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
