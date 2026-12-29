@@ -113,7 +113,10 @@ def domain(path)
     packages/ui-android/src/main/java/dev/mymada/ui/SearchTopBar.kt
     packages/ui-android/src/main/res/drawable/ic_search_close.xml
   ].include?(path)
-  return 'home-ui' if path == 'packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt'
+  return 'home-ui' if %w[
+    packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt
+    packages/ui-android/src/main/java/dev/mymada/ui/AppControls.kt
+  ].include?(path)
   return 'shared-code-picker' if %w[
     packages/ui-android/src/main/java/dev/mymada/ui/CodePicker.kt
     packages/ui-android/src/main/java/dev/mymada/ui/MedicalCatalog.kt
