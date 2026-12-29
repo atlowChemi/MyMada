@@ -1,4 +1,4 @@
-import { bindings, defineConfig, triggers } from 'cf/config';
+import { bindings, defineConfig, exports, triggers } from 'cf/config';
 import { loadEnv } from 'vite';
 
 export default defineConfig(({ mode = 'development' }) => {
@@ -16,7 +16,8 @@ export default defineConfig(({ mode = 'development' }) => {
     worker: {
       name: `mymada-alerts-${mode}`,
       compatibilityDate: '2026-12-08',
-      entrypoint: './src/index.ts',
+      entrypoint: delivery ? './src/worker.ts' : './src/index.ts',
+      ...(delivery ? { exports: { IncidentWake: exports.worker() } } : {}),
       workersDev: false,
       previewUrls: false,
       env: {

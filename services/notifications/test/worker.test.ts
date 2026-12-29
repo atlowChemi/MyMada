@@ -26,6 +26,7 @@ await test('the built consumer isolates unexpected work without acknowledging de
     stdio: 'inherit',
     env: {
       ...process.env,
+      ENABLE_ALERT_DELIVERY: 'true',
       CLOUDFLARE_ACCOUNT_ID: '0'.repeat(32),
       BACKEND_D1_ID: database,
       FIREBASE_PROJECT_ID: 'demo-mymada',

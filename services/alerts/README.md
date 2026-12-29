@@ -74,14 +74,20 @@ with the matching Firebase project, D1 and provider secrets below. Production
 rejects this flag. Unset it and redeploy to stop sending while retaining pending
 work. `ALERTS_SCHEMA_READY` controls deployment independently.
 
-After a DLQ batch and hourly, transfer up to 25 open signals to one durable
+Deploy Alerts first, then enable the same flag for Notifications and the backend
+to bind `ALERTS` to the matching `IncidentWake` RPC. Disable the callers first
+on rollback. A batch that commits new provider incidents calls `wake()` once,
+without arguments, after normal queue handling. RPC failure leaves the signals
+for hourly recovery and cannot change a message's acknowledgement.
+
+On RPC, after a DLQ batch and hourly, transfer up to 25 open signals to one durable
 group in a transaction. Each wake expands one page (up to four accounts and
 25 devices per account), saving the delivery intents and cursor together.
 Retry empty groups or unavailable lookups after an hour. `no_recipients` means
 no eligible destinations were found during enumeration, not a delivery result.
 If all group members close, skip outstanding submissions. Backend maintenance
-prunes up to 25 completed groups per hour after 30 days. Provider-only incidents
-currently wait for the next wake. Large audiences can take multiple wakes.
+prunes up to 25 completed groups per hour after 30 days. Large audiences can
+take multiple wakes.
 
 ## Direct delivery and Admin push contract
 

@@ -1,4 +1,5 @@
 import type { DeliveryBindings } from './bindings.ts';
+import { pendingAlerts } from '@mymada/common/alerts';
 import type { Notification } from '@mymada/notification-types';
 import { email } from './email.ts';
 import { push } from './push.ts';
@@ -9,13 +10,15 @@ export async function consume(
   env: DeliveryBindings,
   request: typeof fetch = fetch,
 ) {
+  const alerts = pendingAlerts(env.ALERTS);
+  const delivery = { ...env, captured: alerts.captured };
   for (const message of messages) {
     try {
       const job = message.body;
       if (!env.DB) throw new Error('Delivery unavailable');
       let next: number | undefined;
-      if (job.type === 'email') next = await email(env, job, request);
-      else if (job.type === 'fcm') next = await push(env, job, request, message);
+      if (job.type === 'email') next = await email(delivery, job, request);
+      else if (job.type === 'fcm') next = await push(delivery, job, request, message);
       else throw new Error('Unknown channel');
       // Provider attempts have their own D1 budget, independent of queue transport retries.
       if (next !== undefined) {
@@ -32,4 +35,5 @@ export async function consume(
       message.retry();
     }
   }
+  await alerts.flush();
 }

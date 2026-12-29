@@ -1,5 +1,26 @@
 import type { Email, Notification, NotificationFailure } from '@mymada/notification-types';
 
+export type AlertWake = { wake(): Promise<void> };
+
+// One payload-free RPC per batch, only after a new incident commits.
+export function pendingAlerts(service?: AlertWake) {
+  let pending = false;
+  return {
+    captured: (row: { occurrences: number } | null | undefined) => {
+      if (row?.occurrences === 1) pending = true;
+    },
+    async flush() {
+      if (!pending || !service) return;
+      try {
+        await service.wake();
+      } catch {
+        // Hourly recovery owns missed wakes. Never retry the original notification.
+        console.error('Alerts wake unavailable');
+      }
+    },
+  };
+}
+
 // Only current producer UUIDs are recoverable. Never copy arbitrary payload strings.
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function reference(body: unknown) {

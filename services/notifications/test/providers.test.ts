@@ -97,7 +97,21 @@ await test('provider retry waits for Retry-After and preserves the job on queue 
   assert.deepEqual(results, ['ack', { delaySeconds: 600 }]);
   assert.equal(await env.DB.prepare('SELECT count(*) n FROM alert_incidents').first('n'), 0);
   await env.DB.prepare('UPDATE invitation_emails SET next_attempt_at=0').run();
-  await consume([message], env, async () => new Response(null, { status: 422 }));
+  const wakes: unknown[] = [];
+  await consume(
+    [message],
+    {
+      ...env,
+      ALERTS: {
+        async wake() {
+          wakes.push(results.at(-1));
+          throw new Error('unreachable');
+        },
+      },
+    },
+    async () => new Response(null, { status: 422 }),
+  );
+  assert.deepEqual(wakes, ['ack']);
   assert.equal(results.at(-1), 'ack');
   assert.deepEqual(
     await env.DB.prepare(`SELECT event,job_id,source,reason,attempts FROM alert_incidents

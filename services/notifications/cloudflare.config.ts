@@ -39,6 +39,14 @@ export default defineConfig(({ mode = 'development' }) => {
       previewUrls: false,
       env: {
         ENVIRONMENT: bindings.text(mode),
+        ...(mode !== 'production' && env.ENABLE_ALERT_DELIVERY === 'true'
+          ? {
+              ALERTS: bindings.worker({
+                worker: `mymada-alerts-${mode}`,
+                exportName: 'IncidentWake',
+              }),
+            }
+          : {}),
         NOTIFICATIONS: bindings.queue<Notification>({ name }),
         DB: bindings.d1({
           name: `mymada-backend-${mode}-sync`,
