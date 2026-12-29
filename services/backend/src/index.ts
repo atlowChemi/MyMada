@@ -1,5 +1,5 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { pruneOccurrences, pruneIncidents, pruneDeliveries } from '@mymada/db/alerts';
+import { pruneOccurrences, pruneIncidents, pruneDeliveries, pruneFanout } from '@mymada/db/alerts';
 import { batch } from 'reylo';
 import type {
   ReviewStore,
@@ -381,6 +381,7 @@ export default {
           pruneOccurrences.bindParams(expiry),
           pruneIncidents.bindParams(expiry),
           pruneDeliveries.bindParams(expiry),
+          pruneFanout.bindParams(expiry),
         ]),
       );
     }
