@@ -712,7 +712,8 @@ class AdminHomeTest {
         capturePage("profile")
         compose.onNodeWithTag("profile-save").assertIsNotEnabled()
         compose.onNodeWithTag("profile-name").performScrollTo().performTextReplacement("  New name  ")
-        compose.onNodeWithTag("profile-save").performClick()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.onNodeWithTag("profile-save").assertIsDisplayed().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(listOf("New name"), renamed) }
         compose.onNodeWithTag("back").performClick()
         compose.onNodeWithTag("LogOut").performScrollTo().performClick()
