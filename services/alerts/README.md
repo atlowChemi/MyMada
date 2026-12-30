@@ -68,7 +68,7 @@ Backend hourly maintenance deletes at most 50 finished receipts after 30 days.
 
 ## Incident dispatch (nonproduction only)
 
-Apply migrations through `20261230124222_alert_channel_health.sql` before rollout.
+Apply migrations through `20261230131335_alert_periods.sql` before rollout.
 For an authorized isolated environment only, use `ENABLE_ALERT_DELIVERY=true`
 with the matching Firebase project, D1 and provider secrets below. Production
 rejects this flag. Unset it and redeploy to stop sending while retaining pending
@@ -104,6 +104,26 @@ or a new acceptance on the affected channel. Limit notices to one per continuous
 outage and at most one per channel per 24 hours. Failed notices update health
 without generating more notices. Both channels can fail silently; inspect D1
 if expected reports stop.
+
+## 48-hour measurements
+
+`alert_periods` keeps one aggregate row per active 48-hour UTC window, anchored
+at 1970-01-01 00:00 UTC, inclusive start and exclusive end. Keep these anonymous
+counts after receipt cleanup (at most 183 rows per year). The migration records
+when counting began. `periodCounts` returns no row for an incomplete, misaligned
+or still-open window. A covered window with no recorded events returns zeroes.
+
+- Count committed Resend acceptances for activations and invitations and FCM
+  acceptances for activation and chat. A successful retry is an acceptance
+  after multiple claims in the same send generation. An explicit resend starts
+  another generation. Provider acceptance does not prove delivery or reading.
+- Admin review hints have no durable acceptance receipt. Their success counts
+  are unavailable. Exclude Alerts' own submissions, invalid tokens and stale
+  targets. Uncommitted or ambiguous provider outcomes can be missing.
+- Count distinct recorded terminal provider occurrences and DLQ observations
+  separately, even for the same incident. DLQ time is observation time; verify
+  consumer coverage independently. Count resolutions separately from dismissals.
+  These measurements alone cannot establish overall health.
 
 ## Direct delivery and Admin push contract
 
