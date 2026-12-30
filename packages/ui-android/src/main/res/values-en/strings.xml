@@ -1,8 +1,14 @@
 <resources>
+    <string name="update_pull">↓ Pull to update</string>
+    <string name="update_release">↓ Release to update</string>
+    <string name="update_running">Updating…</string>
+    <string name="update_complete">Updated</string>
     <string name="open_source_licenses">Open-source licenses</string>
     <string name="licenses_close">Close</string>
     <string name="licenses_back">Back to list</string>
     <string name="licenses_unavailable">Unable to read the license</string>
+    <string name="license_expanded">Expanded</string>
+    <string name="license_collapsed">Collapsed</string>
     <string name="close_search">Close search</string>
     <string name="clear_search">Clear search</string>
 </resources>

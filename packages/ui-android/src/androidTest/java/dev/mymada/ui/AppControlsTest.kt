@@ -6,6 +6,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -13,6 +15,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -22,6 +26,56 @@ import org.junit.Test
 
 class AppControlsTest {
     @get:Rule val compose = createComposeRule()
+
+    private fun textStyle(label: String) = mutableListOf<TextLayoutResult>().also { results ->
+        compose.onNodeWithText(label, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+    }.single().layoutInput.style
+
+    @Test fun homeActionsFollowBrandAndDirectionAtBothTextSizes() {
+        var brand by mutableStateOf(AppBrand.Admin)
+        var dark by mutableStateOf(false)
+        var rtl by mutableStateOf(false)
+        var scale by mutableFloatStateOf(1f)
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                LocalDensity provides Density(LocalDensity.current.density, scale),
+            ) {
+                MyMadaTheme(brand, darkTheme = dark) {
+                    androidx.compose.material3.Surface(Modifier.width(320.dp).testTag("sample")) {
+                        Column {
+                            AppHomeHero(if (rtl) "בית" else "Home", R.drawable.ic_send, {}, Modifier.testTag("hero"))
+                            AppHomeSection(if (rtl) "כלים" else "Tools", gap = 1.dp) {
+                                AppHomeTile("ALS", R.drawable.ic_add, androidx.compose.material3.MaterialTheme.colorScheme.tertiaryContainer,
+                                    {}, position = TilePosition.Start)
+                                AppHomeTile("BLS", R.drawable.ic_add, androidx.compose.material3.MaterialTheme.colorScheme.tertiaryContainer,
+                                    {}, position = TilePosition.End)
+                            }
+                            AppSimulationButton(if (rtl) "הדמיה" else "Simulate", if (rtl) "בדיקה" else "Test",
+                                R.drawable.ic_search, {}, enabled = false)
+                        }
+                    }
+                }
+            }
+        }
+        val files = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.filesDir
+        for (app in AppBrand.entries) for (night in listOf(false, true))
+            for (hebrew in listOf(false, true)) for (size in listOf(1f, 2f)) {
+                compose.runOnIdle { brand = app; dark = night; rtl = hebrew; scale = size }
+                val hero = compose.onNodeWithTag("hero").captureToImage().toPixelMap()
+                val accents = if (night) app.darkAccents else app.lightAccents
+                assertEquals(accents.action, hero[if (hebrew) hero.width - 4 else 3, hero.height / 2])
+                val first = compose.onNodeWithText("ALS").fetchSemanticsNode().boundsInRoot
+                val last = compose.onNodeWithText("BLS").fetchSemanticsNode().boundsInRoot
+                assertEquals(hebrew, first.center.x > last.center.x)
+                compose.onNodeWithText(if (hebrew) "הדמיה" else "Simulate").assertIsNotEnabled()
+                val image = compose.onNodeWithTag("sample").captureToImage().asAndroidBitmap()
+                java.io.File(files, "home-$app-dark$night-rtl$hebrew-$size.png").outputStream().use {
+                    image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+            }
+    }
 
     @Test fun rtlNavigationKeepsControlsAndContentSeparateAtLargeText() {
         var selected by mutableIntStateOf(0)
@@ -58,6 +112,12 @@ class AppControlsTest {
         assertTrue(toggle.bottom <= body.top)
         assertTrue(compose.onNodeWithText("עצירה").fetchSemanticsNode().boundsInRoot.top >= body.bottom)
         compose.onNodeWithText("דיווחים").assertIsDisplayed().performClick().assertIsSelected()
+        val active = textStyle("דיווחים")
+        val inactive = textStyle("בית")
+        assertEquals(FontWeight.Bold, active.fontWeight)
+        assertEquals(FontWeight.Medium, inactive.fontWeight)
+        assertEquals(inactive.fontSize, active.fontSize)
+        assertEquals(AppBrand.Responder.dark.onSurface, active.color)
         // Material expands the hit area beyond the painted icon button.
         backButton.assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp).performClick()
         compose.runOnIdle { assertTrue(back) }
@@ -130,6 +190,8 @@ class AppControlsTest {
             }
         }
         compose.onNodeWithText("Review").performClick()
+        assertEquals(FontWeight.Bold, textStyle("Approve").fontWeight)
+        assertEquals(FontWeight.Bold, textStyle("Cancel").fontWeight)
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { assertEquals(0, count) }
         compose.onNodeWithText("Review").performClick()

@@ -8,6 +8,8 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
@@ -44,8 +46,22 @@ private fun ColorScheme.withSurfaces(tile: Color, panel: Color) = copy(
     surfaceTint = primary,
 )
 
-enum class AppBrand(internal val light: ColorScheme, internal val dark: ColorScheme) {
+data class AppAccents(val action: Color, val highlight: Color, val selected: Color, val heroIcon: Color, val onHeroIcon: Color,
+    val success: Color, val onSuccess: Color)
+
+private fun lightAccents(action: Color, highlight: Color, selected: Color, heroIcon: Color, onHeroIcon: Color) =
+    AppAccents(action, highlight, selected, heroIcon, onHeroIcon, Color(0xFFD9F3E8), Color(0xFF12614D))
+
+private fun darkAccents(action: Color, highlight: Color, selected: Color, heroIcon: Color, onHeroIcon: Color) =
+    AppAccents(action, highlight, selected, heroIcon, onHeroIcon, Color(0xFF153E35), Color(0xFFA4EBD0))
+
+val LocalAppAccents = staticCompositionLocalOf { AppBrand.Responder.lightAccents }
+
+enum class AppBrand(internal val light: ColorScheme, internal val dark: ColorScheme,
+    internal val lightAccents: AppAccents, internal val darkAccents: AppAccents) {
     Responder(
+        lightAccents = lightAccents(Color(0xFF293A99), Color(0xFF4357BB), Color(0xFFCEDBFF), Color(0xFFFFDAE4), Color(0xFF901838)),
+        darkAccents = darkAccents(Color(0xFF3247AF), Color(0xFF485ED0), Color(0xFF384E89), Color(0xFFFFC4D7), Color(0xFF7B0027)),
         light = lightColorScheme(
             primary = Color(0xFF354BB0), onPrimary = Color.White,
             primaryContainer = Color(0xFFDCE7FF), onPrimaryContainer = Color(0xFF183D8C),
@@ -72,6 +88,8 @@ enum class AppBrand(internal val light: ColorScheme, internal val dark: ColorSch
         ).withSurfaces(tile = Color(0xFF1B233C), panel = Color(0xFF1A233D)),
     ),
     Admin(
+        lightAccents = lightAccents(Color(0xFF9D1422), Color(0xFFBF1616), Color(0xFFFFC8C2), Color(0xFFFFF1DF), Color(0xFF9D1422)),
+        darkAccents = darkAccents(Color(0xFF871829), Color(0xFFAC2832), Color(0xFF78313A), Color(0xFFFFDFCA), Color(0xFF7A1022)),
         light = lightColorScheme(
             primary = Color(0xFFA71923), onPrimary = Color.White,
             primaryContainer = Color(0xFFFFDBD7), onPrimaryContainer = Color(0xFF971829),
@@ -106,10 +124,12 @@ fun MyMadaTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) brand.dark else brand.light,
-        typography = AppTypography,
-        shapes = appShapes,
-        content = content,
-    )
+    CompositionLocalProvider(LocalAppAccents provides if (darkTheme) brand.darkAccents else brand.lightAccents) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) brand.dark else brand.light,
+            typography = AppTypography,
+            shapes = appShapes,
+            content = content,
+        )
+    }
 }

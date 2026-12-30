@@ -114,6 +114,8 @@ def domain(path)
     packages/ui-android/src/main/res/drawable/ic_search_close.xml
   ].include?(path)
   return 'home-ui' if %w[
+    packages/ui-android/src/main/res/drawable/home_next.xml
+    packages/ui-android/src/main/java/dev/mymada/ui/HomeActions.kt
     packages/ui-android/src/main/java/dev/mymada/ui/HomeLayout.kt
     packages/ui-android/src/main/java/dev/mymada/ui/AppControls.kt
   ].include?(path)
