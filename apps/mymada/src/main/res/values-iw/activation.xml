@@ -1,4 +1,7 @@
 <resources>
+    <string name="debugRequest">פיתוח: שליחת בקשת בדיקה נפרדת</string>
+    <string name="debugRequestConfirm">לשלוח בקשה אמיתית ל־%1$s מחשבון בדיקה נפרד? לאחר האישור יישלח דוא״ל ל־%2$s. הקוד לא יעבוד בחשבון הרגיל שלך.</string>
+    <string name="debugRequestFailed">לא ניתן לוודא שהבקשה התקבלה. יש לבדוק באפליקציית הניהול לפני ניסיון נוסף.</string>
     <string name="accessQueued">הבקשה נשמרה במכשיר ותישלח כשיהיה חיבור. היא עדיין לא התקבלה לבדיקה.</string>
     <string name="accessInvalidRequest">יש למלא כתובת דוא״ל עד 254 תווים, שם עד 200 תווים וסיבה עד 2000 תווים.</string>
     <string name="accessDuplicate">כבר קיימת בקשה פעילה בהתקנה זו. אפשר לבדוק את מצבה להלן.</string>

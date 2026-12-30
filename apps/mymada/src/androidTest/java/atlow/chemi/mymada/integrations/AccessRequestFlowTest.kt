@@ -3,6 +3,7 @@ package atlow.chemi.mymada.integrations
 import android.app.Application
 import androidx.test.platform.app.InstrumentationRegistry
 import atlow.chemi.mymada.BuildConfig
+import atlow.chemi.mymada.DebugRequestModel
 import atlow.chemi.mymada.R
 import com.google.android.gms.tasks.TaskCompletionSource
 import com.google.android.gms.tasks.Tasks
@@ -32,6 +33,29 @@ class AccessRequestFlowTest {
         override fun redeemLink(key: String, token: String) = redemption.task.also { links += key to token }
     }
     private val backend = Backend()
+
+    @Test fun debugRequestsRetryOncePerIdAndLeaveNormalActivationAlone() {
+        val sender = DebugRequestModel(context.applicationContext as Application)
+        val fields = listOf(row.email, row.name, row.reason)
+        preferences.edit().putString(ActivationContract.REQUEST_KEY, id).putBoolean("realM", true).commit()
+        main {
+            sender.send(fields, backend::request)
+            sender.send(fields, backend::request)
+            backend.result.setException(java.io.IOException())
+        }
+        assertEquals(1, backend.submissions.size)
+        backend.result = TaskCompletionSource()
+        main {
+            sender.send(fields, backend::request)
+            backend.result.setResult(backend.submissions.last()["id"] as String)
+        }
+        main { sender.send(fields, backend::request) }
+        assertEquals(3, backend.submissions.size)
+        assertEquals(backend.submissions[0], backend.submissions[1])
+        assertNotEquals(backend.submissions[1]["id"], backend.submissions[2]["id"])
+        assertEquals(id, preferences.getString(ActivationContract.REQUEST_KEY, null))
+        assertTrue(preferences.getBoolean("realM", false))
+    }
     private lateinit var model: ActivationModel
     private fun main(block: () -> Unit) {
         instrumentation.runOnMainSync(block)

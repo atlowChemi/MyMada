@@ -1,4 +1,7 @@
 <resources>
+    <string name="debugRequest">Debug: send a separate test request</string>
+    <string name="debugRequestConfirm">Send a real request to %1$s using a separate test account? Approval emails %2$s. The code won’t work on your normal account.</string>
+    <string name="debugRequestFailed">Could not confirm submission. Check Admin before retrying.</string>
     <string name="accessQueued">Saved on this device; will send when connected. Not yet received for review.</string>
     <string name="accessInvalidRequest">Enter an email up to 254 characters, a name up to 200 characters and a reason up to 2000 characters.</string>
     <string name="accessDuplicate">This installation already has an active request. Check its status below.</string>
