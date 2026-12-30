@@ -28,12 +28,15 @@ class codeRequest : DetectionMenuActivity() {
             }
             atlow.chemi.mymada.integrations.IntegrationTheme {
                 val state = ui.value
-                atlow.chemi.mymada.integrations.ActivationRequestScreen(state.busy, history.value,
-                    { startActivity(Intent(this, codeC::class.java)) }) { email, name, reason ->
-                    if (supportFragmentManager.findFragmentByTag("confirm-request") == null) {
-                        RequestDialog().apply { arguments = Bundle().apply {
-                            putString("email", email); putString("name", name); putString("reason", reason)
-                        } }.show(supportFragmentManager, "confirm-request")
+                androidx.compose.foundation.layout.Column {
+                    DebugRequestAction(this@codeRequest)
+                    atlow.chemi.mymada.integrations.ActivationRequestScreen(state.busy, history.value,
+                        { startActivity(Intent(this@codeRequest, codeC::class.java)) }) { email, name, reason ->
+                        if (supportFragmentManager.findFragmentByTag("confirm-request") == null) {
+                            RequestDialog().apply { arguments = Bundle().apply {
+                                putString("email", email); putString("name", name); putString("reason", reason)
+                            } }.show(supportFragmentManager, "confirm-request")
+                        }
                     }
                 }
                 if (state.busy) atlow.chemi.mymada.ui.AppAlertDialog(onDismissRequest = {}, text = {
