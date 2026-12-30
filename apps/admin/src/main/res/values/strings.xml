@@ -72,6 +72,8 @@
     <string name="users_acceptance_history">הזמנה זו התקבלה. ייתכן שהרשאות החשבון השתנו מאז.</string>
     <string name="requests_all">הכול</string>
     <string name="requests_pending">ממתינות</string>
+    <string name="request_details">פרטי הבקשה</string>
+    <string name="access_read_only">הרשאת צפייה בלבד</string>
     <string name="requests_approved">מאושרות</string>
     <string name="requests_rejected">נדחו</string>
     <string name="requests_expired">פג תוקפן</string>

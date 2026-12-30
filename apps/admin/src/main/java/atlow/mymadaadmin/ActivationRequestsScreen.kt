@@ -1,91 +1,71 @@
 package atlow.mymadaadmin
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import dev.mymada.ui.*
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.DateFormat
 import java.util.Date
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ActivationRequestsScreen(store: ActivationRequests, modifier: Modifier = Modifier,
     authorized: Boolean = true) {
     AdminObservationEffect(store, authorized = authorized, start = store::start, observe = store::observe)
     val list = store.listState
-    Column(modifier.fillMaxSize().testTag("requests-screen")) {
+    val filters = rememberScrollState()
+    Column(modifier.fillMaxSize().imePadding().testTag("requests-screen")) {
         if (store.selected != null) {
             if (store.detailLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
             store.detailError?.let { error ->
-                ErrorRetry(error) { store.selected?.let(store::openDetail) }
+                ErrorRetry(error, authorized) { store.selected?.let(store::openDetail) }
             }
             RequestDetails(store, authorized = authorized)
         } else {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+            AppFilters(filters) {
                 RequestFilter.entries.forEach { filter ->
-                    AdminFilterChip(filter.label, selected = store.filter == filter, enabled = authorized,
-                        modifier = Modifier.padding(horizontal = 4.dp).testTag("filter-${filter.wire}")) {
-                        store.selectFilter(filter)
-                    }
+                    AppFilterChip(stringResource(filter.label), selected = store.filter == filter,
+                        enabled = authorized, modifier = Modifier.testTag("filter-${filter.wire}"),
+                        onClick = { store.selectFilter(filter) })
                 }
             }
-            if (store.liveUnavailable) Text(stringResource(R.string.requests_live_unavailable),
-                Modifier.padding(horizontal = 16.dp))
-            val refreshLabel = stringResource(R.string.requests_refresh)
-            key(store.filter) {
-                LaunchedEffect(list, store) {
-                    snapshotFlow {
-                        val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                        Triple(last >= store.rows.size - 5, store.rows.size, store.loading)
-                    }.distinctUntilChanged().collect { (nearEnd, _, busy) ->
-                        if (nearEnd && !busy && store.error == null) store.loadMore()
-                    }
+            if (store.liveUnavailable) AppStatus(stringResource(R.string.requests_live_unavailable))
+            LaunchedEffect(list, store, authorized) {
+                if (authorized) snapshotFlow {
+                    val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                    Triple(last >= store.rows.size - 5, store.rows.size, store.loading)
+                }.distinctUntilChanged().collect { (nearEnd, _, busy) ->
+                    if (nearEnd && !busy && store.error == null) store.loadMore()
                 }
-                PullToRefreshBox(isRefreshing = store.refreshing, onRefresh = store::refresh,
-                    modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    LazyColumn(state = list, modifier = Modifier.fillMaxSize().testTag("requests-list").semantics {
-                        customActions = listOf(CustomAccessibilityAction(refreshLabel) {
-                            store.refresh()
-                            true
-                        })
-                    },
-                        contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(store.rows, key = { it.id }) { row ->
-                            OutlinedCard(Modifier.fillMaxWidth().testTag("request-${row.id}")
-                                .clickable { store.openDetail(row.id) }) {
-                                Column(Modifier.padding(12.dp)) {
-                                    RequestHeading(row)
-                                    Text(requestTime(row.createdAt), style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
-                        item {
-                            if (store.loading && !store.refreshing) CircularProgressIndicator(Modifier.testTag("requests-loading"))
-                            else if (store.error != null) ErrorRetry(store.error!!, store::loadMore)
-                            else if (!store.loading && store.rows.isEmpty()) Text(stringResource(R.string.requests_empty))
-                        }
-                    }
+            }
+            AppRefreshList(refreshing = store.refreshing, refreshLabel = stringResource(R.string.requests_refresh),
+                onRefresh = if (authorized) store::refresh else null, state = list,
+                modifier = Modifier.weight(1f), listModifier = Modifier.testTag("requests-list"),
+                errorMessage = store.error?.let { stringResource(it) },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                items(store.rows, key = { it.id }) { row ->
+                    AppDirectoryCard(row.name, row.email, { store.openDetail(row.id) }, Modifier.testTag("request-${row.id}"),
+                        enabled = authorized, timestamp = requestTime(row.createdAt), icon = R.drawable.admin_codes,
+                        avatarColor = if (row.state == "rejected") MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.tertiaryContainer) { RequestBadge(row) }
+                }
+                item {
+                    if (store.loading) CircularProgressIndicator(Modifier.testTag("requests-loading"))
+                    else if (store.error != null) ErrorRetry(store.error!!, authorized, store::loadMore)
+                    else if (store.rows.isEmpty()) AppEmptyState(R.drawable.admin_codes,
+                        stringResource(R.string.requests_empty), stringResource(R.string.chat_try_filter))
                 }
             }
         }
@@ -93,65 +73,77 @@ internal fun ActivationRequestsScreen(store: ActivationRequests, modifier: Modif
 }
 
 @Composable
-private fun RequestDetails(store: ActivationRequests, authorized: Boolean) {
+internal fun AccessCard(content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer,
+        border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+}
+
+@Composable
+private fun ColumnScope.RequestDetails(store: ActivationRequests, authorized: Boolean) {
     var reason by remember(store, store.selected) { mutableStateOf("") }
     val row = store.detail ?: return
-    var confirm by remember(row.id) { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).testTag("request-detail"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        RequestHeading(row)
+    val editable = row.canApprove && row.state == "pending"
+    val enabled = authorized && !store.reviewing
+    var confirm by remember(row, authorized) { mutableStateOf<String?>(null) }
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
+        .testTag("request-detail"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(row.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         RequestField(R.string.requests_email, row.email)
-        RequestField(R.string.requests_request_reason, row.reason)
-        RequestField(R.string.requests_created, requestTime(row.createdAt))
-        row.reviewedAt?.let { RequestField(R.string.requests_reviewed, requestTime(it)) }
-        row.expiresAt?.let { RequestField(R.string.requests_expires, requestTime(it)) }
-        row.activatedAt?.let { RequestField(R.string.requests_activated_at, requestTime(it)) }
-        if (row.reviewedAt != null) RequestField(R.string.requests_reviewer,
-            row.reviewerName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.requests_unknown_reviewer))
-        row.decisionReason?.let { RequestField(R.string.requests_decision_reason, it) }
-        row.legacyKey?.let { RequestField(R.string.requests_legacy, it) }
+        AccessCard {
+            RequestBadge(row)
+            RequestField(R.string.requests_created, requestTime(row.createdAt))
+            RequestField(R.string.requests_request_reason, row.reason)
+        }
         RequestField(R.string.requests_id, row.id)
-        if (row.canApprove && row.state == "pending") {
-            OutlinedTextField(value = reason, onValueChange = { if (it.length <= 2000) reason = it },
-                label = { Text(stringResource(R.string.requests_reason)) },
-                modifier = Modifier.fillMaxWidth().testTag("review-reason"), enabled = authorized && !store.reviewing)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { confirm = "approved" }, enabled = authorized && !store.reviewing,
-                    modifier = Modifier.testTag("approve")) { Text(stringResource(R.string.requests_approve)) }
-                OutlinedButton(onClick = { confirm = "rejected" }, enabled = authorized && !store.reviewing,
-                    modifier = Modifier.testTag("reject")) { Text(stringResource(R.string.requests_reject)) }
+        row.legacyKey?.let { RequestField(R.string.requests_legacy, it) }
+        if (row.reviewedAt != null || row.decisionReason != null || row.expiresAt != null || row.activatedAt != null) {
+            AccessCard {
+                row.reviewedAt?.let {
+                    RequestField(R.string.requests_reviewer,
+                        row.reviewerName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.requests_unknown_reviewer))
+                    RequestField(R.string.requests_reviewed, requestTime(it))
+                }
+                row.decisionReason?.let { RequestField(R.string.requests_decision_reason, it) }
+                row.expiresAt?.let { RequestField(R.string.requests_expires, requestTime(it)) }
+                row.activatedAt?.let { RequestField(R.string.requests_activated_at, requestTime(it)) }
             }
         }
-        if (store.reviewing) CircularProgressIndicator()
+        if (editable) AppTextField(reason, { if (it.length <= 2000) reason = it },
+            stringResource(R.string.requests_reason), Modifier.testTag("review-reason"), enabled = enabled)
+        else if (row.state == "pending") AppBadge(stringResource(R.string.access_read_only))
     }
-    confirm?.let { decision ->
-        AlertDialog(onDismissRequest = { confirm = null },
-            title = { Text(stringResource(if (decision == "approved") R.string.requests_approve else R.string.requests_reject)) },
-            text = { Text(stringResource(R.string.requests_confirm, row.name)) },
-            confirmButton = { TextButton(enabled = authorized, onClick = { confirm = null; store.review(decision, reason) },
-                modifier = Modifier.testTag("confirm-review")) { Text(stringResource(R.string.requests_confirm_action)) } },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.requests_cancel)) } })
+    if (store.reviewing) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (editable) Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppPrimaryButton(stringResource(R.string.requests_approve), { confirm = "approved" },
+            Modifier.weight(1f).testTag("approve"), enabled = enabled)
+        FilledTonalButton(onClick = { confirm = "rejected" }, enabled = enabled, shape = MaterialTheme.shapes.medium,
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer),
+            modifier = Modifier.weight(1f).heightIn(min = 54.dp).testTag("reject")) {
+            Text(stringResource(R.string.requests_reject), fontWeight = FontWeight.Bold)
+        }
+    }
+    if (editable && enabled) confirm?.let { decision ->
+        AppConfirmation(stringResource(if (decision == "approved") R.string.requests_approve else R.string.requests_reject),
+            stringResource(R.string.requests_confirm, row.name), stringResource(R.string.requests_confirm_action),
+            stringResource(R.string.requests_cancel), onConfirm = { confirm = null; store.review(decision, reason) },
+            onDismiss = { confirm = null }, confirmModifier = Modifier.testTag("confirm-review"))
     }
 }
 
 @Composable
-private fun RequestHeading(row: ActivationRequest) {
-    val (background, foreground) = when (row.state) {
-        "pending" -> Color(0xFFFEF3C7) to Color(0xFF78350F)
-        "approved" -> Color(0xFFDCFCE7) to Color(0xFF14532D)
-        "activated" -> Color(0xFFCCFBF1) to Color(0xFF134E4A)
-        "rejected" -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+private fun RequestBadge(row: ActivationRequest) {
+    val tone = when (row.state) {
+        "pending" -> BadgeTone.Warning
+        "approved", "activated" -> BadgeTone.Success
+        "rejected" -> BadgeTone.Attention
+        else -> BadgeTone.Neutral
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(row.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        Surface(color = background, contentColor = foreground, shape = RoundedCornerShape(50),
-            modifier = Modifier.testTag("request-status")) {
-            Text(requestState(row.state), Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.labelMedium)
-        }
-    }
+    AppBadge(stringResource(RequestFilter.entries.firstOrNull { it.wire == row.state }?.label
+        ?: R.string.requests_unknown_state), Modifier.testTag("request-status"), tone)
 }
 
 @Composable
@@ -165,17 +157,16 @@ private fun RequestField(label: Int, value: String) {
 }
 
 @Composable
-private fun ErrorRetry(error: Int, retry: () -> Unit) {
+private fun ErrorRetry(error: Int, authorized: Boolean, retry: () -> Unit) {
     Column(Modifier.padding(16.dp)) {
-        Text(stringResource(error))
-        TextButton(onClick = retry, modifier = Modifier.testTag("requests-retry")) { Text(stringResource(R.string.retry)) }
+        AppStatus(stringResource(error), isError = true)
+        TextButton(onClick = retry, enabled = authorized, modifier = Modifier.testTag("requests-retry")) {
+            Text(stringResource(R.string.retry))
+        }
     }
 }
+
 @Composable
 private fun requestTime(time: Long?) = time?.let {
     DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it))
 } ?: stringResource(R.string.requests_unknown_time)
-
-@Composable
-private fun requestState(state: String) = stringResource(
-    RequestFilter.entries.firstOrNull { it.wire == state }?.label ?: R.string.requests_unknown_state)

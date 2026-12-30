@@ -72,6 +72,8 @@
     <string name="users_acceptance_history">This invitation was accepted. Current account permissions may have changed.</string>
     <string name="requests_all">All</string>
     <string name="requests_pending">Pending</string>
+    <string name="request_details">Request details</string>
+    <string name="access_read_only">View only</string>
     <string name="requests_approved">Approved</string>
     <string name="requests_rejected">Rejected</string>
     <string name="requests_expired">Expired</string>
