@@ -56,7 +56,7 @@ internal fun ActivationRequestsScreen(store: ActivationRequests, modifier: Modif
                 errorMessage = store.error?.let { stringResource(it) },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                 items(store.rows, key = { it.id }) { row ->
-                    AppDirectoryCard(row.name, row.email, { store.openDetail(row.id) }, Modifier.testTag("request-${row.id}"),
+                    AppDirectoryCard(row.name, displayEmail(row.email), { store.openDetail(row.id) }, Modifier.testTag("request-${row.id}"),
                         enabled = authorized, timestamp = requestTime(row.createdAt), icon = R.drawable.admin_codes,
                         avatarColor = if (row.state == "rejected") MaterialTheme.colorScheme.primaryContainer
                             else MaterialTheme.colorScheme.tertiaryContainer) { RequestBadge(row) }
@@ -91,7 +91,7 @@ private fun ColumnScope.RequestDetails(store: ActivationRequests, authorized: Bo
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
         .testTag("request-detail"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(row.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        RequestField(R.string.requests_email, row.email)
+        RequestField(R.string.requests_email, displayEmail(row.email))
         AccessCard {
             RequestBadge(row)
             RequestField(R.string.requests_created, requestTime(row.createdAt))

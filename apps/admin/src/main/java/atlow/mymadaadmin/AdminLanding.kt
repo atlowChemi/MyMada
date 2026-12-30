@@ -142,7 +142,7 @@ private fun ProfileContent(profile: AdminProfile, uid: String?, email: String?, 
             Column(Modifier.weight(1f)) {
                 Text(profile.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.users_unnamed),
                     fontWeight = FontWeight.Bold)
-                email?.let { Text(it, color = colors.onSurfaceVariant) }
+                email?.let { Text(displayEmail(it), color = colors.onSurfaceVariant) }
             }
             if (uid != null) AppBadge(stringResource(R.string.users_you), modifier = Modifier.testTag("user-badge-$uid"))
         }

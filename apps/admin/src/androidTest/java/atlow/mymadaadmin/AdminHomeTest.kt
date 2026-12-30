@@ -602,7 +602,7 @@ class AdminHomeTest {
         compose.onNodeWithTag("my-account").performClick()
         compose.onNode(isDialog()).assertDoesNotExist()
         compose.onNodeWithTag("profile-page").assertIsDisplayed()
-        compose.onNodeWithText("admin@example.test").assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.expectedEmail("admin@example.test")).assertIsDisplayed()
         compose.onNodeWithTag("profile-grant-chat:reply").assertExists()
         compose.onNodeWithText(compose.activity.getString(R.string.users_self)).assertIsDisplayed()
         capturePage("profile")

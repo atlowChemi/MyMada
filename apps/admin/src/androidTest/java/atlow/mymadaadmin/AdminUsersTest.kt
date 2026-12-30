@@ -286,7 +286,7 @@ class AdminUsersTest {
 
     @Test fun cardsAndDetailsShowContactAndReadableSecondaryIdWithMissingEmailFallback() {
         compose.onNodeWithTag("AdminUsers").performClick()
-        val emailLabel = compose.activity.getString(R.string.users_email, "admin@example.test")
+        val emailLabel = compose.activity.getString(R.string.users_email, compose.activity.expectedEmail("admin@example.test"))
         compose.onNode(hasText(emailLabel) and hasAnyAncestor(hasTestTag("user-0")), useUnmergedTree = true)
             .assertTextEquals(emailLabel)
         compose.onNodeWithTag("user-0").performClick()

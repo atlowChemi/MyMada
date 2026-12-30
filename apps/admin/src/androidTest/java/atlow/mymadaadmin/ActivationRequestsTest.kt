@@ -33,6 +33,10 @@ internal fun SemanticsNodeInteraction.captureAccess(name: String) {
     }
 }
 
+internal fun MainActivity.expectedEmail(address: String) =
+    if (resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL)
+        "\u2066$address\u2069" else address
+
 internal fun AndroidComposeTestRule<*, MainActivity>.accessContent(language: String, scale: Float,
     content: @androidx.compose.runtime.Composable () -> Unit) {
     runOnUiThread {
@@ -113,6 +117,13 @@ class ActivationRequestsTest {
             compose.onNodeWithTag("request-0").performClick()
             compose.onNodeWithTag("approve").assertIsDisplayed()
             compose.onNodeWithTag("reject").assertIsDisplayed()
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            compose.onNodeWithTag("request-field-${R.string.requests_email}")
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            val start = layout.layoutInput.text.text.indexOf("0@example.test")
+            assertTrue(layout.getBoundingBox(start).left < layout.getBoundingBox(start + 1).left)
+            assertTrue(layout.getBoundingBox(start + 1).left < layout.getBoundingBox(start + 2).left)
             compose.onRoot().captureAccess("review-$language-$scale")
             compose.onNodeWithTag("reject").performClick()
             compose.onNode(isDialog()).captureAccess("reject-$language-$scale")
@@ -238,7 +249,7 @@ class ActivationRequestsTest {
         compose.onNodeWithTag("request-status").assertIsDisplayed()
         compose.onNodeWithText(compose.activity.getString(R.string.requests_approved)).assertIsDisplayed()
         compose.onNodeWithTag("request-field-${R.string.requests_email}")
-            .assertTextEquals("${compose.activity.getString(R.string.requests_email)} 0@example.test")
+            .assertTextEquals("${compose.activity.getString(R.string.requests_email)} ${compose.activity.expectedEmail("0@example.test")}")
         compose.onNodeWithTag("request-field-${R.string.requests_request_reason}")
             .assertTextEquals("${compose.activity.getString(R.string.requests_request_reason)} Full request reason 0")
         val date = compose.onNodeWithTag("request-field-${R.string.requests_created}")

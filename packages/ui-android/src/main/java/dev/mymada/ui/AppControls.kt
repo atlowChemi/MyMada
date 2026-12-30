@@ -171,6 +171,9 @@ fun AppTextField(
         modifier = modifier.fillMaxWidth().semantics { if (error != null) error(error) },
         enabled = enabled, isError = error != null, singleLine = singleLine, shape = MaterialTheme.shapes.medium,
         keyboardOptions = keyboardOptions,
+        textStyle = if (keyboardOptions.keyboardType == androidx.compose.ui.text.input.KeyboardType.Email)
+            LocalTextStyle.current.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr)
+        else LocalTextStyle.current,
         supportingText = error?.let { { Text(it) } },
     )
 }

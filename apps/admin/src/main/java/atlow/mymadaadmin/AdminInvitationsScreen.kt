@@ -98,7 +98,7 @@ private fun InvitationContent(store: AdminInvitations, authorized: Boolean, modi
 @Composable
 private fun InvitationDetails(store: AdminInvitations, row: AdminInvitation, authorized: Boolean) {
     val actionable = row.status in setOf("pending", "expired")
-    Text(row.email, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Text(displayEmail(row.email), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     AccessCard {
         UserFilter.entries.firstOrNull { it.wire == row.status }?.let { UserCategoryBadge(it) }
         InvitationExpiry(row)
@@ -134,7 +134,7 @@ private fun InvitationDetails(store: AdminInvitations, row: AdminInvitation, aut
     confirm?.let { action ->
         val replacing = action == R.string.invites_resend
         if (if (replacing) resend else revoke) InvitationConfirmation(action,
-            stringResource(R.string.invites_replace_link, row.email), dismiss = { confirm = null }) {
+            stringResource(R.string.invites_replace_link, displayEmail(row.email)), dismiss = { confirm = null }) {
             confirm = null
             if (replacing) store.resend(row) else store.revoke(row)
         }
@@ -155,7 +155,7 @@ private fun InvitationSend(store: AdminInvitations, authorized: Boolean) {
     AppPrimaryButton(stringResource(R.string.invites_send), { confirm = true },
         Modifier.testTag("invitation-send"), enabled = enabled)
     if (confirm && enabled) InvitationConfirmation(R.string.invites_send,
-        "${store.email.trim()}\n${permissionNames(store.draft)}", dismiss = { confirm = false }) {
+        "${displayEmail(store.email.trim())}\n${permissionNames(store.draft)}", dismiss = { confirm = false }) {
         confirm = false
         store.send()
     }
@@ -164,7 +164,7 @@ private fun InvitationSend(store: AdminInvitations, authorized: Boolean) {
 @Composable
 internal fun InvitationAcceptanceScreen(session: AdminSession, login: () -> Unit) {
     BackHandler { session.dismissInvitation() }
-    val email = session.invitationEmail
+    val email = session.invitationEmail?.let { displayEmail(it) }
     val busy = session.acceptingInvitation || session.state in listOf(LoginState.Checking, LoginState.Rechecking, LoginState.SigningOut)
     var confirm by remember(session.invitation, session.uid, email, busy) { mutableStateOf(false) }
     Scaffold(topBar = {

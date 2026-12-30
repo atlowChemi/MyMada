@@ -110,7 +110,7 @@ class AdminInvitationsTest {
             val store = AdminInvitations(backend)
             compose.runOnIdle { store.open("review") }
             compose.accessContent(language, scale) { AdminInvitationsScreen(store) }
-            compose.onNodeWithText("invite@example.test").assertIsDisplayed()
+            compose.onNodeWithText("invite@example.test", substring = true).assertIsDisplayed()
             compose.onRoot().captureAccess("invitation-$language-$scale")
             compose.onNodeWithTag("invite-resend-review").performScrollTo().assertIsNotEnabled()
             compose.onNodeWithTag("invite-revoke-review").performScrollTo().assertIsEnabled()
@@ -239,7 +239,7 @@ class AdminInvitationsTest {
         compose.onNode(isDialog()).captureAccess("invite-confirm")
         confirmInvitation()
         compose.waitUntil { sent.isNotEmpty() }
-        compose.onNodeWithText("new@example.test").assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.expectedEmail("new@example.test")).assertIsDisplayed()
         compose.onNodeWithTag("users-list").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(setOf("codes:view", "codes:approve", "dictionary:view", "dictionary:approve"), sent.single().third)
@@ -520,7 +520,7 @@ class AdminInvitationsTest {
         compose.activityRule.scenario.recreate()
         compose.onNodeWithTag("invitation-login").assertIsDisplayed()
         compose.runOnIdle { auth.session.login("injected-google-token") }
-        compose.onNodeWithText("invited@example.test").assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.expectedEmail("invited@example.test")).assertIsDisplayed()
         compose.onRoot().captureAccess("accept-account")
         compose.onNodeWithTag("invitation-accept").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("home-grid").assertDoesNotExist()

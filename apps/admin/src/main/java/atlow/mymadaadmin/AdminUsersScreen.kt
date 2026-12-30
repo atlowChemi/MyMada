@@ -69,7 +69,7 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                         UserFilter.entries.firstOrNull { it.wire == invite?.status }
                     AppDirectoryCard(
                         title = user?.displayName() ?: stringResource(R.string.users_invitation),
-                        subtitle = user?.contact() ?: requireNotNull(invite).email,
+                        subtitle = user?.contact() ?: displayEmail(requireNotNull(invite).email),
                         onClick = {
                             if (user != null) store.open(user.uid)
                             else invitations?.open(requireNotNull(invite).id)
@@ -204,8 +204,14 @@ internal fun UserCategoryBadge(filter: UserFilter) {
 private fun AdminUser.displayName() = name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.users_unnamed)
 
 @Composable
-private fun AdminUser.contact() = email?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.users_email, it) }
+private fun AdminUser.contact() = email?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.users_email, displayEmail(it)) }
     ?: stringResource(R.string.users_no_email)
+
+// Isolate the address from Hebrew labels so numeric local parts stay before the @.
+@Composable
+internal fun displayEmail(email: String) =
+    if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl)
+        "\u2066$email\u2069" else email
 
 @Composable
 private fun UserId(user: AdminUser) {
