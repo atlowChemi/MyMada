@@ -3,6 +3,8 @@ package dev.mymada.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -224,6 +226,22 @@ fun AppFilters(scroll: androidx.compose.foundation.ScrollState = rememberScrollS
 }
 
 private val controlBold = FontFamily(Font(R.font.opensans_hebrew_bold, FontWeight.Bold))
+
+@Composable
+fun AppAppearanceSelector(value: AppAppearance, select: (AppAppearance) -> Unit) {
+    Column(Modifier.fillMaxWidth().selectableGroup()) {
+        Text(stringResource(R.string.appearance), Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        AppAppearance.entries.forEach { option ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .selectable(option == value, role = Role.RadioButton, onClick = { select(option) }),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                RadioButton(option == value, onClick = null)
+                Text(stringResource(option.label))
+            }
+        }
+    }
+}
 
 @Composable
 fun AppFilterChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier,

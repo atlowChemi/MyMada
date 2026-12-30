@@ -6,28 +6,19 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import dev.mymada.ui.CodePicker
-import dev.mymada.ui.MedicalCatalog
-import dev.mymada.ui.PickerCode
+import dev.mymada.ui.*
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -85,49 +76,40 @@ internal fun FakeCallScreen(modifier: Modifier, authorized: Boolean,
     val canSend = authorized && (mode.prefix != null || message.isNotBlank())
     val shape = MaterialTheme.shapes.medium
     val colors = MaterialTheme.colorScheme
-    val outline = colors.outline
-    val fieldColors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = outline)
-    var actionHeight by remember { mutableIntStateOf(0) }
-    Box(modifier.fillMaxSize().testTag("simulation-screen").imePadding().padding(16.dp)) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(bottom = with(LocalDensity.current) { actionHeight.toDp() } + 16.dp),
+    Column(modifier.fillMaxSize().testTag("simulation-screen").imePadding()) {
+        AppFilters {
+            Simulation.entries.forEach { option ->
+                AppFilterChip(stringResource(option.label), mode == option, { mode = option },
+                    Modifier.testTag("sim-${option.name}"), enabled = authorized)
+            }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Simulation.entries.forEach { option ->
-                    AdminFilterChip(option.label, selected = mode == option, enabled = authorized) { mode = option }
-                }
+            Surface(color = colors.secondaryContainer, shape = shape) {
+                Text(stringResource(R.string.simulation_local), Modifier.fillMaxWidth().padding(14.dp))
             }
             if (mode.prefix != null) {
-                OutlinedTextField(address, { address = it.take(500) }, Modifier.fillMaxWidth(), enabled = authorized,
-                    shape = shape, colors = fieldColors,
-                    label = { Text(stringResource(R.string.sim_address)) })
+                AppTextField(address, { address = it.take(500) }, stringResource(R.string.sim_address),
+                    enabled = authorized, singleLine = true)
                 for ((label, value) in listOf(R.string.sim_dispatch to dispatch, R.string.sim_medical to medical)) {
-                    OutlinedButton({ picker = label }, Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                    AppDirectoryCard(stringResource(label), value.ifEmpty { stringResource(R.string.sim_choose) },
+                        { picker = label }, Modifier
                         .testTag(if (label == R.string.sim_dispatch) "sim-dispatch" else "sim-medical"),
-                        enabled = authorized, shape = shape, border = BorderStroke(1.dp, outline),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurfaceVariant),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(label), style = if (value.isEmpty()) MaterialTheme.typography.bodyLarge
-                                else MaterialTheme.typography.bodySmall)
-                            if (value.isNotEmpty()) Text(value, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
-                        }
-                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = picker == label)
-                    }
+                        enabled = authorized, icon = R.drawable.fake_call)
                 }
             } else {
-                OutlinedTextField(message, {
+                AppTextField(message, {
                     if (mode == Simulation.Administrative) admin = it.take(4000) else free = it.take(4000)
-                }, Modifier.fillMaxWidth(), enabled = authorized, minLines = 3, shape = shape, colors = fieldColors,
-                    label = { Text(stringResource(R.string.sim_message)) })
+                }, stringResource(R.string.sim_message), Modifier.testTag("sim-message"), enabled = authorized)
             }
-            if (posted == true) Text(stringResource(R.string.sim_posted))
-            if (posted == false) TextButton({
+        }
+        HorizontalDivider(color = colors.outlineVariant)
+        if (posted == true) AppStatus(stringResource(R.string.sim_posted))
+        if (posted == false) TextButton({
                 context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
             }) { Text(stringResource(R.string.sim_blocked)) }
-        }
-        ExtendedFloatingActionButton(
+        AppPrimaryButton(stringResource(R.string.simulation_action),
             onClick = {
                 if (canSend) {
                     val time = LocalTime.now().format(DateTimeFormatter.ofPattern("H:mm", Locale.ROOT))
@@ -137,15 +119,7 @@ internal fun FakeCallScreen(modifier: Modifier, authorized: Boolean,
                     posted = post(context, title, body)
                 }
             },
-            modifier = Modifier.align(Alignment.BottomEnd).onSizeChanged { actionHeight = it.height }
-                .testTag("sim-send").semantics { if (!canSend) disabled() },
-            containerColor = if (canSend) colors.primaryContainer else colors.surfaceVariant,
-            contentColor = if (canSend) colors.onPrimaryContainer else colors.onSurfaceVariant,
-        ) {
-            Text(stringResource(R.string.send))
-            Spacer(Modifier.width(12.dp))
-            Icon(painterResource(dev.mymada.ui.R.drawable.ic_send), contentDescription = null)
-        }
+            modifier = Modifier.padding(12.dp).testTag("sim-send"), enabled = canSend)
     }
     picker?.let { label ->
         val resources = LocalResources.current
@@ -160,7 +134,7 @@ internal fun FakeCallScreen(modifier: Modifier, authorized: Boolean,
             Column(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
                 CodePicker(options, search, checked = { it.name == selected },
                     toggle = { selected = if (selected == it.name) "" else it.name }) { field ->
-                    OutlinedTextField(search, { search = it }, field, singleLine = true, shape = shape, colors = fieldColors,
+                    OutlinedTextField(search, { search = it }, field, singleLine = true, shape = shape,
                         label = { Text(stringResource(R.string.chat_search)) })
                 }
             }

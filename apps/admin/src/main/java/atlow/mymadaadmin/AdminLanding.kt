@@ -114,7 +114,8 @@ internal fun AdminMore(identity: String?, select: (AdminDestination?) -> Unit, b
 }
 
 @Composable
-internal fun ProfilePage(profile: AdminProfile, email: String?, grants: Set<String>, authorized: Boolean, back: () -> Unit) {
+internal fun ProfilePage(profile: AdminProfile, email: String?, grants: Set<String>, authorized: Boolean,
+    appearance: AppAppearance, setAppearance: (AppAppearance) -> Unit, back: () -> Unit) {
     Scaffold(
         topBar = { AppTopBar(stringResource(R.string.my_account),
             navigationIcon = { AppBackButton(stringResource(R.string.back), Modifier.testTag("back"), back) }) },
@@ -125,13 +126,14 @@ internal fun ProfilePage(profile: AdminProfile, email: String?, grants: Set<Stri
                 enabled = authorized && profile.canSave)
         } }
     ) { padding ->
-        ProfileContent(profile, email, grants, authorized,
+        ProfileContent(profile, email, grants, authorized, appearance, setAppearance,
             Modifier.padding(padding).fillMaxSize().padding(horizontal = 16.dp).testTag("profile-page"))
     }
 }
 
 @Composable
-private fun ProfileContent(profile: AdminProfile, email: String?, grants: Set<String>, authorized: Boolean, modifier: Modifier) {
+private fun ProfileContent(profile: AdminProfile, email: String?, grants: Set<String>, authorized: Boolean,
+    appearance: AppAppearance, setAppearance: (AppAppearance) -> Unit, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     Column(modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -145,6 +147,7 @@ private fun ProfileContent(profile: AdminProfile, email: String?, grants: Set<St
         AppTextField(profile.draft, { if (it.length <= 200) profile.draft = it },
             enabled = authorized && !profile.busy && profile.name != null, singleLine = true,
             label = stringResource(R.string.users_name), modifier = Modifier.testTag("profile-name"))
+        AppAppearanceSelector(appearance, setAppearance)
         Surface(color = colors.secondaryContainer, shape = MaterialTheme.shapes.medium) {
             Text(stringResource(R.string.users_self), Modifier.fillMaxWidth().padding(12.dp))
         }

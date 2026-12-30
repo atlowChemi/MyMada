@@ -1,4 +1,12 @@
 <resources>
+    <string name="vitals_check">יש לבדוק את הטווחים: %1$s</string>
+    <string name="simulation_local">בדיקת הזיהוי במכשיר זה בלבד. לא תישלח קריאה למוקד.</string>
+    <string name="simulation_action">הדמיית התראה</string>
+    <string name="sim_choose">בחירת קוד</string>
+    <string name="dict_order">מהחדש לישן · השוואה לגרסה הקודמת</string>
+    <string name="dict_current">גרסה נוכחית</string>
+    <string name="dict_no_review">טרם התקבלה סקירה. יש לבדוק את ההצעה ידנית.</string>
+    <string name="dict_draft_hint">הטיוטה נפתחת לעריכה. הפרסום דורש אישור נפרד.</string>
     <string name="vitals_adult">מבוגר</string>
     <string name="vitals_child">ילד</string>
     <string name="vitals_baby">תינוק</string>

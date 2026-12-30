@@ -1,5 +1,9 @@
 <resources>
     <string name="update_pull">משיכה לעדכון</string>
+    <string name="appearance">מראה האפליקציה</string>
+    <string name="appearance_system">לפי הגדרות המכשיר</string>
+    <string name="appearance_light">בהיר</string>
+    <string name="appearance_dark">כהה</string>
     <string name="update_release">שחרור לעדכון</string>
     <string name="update_running">מעדכן…</string>
     <string name="update_complete">העדכון הושלם</string>

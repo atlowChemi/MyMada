@@ -1,4 +1,12 @@
 <resources>
+    <string name="vitals_check">Check ranges for: %1$s</string>
+    <string name="simulation_local">Tests detection on this device only. No call is sent to dispatch.</string>
+    <string name="simulation_action">Simulate notification</string>
+    <string name="sim_choose">Choose a code</string>
+    <string name="dict_order">Newest first · Compared with the previous revision</string>
+    <string name="dict_current">Current revision</string>
+    <string name="dict_no_review">No AI review yet. Check the proposal manually.</string>
+    <string name="dict_draft_hint">The draft opens for editing. Publication requires separate confirmation.</string>
     <string name="vitals_adult">Adult</string>
     <string name="vitals_child">Child</string>
     <string name="vitals_baby">Infant</string>

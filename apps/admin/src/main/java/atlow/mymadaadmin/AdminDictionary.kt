@@ -81,12 +81,16 @@ internal class AdminDictionary(private val call: (String, String, JSONObject) ->
 
     fun refresh() {
         detail?.let { it.reload(); return }
+        entries = emptyList()
+        listState = LazyListState()
+        update()
+    }
+
+    fun update() {
         generation++
         started = false
         loading = false
         next = null
-        entries = emptyList()
-        listState = LazyListState()
         loadMore()
     }
 
@@ -119,7 +123,7 @@ internal class AdminDictionary(private val call: (String, String, JSONObject) ->
                             })
                     }
                     next = task.result.optJSONObject("next")
-                    entries = (entries + loaded).distinctBy { it.key }
+                    entries = ((if (started) entries else emptyList()) + loaded).distinctBy { it.key }
                     started = true
                 } catch (_: org.json.JSONException) {
                     error = R.string.dict_failed
@@ -171,6 +175,7 @@ internal class DictionaryDetail(
     var matches by mutableStateOf(emptyList<DictionaryMatch>()); private set
     var comparisonComplete by mutableStateOf(false); private set
     var history by mutableStateOf(false); private set
+    var advice by mutableStateOf(false)
     var editing by mutableStateOf(row == null); private set
     var name by mutableStateOf("")
     var definition by mutableStateOf("")
@@ -193,6 +198,7 @@ internal class DictionaryDetail(
             return false
         }
         if (editing && row != null) { editing = false; error = null }
+        else if (advice) advice = false
         else if (history) { history = false; reload() }
         else { generation++; return false }
         return true
@@ -206,6 +212,7 @@ internal class DictionaryDetail(
     fun reload() {
         if (editing || retrying) return
         next = null
+        advice = false
         items = emptyList()
         entry = null
         review = null

@@ -314,10 +314,12 @@ def self_test(lanes)
     chosen = select_lanes(lanes, ["#{root}/src/main/res/drawable/ic_send.xml"]).first
     check.call(chosen == lanes.select { |lane| (send_screens + simulator).include?(lane) }, "Send icon coverage: #{root}")
   end
-  { 'FakeCallScreen' => 'AdminHomeTest', 'AdminChatsScreen' => 'AdminChatsTest',
+  { 'FakeCallScreen' => 'AdminHomeTest', 'AdminDictionaryScreen' => 'AdminHomeTest',
+    'AdminVitals' => 'AdminHomeTest', 'AdminChatsScreen' => 'AdminChatsTest',
     'AdminUsersScreen' => 'AdminUsersTest', 'ActivationRequestsScreen' => 'ActivationRequestsTest' }.each do |screen, test|
-    ['AdminFilterChip', screen].each do |file|
-      chosen = select_lanes(lanes, ["apps/admin/src/main/java/atlow/mymadaadmin/#{file}.kt"]).first
+    ["apps/admin/src/main/java/atlow/mymadaadmin/#{screen}.kt",
+     'packages/ui-android/src/main/java/dev/mymada/ui/AppControls.kt'].each do |file|
+      chosen = select_lanes(lanes, [file]).first
       check.call(chosen.any? { |lane| assigned?(lane, "atlow.mymadaadmin.#{test}") }, "#{file} lost #{test} coverage")
     end
   end
