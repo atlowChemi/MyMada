@@ -348,6 +348,17 @@ await test('delivery leases isolate channels, deduplicate and stop retries witho
     ],
   );
   assert.doesNotMatch(JSON.stringify(rows), /private/);
+  assert.deepEqual(
+    (
+      await DB.prepare(
+        'SELECT channel,accepted_at,report_at,failure,outage_id FROM alert_channel_health ORDER BY channel',
+      ).all()
+    ).results,
+    [
+      { channel: 'email', accepted_at: now, report_at: now, failure: null, outage_id: null },
+      { channel: 'fcm', accepted_at: null, report_at: null, failure: 'ambiguous', outage_id: null },
+    ],
+  );
   assert.equal(await DB.prepare('SELECT count(*) n FROM alert_incidents').first('n'), 0);
 
   const second = crypto.randomUUID();
@@ -454,6 +465,98 @@ await test('delivery leases isolate channels, deduplicate and stop retries witho
     assert.equal(pushes.at(-1)?.android.priority, 'HIGH');
     assert.equal(pushes.at(-1)?.android.collapse_key, 'admin_alert_incident');
   });
+
+  await t.test(
+    'only terminal outages page the opposite channel and failed notices cannot recurse',
+    async () => {
+      const notices = () =>
+        DB.prepare('SELECT count(*) n FROM alert_fanout WHERE failed_channel IS NOT NULL').first(
+          'n',
+        );
+      assert.equal(await notices(), 0);
+      for (let i = 1; i <= 4; i++) {
+        t.mock.timers.tick(60_000 * 2 ** i);
+        await run();
+      }
+      assert.equal(await notices(), 1);
+      await fanout(env, lookup);
+      assert.deepEqual(
+        (await DB.prepare("SELECT channel FROM alert_deliveries WHERE kind='outage'").all())
+          .results,
+        [{ channel: 'fcm' }],
+      );
+      const rejected = () =>
+        dispatch(env, async () => ({ severity: 'attention', text: 'Frozen report' }), {
+          lookup,
+          request: async (url, init) =>
+            (url instanceof Request ? url.url : url.toString()).includes('oauth2.googleapis.com')
+              ? request(url, init)
+              : new Response(null, { status: 401 }),
+        });
+      await rejected();
+      assert.deepEqual(
+        await DB.prepare(
+          "SELECT failure,outage_id FROM alert_channel_health WHERE channel='fcm'",
+        ).first(),
+        { failure: 'configuration', outage_id: null },
+      );
+      assert.equal(await notices(), 1);
+      await batch(DB, [
+        enqueue('email', crypto.randomUUID()),
+        enqueue('fcm', crypto.randomUUID()),
+        enqueue('fcm', crypto.randomUUID()),
+      ]);
+      await Promise.all([rejected(), rejected()]);
+      assert.equal(await notices(), 2);
+      await fanout(env, lookup);
+      assert.equal(
+        await DB.prepare(
+          "SELECT count(*) n FROM alert_deliveries WHERE kind='outage' AND channel='email'",
+        ).first('n'),
+        1,
+      );
+      failing = 'fcm';
+      await run();
+      assert.match(JSON.parse(emails.at(-1)!).text, /alert channel is unavailable/);
+      assert.equal(
+        await DB.prepare("SELECT outage_id FROM alert_channel_health WHERE channel='email'").first(
+          'outage_id',
+        ),
+        null,
+      );
+      await batch(DB, [enqueue('email', crypto.randomUUID())]);
+      await rejected();
+      assert.equal(await notices(), 2);
+      t.mock.timers.tick(86_400_000);
+      await batch(DB, [enqueue('email', crypto.randomUUID())]);
+      await rejected();
+      assert.equal(await notices(), 3);
+      await fanout(env, lookup);
+      const before = pushes.length;
+      await batch(DB, [enqueue('email', crypto.randomUUID())]);
+      const [recovered] = await claimDeliveries.run(DB, {
+        channel: 'email',
+        lease: 'recovered',
+        now: Date.now(),
+        until: Date.now() + 90_000,
+      });
+      await saveDelivery.run(DB, {
+        id: recovered!.id,
+        lease: 'recovered',
+        outcome: 'accepted',
+        now: Date.now(),
+        next: null,
+      });
+      await run();
+      assert.equal(pushes.length, before);
+      assert.equal(
+        await DB.prepare(
+          "SELECT count(*) n FROM alert_deliveries WHERE kind='outage' AND outcome='ineligible'",
+        ).first('n'),
+        1,
+      );
+    },
+  );
 });
 
 await test('built DLQ consumer retains sanitized evidence, deduplicates and prunes bounded history', async (t) => {

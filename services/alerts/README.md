@@ -68,7 +68,7 @@ Backend hourly maintenance deletes at most 50 finished receipts after 30 days.
 
 ## Incident dispatch (nonproduction only)
 
-Apply migrations through `20261229104428_alert_fanout.sql` before rollout.
+Apply migrations through `20261230124222_alert_channel_health.sql` before rollout.
 For an authorized isolated environment only, use `ENABLE_ALERT_DELIVERY=true`
 with the matching Firebase project, D1 and provider secrets below. Production
 rejects this flag. Unset it and redeploy to stop sending while retaining pending
@@ -88,6 +88,22 @@ no eligible destinations were found during enumeration, not a delivery result.
 If all group members close, skip outstanding submissions. Backend maintenance
 prunes up to 25 completed groups per hour after 30 days. Large audiences can
 take multiple wakes.
+
+## Alert channel health
+
+`alert_channel_health` retains each channel's last acceptance, last accepted
+report and last terminal failure category/time beyond receipt cleanup. Missing
+observations are unknown. Ineligible targets and pending retries do not change
+health. Configuration errors and exhausted temporary provider responses create
+one durable notice for the other channel. Ambiguous acceptance, lookup failures
+and individual permanent rejections are recorded without declaring an outage.
+
+The next wake processes the notice with the usual grant and ownership checks.
+The failed delivery UUID identifies the notice. Stop submissions after 23 hours
+or a new acceptance on the affected channel. Limit notices to one per continuous
+outage and at most one per channel per 24 hours. Failed notices update health
+without generating more notices. Both channels can fail silently; inspect D1
+if expected reports stop.
 
 ## Direct delivery and Admin push contract
 

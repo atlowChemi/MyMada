@@ -43,13 +43,14 @@ export async function fanout(env: AuthConfig & { DB: D1Database }, lookup?: Look
     });
     if (!account) continue;
     const after = uid === cursor.uid ? cursor.installation : '';
-    if (!after && account.email)
+    if (group.failed_channel !== 'email' && !after && account.email)
       targets.push({
         uid,
         id: crypto.randomUUID(),
         channel: 'email',
         key: await digest(['email', account.email]),
       });
+    if (group.failed_channel === 'fcm') continue;
     const devices = await installations.run(DB, { uid, after });
     for (const { installation_id: installation } of devices) {
       targets.push({
