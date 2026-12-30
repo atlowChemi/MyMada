@@ -38,13 +38,15 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
         }
     }
     Column(modifier.fillMaxSize().safeDrawingPadding().imePadding().testTag("users-screen")) {
-        store.error?.let { AppStatus(stringResource(it), isError = true) }
+        val error = store.error
+        val emptyFailure = store.selected == null && store.entries.isEmpty()
+        if (!emptyFailure) error?.let { AppStatus(stringResource(it), isError = true) }
         if (store.selected != null) {
             PermissionEditor(store, authorized = authorized)
             return@Column
         }
         invitations?.notice?.let { Text(stringResource(it), Modifier.testTag("invitation-notice")) }
-        if (!store.loading && invitations != null && !invitations.canInvite)
+        if (!store.loading && store.error == null && invitations != null && !invitations.canInvite)
             Text(stringResource(R.string.invites_need_permission))
         if (store.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -84,8 +86,12 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                 }
                 item {
                     if (store.loading && !store.refreshing) CircularProgressIndicator(Modifier.testTag("users-loading"))
-                    else if (store.error != null) TextButton(onClick = store::loadMore, enabled = authorized) {
-                        Text(stringResource(R.string.users_retry))
+                    else if (error != null) {
+                        // Keep the empty directory tall enough for another pull after a failed refresh.
+                        if (emptyFailure) AppStatus(stringResource(error), isError = true)
+                        TextButton(onClick = store::loadMore, enabled = authorized) {
+                            Text(stringResource(R.string.users_retry))
+                        }
                     } else {
                         if (!store.loading && store.entries.isEmpty()) AppEmptyState(R.drawable.admin_users,
                             stringResource(if (store.filter == UserFilter.All) R.string.users_empty else R.string.users_no_matches),

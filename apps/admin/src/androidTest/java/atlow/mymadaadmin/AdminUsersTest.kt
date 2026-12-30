@@ -188,10 +188,14 @@ class AdminUsersTest {
         compose.runOnIdle { fetch = { Tasks.forException(IllegalStateException("offline")) } }
         pullDown()
         compose.onNodeWithText(compose.activity.getString(R.string.requests_failed)).assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.invites_need_permission)).assertDoesNotExist()
+        compose.onRoot().captureAccess("users-refresh-failed")
+        val failedCalls = calls.size
         compose.runOnIdle {
             fetch = { Tasks.forResult(AdminUserPage(listOf(AdminDirectoryEntry(user = AdminUser("recovered", null, emptySet(), ""))), null)) }
         }
         pullDown()
+        compose.runOnIdle { assertEquals(failedCalls + 1, calls.size) }
         compose.onNodeWithTag("user-recovered").assertIsDisplayed()
         val before = calls.size
         val actions = compose.onNodeWithTag("users-list").fetchSemanticsNode().config[SemanticsActions.CustomActions]
