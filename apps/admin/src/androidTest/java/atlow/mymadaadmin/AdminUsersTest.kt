@@ -92,7 +92,10 @@ class AdminUsersTest {
         detailNode("grant-dictionary:view").performClick()
         detailNode("grant-dictionary:approve").performClick()
         detailNode("grant-dictionary:view").assertIsOn().assertIsNotEnabled()
-        detailNode("users-save").performClick()
+        compose.onNodeWithTag("users-save").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(writes.isEmpty()) }
+        compose.onNode(isDialog()).captureAccess("permission-changes")
+        compose.onNodeWithTag("users-confirm").performScrollTo().performClick()
         compose.waitUntil { writes.isNotEmpty() }
         compose.runOnIdle { assertEquals(additions + "codes:view", writes.single().second) }
     }
@@ -103,7 +106,8 @@ class AdminUsersTest {
         compose.onNodeWithTag("user-0").performClick()
         detailNode("grant-chat:reply").assertIsNotEnabled()
         detailNode("grant-codes:view").performClick()
-        detailNode("users-save").performClick()
+        compose.onNodeWithTag("users-save").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("users-confirm").performScrollTo().performClick()
         compose.waitUntil { writes.size == 1 }
         compose.onNodeWithText(compose.activity.getString(R.string.requests_conflict)).assertIsDisplayed()
         compose.onNodeWithTag("users-save").assertDoesNotExist()
@@ -257,7 +261,8 @@ class AdminUsersTest {
         detailNode("grant-chat:reply").assertIsNotEnabled()
         compose.onAllNodesWithText(compose.activity.getString(R.string.users_need_possession)).onFirst().assertExists()
         detailNode("grant-codes:view").performClick()
-        detailNode("users-save").performClick()
+        compose.onNodeWithTag("users-save").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("users-confirm").performScrollTo().performClick()
         compose.waitUntil { writes.isNotEmpty() }
         compose.runOnIdle { assertEquals(setOf("dispatch:read"), writes.single().second) }
     }
@@ -282,7 +287,8 @@ class AdminUsersTest {
     @Test fun cardsAndDetailsShowContactAndReadableSecondaryIdWithMissingEmailFallback() {
         compose.onNodeWithTag("AdminUsers").performClick()
         val emailLabel = compose.activity.getString(R.string.users_email, "admin@example.test")
-        compose.onNodeWithTag("user-email-0", useUnmergedTree = true).assertTextEquals(emailLabel)
+        compose.onNode(hasText(emailLabel) and hasAnyAncestor(hasTestTag("user-0")), useUnmergedTree = true)
+            .assertTextEquals(emailLabel)
         compose.onNodeWithTag("user-0").performClick()
         val contact = compose.onNodeWithTag("user-email-0").assertTextEquals(emailLabel).assertIsDisplayed()
         val id = compose.onNodeWithTag("user-id-0").assertTextEquals("0").assertIsDisplayed()
@@ -316,7 +322,8 @@ class AdminUsersTest {
         }
         compose.onNodeWithTag("AdminUsers").performClick()
         val label = compose.activity.getString(R.string.users_you)
-        compose.onNodeWithTag("user-self-a", useUnmergedTree = true).assertTextEquals(label).assertIsDisplayed()
+        compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag("user-self-a")), useUnmergedTree = true)
+            .assertTextEquals(label).assertIsDisplayed()
         compose.onNodeWithTag("user-self-other", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("user-a").performClick()
         compose.onNodeWithText(label).assertIsDisplayed()
@@ -380,5 +387,22 @@ class AdminUsersTest {
             store.toggle("dispatch:read")
             assertFalse("dispatch:read" in store.draft)
         }
+    }
+
+    @Test fun groupedEditorKeepsSaveVisibleAndShowsPrerequisitesInBothDirections() {
+        for (language in listOf("he", "en")) for (scale in listOf(1f, 2f)) {
+            val store = AdminUsers(backend)
+            compose.accessContent(language, scale) { AdminUsersScreen(store) }
+            compose.onNodeWithTag("user-0").assertIsDisplayed()
+            compose.onRoot().captureAccess("users-$language-$scale")
+            compose.onNodeWithTag("user-0").performClick()
+            compose.onNodeWithTag("users-save").assertIsDisplayed().assertIsNotEnabled()
+            compose.onRoot().captureAccess("permissions-$language-$scale")
+            detailNode("grant-codes:view").performClick()
+            compose.onNodeWithTag("users-save").assertIsDisplayed().assertIsEnabled()
+            detailNode("grant-admin_permissions:invite").assertIsNotEnabled()
+            compose.onRoot().captureAccess("permissions-end-$language-$scale")
+        }
+        assertTrue(writes.isEmpty())
     }
 }

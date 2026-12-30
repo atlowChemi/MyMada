@@ -24,6 +24,11 @@ import java.util.Date
 internal fun InvitationSummary(row: AdminInvitation) {
     Text(row.email, style = MaterialTheme.typography.titleMedium)
     UserCategoryBadge(UserFilter.entries.firstOrNull { it.wire == row.status } ?: UserFilter.Pending)
+    InvitationExpiry(row)
+}
+
+@Composable
+internal fun InvitationExpiry(row: AdminInvitation) {
     Text(stringResource(R.string.invites_expires,
         DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(row.expires))))
 }

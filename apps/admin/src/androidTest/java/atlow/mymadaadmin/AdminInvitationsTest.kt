@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.setContent
 import dev.mymada.ui.AppTypography
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
@@ -84,11 +85,6 @@ class AdminInvitationsTest {
         rows = listOf("pending", "accepted", "expired", "revoked").map {
             AdminInvitation(it, "$it@example.test", "a", setOf("codes:view"), it, 9999999999999, false, false, 0)
         }
-        for (filter in UserFilter.entries.filter { it != UserFilter.All }) {
-            val (background, foreground) = userCategoryColors(filter)
-            assertTrue("${filter.wire} text contrast", androidx.core.graphics.ColorUtils.calculateContrast(
-                foreground.toArgb(), background.toArgb()) >= 4.5)
-        }
         for (language in listOf("en", "he")) {
             val store = AdminUsers(requireNotNull(MainActivity.usersOverride).invoke())
             lateinit var context: android.content.Context
@@ -105,7 +101,7 @@ class AdminInvitationsTest {
                         androidx.compose.ui.platform.LocalLayoutDirection provides
                             if (language == "he") androidx.compose.ui.unit.LayoutDirection.Rtl
                             else androidx.compose.ui.unit.LayoutDirection.Ltr) {
-                        androidx.compose.material3.MaterialTheme(typography = AppTypography) {
+                        dev.mymada.ui.MyMadaTheme(dev.mymada.ui.AppBrand.Admin, darkTheme = language == "he") {
                             AdminUsersScreen(store, androidx.compose.ui.Modifier.width(280.dp), currentUid = "a")
                         }
                     }
@@ -125,15 +121,22 @@ class AdminInvitationsTest {
             // Inspect the actual child nodes, as the identity list tests do.
             compose.onNodeWithTag("user-badge-a", useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithTag("user-category-users", useUnmergedTree = true).assertIsDisplayed()
-            compose.onNodeWithTag("user-email-a", useUnmergedTree = true).assertTextContains("contact@example.test", substring = true)
+            compose.onNode(hasText("contact@example.test", substring = true) and hasAnyAncestor(hasTestTag("user-a")),
+                useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithTag("user-id-a", useUnmergedTree = true).assertTextEquals("a")
             for ((index, filter) in UserFilter.entries.filter { it != UserFilter.All }.withIndex()) {
                 compose.onNodeWithTag("users-list").performScrollToIndex(index)
                 val tag = if (filter == UserFilter.Users) "user-a" else "invitation-${filter.wire}"
                 val card = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
                 val badge = compose.onNodeWithTag("user-category-${filter.wire}", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-                compose.onNode(hasText(context.getString(filter.label)) and
+                val label = compose.onNode(hasText(context.getString(filter.label)) and
                     hasAnyAncestor(hasTestTag("user-category-${filter.wire}")), useUnmergedTree = true).assertExists()
+                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                label.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                val pixels = compose.onNodeWithTag("user-category-${filter.wire}", useUnmergedTree = true)
+                    .captureToImage().toPixelMap()
+                assertTrue("${filter.wire} text contrast", androidx.core.graphics.ColorUtils.calculateContrast(
+                    layouts.single().layoutInput.style.color.toArgb(), pixels[pixels.width / 2, 1].toArgb()) >= 4.5)
                 assertTrue("Badge wraps within card", badge.left >= card.left && badge.right <= card.right)
                 assertTrue("Badge stays within card", badge.top >= card.top && badge.bottom <= card.bottom)
             }
