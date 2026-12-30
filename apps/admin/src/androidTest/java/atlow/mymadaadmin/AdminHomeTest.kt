@@ -618,6 +618,36 @@ class AdminHomeTest {
         }
     }
 
+    @Test fun launchStencilKeepsTransparentPulseAndArcsInBothThemes() {
+        compose.runOnIdle {
+            val launcher = compose.activity.getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable
+            fun checkMark(mark: android.graphics.drawable.Drawable, name: String, ink: Int) {
+                val bitmap = Bitmap.createBitmap(348, 348, Bitmap.Config.ARGB_8888)
+                mark.setBounds(0, 0, bitmap.width, bitmap.height)
+                mark.draw(android.graphics.Canvas(bitmap))
+                fun pixel(x: Int, y: Int) = bitmap.getPixel(2 * (37 + x), 2 * (37 + y))
+                assertEquals(ink, pixel(50, 12))
+                assertEquals(ink, pixel(30, 44))
+                assertEquals(0, pixel(50, 22))
+                assertEquals(0, pixel(30, 51))
+                assertEquals(0, pixel(50, 79))
+                File(compose.activity.filesDir, "admin-launch-$name.png").outputStream().use {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+            }
+            checkMark(launcher.foreground, "launcher", android.graphics.Color.WHITE)
+            for (night in listOf(Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES)) {
+                val config = Configuration(compose.activity.resources.configuration)
+                config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+                val context = compose.activity.createConfigurationContext(config)
+                val ink = context.getColor(R.color.launch_ink)
+                checkMark(requireNotNull(context.getDrawable(R.drawable.launch_mark)), "static-$night", ink)
+                val pulse = context.getDrawable(R.drawable.launch_pulse) as android.graphics.drawable.AnimatedVectorDrawable
+                checkMark(pulse, "pulse-$night", ink)
+            }
+        }
+    }
+
     @Test fun everyRecoveredTileTracesClickAndBack() {
         assertEquals(listOf("FakeCall", "AdminUsers", "AdminCodes", "VitalsAdmin", "ChatAdmin", "dicAdmin", "LogOut", "More"),
             AdminDestination.entries.map { it.name })

@@ -1,5 +1,7 @@
 package atlow.mymadaadmin
 
+import android.app.UiModeManager
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -84,6 +86,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.AdminTheme)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -102,6 +105,16 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(AppAppearance.entries.firstOrNull { it.name == saved } ?: AppAppearance.System)
             }
             val dark = appearance.isDark()
+            // Android draws the next starting window before Compose can read our preference.
+            LaunchedEffect(appearance) {
+                if (Build.VERSION.SDK_INT >= 31) {
+                    getSystemService(UiModeManager::class.java).setApplicationNightMode(when (appearance) {
+                        AppAppearance.System -> UiModeManager.MODE_NIGHT_AUTO
+                        AppAppearance.Light -> UiModeManager.MODE_NIGHT_NO
+                        AppAppearance.Dark -> UiModeManager.MODE_NIGHT_YES
+                    })
+                }
+            }
             LaunchedEffect(dark) {
                 WindowCompat.getInsetsController(window, window.decorView).apply {
                     isAppearanceLightStatusBars = !dark

@@ -1,0 +1,7 @@
+<resources>
+    <style name="AdminLaunch" parent="AdminTheme">
+        <item name="android:windowSplashScreenBackground">@color/launch_surface</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_pulse</item>
+        <item name="android:windowSplashScreenAnimationDuration">360</item>
+    </style>
+</resources>
