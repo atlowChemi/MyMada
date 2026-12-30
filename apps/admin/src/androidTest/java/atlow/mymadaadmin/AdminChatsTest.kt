@@ -2,7 +2,7 @@ package atlow.mymadaadmin
 
 import android.content.res.Configuration
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -15,7 +15,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.TaskCompletionSource
 import com.google.android.gms.tasks.Tasks
-import dev.mymada.ui.AppTypography
+import dev.mymada.ui.AppBrand
+import dev.mymada.ui.MyMadaTheme
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.Rule
@@ -148,6 +149,8 @@ class AdminChatsTest {
         compose.runOnIdle { assertEquals("", backend.searches.last()) }
         compose.onNodeWithTag("chat-0").performClick()
         compose.onNodeWithTag("chat-delete").performClick()
+        compose.onNodeWithTag("chat-delete-confirm").assertTextEquals(compose.activity.getString(R.string.chat_delete_both))
+        capture("admin-delete", compose.onNode(isDialog()))
         compose.onNodeWithTag("chat-delete-cancel").performClick()
         compose.runOnIdle { assertTrue(backend.deletions.isEmpty()) }
         compose.onNodeWithTag("chat-delete").performClick()
@@ -249,6 +252,41 @@ class AdminChatsTest {
         compose.onNodeWithTag("chat-filter-unread").assertIsSelected()
     }
 
+    private fun capture(screen: String, node: SemanticsNodeInteraction = compose.onRoot()) {
+        val image = node.captureToImage().asAndroidBitmap()
+        java.io.File(compose.activity.filesDir, "$screen.png").outputStream().use {
+            image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    @Test fun conversationRefreshKeepsHistoryAndDraftWhenOffline() {
+        open()
+        compose.onNodeWithTag("chat-0").assertIsDisplayed()
+        capture("admin-inbox")
+        compose.onNodeWithTag("chat-0").performClick()
+        compose.onNodeWithText("Earlier").assertIsDisplayed()
+        capture("admin-conversation")
+        val label = compose.activity.getString(R.string.requests_refresh)
+        compose.onNodeWithText(label).assertDoesNotExist()
+        val draft = compose.onNodeWithTag("conversation-draft")
+        val field = draft.fetchSemanticsNode().boundsInRoot
+        val send = compose.onNodeWithTag("conversation-send").fetchSemanticsNode().boundsInRoot
+        assertEquals(field.center.y, send.center.y, 1f)
+        assertEquals(field.height, send.height, 1f)
+        draft.performTextInput("Unsent")
+        val action = compose.onNodeWithTag("conversation-messages")
+            .fetchSemanticsNode().config[SemanticsActions.CustomActions].single()
+        assertEquals(label, action.label)
+        compose.runOnIdle {
+            backend.read = { Tasks.forException(java.io.IOException()) }
+            assertTrue(action.action())
+        }
+        compose.onNodeWithText(compose.activity.getString(R.string.chats_failed)).assertExists()
+        compose.onNodeWithText("Hello").assertExists()
+        draft.assertTextContains("Unsent")
+        compose.runOnIdle { assertTrue(backend.replies.isEmpty()) }
+    }
+
     @Test fun scrollingLoadsHistoryAndHeldReadsNeverGateAnOutgoingReply() {
         val older = TaskCompletionSource<ThreadPage>()
         val receipt = TaskCompletionSource<String>()
@@ -335,8 +373,17 @@ class AdminChatsTest {
 
     @Test fun pullRefreshLiveUpdatesAndRecreationPreserveLoadedWindow() {
         open()
+        val pending = TaskCompletionSource<ChatPage>()
+        val fetch = backend.fetch
+        compose.runOnIdle { backend.fetch = { _, _ -> pending.task } }
         compose.onNodeWithTag("chats-list").performTouchInput { swipeDown() }
         compose.waitUntil { backend.calls.size >= 2 }
+        compose.onNodeWithText(compose.activity.getString(dev.mymada.ui.R.string.update_running)).assertIsDisplayed()
+        capture("admin-refresh")
+        compose.runOnIdle {
+            backend.fetch = fetch
+            pending.setResult(fetch(ChatFilter.All, null).result)
+        }
         compose.onNodeWithTag("chats-list").performScrollToIndex(47)
         compose.waitUntil { backend.calls.any { it.second == "50" } }
         compose.onNodeWithTag("chats-list").performScrollToIndex(60)
@@ -415,26 +462,46 @@ class AdminChatsTest {
         val actions = compose.onNodeWithTag("chats-list").fetchSemanticsNode().config[SemanticsActions.CustomActions]
         compose.runOnIdle { assertTrue(actions.single().action()) }
         compose.waitUntil { backend.calls.size > calls }
-        for (language in listOf("en", "he")) {
+        compose.onNodeWithTag("chat-search").performClick()
+        compose.onNodeWithTag("search-query").performTextInput("no match")
+        compose.onNodeWithTag("search-query").performImeAction()
+        compose.waitUntil { backend.searches.lastOrNull() == "no match" }
+        compose.onNodeWithText(compose.activity.getString(R.string.chat_no_results)).assertIsDisplayed()
+        capture("admin-search-empty")
+        for (language in listOf("en", "he")) for (scale in listOf(1f, 2f)) {
             compose.runOnUiThread {
                 backend.fetch = { _, _ -> Tasks.forResult(ChatPage(
                     listOf(AdminChat("visible", "שם ארוך / Long name", "Latest message / הודעה אחרונה",
                         1700000000000, "installation", false)), null, 1)) }
                 val activity = compose.activity
                 val context = activity.createConfigurationContext(
-                    Configuration(compose.activity.resources.configuration).apply { setLocale(Locale(language)); fontScale = 2f })
+                    Configuration(compose.activity.resources.configuration).apply { setLocale(Locale(language)); fontScale = scale })
+                backend.thread = backend.thread.copy(canDelete = true)
                 val store = AdminChats(backend)
                 activity.setContent {
                     CompositionLocalProvider(LocalContext provides context,
-                        LocalDensity provides Density(context.resources.displayMetrics.density, 2f),
+                        LocalDensity provides Density(context.resources.displayMetrics.density, scale),
                         LocalLayoutDirection provides if (language == "he") LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                        MaterialTheme(typography = AppTypography) { AdminChatsScreen(store) }
+                        MyMadaTheme(AppBrand.Admin, darkTheme = (language == "he") == (scale == 2f)) {
+                            AdminChatScaffold(store, authorized = true, back = store::closeConversation, select = {})
+                        }
                     }
                 }
             }
             compose.onNodeWithTag("chat-visible").assertIsDisplayed()
-            compose.onNode(hasText(if (language == "en") "Waiting response" else "ממתינות לתגובה") and
+            compose.onNodeWithText("visible", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNode(hasText(if (language == "en") "Awaiting reply" else "ממתינה למענה") and
                 hasAnyAncestor(hasTestTag("chat-visible")), useUnmergedTree = true).assertIsDisplayed()
+            if (scale == 1f) {
+                capture("admin-inbox-$language")
+                compose.onNodeWithTag("chat-visible").performClick()
+                compose.onNodeWithTag("chat-delete").assertIsDisplayed()
+                val reply = compose.onNodeWithTag("message-old").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                val incoming = compose.onNodeWithTag("message-latest").fetchSemanticsNode().boundsInRoot
+                assertEquals(language == "he", reply.left > incoming.left)
+                capture("admin-conversation-$language")
+                continue
+            }
             val bitmap = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
             val directory = java.io.File(compose.activity.getExternalFilesDir(null), "admin-chats").apply { mkdirs() }
             java.io.File(directory, "$language-font2.png").outputStream().use {

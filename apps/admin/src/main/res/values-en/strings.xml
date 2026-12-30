@@ -21,6 +21,14 @@
     <string name="chat_search">Search</string>
     <string name="chat_query">Name or message</string>
     <string name="chat_delete">Delete history</string>
+    <string name="chat_delete_both">Delete for both sides</string>
+    <string name="chat_waiting_badge">Awaiting reply</string>
+    <string name="chat_unread_badge">Unread</string>
+    <string name="chat_read_badge">Read</string>
+    <string name="chat_no_results">No results</string>
+    <string name="chat_try_filter">Try a different filter.</string>
+    <string name="chat_open">This conversation is open to new messages.</string>
+    <string name="update_failed">Update failed · Previous data retained</string>
     <string name="chat_delete_warning">Delete all messages in this conversation for both sides? This cannot be undone. The conversation will remain open for new messages.</string>
     <string name="chat_delete_failed">Deletion not confirmed. Check the conversation before retrying.</string>
     <string name="chat_unread_count">Unread: %1$d</string>
