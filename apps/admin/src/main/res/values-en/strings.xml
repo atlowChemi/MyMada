@@ -224,6 +224,10 @@
     <string name="invites_email">Google account email</string>
     <string name="invites_instructions">Invite a new or existing Google account. Select permissions you may delegate. The invitation expires in 72 hours; access is granted only after verified acceptance.</string>
     <string name="invites_send">Send invitation</string>
+    <string name="invites_permissions">Invited permissions</string>
+    <string name="invites_replace_link">The current link for %1$s will stop working.</string>
+    <string name="invites_accept_confirm">Accept this invitation with the signed-in Google account?</string>
+    <string name="invites_limit">This invitation has reached the limit of three resends.</string>
     <string name="invites_queued">Email queued. Delivery is not yet confirmed.</string>
     <string name="invites_sent">Email accepted by the delivery provider.</string>
     <string name="invites_delivery_error">Email delivery needs retry. Refresh for the latest status, or resend.</string>

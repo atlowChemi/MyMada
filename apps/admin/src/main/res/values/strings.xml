@@ -245,6 +245,10 @@
     <string name="invites_email">דוא״ל של חשבון Google</string>
     <string name="invites_instructions">אפשר להזמין חשבון Google חדש או קיים ולבחור הרשאות שבאפשרותך להעניק. ההזמנה תקפה ל־72 שעות. הגישה תינתן רק לאחר קבלה מאומתת.</string>
     <string name="invites_send">שליחת הזמנה</string>
+    <string name="invites_permissions">הרשאות בהזמנה</string>
+    <string name="invites_replace_link">הקישור הנוכחי עבור %1$s יפסיק לפעול.</string>
+    <string name="invites_accept_confirm">לקבל את ההזמנה עם חשבון Google המחובר?</string>
+    <string name="invites_limit">ההזמנה כבר נשלחה מחדש שלוש פעמים.</string>
     <string name="invites_queued">ההודעה ממתינה לשליחה. המסירה טרם אושרה.</string>
     <string name="invites_sent">ההודעה התקבלה אצל ספק הדוא״ל לשליחה.</string>
     <string name="invites_delivery_error">נדרש ניסיון שליחה נוסף. יש לרענן לקבלת מצב עדכני או לשלוח מחדש.</string>

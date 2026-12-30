@@ -3,34 +3,24 @@ package atlow.mymadaadmin
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.mymada.ui.*
 import java.text.DateFormat
 import java.util.Date
 
 @Composable
-internal fun InvitationSummary(row: AdminInvitation) {
-    Text(row.email, style = MaterialTheme.typography.titleMedium)
-    UserCategoryBadge(UserFilter.entries.firstOrNull { it.wire == row.status } ?: UserFilter.Pending)
-    InvitationExpiry(row)
-}
-
-@Composable
 internal fun InvitationExpiry(row: AdminInvitation) {
     Text(stringResource(R.string.invites_expires,
-        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(row.expires))))
+        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(row.expires))),
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** Form/detail within Users; the directory owns filters, paging and list navigation. */
@@ -40,15 +30,14 @@ internal fun AdminInvitationsScreen(store: AdminInvitations, modifier: Modifier 
         .testTag(if (store.composing) "invitation-form" else "invitation-detail")) {
         val compact = store.composing && maxHeight < 240.dp && maxWidth > maxHeight
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = if (compact) 0.dp else 16.dp)) {
-        store.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.testTag("invitation-error")) }
-        store.notice?.let { Text(stringResource(it), modifier = Modifier.testTag("invitation-notice")) }
+        store.error?.let { AppStatus(stringResource(it), Modifier.testTag("invitation-error"), isError = true) }
+        store.notice?.let { AppStatus(stringResource(it), Modifier.testTag("invitation-notice")) }
         if (store.saving || store.detailLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
         // Keep the focused TextField in the same layout node when IME insets
         // change; reparenting it between Row/Column disposes its input session.
         Layout(modifier = Modifier.weight(1f).fillMaxWidth(), content = {
             InvitationContent(store, authorized, Modifier)
-            if (store.composing) InvitationSend(store, authorized, Modifier)
+            if (store.composing) InvitationSend(store, authorized)
         }) { children, constraints ->
             val width = constraints.maxWidth
             val height = constraints.maxHeight
@@ -69,35 +58,30 @@ internal fun AdminInvitationsScreen(store: AdminInvitations, modifier: Modifier 
 
 @Composable
 private fun InvitationContent(store: AdminInvitations, authorized: Boolean, modifier: Modifier) {
-    Column(modifier.verticalScroll(rememberScrollState()).testTag("invitation-content")) {
+    Column(modifier.verticalScroll(rememberScrollState()).testTag("invitation-content"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (store.composing) {
-            Text(stringResource(R.string.invites_new), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.invites_instructions))
-            OutlinedTextField(value = store.email, onValueChange = { if (it.length <= 254) store.email = it },
+            AppTextField(value = store.email, onValueChange = { if (it.length <= 254) store.email = it },
                 enabled = authorized && !store.saving, singleLine = true,
-                label = { Text(stringResource(R.string.invites_email)) },
+                label = stringResource(R.string.invites_email),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                     keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
                 modifier = Modifier.fillMaxWidth().testTag("invitation-email"))
-            adminPermissionLabels.forEach { (grant, label) ->
-                val enabled = authorized && store.canToggle(grant)
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("invite-grant-$grant")
-                    .toggleable(grant in store.draft, enabled = enabled, role = Role.Checkbox,
-                        onValueChange = { store.toggle(grant) }),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Checkbox(grant in store.draft, onCheckedChange = null, enabled = enabled)
-                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                        Text(stringResource(label), color = if (enabled) MaterialTheme.colorScheme.onSurface
-                            else MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (!enabled) Text(stringResource(when {
-                            !authorized -> R.string.login_checking
-                            store.saving -> R.string.users_saving
-                            !store.canInvite -> R.string.invites_need_permission
-                            grant !in store.grants -> R.string.users_need_possession
-                            grant in store.draft -> R.string.users_remove_dependents
-                            else -> R.string.users_add_prerequisite
-                        }), style = MaterialTheme.typography.bodySmall)
+            AppStatus(stringResource(R.string.invites_instructions))
+            permissionGroups.forEach { (heading, permissions) ->
+                PermissionHeading(heading)
+                permissions.forEach { (grant, label) ->
+                    val reason = when {
+                        !authorized -> R.string.login_checking
+                        store.canToggle(grant) -> null
+                        store.saving -> R.string.users_saving
+                        !store.canInvite -> R.string.invites_need_permission
+                        grant !in store.grants -> R.string.users_need_possession
+                        grant in store.draft -> R.string.users_remove_dependents
+                        else -> R.string.users_add_prerequisite
                     }
+                    PermissionRow(grant, label, checked = grant in store.draft, reason = reason,
+                        modifier = Modifier.testTag("invite-grant-$grant")) { store.toggle(grant) }
                 }
             }
         } else {
@@ -106,68 +90,117 @@ private fun InvitationContent(store: AdminInvitations, authorized: Boolean, modi
                 onClick = { store.selected?.let(store::open) }, enabled = authorized && !store.saving) {
                 Text(stringResource(R.string.users_retry))
             }
-            row?.let {
-                InvitationSummary(row)
-                if (row.status == "accepted") Text(stringResource(R.string.users_acceptance_history))
-                Text(adminPermissionLabels.filterKeys { it in row.grants }.values.map { stringResource(it) }.joinToString(" · "))
-                if (row.status in setOf("pending", "expired")) {
-                    Text(stringResource(when {
-                        row.deliveryError -> R.string.invites_delivery_error
-                        row.sent -> R.string.invites_sent
-                        else -> R.string.invites_queued
-                    }))
-                    TextButton(onClick = { store.resend(row) }, enabled = authorized && !store.saving &&
-                        store.canInvite && row.inviter == store.actor && row.resends < 3 && row.grants.all { it in store.grants },
-                        modifier = Modifier.testTag("invite-resend-${row.id}")) { Text(stringResource(R.string.invites_resend)) }
-                    if (row.inviter != store.actor) Text(stringResource(R.string.invites_resend_owner),
-                        style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { store.revoke(row) }, enabled = authorized && !store.saving && store.canDelete,
-                        modifier = Modifier.testTag("invite-revoke-${row.id}")) { Text(stringResource(R.string.invites_revoke)) }
-                }
-            }
+            if (row != null) InvitationDetails(store, row, authorized = authorized)
         }
     }
 }
 
 @Composable
-private fun InvitationSend(store: AdminInvitations, authorized: Boolean, modifier: Modifier) {
-            val canSend = authorized && store.canInvite && store.valid && !store.saving
-            ExtendedFloatingActionButton(
-                onClick = { if (canSend) store.send() },
-                icon = { Icon(painterResource(R.drawable.ic_invitation_add), contentDescription = null) },
-                text = { Text(stringResource(R.string.invites_send)) },
-                containerColor = if (canSend) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = if (canSend) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = modifier.testTag("invitation-send")
-                    .semantics { if (!canSend) disabled() })
+private fun InvitationDetails(store: AdminInvitations, row: AdminInvitation, authorized: Boolean) {
+    val actionable = row.status in setOf("pending", "expired")
+    Text(row.email, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    AccessCard {
+        UserFilter.entries.firstOrNull { it.wire == row.status }?.let { UserCategoryBadge(it) }
+        InvitationExpiry(row)
+        if (row.status == "accepted") Text(stringResource(R.string.users_acceptance_history))
+        if (actionable) Text(stringResource(when {
+            row.deliveryError -> R.string.invites_delivery_error
+            row.sent -> R.string.invites_sent
+            else -> R.string.invites_queued
+        }))
+    }
+    PermissionHeading(R.string.invites_permissions)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        adminPermissionLabels.forEach { (key, label) -> if (key in row.grants) AppBadge(stringResource(label)) }
+    }
+    if (!actionable) return
+    var confirm by remember(row, store.grants, store.actor, authorized) { mutableStateOf<Int?>(null) }
+    val resend = authorized && store.canResend(row)
+    val revoke = authorized && !store.saving && store.canDelete
+    val blocked = when {
+        !store.canInvite -> R.string.invites_need_permission
+        row.inviter != store.actor -> R.string.invites_resend_owner
+        row.resends >= 3 -> R.string.invites_limit
+        !store.grants.containsAll(row.grants) -> R.string.users_need_possession
+        else -> null
+    }
+    blocked?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    AppPrimaryButton(stringResource(R.string.invites_resend), { confirm = R.string.invites_resend },
+        Modifier.testTag("invite-resend-${row.id}"), enabled = resend)
+    TextButton(onClick = { confirm = R.string.invites_revoke }, enabled = revoke,
+        modifier = Modifier.fillMaxWidth().testTag("invite-revoke-${row.id}")) {
+        Text(stringResource(R.string.invites_revoke), fontWeight = FontWeight.Bold)
+    }
+    confirm?.let { action ->
+        val replacing = action == R.string.invites_resend
+        if (if (replacing) resend else revoke) InvitationConfirmation(action,
+            stringResource(R.string.invites_replace_link, row.email), dismiss = { confirm = null }) {
+            confirm = null
+            if (replacing) store.resend(row) else store.revoke(row)
+        }
+    }
+}
+
+@Composable
+private fun InvitationConfirmation(action: Int, message: String, dismiss: () -> Unit, confirm: () -> Unit) {
+    val label = stringResource(action)
+    AppConfirmation(label, message, label, stringResource(R.string.requests_cancel), confirm, dismiss,
+        confirmModifier = Modifier.testTag("invitation-confirm"), dismissModifier = Modifier.testTag("invitation-dismiss"))
+}
+
+@Composable
+private fun InvitationSend(store: AdminInvitations, authorized: Boolean) {
+    val enabled = authorized && store.canInvite && store.valid && !store.saving
+    var confirm by remember(store.email, store.draft, enabled) { mutableStateOf(false) }
+    AppPrimaryButton(stringResource(R.string.invites_send), { confirm = true },
+        Modifier.testTag("invitation-send"), enabled = enabled)
+    if (confirm && enabled) InvitationConfirmation(R.string.invites_send,
+        "${store.email.trim()}\n${permissionNames(store.draft)}", dismiss = { confirm = false }) {
+        confirm = false
+        store.send()
+    }
 }
 
 @Composable
 internal fun InvitationAcceptanceScreen(session: AdminSession, login: () -> Unit) {
     BackHandler { session.dismissInvitation() }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp)
-        .testTag("invitation-acceptance"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(stringResource(R.string.invites_accept_title), style = MaterialTheme.typography.headlineSmall)
-        Text(stringResource(R.string.invites_accept_instructions))
-        session.invitationError?.let {
-            Text(stringResource(it), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("invitation-accept-error"))
-        }
-        val busy = session.acceptingInvitation || session.state in listOf(LoginState.Checking, LoginState.Rechecking, LoginState.SigningOut)
-        if (busy) CircularProgressIndicator()
-        else if (session.state == LoginState.CleanupFailed) {
-            Text(stringResource(R.string.logout_cleanup))
-            TextButton(onClick = session::refresh) { Text(stringResource(R.string.retry)) }
-        } else if (session.uid == null) {
-            if (session.state == LoginState.Unavailable) Text(stringResource(R.string.login_unavailable))
-            Button(onClick = login, modifier = Modifier.testTag("invitation-login")) { Text(stringResource(R.string.login_google)) }
-        } else {
-            Button(onClick = session::acceptInvitation, modifier = Modifier.testTag("invitation-accept")) {
-                Text(stringResource(R.string.invites_accept))
+    val email = session.invitationEmail
+    val busy = session.acceptingInvitation || session.state in listOf(LoginState.Checking, LoginState.Rechecking, LoginState.SigningOut)
+    var confirm by remember(session.invitation, session.uid, email, busy) { mutableStateOf(false) }
+    Scaffold(topBar = {
+        AppTopBar(stringResource(R.string.invites_accept_title), navigationIcon = {
+            AppBackButton(stringResource(R.string.invites_cancel), onBack = session::dismissInvitation)
+        })
+    }) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize().testTag("invitation-acceptance")
+            .verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            AppEmptyState(R.drawable.ic_invitation_add, stringResource(R.string.users_invitation),
+                stringResource(R.string.invites_accept_instructions))
+            email?.let { AccessCard { Text(it, fontWeight = FontWeight.Bold) } }
+            session.invitationError?.let {
+                AppStatus(stringResource(it), Modifier.testTag("invitation-accept-error"), isError = true)
             }
-            TextButton(onClick = { session.logout(preserveInvitation = true) }, modifier = Modifier.testTag("invitation-switch")) {
-                Text(stringResource(R.string.invites_switch))
+            Spacer(Modifier.weight(1f))
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else if (session.state == LoginState.CleanupFailed) {
+                Text(stringResource(R.string.logout_cleanup))
+                AppPrimaryButton(stringResource(R.string.retry), session::refresh)
+            } else if (session.uid == null) {
+                if (session.state == LoginState.Unavailable) Text(stringResource(R.string.login_unavailable))
+                AppPrimaryButton(stringResource(R.string.login_google), login, Modifier.testTag("invitation-login"))
+            } else {
+                AppPrimaryButton(stringResource(R.string.invites_accept), { confirm = true }, Modifier.testTag("invitation-accept"))
+                TextButton(onClick = { session.logout(preserveInvitation = true) },
+                    modifier = Modifier.fillMaxWidth().testTag("invitation-switch")) {
+                    Text(stringResource(R.string.invites_switch), fontWeight = FontWeight.Bold)
+                }
+                if (confirm) InvitationConfirmation(R.string.invites_accept,
+                    listOfNotNull(email, stringResource(R.string.invites_accept_confirm)).joinToString("\n"),
+                    dismiss = { confirm = false }) {
+                    confirm = false
+                    session.acceptInvitation()
+                }
             }
         }
-        TextButton(onClick = session::dismissInvitation) { Text(stringResource(R.string.invites_cancel)) }
     }
 }

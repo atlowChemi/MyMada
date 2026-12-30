@@ -106,7 +106,7 @@ class MainActivity : ComponentActivity() {
                     Unit
                 }
                 if (session.invitation != null) {
-                    InvitationAcceptanceScreen(session, login)
+                    MyMadaTheme(AppBrand.Admin) { InvitationAcceptanceScreen(session, login) }
                 } else if (session.state == LoginState.Ready || session.state == LoginState.Rechecking) key(session.uid) {
                     LaunchedEffect(pendingAlert, session.state) {
                         val alert = pendingAlert ?: return@LaunchedEffect
@@ -147,11 +147,13 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 } else MyMadaTheme(AppBrand.Admin) { Surface { LoginScreen(session, login) } }
-                if (invalidInvitation) AlertDialog(onDismissRequest = { invalidInvitation = false },
-                    text = { Text(stringResource(R.string.invites_invalid_link)) },
-                    confirmButton = { TextButton(onClick = { invalidInvitation = false }) {
-                        Text(stringResource(R.string.invites_cancel))
-                    } })
+                if (invalidInvitation) MyMadaTheme(AppBrand.Admin) {
+                    AlertDialog(onDismissRequest = { invalidInvitation = false },
+                        text = { Text(stringResource(R.string.invites_invalid_link)) },
+                        confirmButton = { TextButton(onClick = { invalidInvitation = false }) {
+                            Text(stringResource(R.string.invites_cancel))
+                        } })
+                }
             }
         }
     }
@@ -290,6 +292,8 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             title = stringResource(when {
                 requestStore?.selected != null -> R.string.request_details
                 route == AdminDestination.AdminCodes -> R.string.home_codes
+                navigation.invitations?.composing == true -> R.string.invites_new
+                navigation.invitations?.selected != null -> R.string.users_invitation
                 userStore?.selected != null -> R.string.users_permissions
                 else -> route?.title ?: R.string.app_name
             }),

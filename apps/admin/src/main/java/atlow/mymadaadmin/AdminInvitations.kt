@@ -103,9 +103,10 @@ internal class AdminInvitations(private val backend: AdminInvitationsBackend, pr
             notice = R.string.invites_queued
         }
     }
+    fun canResend(row: AdminInvitation) = !saving && canInvite && row.inviter == actor &&
+        row.grants.all { it in grants } && row.status in setOf("pending", "expired") && row.resends < 3
     fun resend(row: AdminInvitation) {
-        if (saving || !canInvite || row.inviter != actor || row.grants.any { it !in grants } ||
-            row.status !in setOf("pending", "expired") || row.resends >= 3) return
+        if (!canResend(row)) return
         val op = resends.getOrPut(row.id) { UUID.randomUUID().toString() }
         write(backend.resend(row.id, op)) { resends.remove(row.id); notice = R.string.invites_queued }
     }

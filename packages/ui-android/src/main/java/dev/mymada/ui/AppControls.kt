@@ -164,11 +164,13 @@ fun AppTextField(
     error: String? = null,
     enabled: Boolean = true,
     singleLine: Boolean = false,
+    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
 ) {
     OutlinedTextField(
         value = value, onValueChange = onValueChange, label = { Text(label) },
         modifier = modifier.fillMaxWidth().semantics { if (error != null) error(error) },
         enabled = enabled, isError = error != null, singleLine = singleLine, shape = MaterialTheme.shapes.medium,
+        keyboardOptions = keyboardOptions,
         supportingText = error?.let { { Text(it) } },
     )
 }

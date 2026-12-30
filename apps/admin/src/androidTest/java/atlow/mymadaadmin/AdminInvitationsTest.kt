@@ -3,7 +3,6 @@ package atlow.mymadaadmin
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.setContent
-import dev.mymada.ui.AppTypography
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.foundation.layout.width
@@ -78,6 +77,44 @@ class AdminInvitationsTest {
 
     private fun openList() {
         compose.onNodeWithTag("AdminUsers").performClick()
+    }
+
+    private fun confirmInvitation() {
+        compose.onNodeWithTag("invitation-confirm").performScrollTo().assertIsDisplayed().performClick()
+    }
+
+    @Test fun expiredLinkReplacementRequiresConfirmationAndCurrentAuthority() {
+        rows = listOf(AdminInvitation("old", "old@example.test", "a", setOf("codes:view"),
+            "expired", 1700000000000, false, true, 0))
+        openList()
+        compose.onNodeWithTag("invitation-old").performClick()
+        compose.onNodeWithTag("invite-resend-old").performScrollTo().performClick()
+        compose.onNodeWithTag("invitation-dismiss").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(resends.isEmpty()) }
+        compose.onNodeWithTag("invite-resend-old").performClick()
+        compose.onNode(isDialog()).captureAccess("resend")
+        confirmInvitation()
+        compose.waitUntil { resends.size == 1 }
+        compose.runOnIdle {
+            val store = requireNotNull(auth.session.navigation.invitations)
+            store.authority("a", grants - "admin_permissions:invite")
+        }
+        compose.onNodeWithTag("invite-resend-old").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("invite-revoke-old").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test fun invitationDetailsShowDeliveryAndOwnerAtBothTextSizes() {
+        rows = listOf(AdminInvitation("review", "invite@example.test", "other", setOf("codes:view"),
+            "pending", 1800000000000, true, false, 0))
+        for (language in listOf("he", "en")) for (scale in listOf(1f, 2f)) {
+            val store = AdminInvitations(backend)
+            compose.runOnIdle { store.open("review") }
+            compose.accessContent(language, scale) { AdminInvitationsScreen(store) }
+            compose.onNodeWithText("invite@example.test").assertIsDisplayed()
+            compose.onRoot().captureAccess("invitation-$language-$scale")
+            compose.onNodeWithTag("invite-resend-review").performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithTag("invite-revoke-review").performScrollTo().assertIsEnabled()
+        }
     }
 
     @Test fun userCategoryBadgesKeepExactLabelsContrastAndOwnAccountAtLargeFont() {
@@ -186,6 +223,7 @@ class AdminInvitationsTest {
         compose.onNodeWithTag("invitation-new").performClick()
         compose.onNodeWithTag("invitation-email").performTextInput("new@example.test")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.onRoot().captureAccess("invite-form")
         compose.onNodeWithTag("invite-grant-chat:delete").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithTag("invite-grant-codes:approve").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithTag("invite-grant-codes:view").performScrollTo().performClick()
@@ -197,6 +235,9 @@ class AdminInvitationsTest {
         compose.onNodeWithTag("invite-grant-dictionary:approve").performScrollTo().performClick()
         compose.onNodeWithTag("invite-grant-dictionary:view").assertIsNotEnabled()
         compose.onNodeWithTag("invitation-send").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(sent.isEmpty()) }
+        compose.onNode(isDialog()).captureAccess("invite-confirm")
+        confirmInvitation()
         compose.waitUntil { sent.isNotEmpty() }
         compose.onNodeWithText("new@example.test").assertIsDisplayed()
         compose.onNodeWithTag("users-list").assertIsDisplayed()
@@ -206,6 +247,8 @@ class AdminInvitationsTest {
         val id = sent.single().first
         compose.onNodeWithTag("invitation-$id").performClick()
         compose.onNodeWithTag("invite-revoke-$id").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("pending", rows.single().status) }
+        confirmInvitation()
         compose.onNodeWithText(compose.activity.getString(R.string.users_revoked_invitations)).assertIsDisplayed()
         compose.onNodeWithTag("invite-resend-$id").assertDoesNotExist()
     }
@@ -338,7 +381,7 @@ class AdminInvitationsTest {
                                 androidx.compose.ui.platform.LocalLayoutDirection provides
                                     if (language == "he") androidx.compose.ui.unit.LayoutDirection.Rtl
                                     else androidx.compose.ui.unit.LayoutDirection.Ltr) {
-                                androidx.compose.material3.MaterialTheme(typography = AppTypography) {
+                                dev.mymada.ui.MyMadaTheme(dev.mymada.ui.AppBrand.Admin, darkTheme = language == "he") {
                                     if (showUsers.value) AdminUsersScreen(userStore, invitations = store)
                                     else AdminInvitationsScreen(store)
                                 }
@@ -395,6 +438,7 @@ class AdminInvitationsTest {
                     }
                     compose.onNodeWithTag("invite-grant-codes:view").performScrollTo().performClick()
                     send.assertIsDisplayed().assertIsEnabled().performClick()
+                    confirmInvitation()
                     send.assertIsNotEnabled()
                     compose.runOnIdle { pending.setException(AdminApiException(503)) }
                     compose.onNodeWithTag("invitation-error").assertIsDisplayed()
@@ -463,7 +507,7 @@ class AdminInvitationsTest {
             auth.uploads.clear()
             auth.authorize = { Tasks.forException(AdminApiException(403)) }
             auth.authenticate = {
-                auth.account = AdminAccount("brand-new") { Tasks.forResult("new-bearer") }
+                auth.account = AdminAccount("brand-new", "invited@example.test") { Tasks.forResult("new-bearer") }
                 Tasks.forResult(auth.account!!)
             }
             auth.redeemInvitation = { account, _ -> redeemed += account.uid; acceptance.task }
@@ -472,13 +516,18 @@ class AdminInvitationsTest {
         val uri = link()
         deliver(uri)
         compose.onNodeWithTag("invitation-login").assertIsDisplayed()
+        compose.onRoot().captureAccess("accept-login")
         compose.activityRule.scenario.recreate()
         compose.onNodeWithTag("invitation-login").assertIsDisplayed()
         compose.runOnIdle { auth.session.login("injected-google-token") }
-        compose.onNodeWithTag("invitation-accept").assertIsDisplayed()
+        compose.onNodeWithText("invited@example.test").assertIsDisplayed()
+        compose.onRoot().captureAccess("accept-account")
+        compose.onNodeWithTag("invitation-accept").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("home-grid").assertDoesNotExist()
         compose.runOnIdle { assertEquals(LoginState.Denied, auth.session.state); assertTrue(redeemed.isEmpty()) }
         compose.onNodeWithTag("invitation-accept").performClick()
+        compose.runOnIdle { assertTrue(redeemed.isEmpty()) }
+        confirmInvitation()
         compose.onNodeWithTag("home-grid").assertDoesNotExist()
         compose.runOnIdle {
             assertEquals(listOf("brand-new"), redeemed)
@@ -495,9 +544,11 @@ class AdminInvitationsTest {
         val pending = TaskCompletionSource<Unit>()
         compose.runOnIdle { auth.redeemInvitation = { _, _ -> Tasks.forException(AdminApiException(403)) } }
         deliver(link())
-        compose.onNodeWithTag("invitation-accept").performClick()
+        compose.onNodeWithTag("invitation-accept").performScrollTo().performClick()
+        confirmInvitation()
         compose.onNodeWithTag("invitation-accept-error").assertIsDisplayed()
-        compose.onNodeWithTag("invitation-switch").performClick()
+        compose.onRoot().captureAccess("accept-error")
+        compose.onNodeWithTag("invitation-switch").performScrollTo().performClick()
         compose.onNodeWithTag("invitation-login").assertIsDisplayed()
         compose.runOnIdle {
             assertNotNull(auth.session.invitation)
@@ -508,7 +559,8 @@ class AdminInvitationsTest {
             auth.redeemInvitation = { _, _ -> pending.task }
             auth.session.login("injected-google-token")
         }
-        compose.onNodeWithTag("invitation-accept").performClick()
+        compose.onNodeWithTag("invitation-accept").performScrollTo().performClick()
+        confirmInvitation()
         compose.runOnIdle { auth.session.logout(); pending.setResult(Unit) }
         compose.onNodeWithTag("home-grid").assertDoesNotExist()
         compose.runOnIdle { assertNull(auth.session.invitation); assertEquals(LoginState.SignedOut, auth.session.state) }
