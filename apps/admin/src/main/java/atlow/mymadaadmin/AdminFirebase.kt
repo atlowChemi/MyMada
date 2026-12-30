@@ -69,7 +69,7 @@ internal object AdminFirebase {
         return session
     }
 
-    private fun account(user: FirebaseUser) = AdminAccount(user.uid) { refresh ->
+    private fun account(user: FirebaseUser) = AdminAccount(user.uid, email = user.email) { refresh ->
         user.getIdToken(refresh).continueWith { result ->
             if (!result.isSuccessful) throw result.exception ?: IllegalStateException("Authentication expired")
             requireNotNull(result.result.token)

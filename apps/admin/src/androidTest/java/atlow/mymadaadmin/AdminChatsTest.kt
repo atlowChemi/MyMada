@@ -99,7 +99,7 @@ class AdminChatsTest {
     }
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fixture).around(compose)
     private fun open() {
-        compose.onNodeWithTag("home-grid").performScrollToIndex(2)
+        compose.onNodeWithTag("home-grid").performScrollToKey("ChatAdmin")
         compose.onNodeWithTag("ChatAdmin").performClick()
         compose.onNodeWithTag("chats-screen").assertIsDisplayed()
     }
@@ -142,7 +142,8 @@ class AdminChatsTest {
         query.assertDoesNotExist()
         compose.onNodeWithTag("chat-search").performClick()
         query.performTextInput("pending")
-        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("back").assertDoesNotExist()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithTag("chat-search").assertIsDisplayed()
         compose.runOnIdle { assertEquals("", backend.searches.last()) }
         compose.onNodeWithTag("chat-0").performClick()
@@ -162,7 +163,7 @@ class AdminChatsTest {
         assertNull(AdminAlert.resolve(data, "admin", "admin"))
         assertNull(AdminAlert.resolve(mapOf("event" to "other"), "admin", null))
         assertEquals(AdminAlert.Chat, AdminAlert.resolve(data, "admin", null))
-        compose.onNodeWithTag("home-grid").performScrollToIndex(2)
+        compose.onNodeWithTag("home-grid").performScrollToKey("ChatAdmin")
         compose.runOnIdle {
             backend.unreadCount = 53
             AdminMessagingService.incoming.value++
@@ -170,14 +171,17 @@ class AdminChatsTest {
         compose.onNodeWithText(compose.activity.getString(R.string.chat_unread_count, 53),
             useUnmergedTree = true).assertIsDisplayed()
         val chats = compose.onNodeWithTag("ChatAdmin").fetchSemanticsNode().boundsInRoot
-        val dictionary = compose.onNodeWithTag("dicAdmin").fetchSemanticsNode().boundsInRoot
-        assertEquals(chats.top, dictionary.top, 1f)
-        assertEquals(chats.bottom, dictionary.bottom, 1f)
+        val requests = compose.onNodeWithTag("AdminCodes").fetchSemanticsNode().boundsInRoot
+        val users = compose.onNodeWithTag("AdminUsers").fetchSemanticsNode().boundsInRoot
+        assertTrue(chats.bottom <= requests.top)
+        assertTrue(chats.width > requests.width)
+        assertEquals(requests.top, users.top, 1f)
+        assertEquals(requests.bottom, users.bottom, 1f)
     }
 
     @Test fun homeRetainsUnreadAcrossNavigationAndRecheckUntilANewerRevision() {
         val title = compose.activity.getString(R.string.chat_unread_count, 53)
-        compose.onNodeWithTag("home-grid").performScrollToIndex(2)
+        compose.onNodeWithTag("home-grid").performScrollToKey("ChatAdmin")
         compose.runOnIdle {
             backend.unreadCount = 53
             AdminMessagingService.incoming.value++
@@ -188,7 +192,7 @@ class AdminChatsTest {
         compose.runOnIdle { backend.changed!!(backend.revision, true) }
         compose.onNodeWithTag("back").performClick()
         compose.runOnIdle { auth.session.refresh() }
-        compose.onNodeWithTag("home-grid").performScrollToIndex(2)
+        compose.onNodeWithTag("home-grid").performScrollToKey("ChatAdmin")
         compose.onNodeWithText(title, useUnmergedTree = true).assertIsDisplayed()
         compose.runOnIdle { assertEquals(calls, backend.unreadCalls) }
         open()
@@ -198,7 +202,7 @@ class AdminChatsTest {
             backend.changed!!(++backend.revision, true)
         }
         compose.onNodeWithTag("back").performClick()
-        compose.onNodeWithTag("home-grid").performScrollToIndex(2)
+        compose.onNodeWithTag("home-grid").performScrollToKey("ChatAdmin")
         compose.onNodeWithText(title, useUnmergedTree = true).assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(calls + 1, backend.unreadCalls)

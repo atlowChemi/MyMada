@@ -8,6 +8,8 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -19,6 +21,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextDecoration
 import dev.mymada.ui.AppFont
+import dev.mymada.ui.AppBrand
+import dev.mymada.ui.MyMadaTheme
 import dev.mymada.ui.AppTypography
 import com.google.firebase.FirebaseApp
 import com.google.android.gms.tasks.Tasks
@@ -34,6 +38,7 @@ import java.util.Locale
 import java.io.File
 
 class AdminHomeTest {
+    private val renamed = mutableListOf<String>()
     private val events = mutableListOf<Pair<String, Bundle>>()
     private lateinit var auth: AdminSessionFixture
     private val compose = createAndroidComposeRule<MainActivity>()
@@ -46,6 +51,8 @@ class AdminHomeTest {
             MainActivity.chatsOverride = { ChatsFixture() }
             MainActivity.usersOverride = {
                 object : AdminUsersBackend {
+                    override fun profileName() = Tasks.forResult("Demo")
+                    override fun rename(name: String) = Tasks.forResult(Unit).also { renamed += name }
                     override fun page(filter: UserFilter, after: String?) = com.google.android.gms.tasks.Tasks.forResult(AdminUserPage(emptyList(), null))
                     override fun detail(uid: String) = com.google.android.gms.tasks.Tasks.forException<AdminUserDetail>(AdminApiException(404))
                     override fun save(user: AdminUser, grants: Set<String>) = com.google.android.gms.tasks.Tasks.forException<Unit>(AdminApiException(403))
@@ -56,14 +63,30 @@ class AdminHomeTest {
     }
     @get:Rule val rules: RuleChain = RuleChain.outerRule(trace).around(compose)
 
+    private fun capturePage(name: String, node: SemanticsNodeInteraction = compose.onRoot()) {
+        val bitmap = node.captureToImage().asAndroidBitmap()
+        File(compose.activity.filesDir, "admin-$name.png").outputStream().use {
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
     @Test fun licensesIncludeDataStoreProtobufAttribution() {
-        compose.onNodeWithTag("home-grid").performScrollToKey("licenses")
+        compose.onNodeWithText(compose.activity.getString(R.string.nav_more)).performClick()
         compose.onNodeWithTag("licenses").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("license-index").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(isDialog()).assertDoesNotExist()
+        capturePage("licenses")
         compose.onNodeWithTag("license-index").performScrollToNode(hasText("Protocol Buffers"))
         compose.onNodeWithText("Protocol Buffers").performClick()
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("license-text").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Copyright 2008 Google Inc.", substring = true).assertIsDisplayed()
+        val copyright = hasText("Copyright 2008 Google Inc.", substring = true)
+        compose.onNodeWithTag("license-index").performScrollToNode(copyright)
+        compose.onNode(copyright).assertIsDisplayed()
+        capturePage("licenses-expanded")
+        compose.onNodeWithTag("license-index").performScrollToNode(hasText("Protocol Buffers"))
+        compose.onNodeWithText("Protocol Buffers").performClick()
+        compose.onNode(copyright).assertDoesNotExist()
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("my-account").assertIsDisplayed()
     }
 
     @Test fun reviewAlertsOpenPendingRequestsAndDictionaryUsingDistinctActions() {
@@ -492,7 +515,7 @@ class AdminHomeTest {
     }
 
     @Test fun everyRecoveredTileTracesClickAndBack() {
-        assertEquals(listOf("FakeCall", "AdminUsers", "AdminCodes", "VitalsAdmin", "ChatAdmin", "dicAdmin", "LogOut"),
+        assertEquals(listOf("FakeCall", "AdminUsers", "AdminCodes", "VitalsAdmin", "ChatAdmin", "dicAdmin", "LogOut", "More"),
             AdminDestination.entries.map { it.name })
         compose.waitForIdle()
         assertEquals(listOf("Home"), screens())
@@ -502,13 +525,22 @@ class AdminHomeTest {
             assertTrue(launcher.foreground is VectorDrawable)
             assertTrue(launcher.background is VectorDrawable)
         }
-        AdminDestination.entries.filter { it != AdminDestination.LogOut }.forEachIndexed { index, destination ->
+        val tiles = listOf(
+            AdminDestination.FakeCall to R.string.home_simulation,
+            AdminDestination.AdminUsers to R.string.home_users,
+            AdminDestination.AdminCodes to R.string.home_codes,
+            AdminDestination.VitalsAdmin to R.string.home_vitals,
+            AdminDestination.ChatAdmin to R.string.nav_chats,
+            AdminDestination.dicAdmin to R.string.home_dictionary,
+        )
+        tiles.forEachIndexed { index, (destination, label) ->
             compose.runOnIdle {
                 assertTrue("Home symbols must be density-independent vectors",
                     compose.activity.getDrawable(destination.image) is VectorDrawable)
             }
-            compose.onNodeWithTag("home-grid").performScrollToIndex(index / 2)
-            assertSharedFont(compose.onNodeWithText(compose.activity.getString(destination.title), useUnmergedTree = true))
+            compose.onNodeWithTag("home-grid").performScrollToNode(hasTestTag(destination.name))
+            assertSharedFont(compose.onNode(hasText(compose.activity.getString(label)) and
+                hasAnyAncestor(hasTestTag(destination.name)), useUnmergedTree = true))
             compose.onNodeWithTag(destination.name).assertHasClickAction().performClick()
             compose.onNodeWithTag(when (destination) {
                 AdminDestination.AdminCodes -> "requests-screen"
@@ -517,7 +549,7 @@ class AdminHomeTest {
                 AdminDestination.VitalsAdmin -> "vitals-screen"
                 AdminDestination.FakeCall -> "simulation-screen"
                 AdminDestination.dicAdmin -> "dictionary-screen"
-                AdminDestination.LogOut -> error("Logout is not a page")
+                AdminDestination.LogOut, AdminDestination.More -> error("Not a Home tile")
             }).assertIsDisplayed()
             compose.runOnIdle {
                 assertEquals(destination.name, screens().last())
@@ -538,11 +570,53 @@ class AdminHomeTest {
             assertEquals(12, clicks().size)
             assertTrue("Injected tests must not initialize production Firebase", FirebaseApp.getApps(compose.activity).isEmpty())
         }
-        compose.onNodeWithTag("home-grid").performScrollToIndex(3)
+        compose.onNodeWithText(compose.activity.getString(R.string.nav_more)).performClick()
         compose.onNodeWithTag("LogOut").performClick()
+        compose.onNode(hasText(compose.activity.getString(R.string.logout)) and
+            hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
         compose.onNodeWithTag("google-login").assertIsDisplayed()
         compose.onNodeWithTag("home-grid").assertDoesNotExist()
+        capturePage("login")
         compose.runOnIdle { assertEquals("LogOut", clicks().last()) }
+    }
+
+    @Test fun tabsRouteBetweenListsAndMoreWithoutDuplicatingHome() {
+        compose.runOnIdle {
+            auth.account = AdminAccount("a", "admin@example.test") { Tasks.forResult("a-bearer") }
+            auth.grants = setOf("codes:view", "chat:view_all", "chat:reply", "admin_permissions:view")
+            auth.session.refresh()
+        }
+        fun tab(label: Int) = compose.onNode(hasText(compose.activity.getString(label)) and
+            hasAnyAncestor(hasTestTag("admin-tabs")))
+        tab(R.string.nav_home).assertIsSelected()
+        tab(R.string.nav_chats).performClick()
+        compose.onNodeWithTag("chats-screen").assertIsDisplayed()
+        tab(R.string.nav_requests).performClick()
+        compose.onNodeWithTag("requests-screen").assertIsDisplayed()
+        tab(R.string.nav_more).performClick()
+        compose.activityRule.scenario.recreate()
+        tab(R.string.nav_more).assertIsSelected()
+        compose.onNodeWithTag("AdminUsers").assertDoesNotExist()
+        compose.onNodeWithTag("dicAdmin").assertDoesNotExist()
+        capturePage("more")
+        compose.onNodeWithTag("my-account").performClick()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        compose.onNodeWithTag("profile-page").assertIsDisplayed()
+        compose.onNodeWithText("admin@example.test").assertIsDisplayed()
+        compose.onNodeWithTag("profile-grant-chat:reply").assertExists()
+        compose.onNodeWithText(compose.activity.getString(R.string.users_self)).assertIsDisplayed()
+        capturePage("profile")
+        compose.onNodeWithTag("profile-save").assertIsNotEnabled()
+        compose.onNodeWithTag("profile-name").performTextReplacement("  New name  ")
+        compose.onNodeWithTag("profile-save").performClick()
+        compose.runOnIdle { assertEquals(listOf("New name"), renamed) }
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithTag("LogOut").performClick()
+        capturePage("logout", compose.onNode(isDialog()))
+        compose.onNodeWithText(compose.activity.getString(R.string.invites_cancel)).assertDoesNotExist()
+        compose.onNodeWithText(compose.activity.getString(R.string.requests_cancel)).performClick()
+        tab(R.string.nav_home).performClick()
+        compose.onNodeWithTag("home-grid").assertIsDisplayed()
     }
 
     @Test fun recreatedUsersRetainsDestinationWithoutReplayingClick() {
@@ -558,10 +632,63 @@ class AdminHomeTest {
         compose.onNodeWithTag("home-grid").assertExists()
     }
 
+    @Test fun captureAdminLandingInBothLanguagesAndThemes() {
+        for (language in listOf("he", "en")) for (dark in listOf(false, true)) {
+            val config = Configuration(compose.activity.resources.configuration).apply {
+                setLocale(Locale(language))
+                fontScale = 1f
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                    if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+            }
+            val context = compose.activity.createConfigurationContext(config)
+            compose.runOnUiThread {
+                compose.activity.setContent {
+                    CompositionLocalProvider(
+                        LocalContext provides context, LocalConfiguration provides config,
+                        LocalDensity provides Density(context.resources.displayMetrics.density, 1f),
+                        LocalLayoutDirection provides if (language == "he") LayoutDirection.Rtl else LayoutDirection.Ltr,
+                    ) {
+                        MyMadaTheme(AppBrand.Admin) { AdminLanding(unread = 3, select = {}) }
+                    }
+                }
+            }
+            compose.onNodeWithText(context.getString(R.string.chat_unread_count, 3), useUnmergedTree = true)
+                .assertIsDisplayed()
+            val codes = compose.onNodeWithTag("AdminCodes").fetchSemanticsNode().boundsInRoot
+            val users = compose.onNodeWithTag("AdminUsers").fetchSemanticsNode().boundsInRoot
+            assertEquals(language == "he", codes.left > users.left)
+            val dictionary = compose.onNodeWithTag("dicAdmin").fetchSemanticsNode().boundsInRoot
+            val vitals = compose.onNodeWithTag("VitalsAdmin").fetchSemanticsNode().boundsInRoot
+            val gap = maxOf(dictionary.left, vitals.left) - minOf(dictionary.right, vitals.right)
+            assertEquals(context.resources.displayMetrics.density, gap, 1f)
+            val mode = if (dark) "dark" else "light"
+            val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+            File(compose.activity.filesDir, "admin-home-$language-$mode.png").outputStream().use {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            compose.onNodeWithTag("home-grid").performScrollToKey("FakeCall")
+            val button = compose.onNodeWithTag("FakeCall").fetchSemanticsNode().boundsInRoot
+            val group = compose.onNodeWithTag("simulator-label", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val icon = compose.onNodeWithTag("simulator-icon", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertEquals(button.center.y, group.center.y, 1f)
+            assertEquals(button.center.y, icon.center.y, 1f)
+            val leading = if (language == "he") button.right - icon.right else icon.left - button.left
+            assertEquals(16f * context.resources.displayMetrics.density, leading, 1f)
+            fun baseline(label: Int): Float {
+                val node = compose.onNodeWithText(context.getString(label), useUnmergedTree = true)
+                val results = mutableListOf<TextLayoutResult>()
+                node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+                return node.fetchSemanticsNode().positionInRoot.y + results.single().firstBaseline
+            }
+            assertEquals("$language simulator labels", baseline(R.string.home_simulation),
+                baseline(R.string.home_check), 1f)
+        }
+    }
+
     @Test fun nativeLocaleResourcesRemainReadableInBothDirectionsAtLargeFont() {
         for ((language, title, empty) in listOf(
-            Triple("he", "נהל משתמשים", "לא נמצאו מונחים מתאימים"),
-            Triple("en", "Manage users", "No matching terms"),
+            Triple("he", "משתמשים", "לא נמצאו מונחים מתאימים"),
+            Triple("en", "Users", "No matching terms"),
         )) {
             compose.runOnUiThread {
                 val context = compose.activity.createConfigurationContext(
@@ -581,8 +708,20 @@ class AdminHomeTest {
                     }
                 }
             }
+            compose.onNodeWithTag("home-grid").performScrollToNode(hasTestTag("AdminUsers"))
             compose.onNodeWithText(title).assertExists()
             assertSharedFont(compose.onNodeWithText(title, useUnmergedTree = true))
+            val labels = compose.onAllNodes(hasAnyAncestor(hasTestTag("admin-tabs")) and
+                SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text),
+                useUnmergedTree = true).assertCountEquals(4)
+            repeat(4) { index ->
+                val results = mutableListOf<TextLayoutResult>()
+                labels[index].performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+                val layout = results.single()
+                assertEquals(layout.layoutInput.text.text, 1, layout.lineCount)
+                assertFalse("$language ${layout.layoutInput.text}: ${layout.size} vs " +
+                    "${layout.multiParagraph.width} × ${layout.multiParagraph.height}", layout.hasVisualOverflow)
+            }
             compose.waitForIdle()
             InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().let { bitmap ->
                 File(compose.activity.filesDir, "admin-home-$language-font2.png").outputStream().use {
@@ -590,7 +729,7 @@ class AdminHomeTest {
                 }
                 bitmap.recycle()
             }
-            compose.onNodeWithTag("home-grid").performScrollToIndex(2)
+            compose.onNodeWithTag("home-grid").performScrollToKey("medical")
             compose.onNodeWithTag("dicAdmin").performClick()
             compose.onNodeWithText(empty).assertIsDisplayed()
             assertSharedFont(compose.onNodeWithText(empty))

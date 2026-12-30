@@ -34,6 +34,7 @@ internal fun DictionarySearchField(store: AdminDictionary, authorized: Boolean) 
         }
     }
     SearchTopBar(store.query, stringResource(R.string.dict_search),
+        fieldColor = MaterialTheme.colorScheme.surfaceContainer,
         onQueryChange = { if (it.length <= 200) store.query = it },
         onClose = store::closeSearch, enabled = authorized, onSubmit = store::submit)
 }

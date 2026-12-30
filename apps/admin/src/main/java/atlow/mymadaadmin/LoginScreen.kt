@@ -34,9 +34,7 @@ internal fun LoginScreen(session: AdminSession, login: () -> Unit) {
                 }
             }
             if (session.uid == null) {
-                Button(onClick = login, modifier = Modifier.testTag("google-login")) {
-                    Text(stringResource(R.string.login_google))
-                }
+                dev.mymada.ui.AppPrimaryButton(stringResource(R.string.login_google), login, Modifier.testTag("google-login"))
             } else {
                 TextButton(onClick = { session.logout() }, modifier = Modifier.testTag("logout")) {
                     Text(stringResource(R.string.logout))

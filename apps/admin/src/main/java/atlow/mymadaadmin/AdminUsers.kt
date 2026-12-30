@@ -54,6 +54,7 @@ internal data class AdminUserPage(val rows: List<AdminDirectoryEntry>, val next:
     val actor: String = "", val grants: Set<String> = emptySet(), val nextExpiry: Long? = null,
     val asOf: Long = System.currentTimeMillis())
 internal interface AdminUsersBackend {
+    fun profileName(): Task<String> = com.google.android.gms.tasks.Tasks.forException(UnsupportedOperationException())
     fun page(filter: UserFilter, after: String?): Task<AdminUserPage>
     fun detail(uid: String): Task<AdminUserDetail>
     fun save(user: AdminUser, grants: Set<String>): Task<Unit>
@@ -61,6 +62,9 @@ internal interface AdminUsersBackend {
 }
 
 internal class AdminUsersApi(private val api: AdminApi) : AdminUsersBackend {
+    override fun profileName() = api.call("GET", "/api/profile").mapAdminResult {
+        if (it.isNull("name")) "" else it.getString("name")
+    }
     private fun JSONObject.strings(key: String): Set<String> = getJSONArray(key).let { values ->
         (0 until values.length()).map { values.getString(it) }.toSet()
     }
@@ -93,6 +97,47 @@ internal class AdminUsersApi(private val api: AdminApi) : AdminUsersBackend {
         api.call("PATCH", "/api/profile", JSONObject().put("name", name)).mapAdminResult { Unit }
 }
 
+internal class AdminProfile(private val backend: AdminUsersBackend, initialName: String? = null,
+    private val onFailure: (Exception?) -> Unit = {}, private val onSaved: (String) -> Unit = {}) {
+    var name by mutableStateOf(initialName); private set
+    var draft by mutableStateOf(initialName.orEmpty())
+    var busy by mutableStateOf(false); private set
+    var error by mutableStateOf<Int?>(null); private set
+    val canSave get() = !busy && name != null && draft.trim().let { it.length in 1..200 && it != name }
+
+    fun load() {
+        if (busy || name != null) return
+        busy = true
+        error = null
+        backend.profileName().addOnCompleteListener {
+            busy = false
+            if (it.isSuccessful) { name = it.result; draft = it.result }
+            else failed(it.exception)
+        }
+    }
+
+    fun save() {
+        if (!canSave) return
+        val next = draft.trim()
+        busy = true
+        error = null
+        backend.rename(next).addOnCompleteListener {
+            busy = false
+            if (it.isSuccessful) { name = next; draft = next; onSaved(next) }
+            else failed(it.exception)
+        }
+    }
+
+    private fun failed(cause: Exception?) {
+        onFailure(cause)
+        error = if ((cause as? AdminApiException)?.status in listOf(401, 403)) {
+            name = null
+            draft = ""
+            R.string.requests_denied
+        } else R.string.requests_failed
+    }
+}
+
 internal class AdminUsers(private val backend: AdminUsersBackend,
     private val authorityChanged: (String, Set<String>) -> Unit = { _, _ -> }) {
     var listState = androidx.compose.foundation.lazy.LazyListState(); private set
@@ -106,7 +151,7 @@ internal class AdminUsers(private val backend: AdminUsersBackend,
     var selected by mutableStateOf<String?>(null); private set
     var detail by mutableStateOf<AdminUserDetail?>(null); private set
     var draft by mutableStateOf(emptySet<String>()); private set
-    var nameDraft by mutableStateOf("")
+    var selfProfile by mutableStateOf<AdminProfile?>(null); private set
     var loading by mutableStateOf(false); private set
     var editing by mutableStateOf(false); private set
     var error by mutableStateOf<Int?>(null); private set
@@ -147,18 +192,29 @@ internal class AdminUsers(private val backend: AdminUsersBackend,
     }
     fun open(uid: String) {
         val request = ++detailGeneration
+        selfProfile = null
         selected = uid; detail = null; editing = true; error = null
         backend.detail(uid).addOnCompleteListener {
             if (request != detailGeneration) return@addOnCompleteListener
             editing = false
             if (it.isSuccessful) {
                 detail = it.result; draft = it.result.user.permissions
-                nameDraft = it.result.user.name.orEmpty()
+                val current = it.result
+                if (current.actor == uid && current.user.uid == uid) {
+                    selfProfile = AdminProfile(backend, current.user.name.orEmpty(),
+                        onFailure = { cause -> if (request == detailGeneration) fail(cause) }) { name ->
+                        if (request == detailGeneration) {
+                            val updated = current.user.copy(name = name)
+                            detail = current.copy(user = updated)
+                            entries = entries.map { row -> if (row.user?.uid == uid) row.copy(user = updated) else row }
+                        }
+                    }
+                }
             }
             else fail(it.exception)
         }
     }
-    fun close() { detailGeneration++; selected = null; detail = null; editing = false; error = null }
+    fun close() { detailGeneration++; selected = null; detail = null; selfProfile = null; editing = false; error = null }
     fun disabledReason(grant: String): Int? {
         val current = detail ?: return R.string.requests_denied
         if (current.actor == current.user.uid) return R.string.users_self
@@ -195,23 +251,6 @@ internal class AdminUsers(private val backend: AdminUsersBackend,
             }
         }
     }
-    fun rename() {
-        val current = detail ?: return
-        val name = nameDraft.trim()
-        if (editing || current.actor != current.user.uid || name.isEmpty() || name.length > 200) return
-        val request = detailGeneration
-        editing = true; error = null
-        backend.rename(name).addOnCompleteListener {
-            if (request != detailGeneration) return@addOnCompleteListener
-            editing = false
-            if (it.isSuccessful) {
-                val updated = current.user.copy(name = name)
-                detail = current.copy(user = updated)
-                entries = entries.map { row -> if (row.user?.uid == updated.uid) row.copy(user = updated) else row }
-                nameDraft = name
-            } else fail(it.exception)
-        }
-    }
     private fun fail(exception: Exception?) {
         error = when ((exception as? AdminApiException)?.status) {
             401, 403 -> R.string.requests_denied
@@ -219,7 +258,7 @@ internal class AdminUsers(private val backend: AdminUsersBackend,
             else -> R.string.requests_failed
         }
         if ((exception as? AdminApiException)?.status in listOf(401, 403)) {
-            entries = emptyList(); grants = emptySet(); detail = null
+            entries = emptyList(); grants = emptySet(); detail = null; selfProfile = null
             authorityChanged(actor, grants)
         }
     }

@@ -266,11 +266,16 @@ class AdminUsersTest {
         actor = "0"
         compose.onNodeWithTag("AdminUsers").performClick()
         compose.onNodeWithTag("user-0").performClick()
-        detailNode("users-name").performTextReplacement("Chosen name")
+        compose.onNodeWithTag("profile-page").assertIsDisplayed()
+        compose.onNodeWithTag("profile-name").performTextReplacement("Chosen name")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
-        detailNode("users-rename").performClick()
+        compose.onNodeWithTag("profile-save").performClick()
         compose.waitUntil { names.isNotEmpty() }
-        detailNode("grant-codes:view").assertIsNotEnabled()
+        compose.onNodeWithTag("profile-grant-codes:view").assertExists().assertHasNoClickAction()
+        compose.onNodeWithTag("grant-codes:view").assertDoesNotExist()
+        compose.onNodeWithTag("users-save").assertDoesNotExist()
+        compose.onNodeWithTag("back").performClick()
+        compose.onNodeWithText("Chosen name").assertIsDisplayed()
         compose.runOnIdle { assertEquals(listOf("Chosen name"), names); assertTrue(writes.isEmpty()) }
     }
 
@@ -314,13 +319,13 @@ class AdminUsersTest {
         compose.onNodeWithTag("user-self-a", useUnmergedTree = true).assertTextEquals(label).assertIsDisplayed()
         compose.onNodeWithTag("user-self-other", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("user-a").performClick()
-        compose.onNodeWithTag("user-self-a").assertTextEquals(label).assertIsDisplayed()
+        compose.onNodeWithText(label).assertIsDisplayed()
         val badge = compose.onNodeWithTag("user-badge-a").captureToImage().toPixelMap()
         val fill = badge[badge.width / 2, 1]
-        val page = compose.onNodeWithTag("user-id-a").captureToImage().toPixelMap()[0, 0]
+        val page = compose.onNodeWithTag("profile-page").captureToImage().toPixelMap()[0, 0]
         assertNotEquals("Signed-in badge has a filled container", page, fill)
         val badgeLayouts = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithTag("user-self-a").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(badgeLayouts) }
+        compose.onNodeWithText(label).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(badgeLayouts) }
         assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(
             badgeLayouts.single().layoutInput.style.color.toArgb(), fill.toArgb()) >= 4.5)
         compose.onNodeWithTag("back").performClick()
@@ -331,7 +336,7 @@ class AdminUsersTest {
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 33)
     @Test fun disabledPermissionSpacingAndHitTargetFollowBothLayoutDirections() {
-        actor = "0"
+        grants = setOf("admin_permissions:view")
         compose.onNodeWithTag("AdminUsers").performClick()
         compose.onNodeWithTag("user-0").performClick()
         val manager = compose.activity.getSystemService(android.app.LocaleManager::class.java)

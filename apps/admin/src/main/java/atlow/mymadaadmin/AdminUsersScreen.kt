@@ -116,15 +116,6 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                     AdminUserIdentity(detail.user, currentUid, MaterialTheme.typography.titleLarge)
                     if (detail.actor == detail.user.uid) Text(stringResource(R.string.users_self))
                 }
-                if (detail.actor == detail.user.uid) item {
-                    OutlinedTextField(value = store.nameDraft,
-                        onValueChange = { if (it.length <= 200) store.nameDraft = it },
-                        label = { Text(stringResource(R.string.users_name)) }, singleLine = true,
-                        enabled = authorized && !store.editing, modifier = Modifier.fillMaxWidth().testTag("users-name"))
-                    Button(onClick = store::rename, modifier = Modifier.testTag("users-rename"),
-                        enabled = authorized && !store.editing && store.nameDraft.trim().isNotEmpty() &&
-                            store.nameDraft.trim() != detail.user.name) { Text(stringResource(R.string.users_save_name)) }
-                }
                 items(permissionLabels) { (grant, label) ->
                     val reason = if (!authorized) R.string.login_checking else store.disabledReason(grant)
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("grant-$grant")

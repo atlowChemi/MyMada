@@ -344,12 +344,16 @@ class AdminInvitationsTest {
                     }
                     val send = compose.onNodeWithTag("invitation-send").assertIsDisplayed().assertIsNotEnabled()
                     compose.onNodeWithTag("invitation-email").performClick().performTextInput("new@example.test")
+                    // Visibility can precede the final IME inset and Compose's corresponding layout.
+                    val ime = androidx.core.view.WindowInsetsCompat.Type.ime()
+                    val decor = compose.activity.window.decorView
                     compose.waitUntil(5_000) {
-                        androidx.core.view.ViewCompat.getRootWindowInsets(compose.activity.window.decorView)
-                            ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+                        val insets = androidx.core.view.ViewCompat.getRootWindowInsets(decor) ?: return@waitUntil false
+                        val height = insets.getInsets(ime).bottom
+                        insets.isVisible(ime) && height > 0 &&
+                            send.fetchSemanticsNode().boundsInWindow.bottom <= decor.height - height + 1f
                     }
-                    val keyboard = androidx.core.view.ViewCompat.getRootWindowInsets(compose.activity.window.decorView)!!
-                        .getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom
+                    val keyboard = androidx.core.view.ViewCompat.getRootWindowInsets(decor)!!.getInsets(ime).bottom
                     val evidence = "invite-window-$language-$orientation-font2-ime"
                     val automation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
                     java.io.File(compose.activity.filesDir, "$evidence.txt").writeText(
@@ -365,7 +369,9 @@ class AdminInvitationsTest {
                     assertEquals(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
                         compose.activity.window.attributes.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
                     val button = send.assertIsDisplayed().fetchSemanticsNode().boundsInWindow
-                    assertTrue("Send must be above IME", button.bottom <= compose.activity.window.decorView.height - keyboard + 1f)
+                    val currentInsets = androidx.core.view.ViewCompat.getRootWindowInsets(decor)!!
+                    assertTrue("IME must remain visible", currentInsets.isVisible(ime))
+                    assertTrue("Send must be above IME", button.bottom <= decor.height - currentInsets.getInsets(ime).bottom + 1f)
                     val viewport = compose.onNodeWithTag("invitation-content").fetchSemanticsNode().boundsInWindow
                     assertTrue("Keyboard must leave a usable form viewport", viewport.height >= 48 * compose.activity.resources.displayMetrics.density)
                     assertFalse("Send must not overlap form input", viewport.overlaps(button))
