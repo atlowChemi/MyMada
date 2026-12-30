@@ -181,6 +181,10 @@
     <string name="sim_blocked">Notifications blocked. Open notification settings</string>
     <string name="back">Back</string>
     <string name="users_empty">No administrators</string>
+    <string name="users_permissions">Permissions</string>
+    <string name="users_alerts">Alerts</string>
+    <string name="users_invitation">Administrator invitation</string>
+    <string name="users_no_matches">No entries in this filter</string>
     <string name="users_unnamed">Administrator</string>
     <string name="users_retry">Reload</string>
     <string name="users_save">Save permissions</string>

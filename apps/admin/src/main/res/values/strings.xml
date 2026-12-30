@@ -202,6 +202,10 @@
     </string-array>
     <string name="back">חזרה</string>
     <string name="users_empty">אין מנהלים</string>
+    <string name="users_permissions">הרשאות</string>
+    <string name="users_alerts">התראות</string>
+    <string name="users_invitation">הזמנה לניהול</string>
+    <string name="users_no_matches">אין תוצאות במסנן הזה</string>
     <string name="users_unnamed">מנהל</string>
     <string name="users_retry">טעינה מחדש</string>
     <string name="users_save">שמירת הרשאות</string>

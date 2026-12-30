@@ -290,6 +290,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             title = stringResource(when {
                 requestStore?.selected != null -> R.string.request_details
                 route == AdminDestination.AdminCodes -> R.string.home_codes
+                userStore?.selected != null -> R.string.users_permissions
                 else -> route?.title ?: R.string.app_name
             }),
             search = if (directory?.searchOpen == true) ({ DictionarySearchField(directory, authorized) }) else null,
@@ -350,30 +351,32 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         MyMadaTheme(AppBrand.Admin) {
             AdminChatScaffold(requireNotNull(navigation.chats), authorized, ::back, ::select)
         }
-    } else if (requestStore != null) {
+    } else if (requestStore != null || userStore != null) {
         MyMadaTheme(AppBrand.Admin) {
             Scaffold(topBar = topBar, bottomBar = {
-                if (requestStore?.selected == null) AdminTabs(route, ::select)
+                if (route == AdminDestination.AdminCodes && requestStore?.selected == null) AdminTabs(route, ::select)
             }) { padding ->
-                ActivationRequestsScreen(requireNotNull(requestStore), Modifier.padding(padding).consumeWindowInsets(padding),
-                    authorized = authorized)
+                val content = Modifier.padding(padding).consumeWindowInsets(padding)
+                val invitations = navigation.invitations
+                if (invitations != null && (invitations.composing || invitations.selected != null)) {
+                    AdminInvitationsScreen(invitations, content, authorized)
+                } else if (requestStore != null) {
+                    ActivationRequestsScreen(requireNotNull(requestStore), content, authorized = authorized)
+                } else {
+                    AdminUsersScreen(requireNotNull(userStore), content, authorized = authorized,
+                        currentUid = currentUid, invitations = invitations)
+                }
             }
         }
     } else {
         Scaffold(topBar = topBar) { padding ->
-            if (navigation.invitations?.let { it.composing || it.selected != null } == true) {
-                AdminInvitationsScreen(requireNotNull(navigation.invitations),
-                    Modifier.padding(padding).consumeWindowInsets(padding), authorized)
-            } else if (route == AdminDestination.dicAdmin) {
+            if (route == AdminDestination.dicAdmin) {
                 AdminDictionaryScreen(navigation.dictionary, Modifier.padding(padding).consumeWindowInsets(padding),
                     authorized, approve = dictionaryApprove)
             } else if (route == AdminDestination.FakeCall) {
                 FakeCallScreen(Modifier.padding(padding).consumeWindowInsets(padding), authorized)
             } else if (route == AdminDestination.VitalsAdmin) {
                 AdminVitalsScreen(navigation.vitals, Modifier.padding(padding).consumeWindowInsets(padding), authorized)
-            } else if (userStore != null) {
-                AdminUsersScreen(requireNotNull(userStore), Modifier.padding(padding).consumeWindowInsets(padding), authorized = authorized,
-                    currentUid = currentUid, invitations = navigation.invitations)
             } else
             Box(Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 contentAlignment = Alignment.Center) {
