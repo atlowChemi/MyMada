@@ -142,7 +142,7 @@ internal fun FakeCallScreen(modifier: Modifier, authorized: Boolean,
             containerColor = if (canSend) colors.primaryContainer else colors.surfaceVariant,
             contentColor = if (canSend) colors.onPrimaryContainer else colors.onSurfaceVariant,
         ) {
-            Text(stringResource(R.string.sim_send))
+            Text(stringResource(R.string.send))
             Spacer(Modifier.width(12.dp))
             Icon(painterResource(dev.mymada.ui.R.drawable.ic_send), contentDescription = null)
         }

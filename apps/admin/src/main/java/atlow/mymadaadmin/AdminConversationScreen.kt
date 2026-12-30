@@ -116,7 +116,7 @@ internal fun AdminConversationScreen(thread: AdminConversation, modifier: Modifi
                     modifier = Modifier.weight(1f).testTag("conversation-draft"))
                 TextButton(onClick = thread::send, enabled = authorized && !thread.sending && !thread.deleting && thread.draft.isNotBlank(),
                     modifier = Modifier.testTag("conversation-send")) {
-                    Text(stringResource(if (thread.sending) R.string.chat_sending else R.string.chat_send))
+                    Text(stringResource(if (thread.sending) R.string.chat_sending else R.string.send))
                 }
             }
         } else if (page != null) Text(stringResource(R.string.chat_read_only), Modifier.padding(vertical = 12.dp))

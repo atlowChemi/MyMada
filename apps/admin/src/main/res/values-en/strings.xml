@@ -37,15 +37,15 @@
     <string name="home_vitals">Vital signs</string>
     <string name="home_ranges">Ranges</string>
     <string name="home_simulation">Simulate a call</string>
-    <string name="home_check">Test parsing</string>
+    <string name="home_check">Test detection</string>
     <string name="my_account">My account</string>
-    <string name="logout_prompt">End the current session?</string>
+    <string name="logout_prompt">Log out of your account?</string>
     <string name="chat_notification">New message in Admin chat</string>
     <string name="chat_team">Admin team</string>
     <string name="chat_sent">Sent</string>
     <string name="chat_latest">Jump to latest message</string>
     <string name="chat_reply">Write a reply</string>
-    <string name="chat_send">Send</string>
+    <string name="send">Send</string>
     <string name="chat_sending">Sending…</string>
     <string name="chat_reply_failed">Send not confirmed. Try again.</string>
     <string name="chat_read_only">You have read-only access to this conversation.</string>
@@ -167,7 +167,6 @@
     <string name="sim_dispatch">Dispatch code</string>
     <string name="sim_medical">Medical code</string>
     <string name="sim_message">Message</string>
-    <string name="sim_send">Send</string>
     <string name="sim_posted">Notification posted on this device.</string>
     <string name="sim_blocked">Notifications blocked. Open notification settings</string>
     <string name="back">Back</string>
