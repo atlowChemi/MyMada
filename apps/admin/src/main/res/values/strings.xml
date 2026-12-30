@@ -78,7 +78,6 @@
     <string name="requests_rejected">נדחו</string>
     <string name="requests_expired">פג תוקפן</string>
     <string name="requests_activated">הופעלו</string>
-    <string name="requests_email">דוא״ל:</string>
     <string name="requests_request_reason">סיבת הבקשה:</string>
     <string name="requests_unknown_reviewer">שם המנהל אינו זמין</string>
     <string name="requests_refresh">רענון</string>
@@ -237,14 +236,17 @@
     <string name="users_add_prerequisite">יש להפעיל תחילה את הרשאת הצפייה הנדרשת.</string>
     <string name="users_saving">יש להמתין לסיום הפעולה הנוכחית.</string>
     <string name="users_volunteer_grant">גישת מתנדבים מנוהלת בנפרד.</string>
-    <string name="users_email">דוא״ל: %1$s</string>
     <string name="users_no_email">לא הוזנה כתובת דוא״ל</string>
     <string name="users_you">החשבון שלך</string>
     <string name="invites_title">הזמנות למנהלים</string>
     <string name="invites_new">הזמנת מנהל</string>
     <string name="invites_email">דוא״ל של חשבון Google</string>
-    <string name="invites_instructions">אפשר להזמין חשבון Google חדש או קיים ולבחור הרשאות שבאפשרותך להעניק. ההזמנה תקפה ל־72 שעות. הגישה תינתן רק לאחר קבלה מאומתת.</string>
+    <string name="invites_instructions">ההזמנה תקפה ל־72 שעות. ההרשאות יינתנו רק לאחר קבלה מאומתת.</string>
     <string name="invites_send">שליחת הזמנה</string>
+    <string name="invites_permissions">הרשאות בהזמנה</string>
+    <string name="invites_replace_link">הקישור הנוכחי עבור %1$s יפסיק לפעול.</string>
+    <string name="invites_accept_confirm">לקבל את ההזמנה עם חשבון Google המחובר?</string>
+    <string name="invites_limit">ההזמנה כבר נשלחה מחדש שלוש פעמים.</string>
     <string name="invites_queued">ההודעה ממתינה לשליחה. המסירה טרם אושרה.</string>
     <string name="invites_sent">ההודעה התקבלה אצל ספק הדוא״ל לשליחה.</string>
     <string name="invites_delivery_error">נדרש ניסיון שליחה נוסף. יש לרענן לקבלת מצב עדכני או לשלוח מחדש.</string>

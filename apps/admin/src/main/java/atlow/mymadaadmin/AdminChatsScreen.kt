@@ -78,12 +78,6 @@ internal fun AdminChatsScreen(store: AdminChats, modifier: Modifier = Modifier, 
         return
     }
     Column(modifier.fillMaxSize().imePadding().testTag("chats-screen")) {
-        AppFilters {
-            ChatFilter.entries.forEach { filter ->
-                AppFilterChip(stringResource(filter.label), selected = store.filter == filter, enabled = authorized,
-                    onClick = { store.selectFilter(filter) }, modifier = Modifier.testTag("chat-filter-${filter.wire}"))
-            }
-        }
         if (store.liveUnavailable) Text(stringResource(R.string.requests_live_unavailable),
             Modifier.padding(horizontal = 16.dp).testTag("chats-offline"))
         LaunchedEffect(list, store, authorized) {
@@ -97,10 +91,21 @@ internal fun AdminChatsScreen(store: AdminChats, modifier: Modifier = Modifier, 
         AppRefreshList(refreshing = store.loading, refreshLabel = stringResource(R.string.requests_refresh),
             onRefresh = if (authorized) store::refresh else null, state = list, errorMessage = updateError(store.error),
             modifier = Modifier.weight(1f), listModifier = Modifier.testTag("chats-list"),
+            header = {
+                AppFilters {
+                    ChatFilter.entries.forEach { filter ->
+                        AppFilterChip(stringResource(filter.label), selected = store.filter == filter, enabled = authorized,
+                            onClick = { store.selectFilter(filter) }, modifier = Modifier.testTag("chat-filter-${filter.wire}"))
+                    }
+                }
+            },
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
             items(store.rows, key = { it.id }) { row -> ChatCard(row, enabled = authorized) { store.open(row) } }
             item {
-                if (store.loading && (!store.refreshing || store.rows.isEmpty())) CircularProgressIndicator(Modifier.testTag("chats-loading"))
+                if (store.loading && (!store.refreshing || store.rows.isEmpty()))
+                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        CircularProgressIndicator(Modifier.testTag("chats-loading"))
+                    }
                 else if (store.error != null) Column {
                     Text(stringResource(store.error!!))
                     TextButton(enabled = authorized, onClick = store::retry,

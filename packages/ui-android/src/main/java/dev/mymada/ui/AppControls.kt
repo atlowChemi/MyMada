@@ -17,6 +17,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -75,6 +79,7 @@ fun AppNavigationBar(
         val labelStyle = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp,
             fontSize = if (largeText) 11.sp else 12.sp,
             textGeometricTransform = if (largeText) TextGeometricTransform(scaleX = .82f) else null)
+        HorizontalDivider(color = colors.outlineVariant)
         NavigationBar(containerColor = colors.surfaceVariant) {
             labels.forEachIndexed { index, label ->
                 NavigationBarItem(
@@ -126,10 +131,15 @@ fun AppBadge(label: String, modifier: Modifier = Modifier, tone: BadgeTone = Bad
 }
 
 @Composable
-fun AppPrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun AppPrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    icon: Int? = null) {
     Button(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 54.dp),
         shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(containerColor = LocalAppAccents.current.action, contentColor = Color.White)) {
+        if (icon != null) {
+            Icon(painterResource(icon), null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+        }
         Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
 }
@@ -164,13 +174,28 @@ fun AppTextField(
     error: String? = null,
     enabled: Boolean = true,
     singleLine: Boolean = false,
+    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
 ) {
-    OutlinedTextField(
-        value = value, onValueChange = onValueChange, label = { Text(label) },
-        modifier = modifier.fillMaxWidth().semantics { if (error != null) error(error) },
-        enabled = enabled, isError = error != null, singleLine = singleLine, shape = MaterialTheme.shapes.medium,
-        supportingText = error?.let { { Text(it) } },
-    )
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+            modifier = Modifier.clearAndSetSemantics {})
+        OutlinedTextField(
+            value = value, onValueChange = onValueChange, minLines = if (singleLine) 1 else 3,
+            modifier = modifier.fillMaxWidth().semantics {
+                contentDescription = label
+                if (error != null) error(error)
+            },
+            colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = colors.surfaceContainer,
+                focusedContainerColor = colors.surfaceContainer, unfocusedBorderColor = colors.outlineVariant),
+            enabled = enabled, isError = error != null, singleLine = singleLine, shape = MaterialTheme.shapes.medium,
+            keyboardOptions = keyboardOptions,
+            textStyle = if (keyboardOptions.keyboardType == androidx.compose.ui.text.input.KeyboardType.Email)
+                LocalTextStyle.current.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr)
+            else LocalTextStyle.current,
+            supportingText = error?.let { { Text(it) } },
+        )
+    }
 }
 
 @Composable
@@ -198,12 +223,15 @@ fun AppFilters(scroll: androidx.compose.foundation.ScrollState = rememberScrollS
         .horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(6.dp), content = content)
 }
 
+private val controlBold = FontFamily(Font(R.font.opensans_hebrew_bold, FontWeight.Bold))
+
 @Composable
 fun AppFilterChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true) {
     val colors = MaterialTheme.colorScheme
     FilterChip(selected = selected, enabled = enabled, onClick = onClick,
-        label = { Text(label, fontWeight = FontWeight.Bold) }, shape = MaterialTheme.shapes.medium, border = null,
+        label = { Text(label, fontFamily = controlBold, fontWeight = FontWeight.Bold, fontSize = 15.sp) },
+        shape = MaterialTheme.shapes.medium, border = null,
         colors = FilterChipDefaults.filterChipColors(containerColor = colors.surfaceVariant,
             labelColor = colors.onSurfaceVariant, selectedContainerColor = LocalAppAccents.current.action,
             selectedLabelColor = Color.White), modifier = modifier.heightIn(min = 48.dp))
@@ -217,17 +245,12 @@ fun AppDirectoryCard(title: String, subtitle: String, onClick: () -> Unit, modif
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     Surface(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth(),
-        color = colors.surfaceContainer, shape = MaterialTheme.shapes.large, border = BorderStroke(1.dp, colors.outlineVariant)) {
-        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+        color = colors.surfaceContainer, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Row(Modifier.padding(13.dp), horizontalArrangement = Arrangement.spacedBy(11.dp),
             verticalAlignment = Alignment.CenterVertically) {
             val large = LocalDensity.current.fontScale > 1.3f
             if (!large && title.isNotEmpty()) {
-                Surface(Modifier.size(40.dp).clearAndSetSemantics {}, shape = MaterialTheme.shapes.medium, color = avatarColor) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (icon != null) Icon(painterResource(icon), null, Modifier.size(22.dp))
-                        else Text(title.substring(0, title.offsetByCodePoints(0, 1)), fontWeight = FontWeight.Bold)
-                    }
-                }
+                AppAvatar(title, icon, avatarColor)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -239,6 +262,17 @@ fun AppDirectoryCard(title: String, subtitle: String, onClick: () -> Unit, modif
                     verticalArrangement = Arrangement.spacedBy(4.dp), content = badges)
             }
             if (!large) Icon(painterResource(R.drawable.home_next), null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+fun AppAvatar(name: String, icon: Int? = null, color: Color = MaterialTheme.colorScheme.tertiaryContainer) {
+    Surface(Modifier.size(42.dp).clearAndSetSemantics {}, shape = MaterialTheme.shapes.medium, color = color) {
+        Box(contentAlignment = Alignment.Center) {
+            if (icon != null) Icon(painterResource(icon), null, Modifier.size(22.dp))
+            else if (name.isNotBlank()) Text(name.substring(0, name.offsetByCodePoints(0, 1)),
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }
@@ -297,6 +331,7 @@ fun AppRefreshList(
     reverseLayout: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(AppSpacing.large),
     spacing: androidx.compose.ui.unit.Dp = AppSpacing.small,
+    header: @Composable () -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     val refresh = rememberUpdatedState(onRefresh?.takeUnless { refreshing })
@@ -336,13 +371,19 @@ fun AppRefreshList(
             fraction > 0f -> stringResource(R.string.update_pull)
             else -> null
         }
-        if (status != null) Box(Modifier.fillMaxWidth()
+        if (status != null) Row(Modifier.fillMaxWidth()
             .then(if (requested || result != null) Modifier.heightIn(min = 64.dp)
                 else Modifier.height(64.dp * fraction.coerceAtMost(1f)))
-            .semantics { liveRegion = LiveRegionMode.Polite }, contentAlignment = Alignment.Center) {
+            .semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+            if (!requested && result == null) Icon(painterResource(R.drawable.ic_back), null,
+                Modifier.size(22.dp).rotate(if (LocalLayoutDirection.current == LayoutDirection.Rtl) 90f else -90f),
+                tint = MaterialTheme.colorScheme.primary)
             Text(status, color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+                style = MaterialTheme.typography.titleSmall, fontFamily = controlBold,
+                fontWeight = FontWeight.Bold, fontSize = 15.sp, textAlign = TextAlign.Center)
         }
+        header()
         LazyColumn(
             state = state,
             modifier = listModifier.fillMaxSize().semantics {

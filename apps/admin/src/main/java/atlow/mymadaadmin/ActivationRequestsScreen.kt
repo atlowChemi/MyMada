@@ -34,13 +34,6 @@ internal fun ActivationRequestsScreen(store: ActivationRequests, modifier: Modif
             }
             RequestDetails(store, authorized = authorized)
         } else {
-            AppFilters(filters) {
-                RequestFilter.entries.forEach { filter ->
-                    AppFilterChip(stringResource(filter.label), selected = store.filter == filter,
-                        enabled = authorized, modifier = Modifier.testTag("filter-${filter.wire}"),
-                        onClick = { store.selectFilter(filter) })
-                }
-            }
             if (store.liveUnavailable) AppStatus(stringResource(R.string.requests_live_unavailable))
             LaunchedEffect(list, store, authorized) {
                 if (authorized) snapshotFlow {
@@ -53,16 +46,28 @@ internal fun ActivationRequestsScreen(store: ActivationRequests, modifier: Modif
             AppRefreshList(refreshing = store.refreshing, refreshLabel = stringResource(R.string.requests_refresh),
                 onRefresh = if (authorized) store::refresh else null, state = list,
                 modifier = Modifier.weight(1f), listModifier = Modifier.testTag("requests-list"),
-                errorMessage = store.error?.let { stringResource(it) },
+                errorMessage = updateError(store.error),
+                header = {
+                    AppFilters(filters) {
+                        RequestFilter.entries.forEach { filter ->
+                            AppFilterChip(stringResource(filter.label), selected = store.filter == filter,
+                                enabled = authorized, modifier = Modifier.testTag("filter-${filter.wire}"),
+                                onClick = { store.selectFilter(filter) })
+                        }
+                    }
+                },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                 items(store.rows, key = { it.id }) { row ->
-                    AppDirectoryCard(row.name, row.email, { store.openDetail(row.id) }, Modifier.testTag("request-${row.id}"),
+                    AppDirectoryCard(row.name, displayEmail(row.email), { store.openDetail(row.id) }, Modifier.testTag("request-${row.id}"),
                         enabled = authorized, timestamp = requestTime(row.createdAt), icon = R.drawable.admin_codes,
                         avatarColor = if (row.state == "rejected") MaterialTheme.colorScheme.primaryContainer
                             else MaterialTheme.colorScheme.tertiaryContainer) { RequestBadge(row) }
                 }
                 item {
-                    if (store.loading) CircularProgressIndicator(Modifier.testTag("requests-loading"))
+                    if (store.loading && (!store.refreshing || store.rows.isEmpty()))
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                            CircularProgressIndicator(Modifier.testTag("requests-loading"))
+                        }
                     else if (store.error != null) ErrorRetry(store.error!!, authorized, store::loadMore)
                     else if (store.rows.isEmpty()) AppEmptyState(R.drawable.admin_codes,
                         stringResource(R.string.requests_empty), stringResource(R.string.chat_try_filter))
@@ -90,8 +95,7 @@ private fun ColumnScope.RequestDetails(store: ActivationRequests, authorized: Bo
     var confirm by remember(row, authorized) { mutableStateOf<String?>(null) }
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
         .testTag("request-detail"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(row.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        RequestField(R.string.requests_email, row.email)
+        AccessIdentity(row.name, displayEmail(row.email))
         AccessCard {
             RequestBadge(row)
             RequestField(R.string.requests_created, requestTime(row.createdAt))
@@ -116,14 +120,17 @@ private fun ColumnScope.RequestDetails(store: ActivationRequests, authorized: Bo
         else if (row.state == "pending") AppBadge(stringResource(R.string.access_read_only))
     }
     if (store.reviewing) LinearProgressIndicator(Modifier.fillMaxWidth())
-    if (editable) Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        AppPrimaryButton(stringResource(R.string.requests_approve), { confirm = "approved" },
-            Modifier.weight(1f).testTag("approve"), enabled = enabled)
-        FilledTonalButton(onClick = { confirm = "rejected" }, enabled = enabled, shape = MaterialTheme.shapes.medium,
-            colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer),
-            modifier = Modifier.weight(1f).heightIn(min = 54.dp).testTag("reject")) {
-            Text(stringResource(R.string.requests_reject), fontWeight = FontWeight.Bold)
+    if (editable) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppPrimaryButton(stringResource(R.string.requests_approve), { confirm = "approved" },
+                Modifier.weight(1f).testTag("approve"), enabled = enabled)
+            FilledTonalButton(onClick = { confirm = "rejected" }, enabled = enabled, shape = MaterialTheme.shapes.medium,
+                colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer),
+                modifier = Modifier.weight(1f).heightIn(min = 54.dp).testTag("reject")) {
+                Text(stringResource(R.string.requests_reject), fontWeight = FontWeight.Bold)
+            }
         }
     }
     if (editable && enabled) confirm?.let { decision ->
