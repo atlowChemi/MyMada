@@ -287,7 +287,11 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     BackHandler(enabled = route != null) { back() }
     val topBar: @Composable () -> Unit = { MyMadaTheme(AppBrand.Admin) {
         dev.mymada.ui.AppTopBar(
-            title = stringResource(route?.title ?: R.string.app_name),
+            title = stringResource(when {
+                requestStore?.selected != null -> R.string.request_details
+                route == AdminDestination.AdminCodes -> R.string.home_codes
+                else -> route?.title ?: R.string.app_name
+            }),
             search = if (directory?.searchOpen == true) ({ DictionarySearchField(directory, authorized) }) else null,
             actions = {
                 if (directory != null && !directory.searchOpen && directory.error != R.string.requests_denied) {
@@ -346,12 +350,17 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         MyMadaTheme(AppBrand.Admin) {
             AdminChatScaffold(requireNotNull(navigation.chats), authorized, ::back, ::select)
         }
-    } else {
-        Scaffold(topBar = topBar, bottomBar = {
-            if (route == AdminDestination.AdminCodes && requestStore?.selected == null) {
-                MyMadaTheme(AppBrand.Admin) { AdminTabs(route, ::select) }
+    } else if (requestStore != null) {
+        MyMadaTheme(AppBrand.Admin) {
+            Scaffold(topBar = topBar, bottomBar = {
+                if (requestStore?.selected == null) AdminTabs(route, ::select)
+            }) { padding ->
+                ActivationRequestsScreen(requireNotNull(requestStore), Modifier.padding(padding).consumeWindowInsets(padding),
+                    authorized = authorized)
             }
-        }) { padding ->
+        }
+    } else {
+        Scaffold(topBar = topBar) { padding ->
             if (navigation.invitations?.let { it.composing || it.selected != null } == true) {
                 AdminInvitationsScreen(requireNotNull(navigation.invitations),
                     Modifier.padding(padding).consumeWindowInsets(padding), authorized)
@@ -362,8 +371,6 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
                 FakeCallScreen(Modifier.padding(padding).consumeWindowInsets(padding), authorized)
             } else if (route == AdminDestination.VitalsAdmin) {
                 AdminVitalsScreen(navigation.vitals, Modifier.padding(padding).consumeWindowInsets(padding), authorized)
-            } else if (requestStore != null) {
-                ActivationRequestsScreen(requireNotNull(requestStore), Modifier.padding(padding), authorized = authorized)
             } else if (userStore != null) {
                 AdminUsersScreen(requireNotNull(userStore), Modifier.padding(padding).consumeWindowInsets(padding), authorized = authorized,
                     currentUid = currentUid, invitations = navigation.invitations)

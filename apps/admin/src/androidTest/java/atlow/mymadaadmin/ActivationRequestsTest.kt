@@ -1,6 +1,15 @@
 package atlow.mymadaadmin
 
 import androidx.compose.ui.test.*
+import androidx.activity.compose.setContent
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import dev.mymada.ui.AppBrand
+import dev.mymada.ui.MyMadaTheme
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -15,6 +24,34 @@ import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import java.io.Closeable
+
+internal fun SemanticsNodeInteraction.captureAccess(name: String) {
+    val files = InstrumentationRegistry.getInstrumentation().targetContext.filesDir
+    val bitmap = captureToImage().asAndroidBitmap()
+    java.io.File(files, "access-$name.png").outputStream().use {
+        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+    }
+}
+
+internal fun AndroidComposeTestRule<*, MainActivity>.accessContent(language: String, scale: Float,
+    content: @androidx.compose.runtime.Composable () -> Unit) {
+    runOnUiThread {
+        val config = android.content.res.Configuration(activity.resources.configuration).apply {
+            setLocale(java.util.Locale(language))
+            fontScale = scale
+        }
+        val context = activity.createConfigurationContext(config)
+        activity.setContent {
+            CompositionLocalProvider(LocalContext provides context, LocalConfiguration provides config,
+                LocalDensity provides Density(context.resources.displayMetrics.density, scale),
+                LocalLayoutDirection provides if (language == "he") LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                MyMadaTheme(AppBrand.Admin, darkTheme = (language == "he") == (scale == 2f)) {
+                    androidx.compose.material3.Surface(content = content)
+                }
+            }
+        }
+    }
+}
 
 internal class RequestsFixture : ActivationRequestsBackend {
     val calls = mutableListOf<Pair<RequestFilter, String?>>()
@@ -66,6 +103,26 @@ class ActivationRequestsTest {
     }
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fixture).around(compose)
 
+    @Test fun reviewActionsStayAccessibleAndRejectionRequiresConfirmation() {
+        for (language in listOf("he", "en")) for (scale in listOf(1f, 2f)) {
+            val fake = RequestsFixture()
+            val store = ActivationRequests(fake)
+            compose.accessContent(language, scale) { ActivationRequestsScreen(store) }
+            compose.onNodeWithTag("request-0").assertIsDisplayed()
+            compose.onRoot().captureAccess("requests-$language-$scale")
+            compose.onNodeWithTag("request-0").performClick()
+            compose.onNodeWithTag("approve").assertIsDisplayed()
+            compose.onNodeWithTag("reject").assertIsDisplayed()
+            compose.onRoot().captureAccess("review-$language-$scale")
+            compose.onNodeWithTag("reject").performClick()
+            compose.onNode(isDialog()).captureAccess("reject-$language-$scale")
+            compose.runOnIdle { assertTrue(fake.decisions.isEmpty()) }
+            compose.onNodeWithTag("confirm-review").performScrollTo().performClick()
+            compose.onNodeWithTag("reject").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(listOf("rejected" to ""), fake.decisions) }
+        }
+    }
+
     @Test fun pendingDefaultLoadsOnlyNearEndAndFiltersResetTheCursor() {
         compose.onNodeWithTag("AdminCodes").performClick()
         compose.onNodeWithTag("filter-pending").assertIsSelected()
@@ -90,7 +147,7 @@ class ActivationRequestsTest {
         compose.onNodeWithText("Full request reason 0", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("review-reason").performScrollTo().performTextInput("Checked")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
-        compose.onNodeWithTag("approve").performScrollTo().performClick()
+        compose.onNodeWithTag("approve").assertIsDisplayed().performClick()
         compose.runOnIdle { assertTrue(backend.decisions.isEmpty()) }
         compose.onNodeWithTag("confirm-review").performClick()
         compose.waitUntil { backend.decisions.size == 1 }
@@ -174,7 +231,8 @@ class ActivationRequestsTest {
     }
 
     @Test fun detailsLabelFieldsAndDatesAndShowReviewerNameOrLocalizedFallback() {
-        backend.details = { Tasks.forResult(backend.row(it, "approved").copy(reviewedAt = 1700000001000, reviewerName = "Reviewer Name")) }
+        backend.details = { Tasks.forResult(backend.row(it, "approved").copy(reviewedAt = 1700000001000,
+            reviewerName = "Reviewer Name", decisionReason = "Verified", expiresAt = 1700259201000)) }
         compose.onNodeWithTag("AdminCodes").performClick()
         compose.onNodeWithTag("request-0").performClick()
         compose.onNodeWithTag("request-status").assertIsDisplayed()
@@ -190,6 +248,9 @@ class ActivationRequestsTest {
         assertTrue(date.length > label.length)
         compose.onNodeWithTag("request-field-${R.string.requests_reviewer}").performScrollTo()
             .assertTextEquals("${compose.activity.getString(R.string.requests_reviewer)} Reviewer Name")
+        compose.onNodeWithTag("request-field-${R.string.requests_expires}").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Verified", substring = true).assertIsDisplayed()
+        compose.onRoot().captureAccess("history")
         compose.onNodeWithTag("back").performClick()
         compose.runOnIdle {
             backend.details = { Tasks.forResult(backend.row(it, "rejected").copy(reviewedAt = 1700000001000)) }
@@ -284,6 +345,8 @@ class ActivationRequestsTest {
     @Test fun emptyAndFailedListsCanBePulledAndHaveNamedAccessibleRefresh() {
         backend.fetch = { _, _ -> Tasks.forResult(RequestPage(emptyList(), null, 1)) }
         compose.onNodeWithTag("AdminCodes").performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.requests_empty)).assertIsDisplayed()
+        compose.onRoot().captureAccess("requests-empty")
         compose.runOnIdle { backend.fetch = { _, _ -> Tasks.forException(IllegalStateException("offline")) } }
         pullDown()
         compose.onNodeWithTag("requests-retry").assertIsDisplayed()

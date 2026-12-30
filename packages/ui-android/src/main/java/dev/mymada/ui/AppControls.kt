@@ -193,9 +193,9 @@ fun AppMenuRow(title: String, icon: Int, onClick: () -> Unit, modifier: Modifier
 }
 
 @Composable
-fun AppFilters(content: @Composable RowScope.() -> Unit) {
+fun AppFilters(scroll: androidx.compose.foundation.ScrollState = rememberScrollState(), content: @Composable RowScope.() -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 10.dp, start = 12.dp, end = 12.dp, bottom = 4.dp)
-        .horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), content = content)
+        .horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(6.dp), content = content)
 }
 
 @Composable
@@ -212,6 +212,7 @@ fun AppFilterChip(label: String, selected: Boolean, onClick: () -> Unit, modifie
 @Composable
 fun AppDirectoryCard(title: String, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, timestamp: String? = null, avatarColor: Color = MaterialTheme.colorScheme.tertiaryContainer,
+    icon: Int? = null,
     badges: @Composable FlowRowScope.() -> Unit = {}) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -223,7 +224,8 @@ fun AppDirectoryCard(title: String, subtitle: String, onClick: () -> Unit, modif
             if (!large && title.isNotEmpty()) {
                 Surface(Modifier.size(40.dp).clearAndSetSemantics {}, shape = MaterialTheme.shapes.medium, color = avatarColor) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text(title.substring(0, title.offsetByCodePoints(0, 1)), fontWeight = FontWeight.Bold)
+                        if (icon != null) Icon(painterResource(icon), null, Modifier.size(22.dp))
+                        else Text(title.substring(0, title.offsetByCodePoints(0, 1)), fontWeight = FontWeight.Bold)
                     }
                 }
             }
