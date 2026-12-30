@@ -288,11 +288,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     val topBar: @Composable () -> Unit = { MyMadaTheme(AppBrand.Admin) {
         dev.mymada.ui.AppTopBar(
             title = stringResource(route?.title ?: R.string.app_name),
-            search = when {
-                chatList?.searchOpen == true -> { { ChatSearchField(chatList, authorized) } }
-                directory?.searchOpen == true -> { { DictionarySearchField(directory, authorized) } }
-                else -> null
-            },
+            search = if (directory?.searchOpen == true) ({ DictionarySearchField(directory, authorized) }) else null,
             actions = {
                 if (directory != null && !directory.searchOpen && directory.error != R.string.requests_denied) {
                     IconButton(onClick = { directory.open(null) }, enabled = authorized,
@@ -301,9 +297,9 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
                             stringResource(R.string.dict_add), tint = MaterialTheme.colorScheme.primary)
                     }
                 }
-                if (chatList?.searchOpen == false || directory?.searchOpen == false) {
-                    IconButton(onClick = { chatList?.searchOpen = true; directory?.searchOpen = true }, enabled = authorized,
-                        modifier = Modifier.testTag(if (directory != null) "dictionary-search" else "chat-search")) {
+                if (directory?.searchOpen == false) {
+                    IconButton(onClick = { directory.searchOpen = true }, enabled = authorized,
+                        modifier = Modifier.testTag("dictionary-search")) {
                         Icon(painterResource(dev.mymada.ui.R.drawable.ic_search),
                             stringResource(R.string.chat_search), tint = MaterialTheme.colorScheme.primary)
                     }
@@ -346,10 +342,13 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
                 if (authorized) navigation.profile = users?.invoke()?.let { AdminProfile(it).apply { load() } }
             }
         }
+    } else if (route == AdminDestination.ChatAdmin && navigation.chats != null) {
+        MyMadaTheme(AppBrand.Admin) {
+            AdminChatScaffold(requireNotNull(navigation.chats), authorized, ::back, ::select)
+        }
     } else {
         Scaffold(topBar = topBar, bottomBar = {
-            if ((route == AdminDestination.ChatAdmin && chatList?.searchOpen == false) ||
-                (route == AdminDestination.AdminCodes && requestStore?.selected == null)) {
+            if (route == AdminDestination.AdminCodes && requestStore?.selected == null) {
                 MyMadaTheme(AppBrand.Admin) { AdminTabs(route, ::select) }
             }
         }) { padding ->
@@ -368,8 +367,6 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             } else if (userStore != null) {
                 AdminUsersScreen(requireNotNull(userStore), Modifier.padding(padding).consumeWindowInsets(padding), authorized = authorized,
                     currentUid = currentUid, invitations = navigation.invitations)
-            } else if (navigation.chats != null) {
-                AdminChatsScreen(requireNotNull(navigation.chats), Modifier.padding(padding).consumeWindowInsets(padding), authorized)
             } else
             Box(Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 contentAlignment = Alignment.Center) {
