@@ -9,8 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.saveable.rememberSaveable
+import dev.mymada.ui.*
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.tasks.Task
@@ -119,40 +119,44 @@ internal class AdminVitals(private val call: (String, String, JSONObject?) -> Ta
 
 @Composable
 internal fun AdminVitalsScreen(store: AdminVitals?, modifier: Modifier, authorized: Boolean) {
-    Column(modifier.fillMaxSize().imePadding().padding(16.dp).testTag("vitals-screen")) {
+    Column(modifier.fillMaxSize().imePadding().testTag("vitals-screen")) {
         if (store == null) {
             Text(stringResource(R.string.vitals_denied))
             return@Column
         }
-        LaunchedEffect(store) { if (store.draft.isEmpty() && authorized) store.load() }
-        var confirm by remember(store) { mutableStateOf(false) }
-        if (confirm && authorized && store.canPublish) AlertDialog(
-            onDismissRequest = { confirm = false },
-            text = { Text(stringResource(R.string.vitals_confirm)) },
-            confirmButton = {
-                TextButton(onClick = { confirm = false; store.publish() }, modifier = Modifier.testTag("vitals-confirm")) {
-                    Text(stringResource(R.string.vitals_publish))
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } })
+        LaunchedEffect(store, authorized) { if (store.draft.isEmpty() && authorized && store.notice == null) store.load() }
+        var confirm by remember(store, authorized, store.draft) { mutableStateOf(false) }
+        var selected by rememberSaveable { mutableIntStateOf(0) }
+        val publish = stringResource(R.string.vitals_publish)
+        if (confirm && authorized && store.canPublish) AppConfirmation(publish, stringResource(R.string.vitals_confirm),
+            publish, stringResource(R.string.requests_cancel), onConfirm = { confirm = false; store.publish() },
+            onDismiss = { confirm = false }, confirmModifier = Modifier.testTag("vitals-confirm"))
         if (store.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (store.draft.isNotEmpty()) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                VitalRange.ages.forEachIndexed { i, age ->
-                    Text(stringResource(ageLabels[i]), Modifier.padding(vertical = 12.dp).semantics { heading() },
-                        style = MaterialTheme.typography.titleLarge)
-                    VitalRange.metrics.forEachIndexed { j, metric ->
+            AppFilters {
+                VitalRange.ages.forEachIndexed { index, age ->
+                    AppFilterChip(stringResource(ageLabels[index]), selected == index, { selected = index },
+                        Modifier.testTag("age-$age"), enabled = authorized)
+                }
+            }
+            val age = VitalRange.ages[selected]
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                VitalRange.metrics.forEachIndexed { j, metric ->
+                    AccessCard {
                         val key = "$age.$metric"
                         val valid = store.valid(key)
                         Text(stringResource(metricLabels[j]), style = MaterialTheme.typography.titleMedium)
-                        Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (bound in bounds) {
                                 val field = "$key.$bound"
-                                OutlinedTextField(store.draft.getValue(field), { store.edit(field, it) },
-                                    modifier = Modifier.weight(1f).testTag(field), singleLine = true,
-                                    label = { Text(stringResource(if (bound == "low") R.string.vitals_min else R.string.vitals_max)) },
-                                    enabled = authorized && store.editable, isError = !valid,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                                Box(Modifier.weight(1f)) {
+                                    AppTextField(store.draft.getValue(field), { store.edit(field, it) },
+                                        stringResource(if (bound == "low") R.string.vitals_min else R.string.vitals_max),
+                                        modifier = Modifier.testTag(field), singleLine = true,
+                                        enabled = authorized && store.editable,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                                }
                             }
                         }
                         if (!valid) Text(stringResource(R.string.vitals_invalid), color = MaterialTheme.colorScheme.error)
@@ -160,15 +164,22 @@ internal fun AdminVitalsScreen(store: AdminVitals?, modifier: Modifier, authoriz
                 }
             }
         }
-        store.notice?.let { Text(stringResource(it)) }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        store.notice?.let { AppStatus(stringResource(it), isError = it != R.string.vitals_published) }
         if (store.draft.isEmpty() || store.notice == R.string.vitals_conflict) {
             if (!store.busy && store.notice != R.string.requests_denied)
                 Button(onClick = store::load, enabled = authorized, modifier = Modifier.testTag("vitals-reload")) {
                     Text(stringResource(R.string.users_retry))
                 }
-        } else Button(onClick = { confirm = true }, enabled = authorized && store.canPublish,
-            modifier = Modifier.fillMaxWidth().testTag("vitals-publish")) {
-            Text(stringResource(R.string.vitals_publish))
+        } else {
+            val invalid = VitalRange.ages.indices.filter { i ->
+                VitalRange.metrics.any { !store.valid("${VitalRange.ages[i]}.$it") }
+            }
+            if (invalid.isNotEmpty()) Text(stringResource(R.string.vitals_check,
+                invalid.map { stringResource(ageLabels[it]) }.joinToString(", ")),
+                Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error)
+            AppPrimaryButton(publish, { confirm = true }, Modifier.padding(12.dp).testTag("vitals-publish"),
+                enabled = authorized && store.canPublish)
         }
     }
 }

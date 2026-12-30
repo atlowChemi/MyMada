@@ -15,10 +15,10 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-internal fun updateError(error: Int?): String? = when (error) {
+internal fun updateError(error: Int?, rows: List<*>): String? = when (error) {
     null -> null
     R.string.requests_denied -> stringResource(error)
-    else -> stringResource(R.string.update_failed)
+    else -> stringResource(if (rows.isEmpty()) R.string.update_failed_empty else R.string.update_failed)
 }
 
 @Composable
@@ -89,7 +89,7 @@ internal fun AdminChatsScreen(store: AdminChats, modifier: Modifier = Modifier, 
             }
         }
         AppRefreshList(refreshing = store.loading, refreshLabel = stringResource(R.string.requests_refresh),
-            onRefresh = if (authorized) store::refresh else null, state = list, errorMessage = updateError(store.error),
+            onRefresh = if (authorized) store::refresh else null, state = list, errorMessage = updateError(store.error, store.rows),
             modifier = Modifier.weight(1f), listModifier = Modifier.testTag("chats-list"),
             header = {
                 AppFilters {

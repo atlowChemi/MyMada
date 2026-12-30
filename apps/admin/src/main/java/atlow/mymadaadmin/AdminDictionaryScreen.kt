@@ -1,24 +1,22 @@
 package atlow.mymadaadmin
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
-import dev.mymada.ui.SearchTopBar
+import dev.mymada.ui.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -42,7 +40,7 @@ internal fun DictionarySearchField(store: AdminDictionary, authorized: Boolean) 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AdminDictionaryScreen(store: AdminDictionary?, modifier: Modifier, authorized: Boolean, approve: Boolean) {
-    Column(modifier.fillMaxSize().imePadding().testTag("dictionary-screen").padding(horizontal = 16.dp)) {
+    Column(modifier.fillMaxSize().imePadding().testTag("dictionary-screen")) {
         if (store == null) {
             Text(stringResource(R.string.dict_denied), Modifier.padding(vertical = 16.dp))
             return@Column
@@ -56,41 +54,22 @@ internal fun AdminDictionaryScreen(store: AdminDictionary?, modifier: Modifier, 
             Text(stringResource(message), color = if (message == R.string.dict_done)
                 MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(store.filterScroll),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DictionaryFilter.entries.forEach { filter ->
-                if (filter == DictionaryFilter.Pending && store.filter != filter) return@forEach
-                AdminFilterChip(filter.label, selected = filter == store.filter, enabled = authorized,
-                    modifier = Modifier.testTag("dict-filter-${filter.wire}")) { store.select(filter) }
-            }
-        }
-        val refresh = stringResource(R.string.requests_refresh)
-        PullToRefreshBox(isRefreshing = store.loading && store.entries.isEmpty(),
-            onRefresh = { if (authorized && !store.loading) store.refresh() }, modifier = Modifier.weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize().testTag("dictionary-list").semantics {
-                if (authorized) customActions = listOf(CustomAccessibilityAction(refresh) {
-                    store.refresh()
-                    true
-                })
-            }, state = store.listState, contentPadding = PaddingValues(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppRefreshList(store.loading, stringResource(R.string.requests_refresh),
+            onRefresh = if (authorized) store::update else null, state = store.listState,
+            listModifier = Modifier.testTag("dictionary-list"), errorMessage = updateError(store.error, store.entries),
+            contentPadding = PaddingValues(12.dp), header = {
+                AppFilters(store.filterScroll) {
+                    DictionaryFilter.entries.forEach { filter ->
+                        if (filter == DictionaryFilter.Pending && store.filter != filter) return@forEach
+                        AppFilterChip(stringResource(filter.label), selected = filter == store.filter, enabled = authorized,
+                            modifier = Modifier.testTag("dict-filter-${filter.wire}"), onClick = { store.select(filter) })
+                    }
+                }
+            }) {
                 items(store.entries, key = { it.key }) { row ->
-                    Card(onClick = { store.open(row) }, enabled = authorized,
-                        modifier = Modifier.fillMaxWidth().testTag("dict-${row.key}")) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(row.name, style = MaterialTheme.typography.titleMedium)
-                            Text(row.preview, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodyMedium)
-                            val colors = MaterialTheme.colorScheme
-                            Surface(shape = RoundedCornerShape(50), color = when (row.badge) {
-                                R.string.dict_published -> colors.secondaryContainer
-                                R.string.dict_retired_term -> colors.surfaceVariant
-                                else -> colors.tertiaryContainer
-                            }) {
-                                Text(stringResource(row.badge), Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
+                    AppDirectoryCard(row.name, row.preview, { store.open(row) }, enabled = authorized,
+                        icon = R.drawable.dictionary_admin, modifier = Modifier.testTag("dict-${row.key}")) {
+                        DictionaryBadge(row.badge)
                     }
                 }
                 item {
@@ -99,22 +78,35 @@ internal fun AdminDictionaryScreen(store: AdminDictionary?, modifier: Modifier, 
                         Text(stringResource(error), color = MaterialTheme.colorScheme.error)
                         TextButton(store::loadMore, enabled = authorized) { Text(stringResource(R.string.users_retry)) }
                     } else if (store.loading) {
-                        if (store.entries.isNotEmpty()) CircularProgressIndicator()
+                        if (store.started || store.entries.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
                     } else {
                         LaunchedEffect(store, store.entries.size, authorized) { if (authorized) store.loadMore() }
-                        if (store.started && store.entries.isEmpty()) Text(stringResource(R.string.dict_empty))
+                        if (store.started && store.entries.isEmpty()) AppEmptyState(dev.mymada.ui.R.drawable.ic_search,
+                            stringResource(R.string.dict_empty), stringResource(R.string.chat_try_filter))
                     }
                 }
-            }
         }
     }
 }
 
 @Composable
-private fun DictionaryDetails(store: DictionaryDetail, authorized: Boolean, approve: Boolean) {
+private fun ColumnScope.DictionaryDetails(store: DictionaryDetail, authorized: Boolean, approve: Boolean) {
     val entry = store.entry
     val enabled = authorized && !store.busy && !store.retrying
+    val proposals = if (entry?.version != null) listOf(entry) else store.items
+    val single = proposals.singleOrNull()?.takeUnless { store.history || store.more }
+    val colors = MaterialTheme.colorScheme
+    val secondary = ButtonDefaults.buttonColors(containerColor = colors.surfaceVariant, contentColor = colors.onSurface)
+    val danger = ButtonDefaults.buttonColors(containerColor = colors.errorContainer, contentColor = colors.onErrorContainer)
     var confirm by remember(store, entry, authorized, approve) { mutableStateOf<Pair<DictionaryItem?, String>?>(null) }
+    val decisions: @Composable (DictionaryItem) -> Unit = { item ->
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppPrimaryButton(stringResource(R.string.requests_approve), { confirm = item to "approve" },
+                Modifier.weight(1f).fillMaxHeight().testTag("dict-approve-${item.id}"), enabled = enabled)
+            AppPrimaryButton(stringResource(R.string.requests_reject), { confirm = item to "reject" },
+                Modifier.weight(1f).fillMaxHeight().testTag("dict-reject-${item.id}"), enabled = enabled, colors = danger)
+        }
+    }
     if (store.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     store.error?.let { message ->
         Text(stringResource(message), color = MaterialTheme.colorScheme.error)
@@ -124,51 +116,31 @@ private fun DictionaryDetails(store: DictionaryDetail, authorized: Boolean, appr
             TextButton(store::load, enabled = enabled) { Text(stringResource(R.string.retry)) }
         }
     }
-    key(store, store.history, store.editing) {
-        LazyColumn(Modifier.fillMaxSize().testTag("dictionary-detail"), contentPadding = PaddingValues(vertical = 12.dp),
+    key(store, store.history, store.editing, store.advice) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("dictionary-detail"), contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (store.editing) {
-                item { Text(stringResource(if (store.row == null) R.string.dict_add else R.string.dict_edit),
-                    style = MaterialTheme.typography.titleLarge) }
-                item { OutlinedTextField(store.name, { if (it.length <= 200) store.name = it },
-                    Modifier.fillMaxWidth().testTag("dict-name"), enabled = enabled, singleLine = true,
-                    label = { Text(stringResource(R.string.dict_name)) }) }
-                item { OutlinedTextField(store.definition, { if (it.length <= 4000) store.definition = it },
-                    Modifier.fillMaxWidth().testTag("dict-definition"), enabled = enabled, minLines = 4, maxLines = 10,
-                    label = { Text(stringResource(R.string.dict_definition)) }) }
-                item {
-                    val valid = enabled && store.name.isNotBlank() && store.definition.isNotBlank()
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (store.canSave) OutlinedButton({ store.propose() }, modifier = Modifier.testTag("dict-submit"), enabled = valid) {
-                            Text(stringResource(R.string.dict_propose))
-                        }
-                        if (approve) Button({ confirm = null to "publish" },
-                            modifier = Modifier.testTag("dict-publish"), enabled = valid) {
-                            Text(stringResource(R.string.dict_publish))
-                        }
-                    }
-                }
+                item { AppTextField(store.name, { if (it.length <= 200) store.name = it },
+                    stringResource(R.string.dict_name), Modifier.testTag("dict-name"), enabled = enabled, singleLine = true) }
+                item { AppTextField(store.definition, { if (it.length <= 4000) store.definition = it },
+                    stringResource(R.string.dict_definition), Modifier.testTag("dict-definition"), enabled = enabled) }
+                if (entry != null && (store.review != null || entry.version != null))
+                    item { ReviewWarnings(store, entry) }
+            } else if (store.advice && entry != null) {
+                item { DictionaryAdvice(store, entry, enabled = enabled, approve = approve) }
             } else {
-                if (store.history) item { Text(stringResource(R.string.dict_history), style = MaterialTheme.typography.titleLarge) }
+                if (store.history) item {
+                    Text(store.row?.name.orEmpty(), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.dict_order), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (entry?.revision != null) item {
                     val retired = store.row?.source == "retired"
-                    DictionaryContent(entry, if (retired) R.string.dict_retired_term else R.string.dict_published) {
-                        TextButton(store::showHistory, enabled = enabled, modifier = Modifier.testTag("dict-history")) {
-                            Text(stringResource(R.string.dict_history))
-                        }
-                        if (!retired && entry.ownId == null) EditProposal(store, entry, enabled)
-                        if (!retired && approve) TextButton({ confirm = entry to "retire" }, enabled = enabled,
-                            modifier = Modifier.testTag("dict-retire")) {
-                            Text(stringResource(R.string.dict_retire), color = MaterialTheme.colorScheme.error)
-                        }
-                    }
+                    DictionaryContent(entry, if (retired) R.string.dict_retired_term else R.string.dict_published)
                 }
-                if (entry != null && (store.review != null || entry.version != null)) {
-                    item { DictionaryAdvice(store, entry, enabled = enabled, approve = approve) }
-                }
-                val proposals = if (entry?.version != null) listOf(entry) else store.items
                 itemsIndexed(proposals, key = { _, item -> item.id }) { index, item ->
                     val label = when {
+                        store.history && index == 0 && store.row?.source == "retired" -> R.string.dict_retired_term
+                        store.history && index == 0 -> R.string.dict_current
                         store.history -> R.string.dict_published
                         entry?.revision == null -> R.string.dict_creation
                         else -> R.string.dict_change
@@ -176,36 +148,99 @@ private fun DictionaryDetails(store: DictionaryDetail, authorized: Boolean, appr
                     // History is newest first; the next page supplies the boundary comparison.
                     val previous = if (store.history) proposals.getOrNull(index + 1) else entry?.takeIf { it.revision != null }
                     val yours = item.id == entry?.ownId
-                    DictionaryContent(item, label, previous = previous, yours = yours) {
-                        if (yours) EditProposal(store, item, enabled)
-                        if (!store.history && approve) {
-                            Button({ confirm = item to "approve" }, enabled = enabled,
-                                modifier = Modifier.testTag("dict-approve-${item.id}")) { Text(stringResource(R.string.requests_approve)) }
-                            TextButton({ confirm = item to "reject" }, enabled = enabled,
-                                modifier = Modifier.testTag("dict-reject-${item.id}")) { Text(stringResource(R.string.requests_reject)) }
+                    if (store.history) {
+                        val first = index == 0
+                        val last = index == proposals.lastIndex && !store.more
+                        Box(Modifier.drawBehind {
+                            val x = if (layoutDirection == LayoutDirection.Rtl) size.width - 7.dp.toPx() else 7.dp.toPx()
+                            val y = 25.dp.toPx()
+                            drawLine(colors.outlineVariant, Offset(x, if (first) y else -6.dp.toPx()),
+                                Offset(x, if (last) y else size.height + 6.dp.toPx()), 2.dp.toPx())
+                            drawCircle(if (first) colors.primary else colors.onSurfaceVariant, 6.dp.toPx(), Offset(x, y))
+                        }.padding(start = 24.dp)) {
+                            DictionaryContent(item, label, previous = previous,
+                                revision = if (store.more) null else proposals.size - index)
                         }
+                    } else {
+                        DictionaryContent(item, label, previous = previous, yours = yours)
+                        if (approve && single == null) decisions(item)
                     }
                 }
                 if (store.more && store.error == null) item {
                     OutlinedButton(store::load, enabled = enabled) { Text(stringResource(R.string.dict_more)) }
                 }
+                if (entry != null && (store.review != null || proposals.isNotEmpty())) {
+                    item { ReviewWarnings(store, entry) }
+                    if (store.review != null || entry.version != null) item {
+                        AppMenuRow(stringResource(R.string.dict_ai_title), R.drawable.ic_sparkles,
+                            { store.advice = true }, Modifier.testTag("dict-advice"), enabled = enabled)
+                    }
+                }
+                if (entry?.revision != null) item {
+                    AppMenuRow(stringResource(R.string.dict_history), R.drawable.ic_history,
+                        store::showHistory, Modifier.testTag("dict-history"), enabled = enabled)
+                }
+                if (entry != null && store.row?.source != "retired") {
+                    val editable = if (entry.ownId == null) entry.takeIf { it.revision != null }
+                        else proposals.find { it.id == entry.ownId }
+                    if (editable != null) item {
+                        AppPrimaryButton(stringResource(R.string.dict_edit), { store.edit(editable) },
+                            Modifier.testTag("dict-edit"), enabled = enabled, colors = secondary)
+                    }
+                    if (approve && entry.revision != null) item {
+                        TextButton({ confirm = entry to "retire" }, enabled = enabled,
+                            modifier = Modifier.fillMaxWidth().testTag("dict-retire")) {
+                            Text(stringResource(R.string.dict_retire), color = colors.error, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         }
     }
+    if (store.editing) {
+        val valid = enabled && store.name.isNotBlank() && store.definition.isNotBlank()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(Modifier.fillMaxWidth().padding(12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (store.canSave) AppPrimaryButton(stringResource(R.string.dict_propose), { store.propose() },
+                Modifier.weight(1f).fillMaxHeight().testTag("dict-submit"), enabled = valid)
+            if (approve) AppPrimaryButton(stringResource(R.string.dict_publish), { confirm = null to "publish" },
+                Modifier.weight(1f).fillMaxHeight().testTag("dict-publish"), enabled = valid, colors = secondary)
+        }
+    } else if (store.advice) {
+        HorizontalDivider(color = colors.outlineVariant)
+        AppPrimaryButton(stringResource(R.string.dict_return), { store.advice = false }, Modifier.padding(12.dp), colors = secondary)
+    } else if (approve && single != null) {
+        HorizontalDivider(color = colors.outlineVariant)
+        Box(Modifier.padding(12.dp)) { decisions(single) }
+    }
     confirm?.let { (item, kind) ->
-        if (approve && enabled) AlertDialog(onDismissRequest = { confirm = null },
-            title = { Text(item?.name ?: store.name.trim()) }, text = {
-                Text(stringResource(when (kind) {
+        val prompt = stringResource(when (kind) {
                     "retire" -> R.string.dict_confirm_retire
                     "reject" -> R.string.dict_confirm_reject
                     else -> R.string.dict_confirm_approve
-                }))
-            }, confirmButton = { TextButton({
+                })
+        val warning = if (kind in listOf("approve", "publish") && store.review?.label == R.string.dict_ai_suspicious)
+            stringResource(R.string.dict_manual) + "\n" else ""
+        if (approve && enabled) AppConfirmation(item?.name ?: store.name.trim(),
+                warning + prompt, stringResource(R.string.requests_confirm_action), stringResource(R.string.requests_cancel), onConfirm = {
                 confirm = null
                 if (item == null) store.propose(publish = true) else store.decide(item, kind)
-            },
-                modifier = Modifier.testTag("dict-confirm")) { Text(stringResource(R.string.requests_confirm_action)) } },
-            dismissButton = { TextButton({ confirm = null }) { Text(stringResource(R.string.requests_cancel)) } })
+            }, onDismiss = { confirm = null }, confirmModifier = Modifier.testTag("dict-confirm"))
+    }
+}
+
+@Composable
+private fun ReviewWarnings(store: DictionaryDetail, entry: DictionaryItem) {
+    val review = store.review
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (review == null) AppStatus(stringResource(R.string.dict_no_review))
+        if (review?.label == R.string.dict_ai_suspicious)
+            AppStatus(stringResource(if (store.advice && !store.editing) review.label else R.string.dict_manual), isError = true)
+        if (review?.disagreement == true) AppStatus(stringResource(R.string.dict_ai_disagreement), isError = true)
+        if (entry.version != null && !store.comparisonComplete) AppStatus(stringResource(R.string.dict_ai_incomplete), isError = true)
+        if (store.matches.any { it.exact }) AppStatus(stringResource(R.string.dict_ai_exact), isError = true)
+        else if (store.matches.any { it.relation == R.string.dict_ai_same }) AppStatus(stringResource(R.string.dict_ai_same), isError = true)
+        else if (store.matches.any { it.relation == R.string.dict_ai_related }) AppStatus(stringResource(R.string.dict_ai_related))
     }
 }
 
@@ -213,59 +248,65 @@ private fun DictionaryDetails(store: DictionaryDetail, authorized: Boolean, appr
 private fun DictionaryAdvice(store: DictionaryDetail, entry: DictionaryItem, enabled: Boolean, approve: Boolean) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val review = store.review
-        if (review != null || store.matches.isNotEmpty() || store.comparisonComplete) {
-            Text(stringResource(R.string.dict_ai_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.dict_ai_disclosure), style = MaterialTheme.typography.bodyMedium)
+        Text(entry.name, style = MaterialTheme.typography.titleLarge)
+        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
+            Text(stringResource(R.string.dict_ai_disclosure), Modifier.padding(12.dp))
         }
+        ReviewWarnings(store, entry)
         if (entry.version != null) {
-            if (!store.comparisonComplete) Text(stringResource(R.string.dict_ai_incomplete))
-            else if (store.matches.isEmpty()) Text(stringResource(R.string.dict_ai_none))
+            if (store.comparisonComplete && store.matches.isEmpty()) Text(stringResource(R.string.dict_ai_none))
             store.matches.forEach { match ->
                 var compare by remember(match) { mutableStateOf(false) }
-                if (match.exact) Text(stringResource(R.string.dict_ai_exact), color = MaterialTheme.colorScheme.error)
-                Text(stringResource(match.relation))
+                AppBadge(stringResource(match.relation), tone = if (match.exact) BadgeTone.Attention else BadgeTone.Warning)
                 TextButton({ compare = !compare }, modifier = Modifier.testTag("dict-compare-${match.term.id}")) {
                     Text(stringResource(if (compare) R.string.dict_ai_hide else R.string.dict_ai_compare, match.term.name))
                 }
-                if (compare) DictionaryContent(match.term, R.string.dict_published, previous = entry) {}
+                if (compare) {
+                    DictionaryContent(entry, R.string.dict_creation)
+                    DictionaryContent(match.term, R.string.dict_published, previous = entry)
+                }
             }
         }
-        if (review != null) {
-            if (review.disagreement) Text(stringResource(R.string.dict_ai_disagreement), color = MaterialTheme.colorScheme.error)
+        if (review != null && review.label != R.string.dict_ai_suspicious) {
             if (review.draft == null) Text(stringResource(review.label), style = MaterialTheme.typography.titleMedium)
             review.reason?.let { Text(it) }
+            if (review.draft == null && entry.revision != null) {
+                DictionaryContent(entry, R.string.dict_published)
+                store.items.forEach { DictionaryContent(it, R.string.dict_change, previous = entry) }
+            }
             review.draft?.let { draft ->
                 DictionaryContent(draft, review.label, previous = entry) {
-                    if (store.canSave || approve) TextButton({ store.edit(draft) },
-                        enabled = enabled && store.canEditDraft, modifier = Modifier.testTag("dict-use-draft")) {
-                        Text(stringResource(R.string.dict_ai_use))
-                    }
+                    if (store.canSave || approve) AppPrimaryButton(stringResource(R.string.dict_ai_use),
+                        { store.edit(draft) }, Modifier.testTag("dict-use-draft"), enabled = enabled && store.canEditDraft,
+                        colors = ButtonDefaults.filledTonalButtonColors())
                 }
+                Text(stringResource(R.string.dict_draft_hint), style = MaterialTheme.typography.bodySmall)
             }
         }
     }
 }
 
 @Composable
-private fun EditProposal(store: DictionaryDetail, item: DictionaryItem, enabled: Boolean) {
-    TextButton({ store.edit(item) }, enabled = enabled, modifier = Modifier.testTag("dict-edit")) {
-        Text(stringResource(R.string.dict_edit))
-    }
+private fun DictionaryBadge(label: Int) {
+    AppBadge(stringResource(label), tone = when (label) {
+        R.string.dict_published, R.string.dict_current -> BadgeTone.Success
+        R.string.dict_retired_term -> BadgeTone.Neutral
+        else -> BadgeTone.Warning
+    })
 }
 
 @Composable
 private fun DictionaryContent(item: DictionaryItem, label: Int, previous: DictionaryItem? = null,
-    yours: Boolean = false, actions: @Composable () -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    yours: Boolean = false, revision: Int? = null, actions: (@Composable () -> Unit)? = null) {
+    AccessCard {
+            if (revision != null) Text(stringResource(R.string.dict_revision, revision),
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(label), color = MaterialTheme.colorScheme.primary)
-                if (yours) Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.tertiaryContainer) {
-                    Text(stringResource(R.string.dict_yours), Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelMedium)
-                }
+                DictionaryBadge(label)
+                if (yours) AppBadge(stringResource(R.string.dict_yours))
             }
-            item.date?.let { Text(DateFormat.getDateTimeInstance().format(Date(it)), style = MaterialTheme.typography.labelMedium) }
+            item.date?.let { Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it)),
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             val changed = previous != null && (item.name != previous.name || item.definition != previous.definition)
             var showChanges by remember(item, previous) { mutableStateOf(true) }
             val diff by produceState<Pair<AnnotatedString, AnnotatedString>?>(null, item, previous) {
@@ -276,11 +317,11 @@ private fun DictionaryContent(item: DictionaryItem, label: Int, previous: Dictio
             val visible = diff.takeIf { changed && showChanges }
             Text(visible?.first ?: AnnotatedString(item.name), style = MaterialTheme.typography.titleLarge)
             Text(visible?.second ?: AnnotatedString(item.definition))
-            if (changed) TextButton({ showChanges = !showChanges }, enabled = diff != null,
-                modifier = Modifier.testTag("dict-diff-${item.id}")) {
-                Text(stringResource(if (showChanges) R.string.dict_plain else R.string.dict_changes))
+            if (changed) TextButton({ showChanges = !showChanges }, enabled = diff != null, contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.align(Alignment.Start).heightIn(min = 48.dp).testTag("dict-diff-${item.id}")) {
+                Text(stringResource(if (showChanges) R.string.dict_plain else R.string.dict_changes),
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
-            FlowRow { actions() }
-        }
+            actions?.invoke()
     }
 }

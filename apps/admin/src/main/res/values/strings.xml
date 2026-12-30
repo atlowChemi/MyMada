@@ -1,4 +1,12 @@
 <resources>
+    <string name="vitals_check">יש לבדוק את הטווחים: %1$s</string>
+    <string name="simulation_local">בדיקת הזיהוי במכשיר זה בלבד. לא תישלח קריאה למוקד.</string>
+    <string name="simulation_action">הדמיית התראה</string>
+    <string name="sim_choose">בחירת קוד</string>
+    <string name="dict_order">מהחדש לישן · השוואה לגרסה הקודמת</string>
+    <string name="dict_current">גרסה נוכחית</string>
+    <string name="dict_no_review">טרם התקבלה סקירה. יש לבדוק את ההצעה ידנית.</string>
+    <string name="dict_draft_hint">הטיוטה נפתחת לעריכה. הפרסום דורש אישור נפרד.</string>
     <string name="vitals_adult">מבוגר</string>
     <string name="vitals_child">ילד</string>
     <string name="vitals_baby">תינוק</string>
@@ -29,6 +37,7 @@
     <string name="chat_try_filter">אפשר לנסות מסנן אחר.</string>
     <string name="chat_open">השיחה פתוחה להודעות חדשות.</string>
     <string name="update_failed">העדכון נכשל · הנתונים הקודמים נשמרו</string>
+    <string name="update_failed_empty">העדכון נכשל</string>
     <string name="chat_delete_warning">למחוק את כל ההודעות בשיחה לשני הצדדים? לא ניתן לבטל את המחיקה. השיחה תישאר פתוחה להודעות חדשות.</string>
     <string name="chat_delete_failed">המחיקה לא אושרה. יש לבדוק את השיחה לפני ניסיון נוסף.</string>
     <string name="chat_unread_count">לא נקראו: %1$d</string>
@@ -141,7 +150,11 @@
     <string name="dict_changes">הצגת שינויים</string>
     <string name="dict_ai_title">המלצת בינה מלאכותית</string>
     <string name="dict_ai_disclosure">בינה מלאכותית עלולה לטעות. יש לבדוק את הניסוח ואת הדיוק הרפואי לפני קבלת החלטה.</string>
-    <string name="dict_ai_suspicious">זוהה ניסיון אפשרי להשפיע על הבינה המלאכותית. הטקסט שנוצר הוסתר. יש לבדוק את ההצעה ידנית.</string>
+    <string name="dict_ai_suspicious">אחד המודלים סימן בטקסט הוראות אפשריות לבינה המלאכותית. ייתכן שזו טעות. הפלט הוסתר ויש לבדוק את ההצעה ידנית.</string>
+    <string name="dict_manual">נדרשת בדיקה ידנית</string>
+    <string name="dict_return">חזרה לבדיקת המונח</string>
+    <string name="dict_revision">גרסה %1$d</string>
+    <string name="sim_clear">ניקוי בחירה</string>
     <string name="dict_ai_disagreement">המודלים חלוקים בדעתם. יש לבדוק את ההצעה בקפידה.</string>
     <string name="dict_ai_keep">המלצה: להשאיר את הנוסח שפורסם</string>
     <string name="dict_ai_review">מומלץ לבדוק את ההצעה ידנית</string>

@@ -15,7 +15,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -25,7 +25,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.google.firebase.analytics.FirebaseAnalytics
 import dev.mymada.ui.AppBrand
 import dev.mymada.ui.MyMadaTheme
-import dev.mymada.ui.AppTypography
+import dev.mymada.ui.AppAppearance
 import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
@@ -47,6 +47,7 @@ internal class AdminNavigation {
     var requests by mutableStateOf<ActivationRequests?>(null)
     var users by mutableStateOf<AdminUsers?>(null)
     var profile by mutableStateOf<AdminProfile?>(null)
+    var profileDraft: AdminProfile? = null
     var invitations by mutableStateOf<AdminInvitations?>(null)
     var chats by mutableStateOf<AdminChats?>(null)
     var unread by mutableStateOf<AdminUnread?>(null)
@@ -57,6 +58,7 @@ internal class AdminNavigation {
         requests = null
         users = null
         profile = null
+        profileDraft = null
         invitations = null
         chats = null
         vitals = null
@@ -93,10 +95,20 @@ class MainActivity : ComponentActivity() {
         } else {
             FirebaseAnalytics.getInstance(this)::logEvent
         }
+        val display = getSharedPreferences("admin-display", MODE_PRIVATE)
         setContent {
-            MaterialTheme(typography = AppTypography, colorScheme = lightColorScheme(
-                primary = Color(0xffbf1616), primaryContainer = Color(0xffbf1616),
-                onPrimaryContainer = Color.White)) {
+            var appearance by remember {
+                val saved = display.getString("appearance", null)
+                mutableStateOf(AppAppearance.entries.firstOrNull { it.name == saved } ?: AppAppearance.System)
+            }
+            val dark = appearance.isDark()
+            LaunchedEffect(dark) {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+            MyMadaTheme(AppBrand.Admin, darkTheme = dark) {
                 val login = {
                     val google = GoogleSignIn.getClient(this,
                         GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
@@ -106,7 +118,7 @@ class MainActivity : ComponentActivity() {
                     Unit
                 }
                 if (session.invitation != null) {
-                    MyMadaTheme(AppBrand.Admin) { InvitationAcceptanceScreen(session, login) }
+                    InvitationAcceptanceScreen(session, login)
                 } else if (session.state == LoginState.Ready || session.state == LoginState.Rechecking) key(session.uid) {
                     LaunchedEffect(pendingAlert, session.state) {
                         val alert = pendingAlert ?: return@LaunchedEffect
@@ -125,6 +137,10 @@ class MainActivity : ComponentActivity() {
                         AdminUsersApi(AdminApi(requireNotNull(session.account())))
                     }, navigation = session.navigation, currentUid = session.uid,
                         accountEmail = session.account()?.email,
+                        appearance = appearance, setAppearance = {
+                            display.edit().putString("appearance", it.name).apply()
+                            appearance = it
+                        },
                         grants = session.grants,
                         dictionary = if ("dictionary:view" in session.grants) ::dictionaryStore else null,
                         dictionaryApprove = "dictionary:approve" in session.grants,
@@ -146,8 +162,8 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                } else MyMadaTheme(AppBrand.Admin) { Surface { LoginScreen(session, login) } }
-                if (invalidInvitation) MyMadaTheme(AppBrand.Admin) {
+                } else Surface { LoginScreen(session, login) }
+                if (invalidInvitation) {
                     AlertDialog(onDismissRequest = { invalidInvitation = false },
                         text = { Text(stringResource(R.string.invites_invalid_link)) },
                         confirmButton = { TextButton(onClick = { invalidInvitation = false }) {
@@ -219,6 +235,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     users: (() -> AdminUsersBackend)? = null,
     navigation: AdminNavigation = remember { AdminNavigation() }, currentUid: String? = null,
     accountEmail: String? = null, grants: Set<String> = emptySet(),
+    appearance: AppAppearance = AppAppearance.System, setAppearance: (AppAppearance) -> Unit = {},
     vitals: (() -> AdminVitals)? = null,
     dictionary: (() -> AdminDictionary)? = null,
     dictionaryApprove: Boolean = false,
@@ -276,7 +293,10 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_navigation")
             putString(FirebaseAnalytics.Param.ITEM_ID, "Back")
         })
-        if (navigation.profile != null) navigation.profile = null
+        if (navigation.profile != null) {
+            navigation.profileDraft = navigation.profile?.takeIf { it.name != null && it.draft != it.name }
+            navigation.profile = null
+        }
         else if (navigation.invitations?.let { it.composing || it.selected != null } == true) navigation.invitations?.close()
         else if (navigation.chats?.conversation != null) navigation.chats?.closeConversation()
         else if (chatList?.searchOpen == true) chatList.closeSearch()
@@ -287,16 +307,23 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         else navigation.navigate(null)
     }
     BackHandler(enabled = route != null) { back() }
-    val topBar: @Composable () -> Unit = { MyMadaTheme(AppBrand.Admin) {
+    val topBar: @Composable () -> Unit = {
+        val detail = navigation.dictionary?.detail
         dev.mymada.ui.AppTopBar(
-            title = stringResource(when {
-                requestStore?.selected != null -> R.string.request_details
-                route == AdminDestination.AdminCodes -> R.string.home_codes
-                navigation.invitations?.composing == true -> R.string.invites_new
-                navigation.invitations?.selected != null -> R.string.users_invitation
-                userStore?.selected != null -> R.string.users_permissions
-                else -> route?.title ?: R.string.app_name
-            }),
+            title = when {
+                detail?.editing == true -> stringResource(if (detail.row == null) R.string.dict_add else R.string.dict_edit)
+                detail?.history == true -> stringResource(R.string.dict_history)
+                detail?.advice == true -> stringResource(R.string.dict_ai_title)
+                detail?.row != null -> detail.row.name
+                else -> stringResource(when {
+                    requestStore?.selected != null -> R.string.request_details
+                    route == AdminDestination.AdminCodes -> R.string.home_codes
+                    navigation.invitations?.composing == true -> R.string.invites_new
+                    navigation.invitations?.selected != null -> R.string.users_invitation
+                    userStore?.selected != null -> R.string.users_permissions
+                    else -> route?.title ?: R.string.app_name
+                })
+            },
             search = if (directory?.searchOpen == true) ({ DictionarySearchField(directory, authorized) }) else null,
             actions = {
                 if (directory != null && !directory.searchOpen && directory.error != R.string.requests_denied) {
@@ -320,14 +347,12 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
                 }
             },
         )
-    } }
+    }
     val profile = navigation.profile ?: userStore?.selfProfile
     if (profile != null) {
         val self = userStore?.detail?.user
-        MyMadaTheme(AppBrand.Admin) {
-            ProfilePage(profile, accountEmail ?: self?.email,
-                self?.permissions ?: grants, authorized, ::back)
-        }
+        ProfilePage(profile, accountEmail ?: self?.email,
+            self?.permissions ?: grants, authorized, ::back)
     } else if (route == null) {
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         val badge = navigation.unread
@@ -342,45 +367,32 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
                 }
             }
         }
-        MyMadaTheme(AppBrand.Admin) {
-            AdminLanding(unread, ::select)
-        }
+        AdminLanding(unread, ::select)
     } else if (route == AdminDestination.More) {
-        MyMadaTheme(AppBrand.Admin) {
-            AdminMore(accountEmail, ::select, ::back) {
-                if (authorized) navigation.profile = users?.invoke()?.let { AdminProfile(it).apply { load() } }
-            }
+        AdminMore(accountEmail, ::select, ::back, appearance, setAppearance) {
+            if (authorized) navigation.profile = navigation.profileDraft ?: users?.invoke()?.let { AdminProfile(it).apply { load() } }
         }
     } else if (route == AdminDestination.ChatAdmin && navigation.chats != null) {
-        MyMadaTheme(AppBrand.Admin) {
-            AdminChatScaffold(requireNotNull(navigation.chats), authorized, ::back, ::select)
-        }
-    } else if (requestStore != null || userStore != null) {
-        MyMadaTheme(AppBrand.Admin) {
-            Scaffold(topBar = topBar, bottomBar = {
-                if (route == AdminDestination.AdminCodes && requestStore?.selected == null) AdminTabs(route, ::select)
-            }) { padding ->
-                val content = Modifier.padding(padding).consumeWindowInsets(padding)
-                val invitations = navigation.invitations
-                if (invitations != null && (invitations.composing || invitations.selected != null)) {
-                    AdminInvitationsScreen(invitations, content, authorized)
-                } else if (requestStore != null) {
-                    ActivationRequestsScreen(requireNotNull(requestStore), content, authorized = authorized)
-                } else {
-                    AdminUsersScreen(requireNotNull(userStore), content, authorized = authorized,
-                        currentUid = currentUid, invitations = invitations)
-                }
-            }
-        }
+        AdminChatScaffold(requireNotNull(navigation.chats), authorized, ::back, ::select)
     } else {
-        Scaffold(topBar = topBar) { padding ->
-            if (route == AdminDestination.dicAdmin) {
-                AdminDictionaryScreen(navigation.dictionary, Modifier.padding(padding).consumeWindowInsets(padding),
-                    authorized, approve = dictionaryApprove)
+        Scaffold(topBar = topBar, bottomBar = {
+            if (route == AdminDestination.AdminCodes && requestStore?.selected == null) AdminTabs(route, ::select)
+        }) { padding ->
+            val content = Modifier.padding(padding).consumeWindowInsets(padding)
+            val invitations = navigation.invitations
+            if (invitations != null && (invitations.composing || invitations.selected != null)) {
+                AdminInvitationsScreen(invitations, content, authorized)
+            } else if (requestStore != null) {
+                ActivationRequestsScreen(requireNotNull(requestStore), content, authorized = authorized)
+            } else if (userStore != null) {
+                AdminUsersScreen(requireNotNull(userStore), content, authorized = authorized,
+                    currentUid = currentUid, invitations = invitations)
+            } else if (route == AdminDestination.dicAdmin) {
+                AdminDictionaryScreen(navigation.dictionary, content, authorized, approve = dictionaryApprove)
             } else if (route == AdminDestination.FakeCall) {
-                FakeCallScreen(Modifier.padding(padding).consumeWindowInsets(padding), authorized)
+                FakeCallScreen(content, authorized)
             } else if (route == AdminDestination.VitalsAdmin) {
-                AdminVitalsScreen(navigation.vitals, Modifier.padding(padding).consumeWindowInsets(padding), authorized)
+                AdminVitalsScreen(navigation.vitals, content, authorized)
             } else
             Box(Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 contentAlignment = Alignment.Center) {

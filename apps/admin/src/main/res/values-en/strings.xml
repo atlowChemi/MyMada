@@ -1,4 +1,12 @@
 <resources>
+    <string name="vitals_check">Check ranges for: %1$s</string>
+    <string name="simulation_local">Tests detection on this device only. No call is sent to dispatch.</string>
+    <string name="simulation_action">Simulate notification</string>
+    <string name="sim_choose">Choose a code</string>
+    <string name="dict_order">Newest first · Compared with the previous revision</string>
+    <string name="dict_current">Current revision</string>
+    <string name="dict_no_review">No AI review yet. Check the proposal manually.</string>
+    <string name="dict_draft_hint">The draft opens for editing. Publication requires separate confirmation.</string>
     <string name="vitals_adult">Adult</string>
     <string name="vitals_child">Child</string>
     <string name="vitals_baby">Infant</string>
@@ -29,6 +37,7 @@
     <string name="chat_try_filter">Try a different filter.</string>
     <string name="chat_open">This conversation is open to new messages.</string>
     <string name="update_failed">Update failed · Previous data retained</string>
+    <string name="update_failed_empty">Update failed</string>
     <string name="chat_delete_warning">Delete all messages in this conversation for both sides? This cannot be undone. The conversation will remain open for new messages.</string>
     <string name="chat_delete_failed">Deletion not confirmed. Check the conversation before retrying.</string>
     <string name="chat_unread_count">Unread: %1$d</string>
@@ -141,7 +150,11 @@
     <string name="dict_changes">Show changes</string>
     <string name="dict_ai_title">AI review</string>
     <string name="dict_ai_disclosure">AI can make mistakes. Check the wording and medical accuracy before deciding.</string>
-    <string name="dict_ai_suspicious">Possible attempt to influence the AI. Generated text hidden. Review the proposal manually.</string>
+    <string name="dict_ai_suspicious">A model flagged possible instructions to the AI in the text. This can be a false positive. Generated text is hidden. Review the proposal manually.</string>
+    <string name="dict_manual">Manual review required</string>
+    <string name="dict_return">Back to term review</string>
+    <string name="dict_revision">Revision %1$d</string>
+    <string name="sim_clear">Clear selection</string>
     <string name="dict_ai_disagreement">The models disagree. Review the proposal carefully.</string>
     <string name="dict_ai_keep">Recommendation: keep the published wording</string>
     <string name="dict_ai_review">Manual review recommended</string>

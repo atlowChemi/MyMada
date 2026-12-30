@@ -117,6 +117,19 @@ enum class AppBrand(internal val light: ColorScheme, internal val dark: ColorSch
     ),
 }
 
+enum class AppAppearance(val label: Int, val icon: Int) {
+    Light(R.string.appearance_light, R.drawable.appearance_sun),
+    System(R.string.appearance_system, R.drawable.appearance_device),
+    Dark(R.string.appearance_dark, R.drawable.appearance_moon);
+
+    @Composable
+    fun isDark() = when (this) {
+        System -> isSystemInDarkTheme()
+        Light -> false
+        Dark -> true
+    }
+}
+
 /** Inherit the host's locale direction, font scale and Material touch target enforcement. */
 @Composable
 fun MyMadaTheme(

@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,7 +27,7 @@ data class PickerCode(val name: String, val id: String, val category: String)
 @Composable
 fun ColumnScope.CodePicker(
     codes: List<PickerCode>, query: String, checked: (PickerCode) -> Boolean,
-    toggle: (PickerCode) -> Unit, search: @Composable (Modifier) -> Unit,
+    toggle: (PickerCode) -> Unit, singleSelect: Boolean = false, search: @Composable (Modifier) -> Unit,
 ) {
     search(Modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag("medical-query"))
     val visible = remember(codes, query) {
@@ -38,7 +40,8 @@ fun ColumnScope.CodePicker(
     val style = TextStyle(fontFamily = AppFont, fontSize = 14.sp, lineHeight = 18.sp,
         platformStyle = PlatformTextStyle(includeFontPadding = true))
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        LazyColumn(Modifier.weight(1f).testTag("medical-catalog")) {
+        LazyColumn(Modifier.weight(1f).testTag("medical-catalog")
+            .then(if (singleSelect) Modifier.selectableGroup() else Modifier)) {
             // Catalog positions stay unique even for repeated separators and dispatch numbers.
             items(visible, key = { it }) { index ->
                 val code = codes[index]
@@ -59,9 +62,12 @@ fun ColumnScope.CodePicker(
                     Text(code.name, style = style, textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 17.dp))
                 } else Row(Modifier.fillMaxWidth().testTag("medical-code-${code.id}")
-                    .toggleable(checked(code), role = Role.Checkbox) { toggle(code) }
+                    .then(if (singleSelect) Modifier.heightIn(min = 48.dp)
+                        .selectable(checked(code), role = Role.RadioButton) { toggle(code) }
+                    else Modifier.toggleable(checked(code), role = Role.Checkbox) { toggle(code) })
                     .padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked(code), onCheckedChange = null,
+                    if (singleSelect) RadioButton(checked(code), onClick = null, modifier = Modifier.padding(horizontal = 10.dp))
+                    else Checkbox(checked(code), onCheckedChange = null,
                         modifier = Modifier.padding(horizontal = 6.dp).size(18.dp),
                         colors = CheckboxDefaults.colors(checkedColor = color, uncheckedColor = color))
                     Text(code.name, style = style)

@@ -94,7 +94,7 @@ internal fun AdminConversationScreen(thread: AdminConversation, modifier: Modifi
         AppRefreshList(refreshing = thread.loading, refreshLabel = stringResource(R.string.requests_refresh),
             onRefresh = if (authorized && !thread.deleting) thread::refresh else null,
             modifier = Modifier.weight(1f), listModifier = Modifier.testTag("conversation-messages"),
-            state = thread.list, reverseLayout = true, spacing = 12.dp, errorMessage = updateError(thread.error),
+            state = thread.list, reverseLayout = true, spacing = 12.dp, errorMessage = updateError(thread.error, messages),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
             if (page != null) {
                 if (messages.isEmpty()) item {

@@ -3,6 +3,7 @@ package dev.mymada.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -132,10 +133,11 @@ fun AppBadge(label: String, modifier: Modifier = Modifier, tone: BadgeTone = Bad
 
 @Composable
 fun AppPrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
-    icon: Int? = null) {
+    icon: Int? = null, colors: ButtonColors = ButtonDefaults.buttonColors(
+        containerColor = LocalAppAccents.current.action, contentColor = Color.White)) {
     Button(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 54.dp),
         shape = MaterialTheme.shapes.medium,
-        colors = ButtonDefaults.buttonColors(containerColor = LocalAppAccents.current.action, contentColor = Color.White)) {
+        colors = colors) {
         if (icon != null) {
             Icon(painterResource(icon), null, Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
@@ -199,9 +201,10 @@ fun AppTextField(
 }
 
 @Composable
-fun AppMenuRow(title: String, icon: Int, onClick: () -> Unit, modifier: Modifier = Modifier, subtitle: String? = null) {
+fun AppMenuRow(title: String, icon: Int, onClick: () -> Unit, modifier: Modifier = Modifier, subtitle: String? = null,
+    enabled: Boolean = true) {
     val colors = MaterialTheme.colorScheme
-    Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+    Surface(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
         color = colors.surfaceContainer, border = BorderStroke(1.dp, colors.outlineVariant)) {
         Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -224,6 +227,35 @@ fun AppFilters(scroll: androidx.compose.foundation.ScrollState = rememberScrollS
 }
 
 private val controlBold = FontFamily(Font(R.font.opensans_hebrew_bold, FontWeight.Bold))
+
+@Composable
+fun AppAppearanceSelector(value: AppAppearance, select: (AppAppearance) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.appearance), Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        val colors = MaterialTheme.colorScheme
+        Row(Modifier.fillMaxWidth().selectableGroup().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppAppearance.entries.forEach { option ->
+                val active = option == value
+                Surface(selected = active, onClick = { select(option) },
+                    modifier = Modifier.weight(1f).fillMaxHeight().semantics { role = Role.RadioButton },
+                    shape = MaterialTheme.shapes.medium,
+                    border = if (active) BorderStroke(2.dp, colors.primary) else BorderStroke(1.dp, colors.outlineVariant),
+                    color = if (active) colors.primaryContainer else colors.surfaceContainer,
+                    contentColor = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant) {
+                    Column(Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
+                        Icon(painterResource(option.icon), null, Modifier.size(24.dp))
+                        Text(stringResource(option.label), style = MaterialTheme.typography.labelLarge,
+                            fontFamily = controlBold, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun AppFilterChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier,
