@@ -150,7 +150,11 @@
     <string name="dict_changes">Show changes</string>
     <string name="dict_ai_title">AI review</string>
     <string name="dict_ai_disclosure">AI can make mistakes. Check the wording and medical accuracy before deciding.</string>
-    <string name="dict_ai_suspicious">Possible attempt to influence the AI. Generated text hidden. Review the proposal manually.</string>
+    <string name="dict_ai_suspicious">A model flagged possible instructions to the AI in the text. This can be a false positive. Generated text is hidden. Review the proposal manually.</string>
+    <string name="dict_manual">Manual review required</string>
+    <string name="dict_return">Back to term review</string>
+    <string name="dict_revision">Revision %1$d</string>
+    <string name="sim_clear">Clear selection</string>
     <string name="dict_ai_disagreement">The models disagree. Review the proposal carefully.</string>
     <string name="dict_ai_keep">Recommendation: keep the published wording</string>
     <string name="dict_ai_review">Manual review recommended</string>

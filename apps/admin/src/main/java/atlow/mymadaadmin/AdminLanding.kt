@@ -80,7 +80,8 @@ private fun RowScope.Tile(destination: AdminDestination, title: Int, container: 
 }
 
 @Composable
-internal fun AdminMore(identity: String?, select: (AdminDestination?) -> Unit, back: () -> Unit, openProfile: () -> Unit) {
+internal fun AdminMore(identity: String?, select: (AdminDestination?) -> Unit, back: () -> Unit,
+    appearance: AppAppearance, setAppearance: (AppAppearance) -> Unit, openProfile: () -> Unit) {
     var licenses by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val title = stringResource(R.string.my_account)
@@ -99,6 +100,7 @@ internal fun AdminMore(identity: String?, select: (AdminDestination?) -> Unit, b
         Column(content.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             AppMenuRow(title, R.drawable.account, openProfile, Modifier.testTag("my-account"), identity)
+            AccessCard { AppAppearanceSelector(appearance, setAppearance) }
             AppMenuRow(licenseTitle, R.drawable.licenses, { licenses = true }, Modifier.testTag("licenses"))
             FilledTonalButton(onClick = { confirm = true }, shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag(LogOut.name),
@@ -115,7 +117,7 @@ internal fun AdminMore(identity: String?, select: (AdminDestination?) -> Unit, b
 
 @Composable
 internal fun ProfilePage(profile: AdminProfile, email: String?, grants: Set<String>, authorized: Boolean,
-    appearance: AppAppearance, setAppearance: (AppAppearance) -> Unit, back: () -> Unit) {
+    back: () -> Unit) {
     Scaffold(
         topBar = { AppTopBar(stringResource(R.string.my_account),
             navigationIcon = { AppBackButton(stringResource(R.string.back), Modifier.testTag("back"), back) }) },
@@ -126,14 +128,14 @@ internal fun ProfilePage(profile: AdminProfile, email: String?, grants: Set<Stri
                 enabled = authorized && profile.canSave)
         } }
     ) { padding ->
-        ProfileContent(profile, email, grants, authorized, appearance, setAppearance,
+        ProfileContent(profile, email, grants, authorized,
             Modifier.padding(padding).fillMaxSize().padding(horizontal = 16.dp).testTag("profile-page"))
     }
 }
 
 @Composable
 private fun ProfileContent(profile: AdminProfile, email: String?, grants: Set<String>, authorized: Boolean,
-    appearance: AppAppearance, setAppearance: (AppAppearance) -> Unit, modifier: Modifier) {
+    modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     Column(modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -147,7 +149,6 @@ private fun ProfileContent(profile: AdminProfile, email: String?, grants: Set<St
         AppTextField(profile.draft, { if (it.length <= 200) profile.draft = it },
             enabled = authorized && !profile.busy && profile.name != null, singleLine = true,
             label = stringResource(R.string.users_name), modifier = Modifier.testTag("profile-name"))
-        AppAppearanceSelector(appearance, setAppearance)
         Surface(color = colors.secondaryContainer, shape = MaterialTheme.shapes.medium) {
             Text(stringResource(R.string.users_self), Modifier.fillMaxWidth().padding(12.dp))
         }

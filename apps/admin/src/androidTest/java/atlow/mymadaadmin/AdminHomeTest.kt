@@ -72,7 +72,7 @@ class AdminHomeTest {
 
     @Test fun licensesIncludeDataStoreProtobufAttribution() {
         compose.onNodeWithText(compose.activity.getString(R.string.nav_more)).performClick()
-        compose.onNodeWithTag("licenses").performClick()
+        compose.onNodeWithTag("licenses").performScrollTo().performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("license-index").fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(isDialog()).assertDoesNotExist()
         capturePage("licenses")
@@ -222,11 +222,13 @@ class AdminHomeTest {
             compose.onNodeWithTag(button).performScrollTo().performClick()
             val search = compose.onNodeWithTag("medical-query")
             search.performTextReplacement(first)
-            compose.onNodeWithTag("medical-code-$first").performClick().assertIsOn()
+            compose.onNodeWithTag("medical-code-$first").performClick().assertIsSelected()
             search.performTextReplacement(second)
-            compose.onNodeWithTag("medical-code-$second").performClick().assertIsOn()
+            compose.onNodeWithTag("medical-code-$second").performClick().assertIsSelected().performClick().assertIsSelected()
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            capturePage("$button-picker", compose.onNode(isDialog()))
             search.performTextReplacement(first)
-            compose.onNodeWithTag("medical-code-$first").assertIsOff()
+            compose.onNodeWithTag("medical-code-$first").assertIsNotSelected()
             compose.onNodeWithTag("medical-done").performClick()
         }
         capturePage("simulator")
@@ -345,6 +347,9 @@ class AdminHomeTest {
         compose.runOnIdle { auth.session.navigation.navigate(AdminDestination.dicAdmin) }
         compose.onNodeWithTag("dict-term:term").performClick()
         compose.onNodeWithText("Complete definition").assertExists()
+        compose.onNodeWithTag("dict-approve-change").assertIsDisplayed()
+        capturePage("dictionary-term")
+        compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-history"))
         compose.onNodeWithTag("dict-history").performScrollTo().performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Historical Complete definition").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(compose.activity.getString(R.string.dict_current)).assertIsDisplayed()
@@ -354,8 +359,7 @@ class AdminHomeTest {
         compose.onNodeWithTag("back").performClick()
         compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-diff-change"))
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Original Edited").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-approve-change"))
-        compose.onNodeWithTag("dict-approve-change").performClick()
+        compose.onNodeWithTag("dict-approve-change").assertIsDisplayed().performClick()
         capturePage("dictionary-confirm", compose.onNode(isDialog()))
         compose.onNodeWithTag("dict-confirm").performScrollTo().performClick()
         compose.onNodeWithText(compose.activity.getString(R.string.retry)).performClick()
@@ -389,8 +393,8 @@ class AdminHomeTest {
             }
         }
         compose.onNodeWithTag("dict-creation:new").performClick()
-        compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-edit"))
         compose.onNodeWithText(compose.activity.getString(R.string.dict_yours)).assertExists()
+        compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-edit"))
         compose.onNodeWithTag("dict-approve-new").assertDoesNotExist()
         compose.onNodeWithTag("dict-reject-new").assertDoesNotExist()
         compose.onNodeWithTag("dict-edit").performScrollTo().performClick()
@@ -449,9 +453,13 @@ class AdminHomeTest {
         compose.waitUntil(5_000) { auth.session.state == LoginState.Ready }
         compose.runOnIdle { auth.session.navigation.navigate(AdminDestination.dicAdmin) }
         compose.onNodeWithTag("dict-term:acls").performClick()
+        compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-edit"))
         compose.onNodeWithTag("dict-edit").performScrollTo().performClick()
         compose.onNodeWithTag("dict-definition").performTextReplacement("Combined")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
+        capturePage("dictionary-actions")
+        assertEquals(compose.onNodeWithTag("dict-submit").fetchSemanticsNode().boundsInRoot.height,
+            compose.onNodeWithTag("dict-publish").fetchSemanticsNode().boundsInRoot.height, 1f)
         compose.onNodeWithTag("dict-publish").assertIsDisplayed().performClick()
         compose.runOnIdle { assertTrue(commands.isEmpty()) }
         compose.onNodeWithTag("dict-confirm").performClick()
@@ -536,6 +544,7 @@ class AdminHomeTest {
                 store.open(row.copy(source = "retired", badge = R.string.dict_retired_term))
             }
             compose.onNodeWithTag("dict-edit").assertDoesNotExist()
+            compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-history"))
             compose.onNodeWithTag("dict-history").performScrollTo().performClick()
             compose.onNodeWithText("Retired text").performScrollTo().assertIsDisplayed()
             capturePage("dictionary-retired-$language-$scale")
@@ -571,6 +580,7 @@ class AdminHomeTest {
         compose.runOnIdle { auth.session.navigation.navigate(AdminDestination.dicAdmin) }
         compose.onNodeWithTag("dict-creation:new").performClick()
         capturePage("dictionary-warnings")
+        compose.onNodeWithTag("dictionary-detail").performScrollToNode(hasTestTag("dict-advice"))
         compose.onNodeWithTag("dict-advice").performScrollTo().performClick()
         compose.onNodeWithTag("dict-approve-new").assertDoesNotExist()
         for (message in listOf(R.string.dict_ai_disclosure, R.string.dict_ai_incomplete,
@@ -665,7 +675,7 @@ class AdminHomeTest {
             assertTrue("Injected tests must not initialize production Firebase", FirebaseApp.getApps(compose.activity).isEmpty())
         }
         compose.onNodeWithText(compose.activity.getString(R.string.nav_more)).performClick()
-        compose.onNodeWithTag("LogOut").performClick()
+        compose.onNodeWithTag("LogOut").performScrollTo().performClick()
         compose.onNode(hasText(compose.activity.getString(R.string.logout)) and
             hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
         compose.onNodeWithTag("google-login").assertIsDisplayed()
@@ -705,7 +715,7 @@ class AdminHomeTest {
         compose.onNodeWithTag("profile-save").performClick()
         compose.runOnIdle { assertEquals(listOf("New name"), renamed) }
         compose.onNodeWithTag("back").performClick()
-        compose.onNodeWithTag("LogOut").performClick()
+        compose.onNodeWithTag("LogOut").performScrollTo().performClick()
         capturePage("logout", compose.onNode(isDialog()))
         compose.onNodeWithText(compose.activity.getString(R.string.invites_cancel)).assertDoesNotExist()
         compose.onNodeWithText(compose.activity.getString(R.string.requests_cancel)).performClick()
@@ -721,16 +731,20 @@ class AdminHomeTest {
             compose.onNodeWithTag("my-account").performClick()
             compose.onNodeWithTag("profile-name").performTextReplacement("Unsaved")
             androidx.test.espresso.Espresso.closeSoftKeyboard()
+            compose.onNodeWithText(compose.activity.getString(dev.mymada.ui.R.string.appearance)).assertDoesNotExist()
+            compose.onNodeWithTag("back").performClick()
             for (option in listOf(dev.mymada.ui.AppAppearance.Dark, dev.mymada.ui.AppAppearance.Light,
                     dev.mymada.ui.AppAppearance.System)) {
                 val choice = compose.onNodeWithText(compose.activity.getString(option.label))
                 choice.performScrollTo().performClick().assertIsSelected()
-                compose.onNodeWithTag("profile-name").assertTextContains("Unsaved")
+                compose.onNodeWithTag("my-account").assertExists()
                 assertEquals(option.name, prefs.getString("appearance", null))
                 capturePage("appearance-${option.name}")
                 compose.activityRule.scenario.recreate()
                 choice.performScrollTo().assertIsSelected()
+                compose.onNodeWithTag("my-account").performScrollTo().performClick()
                 compose.onNodeWithTag("profile-name").assertTextContains("Unsaved")
+                compose.onNodeWithTag("back").performClick()
             }
             compose.runOnIdle { assertTrue(renamed.isEmpty()) }
         } finally {

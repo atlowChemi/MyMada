@@ -47,6 +47,7 @@ internal class AdminNavigation {
     var requests by mutableStateOf<ActivationRequests?>(null)
     var users by mutableStateOf<AdminUsers?>(null)
     var profile by mutableStateOf<AdminProfile?>(null)
+    var profileDraft: AdminProfile? = null
     var invitations by mutableStateOf<AdminInvitations?>(null)
     var chats by mutableStateOf<AdminChats?>(null)
     var unread by mutableStateOf<AdminUnread?>(null)
@@ -57,6 +58,7 @@ internal class AdminNavigation {
         requests = null
         users = null
         profile = null
+        profileDraft = null
         invitations = null
         chats = null
         vitals = null
@@ -291,7 +293,10 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
             putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_navigation")
             putString(FirebaseAnalytics.Param.ITEM_ID, "Back")
         })
-        if (navigation.profile != null) navigation.profile = null
+        if (navigation.profile != null) {
+            navigation.profileDraft = navigation.profile?.takeIf { it.name != null && it.draft != it.name }
+            navigation.profile = null
+        }
         else if (navigation.invitations?.let { it.composing || it.selected != null } == true) navigation.invitations?.close()
         else if (navigation.chats?.conversation != null) navigation.chats?.closeConversation()
         else if (chatList?.searchOpen == true) chatList.closeSearch()
@@ -347,7 +352,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     if (profile != null) {
         val self = userStore?.detail?.user
         ProfilePage(profile, accountEmail ?: self?.email,
-            self?.permissions ?: grants, authorized, appearance, setAppearance, ::back)
+            self?.permissions ?: grants, authorized, ::back)
     } else if (route == null) {
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         val badge = navigation.unread
@@ -364,8 +369,8 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         }
         AdminLanding(unread, ::select)
     } else if (route == AdminDestination.More) {
-        AdminMore(accountEmail, ::select, ::back) {
-            if (authorized) navigation.profile = users?.invoke()?.let { AdminProfile(it).apply { load() } }
+        AdminMore(accountEmail, ::select, ::back, appearance, setAppearance) {
+            if (authorized) navigation.profile = navigation.profileDraft ?: users?.invoke()?.let { AdminProfile(it).apply { load() } }
         }
     } else if (route == AdminDestination.ChatAdmin && navigation.chats != null) {
         AdminChatScaffold(requireNotNull(navigation.chats), authorized, ::back, ::select)

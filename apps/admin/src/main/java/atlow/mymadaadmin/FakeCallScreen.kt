@@ -18,6 +18,9 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import dev.mymada.ui.*
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -92,10 +95,12 @@ internal fun FakeCallScreen(modifier: Modifier, authorized: Boolean,
                 AppTextField(address, { address = it.take(500) }, stringResource(R.string.sim_address),
                     enabled = authorized, singleLine = true)
                 for ((label, value) in listOf(R.string.sim_dispatch to dispatch, R.string.sim_medical to medical)) {
-                    AppDirectoryCard(stringResource(label), value.ifEmpty { stringResource(R.string.sim_choose) },
-                        { picker = label }, Modifier
+                    val title = stringResource(label)
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    AppMenuRow(value.ifEmpty { stringResource(R.string.sim_choose) }, R.drawable.ic_pencil,
+                        { picker = label }, Modifier.semantics { contentDescription = title }
                         .testTag(if (label == R.string.sim_dispatch) "sim-dispatch" else "sim-medical"),
-                        enabled = authorized, icon = R.drawable.fake_call)
+                        enabled = authorized)
                 }
             } else {
                 AppTextField(message, {
@@ -121,7 +126,7 @@ internal fun FakeCallScreen(modifier: Modifier, authorized: Boolean,
             },
             modifier = Modifier.padding(12.dp).testTag("sim-send"), enabled = canSend)
     }
-    picker?.let { label ->
+    if (authorized) picker?.let { label ->
         val resources = LocalResources.current
         val options = remember(label, resources) {
             if (label == R.string.sim_dispatch) resources.getStringArray(R.array.sim_dispatch_names)
@@ -130,18 +135,27 @@ internal fun FakeCallScreen(modifier: Modifier, authorized: Boolean,
         }
         var search by rememberSaveable { mutableStateOf("") }
         var selected by rememberSaveable { mutableStateOf(if (label == R.string.sim_dispatch) dispatch else medical) }
-        AlertDialog(onDismissRequest = { picker = null }, title = { Text(stringResource(label)) }, text = {
+        AlertDialog(onDismissRequest = { picker = null }, containerColor = colors.surfaceContainer,
+            title = { Text(stringResource(label), fontWeight = FontWeight.Bold) }, text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
                 CodePicker(options, search, checked = { it.name == selected },
-                    toggle = { selected = if (selected == it.name) "" else it.name }) { field ->
-                    OutlinedTextField(search, { search = it }, field, singleLine = true, shape = shape,
-                        label = { Text(stringResource(R.string.chat_search)) })
+                    toggle = { selected = it.name }, singleSelect = true) { field ->
+                    AppTextField(search, { search = it }, stringResource(R.string.chat_search), field, singleLine = true)
                 }
             }
-        }, confirmButton = { TextButton({
-            if (label == R.string.sim_dispatch) dispatch = selected else medical = selected
-            picker = null
-        }, Modifier.testTag("medical-done"), enabled = authorized) { Text(stringResource(R.string.sim_done)) } },
-            dismissButton = { TextButton({ picker = null }) { Text(stringResource(R.string.requests_cancel)) } })
+        }, confirmButton = {
+            Column {
+                AppPrimaryButton(stringResource(R.string.sim_done), {
+                    if (label == R.string.sim_dispatch) dispatch = selected else medical = selected
+                    picker = null
+                }, Modifier.testTag("medical-done"))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    TextButton({ selected = "" }, enabled = selected.isNotEmpty(), modifier = Modifier.testTag("medical-clear")) {
+                        Text(stringResource(R.string.sim_clear), fontWeight = FontWeight.Bold)
+                    }
+                    TextButton({ picker = null }) { Text(stringResource(R.string.requests_cancel), fontWeight = FontWeight.Bold) }
+                }
+            }
+        })
     }
 }

@@ -150,7 +150,11 @@
     <string name="dict_changes">הצגת שינויים</string>
     <string name="dict_ai_title">המלצת בינה מלאכותית</string>
     <string name="dict_ai_disclosure">בינה מלאכותית עלולה לטעות. יש לבדוק את הניסוח ואת הדיוק הרפואי לפני קבלת החלטה.</string>
-    <string name="dict_ai_suspicious">זוהה ניסיון אפשרי להשפיע על הבינה המלאכותית. הטקסט שנוצר הוסתר. יש לבדוק את ההצעה ידנית.</string>
+    <string name="dict_ai_suspicious">אחד המודלים סימן בטקסט הוראות אפשריות לבינה המלאכותית. ייתכן שזו טעות. הפלט הוסתר ויש לבדוק את ההצעה ידנית.</string>
+    <string name="dict_manual">נדרשת בדיקה ידנית</string>
+    <string name="dict_return">חזרה לבדיקת המונח</string>
+    <string name="dict_revision">גרסה %1$d</string>
+    <string name="sim_clear">ניקוי בחירה</string>
     <string name="dict_ai_disagreement">המודלים חלוקים בדעתם. יש לבדוק את ההצעה בקפידה.</string>
     <string name="dict_ai_keep">המלצה: להשאיר את הנוסח שפורסם</string>
     <string name="dict_ai_review">מומלץ לבדוק את ההצעה ידנית</string>

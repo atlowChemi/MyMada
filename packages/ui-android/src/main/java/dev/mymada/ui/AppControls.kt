@@ -134,10 +134,11 @@ fun AppBadge(label: String, modifier: Modifier = Modifier, tone: BadgeTone = Bad
 
 @Composable
 fun AppPrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
-    icon: Int? = null) {
+    icon: Int? = null, colors: ButtonColors = ButtonDefaults.buttonColors(
+        containerColor = LocalAppAccents.current.action, contentColor = Color.White)) {
     Button(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 54.dp),
         shape = MaterialTheme.shapes.medium,
-        colors = ButtonDefaults.buttonColors(containerColor = LocalAppAccents.current.action, contentColor = Color.White)) {
+        colors = colors) {
         if (icon != null) {
             Icon(painterResource(icon), null, Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
@@ -201,9 +202,10 @@ fun AppTextField(
 }
 
 @Composable
-fun AppMenuRow(title: String, icon: Int, onClick: () -> Unit, modifier: Modifier = Modifier, subtitle: String? = null) {
+fun AppMenuRow(title: String, icon: Int, onClick: () -> Unit, modifier: Modifier = Modifier, subtitle: String? = null,
+    enabled: Boolean = true) {
     val colors = MaterialTheme.colorScheme
-    Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+    Surface(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
         color = colors.surfaceContainer, border = BorderStroke(1.dp, colors.outlineVariant)) {
         Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -229,15 +231,25 @@ private val controlBold = FontFamily(Font(R.font.opensans_hebrew_bold, FontWeigh
 
 @Composable
 fun AppAppearanceSelector(value: AppAppearance, select: (AppAppearance) -> Unit) {
-    Column(Modifier.fillMaxWidth().selectableGroup()) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.appearance), Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        AppAppearance.entries.forEach { option ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .selectable(option == value, role = Role.RadioButton, onClick = { select(option) }),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RadioButton(option == value, onClick = null)
-                Text(stringResource(option.label))
+        val colors = MaterialTheme.colorScheme
+        Surface(color = colors.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+            Row(Modifier.fillMaxWidth().selectableGroup().padding(4.dp).height(IntrinsicSize.Min)) {
+                AppAppearance.entries.forEach { option ->
+                    val active = option == value
+                    Surface(Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
+                        .selectable(active, role = Role.RadioButton, onClick = { select(option) }),
+                        shape = MaterialTheme.shapes.small,
+                        color = if (active) LocalAppAccents.current.action else Color.Transparent,
+                        contentColor = if (active) Color.White else colors.onSurfaceVariant) {
+                        Box(Modifier.padding(6.dp), contentAlignment = Alignment.Center) {
+                            Text(stringResource(option.label), style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        }
+                    }
+                }
             }
         }
     }
