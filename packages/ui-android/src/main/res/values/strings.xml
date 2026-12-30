@@ -1,6 +1,6 @@
 <resources>
-    <string name="update_pull">↓ משיכה לעדכון</string>
-    <string name="update_release">↓ שחרור לעדכון</string>
+    <string name="update_pull">משיכה לעדכון</string>
+    <string name="update_release">שחרור לעדכון</string>
     <string name="update_running">מעדכן…</string>
     <string name="update_complete">העדכון הושלם</string>
     <string name="open_source_licenses">רישיונות קוד פתוח</string>

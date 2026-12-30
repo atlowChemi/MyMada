@@ -50,12 +50,17 @@ internal class ActivationRequests(private val backend: ActivationRequestsBackend
     val refreshing: Boolean get() = loading && !started
 
     fun start() { if (!started && !loading && error == null) loadMore() }
-    fun selectFilter(value: RequestFilter) { filter = value; listState = androidx.compose.foundation.lazy.LazyListState(); refresh() }
+    fun selectFilter(value: RequestFilter) {
+        if (value == filter) return
+        filter = value
+        rows = emptyList()
+        listState = androidx.compose.foundation.lazy.LazyListState()
+        refresh()
+    }
     fun refresh() {
         generation++
         pendingRevision = null
         recheck = false
-        rows = emptyList()
         next = null
         started = false
         loading = false
@@ -72,7 +77,7 @@ internal class ActivationRequests(private val backend: ActivationRequestsBackend
             loading = false
             if (result.isSuccessful) {
                 val page = result.result
-                rows = (rows + page.rows).distinctBy { it.id }
+                rows = ((if (started) rows else emptyList()) + page.rows).distinctBy { it.id }
                 next = page.next
                 revision = page.revision
                 if (!started) nextExpiry = page.nextExpiry?.let {
@@ -124,12 +129,15 @@ internal class ActivationRequests(private val backend: ActivationRequestsBackend
             reviewing = false
             if (it.isSuccessful) {
                 detail = it.result
+                rows = rows.map { old -> if (old.id == row.id) it.result else old }
+                    .filter { updated -> filter == RequestFilter.All || updated.state == filter.wire }
                 refresh()
             } else {
                 detailError = failure(it.exception)
                 // Never leave stale action buttons enabled after a conflict/revoked grant.
                 if ((it.exception as? AdminApiException)?.status in listOf(401, 403, 409)) {
                     detail = row.copy(canApprove = false)
+                    rows = emptyList()
                     refresh()
                 }
             }

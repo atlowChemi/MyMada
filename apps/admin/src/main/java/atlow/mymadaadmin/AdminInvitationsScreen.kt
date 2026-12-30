@@ -29,7 +29,7 @@ internal fun AdminInvitationsScreen(store: AdminInvitations, modifier: Modifier 
     BoxWithConstraints(modifier.fillMaxSize().safeDrawingPadding().imePadding()
         .testTag(if (store.composing) "invitation-form" else "invitation-detail")) {
         val compact = store.composing && maxHeight < 240.dp && maxWidth > maxHeight
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = if (compact) 0.dp else 16.dp)) {
+        Column(Modifier.fillMaxSize().padding(vertical = if (compact) 0.dp else 12.dp)) {
         store.error?.let { AppStatus(stringResource(it), Modifier.testTag("invitation-error"), isError = true) }
         store.notice?.let { AppStatus(stringResource(it), Modifier.testTag("invitation-notice")) }
         if (store.saving || store.detailLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -37,15 +37,19 @@ internal fun AdminInvitationsScreen(store: AdminInvitations, modifier: Modifier 
         // change; reparenting it between Row/Column disposes its input session.
         Layout(modifier = Modifier.weight(1f).fillMaxWidth(), content = {
             InvitationContent(store, authorized, Modifier)
-            if (store.composing) InvitationSend(store, authorized)
+            if (store.composing) Column {
+                if (!compact) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Box(Modifier.padding(horizontal = 16.dp).padding(top = if (compact) 0.dp else 10.dp)) {
+                    InvitationSend(store, authorized)
+                }
+            }
         }) { children, constraints ->
             val width = constraints.maxWidth
             val height = constraints.maxHeight
-            val gap = 16.dp.roundToPx()
             val action = children.getOrNull(1)?.measure(constraints.copy(minWidth = 0, minHeight = 0,
                 maxWidth = if (compact) width / 2 else width))
-            val contentWidth = if (compact && action != null) (width - action.width - gap).coerceAtLeast(0) else width
-            val contentHeight = if (!compact && action != null) (height - action.height - gap).coerceAtLeast(0) else height
+            val contentWidth = if (compact && action != null) width - action.width else width
+            val contentHeight = if (!compact && action != null) height - action.height else height
             val form = children[0].measure(androidx.compose.ui.unit.Constraints.fixed(contentWidth, contentHeight))
             layout(width, height) {
                 form.placeRelative(0, 0)
@@ -58,19 +62,24 @@ internal fun AdminInvitationsScreen(store: AdminInvitations, modifier: Modifier 
 
 @Composable
 private fun InvitationContent(store: AdminInvitations, authorized: Boolean, modifier: Modifier) {
-    Column(modifier.verticalScroll(rememberScrollState()).testTag("invitation-content"),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).testTag("invitation-content"),
+        verticalArrangement = Arrangement.spacedBy(if (store.composing) 0.dp else 8.dp)) {
         if (store.composing) {
+            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
+                Text(stringResource(R.string.invites_instructions), Modifier.fillMaxWidth().padding(14.dp),
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+            Spacer(Modifier.height(14.dp))
             AppTextField(value = store.email, onValueChange = { if (it.length <= 254) store.email = it },
                 enabled = authorized && !store.saving, singleLine = true,
                 label = stringResource(R.string.invites_email),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                     keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
                 modifier = Modifier.fillMaxWidth().testTag("invitation-email"))
-            AppStatus(stringResource(R.string.invites_instructions))
             permissionGroups.forEach { (heading, permissions) ->
                 PermissionHeading(heading)
-                permissions.forEach { (grant, label) ->
+                permissions.forEachIndexed { index, (grant, label) ->
+                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     val reason = when {
                         !authorized -> R.string.login_checking
                         store.canToggle(grant) -> null
@@ -98,7 +107,7 @@ private fun InvitationContent(store: AdminInvitations, authorized: Boolean, modi
 @Composable
 private fun InvitationDetails(store: AdminInvitations, row: AdminInvitation, authorized: Boolean) {
     val actionable = row.status in setOf("pending", "expired")
-    Text(displayEmail(row.email), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    AccessIdentity(stringResource(R.string.users_invitation), displayEmail(row.email))
     AccessCard {
         UserFilter.entries.firstOrNull { it.wire == row.status }?.let { UserCategoryBadge(it) }
         InvitationExpiry(row)

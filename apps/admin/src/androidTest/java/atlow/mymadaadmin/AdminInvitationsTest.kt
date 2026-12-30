@@ -160,7 +160,7 @@ class AdminInvitationsTest {
             compose.onNodeWithTag("user-category-users", useUnmergedTree = true).assertIsDisplayed()
             compose.onNode(hasText("contact@example.test", substring = true) and hasAnyAncestor(hasTestTag("user-a")),
                 useUnmergedTree = true).assertIsDisplayed()
-            compose.onNodeWithTag("user-id-a", useUnmergedTree = true).assertTextEquals("a")
+            compose.onNodeWithText("a", useUnmergedTree = true).assertDoesNotExist()
             for ((index, filter) in UserFilter.entries.filter { it != UserFilter.All }.withIndex()) {
                 compose.onNodeWithTag("users-list").performScrollToIndex(index)
                 val tag = if (filter == UserFilter.Users) "user-a" else "invitation-${filter.wire}"
@@ -181,7 +181,7 @@ class AdminInvitationsTest {
     }
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 33)
-    @Test fun usersInvitationActionFloatsAtLogicalEndClearsLastRowAndOpensForm() {
+    @Test fun usersInvitationActionBelowListClearsLastRowAndOpensForm() {
         users = (0..11).map { AdminUser("$it", "Admin $it", setOf("codes:view"), "revision", "user$it@example.test") }
         compose.onNodeWithTag("AdminUsers").performClick()
         val manager = compose.activity.getSystemService(android.app.LocaleManager::class.java)
@@ -195,9 +195,9 @@ class AdminInvitationsTest {
                 val action = compose.onNodeWithTag("invitation-new").assertIsDisplayed().assertIsEnabled()
                 val button = action.fetchSemanticsNode().boundsInRoot
                 val list = compose.onNodeWithTag("users-list").fetchSemanticsNode().boundsInRoot
-                assertEquals(list.bottom, button.bottom, 1f)
-                if (language == "he") assertEquals(list.left, button.left, 1f)
-                else assertEquals(list.right, button.right, 1f)
+                assertTrue(list.bottom < button.top)
+                assertEquals(list.center.x, button.center.x, 1f)
+                compose.onRoot().captureAccess("users-invite-$language")
                 compose.onNodeWithTag("users-list").performScrollToIndex(users.size)
                 val last = compose.onNodeWithTag("user-11").assertIsDisplayed()
                 assertTrue("Last user must scroll above the action", last.fetchSemanticsNode().boundsInRoot.bottom < button.top)
@@ -206,6 +206,7 @@ class AdminInvitationsTest {
                 compose.onNodeWithTag("back").performClick()
                 action.performClick()
                 compose.onNodeWithTag("invitation-email").assertIsDisplayed()
+                compose.onRoot().captureAccess("form-$language")
                 compose.onNodeWithTag("back").performClick()
             }
             val recheck = TaskCompletionSource<Unit>()
@@ -323,9 +324,8 @@ class AdminInvitationsTest {
                 val action = compose.onNodeWithTag("invitation-new").assertIsDisplayed().assertIsEnabled()
                 val button = action.fetchSemanticsNode().boundsInRoot
                 val list = compose.onNodeWithTag("users-list").fetchSemanticsNode().boundsInRoot
-                assertEquals(list.bottom, button.bottom, 1f)
-                if (language == "he") assertEquals(list.left, button.left, 1f)
-                else assertEquals(list.right, button.right, 1f)
+                assertTrue(list.bottom < button.top)
+                assertEquals(list.center.x, button.center.x, 1f)
                 compose.onNodeWithTag("users-list").performScrollToIndex(rows.size)
                 val last = compose.onNodeWithTag("invitation-row-11").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
                 assertTrue("Last row must scroll above the compose action", last.bottom < button.top)
@@ -382,14 +382,16 @@ class AdminInvitationsTest {
                                     if (language == "he") androidx.compose.ui.unit.LayoutDirection.Rtl
                                     else androidx.compose.ui.unit.LayoutDirection.Ltr) {
                                 dev.mymada.ui.MyMadaTheme(dev.mymada.ui.AppBrand.Admin, darkTheme = language == "he") {
-                                    if (showUsers.value) AdminUsersScreen(userStore, invitations = store)
-                                    else AdminInvitationsScreen(store)
+                                    androidx.compose.material3.Surface {
+                                        if (showUsers.value) AdminUsersScreen(userStore, invitations = store)
+                                        else AdminInvitationsScreen(store)
+                                    }
                                 }
                             }
                         }
                     }
                     val send = compose.onNodeWithTag("invitation-send").assertIsDisplayed().assertIsNotEnabled()
-                    compose.onNodeWithTag("invitation-email").performClick().performTextInput("new@example.test")
+                    compose.onNodeWithTag("invitation-email").performScrollTo().performClick().performTextInput("new@example.test")
                     // Visibility can precede the final IME inset and Compose's corresponding layout.
                     val ime = androidx.core.view.WindowInsetsCompat.Type.ime()
                     val decor = compose.activity.window.decorView
@@ -449,8 +451,8 @@ class AdminInvitationsTest {
                     val lastUser = compose.onNodeWithTag("user-11").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
                     assertTrue("Last user must clear Invite at font 2", lastUser.bottom < invite.top)
                     val list = compose.onNodeWithTag("users-list").fetchSemanticsNode().boundsInRoot
-                    if (language == "he") assertEquals(list.left, invite.left, 1f)
-                    else assertEquals(list.right, invite.right, 1f)
+                    assertTrue(list.bottom < invite.top)
+                    assertEquals(list.center.x, invite.center.x, 1f)
                 }
             }
         } finally {

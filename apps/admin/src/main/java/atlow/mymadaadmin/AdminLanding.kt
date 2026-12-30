@@ -7,7 +7,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -115,37 +114,29 @@ internal fun AdminMore(identity: String?, select: (AdminDestination?) -> Unit, b
 }
 
 @Composable
-internal fun ProfilePage(profile: AdminProfile, uid: String?, email: String?, grants: Set<String>, authorized: Boolean, back: () -> Unit) {
+internal fun ProfilePage(profile: AdminProfile, email: String?, grants: Set<String>, authorized: Boolean, back: () -> Unit) {
     Scaffold(
         topBar = { AppTopBar(stringResource(R.string.my_account),
             navigationIcon = { AppBackButton(stringResource(R.string.back), Modifier.testTag("back"), back) }) },
-        bottomBar = {
+        bottomBar = { Column {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             AppPrimaryButton(stringResource(R.string.users_save_name), profile::save,
                 Modifier.navigationBarsPadding().imePadding().padding(16.dp).testTag("profile-save"),
                 enabled = authorized && profile.canSave)
-        }
+        } }
     ) { padding ->
-        ProfileContent(profile, uid, email, grants, authorized,
+        ProfileContent(profile, email, grants, authorized,
             Modifier.padding(padding).fillMaxSize().padding(horizontal = 16.dp).testTag("profile-page"))
     }
 }
 
 @Composable
-private fun ProfileContent(profile: AdminProfile, uid: String?, email: String?, grants: Set<String>, authorized: Boolean, modifier: Modifier) {
+private fun ProfileContent(profile: AdminProfile, email: String?, grants: Set<String>, authorized: Boolean, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     Column(modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Surface(color = colors.tertiaryContainer, shape = MaterialTheme.shapes.medium) {
-                Icon(painterResource(R.drawable.account), null, Modifier.padding(12.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(profile.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.users_unnamed),
-                    fontWeight = FontWeight.Bold)
-                email?.let { Text(displayEmail(it), color = colors.onSurfaceVariant) }
-            }
-            if (uid != null) AppBadge(stringResource(R.string.users_you), modifier = Modifier.testTag("user-badge-$uid"))
-        }
+        AccessIdentity(profile.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.users_unnamed),
+            email?.let { displayEmail(it) })
         if (profile.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         profile.error?.let {
             AppStatus(stringResource(it), isError = true)

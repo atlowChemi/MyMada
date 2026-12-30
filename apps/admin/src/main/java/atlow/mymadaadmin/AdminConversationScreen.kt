@@ -79,7 +79,7 @@ internal fun AdminConversationScreen(thread: AdminConversation, modifier: Modifi
             }
         }
     }
-    Column(modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp).testTag("conversation")) {
+    Column(modifier.fillMaxSize().imePadding().testTag("conversation")) {
         if (offline) Text(stringResource(R.string.requests_live_unavailable))
         if ((thread.loading && page == null) || thread.deleting) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (thread.deleteFailed) Text(stringResource(R.string.chat_delete_failed), color = MaterialTheme.colorScheme.error)
@@ -95,7 +95,7 @@ internal fun AdminConversationScreen(thread: AdminConversation, modifier: Modifi
             onRefresh = if (authorized && !thread.deleting) thread::refresh else null,
             modifier = Modifier.weight(1f), listModifier = Modifier.testTag("conversation-messages"),
             state = thread.list, reverseLayout = true, spacing = 12.dp, errorMessage = updateError(thread.error),
-            contentPadding = PaddingValues(vertical = 8.dp)) {
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
             if (page != null) {
                 if (messages.isEmpty()) item {
                     AppEmptyState(R.drawable.chat_admin, stringResource(R.string.chats_no_messages), stringResource(R.string.chat_open))
@@ -118,10 +118,12 @@ internal fun AdminConversationScreen(thread: AdminConversation, modifier: Modifi
         thread.sendError?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         if (page?.canReply == true) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            ChatComposer(thread.draft, thread::edit, thread::send, hint = stringResource(R.string.chat_reply),
+            Box(Modifier.padding(horizontal = 12.dp)) {
+                ChatComposer(thread.draft, thread::edit, thread::send, hint = stringResource(R.string.chat_reply),
                 sendLabel = stringResource(if (thread.sending) R.string.chat_sending else R.string.send),
                 enabled = authorized && !thread.sending, canSend = !thread.deleting,
                 fieldModifier = Modifier.testTag("conversation-draft"), sendModifier = Modifier.testTag("conversation-send"))
+            }
         } else if (page != null) Text(stringResource(R.string.chat_read_only), Modifier.padding(vertical = 12.dp))
     }
 }

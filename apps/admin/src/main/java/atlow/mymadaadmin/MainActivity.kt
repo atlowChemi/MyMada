@@ -325,7 +325,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     if (profile != null) {
         val self = userStore?.detail?.user
         MyMadaTheme(AppBrand.Admin) {
-            ProfilePage(profile, self?.uid ?: currentUid, accountEmail ?: self?.email,
+            ProfilePage(profile, accountEmail ?: self?.email,
                 self?.permissions ?: grants, authorized, ::back)
         }
     } else if (route == null) {

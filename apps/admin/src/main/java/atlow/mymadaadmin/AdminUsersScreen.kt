@@ -8,8 +8,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -39,29 +37,28 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
             store.refresh()
         }
     }
-    Column(modifier.fillMaxSize().safeDrawingPadding().imePadding().testTag("users-screen").padding(12.dp)) {
+    Column(modifier.fillMaxSize().safeDrawingPadding().imePadding().testTag("users-screen")) {
         store.error?.let { AppStatus(stringResource(it), isError = true) }
         if (store.selected != null) {
             PermissionEditor(store, authorized = authorized)
             return@Column
         }
-        AppFilters(store.filterScroll) {
-            UserFilter.entries.forEach { filter ->
-                AppFilterChip(stringResource(filter.label), selected = store.filter == filter, enabled = authorized,
-                    modifier = Modifier.testTag("users-filter-${filter.wire}"), onClick = { store.selectFilter(filter) })
-            }
-        }
         invitations?.notice?.let { Text(stringResource(it), Modifier.testTag("invitation-notice")) }
         if (!store.loading && invitations != null && !invitations.canInvite)
             Text(stringResource(R.string.invites_need_permission))
         if (store.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
-        var actionHeight by remember { mutableIntStateOf(0) }
-        val bottomSpace = if (invitations == null) 0.dp else with(LocalDensity.current) { actionHeight.toDp() } + 16.dp
         Box(Modifier.weight(1f).fillMaxWidth()) {
             AppRefreshList(refreshing = store.refreshing, refreshLabel = stringResource(R.string.requests_refresh),
                 onRefresh = if (authorized) store::refresh else null, state = store.listState,
                 errorMessage = updateError(store.error), listModifier = Modifier.testTag("users-list"),
-                contentPadding = PaddingValues(top = 6.dp, bottom = bottomSpace)) {
+                header = {
+                    AppFilters(store.filterScroll) {
+                        UserFilter.entries.forEach { filter ->
+                            AppFilterChip(stringResource(filter.label), selected = store.filter == filter, enabled = authorized,
+                                modifier = Modifier.testTag("users-filter-${filter.wire}"), onClick = { store.selectFilter(filter) })
+                        }
+                    }
+                }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                 items(store.entries, key = { it.key }) { entry ->
                     val user = entry.user
                     val invite = entry.invitation
@@ -77,7 +74,6 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                         icon = if (invite != null) R.drawable.ic_invitation_add else null,
                     ) {
                         if (user != null) {
-                            UserId(user)
                             if (user.uid == currentUid) Box(Modifier.testTag("user-badge-${user.uid}")) {
                                 AppBadge(stringResource(R.string.users_you), Modifier.testTag("user-self-${user.uid}"), BadgeTone.Success)
                             }
@@ -98,11 +94,12 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
                     }
                 }
             }
-            invitations?.let {
-                AppPrimaryButton(stringResource(R.string.invites_new), it::compose,
-                    Modifier.align(Alignment.BottomEnd).onSizeChanged { size -> actionHeight = size.height }
-                        .testTag("invitation-new"), enabled = authorized && it.canInvite && !it.saving)
-            }
+        }
+        invitations?.let {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            AppPrimaryButton(stringResource(R.string.invites_new), it::compose,
+                Modifier.padding(12.dp).testTag("invitation-new"), enabled = authorized && it.canInvite && !it.saving,
+                icon = R.drawable.ic_invitation_add)
         }
     }
 }
@@ -118,13 +115,9 @@ private fun ColumnScope.PermissionEditor(store: AdminUsers, authorized: Boolean)
         return
     }
     val user = detail.user
-    LazyColumn(Modifier.weight(1f).testTag("user-detail"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.weight(1f).testTag("user-detail"), contentPadding = PaddingValues(16.dp)) {
         item {
-            AccessCard {
-                Text(user.displayName(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(user.contact(), Modifier.testTag("user-email-${user.uid}"))
-                UserId(user)
-            }
+            AccessIdentity(user.displayName(), user.contact())
         }
         permissionGroups.forEach { (heading, permissions) ->
             item { PermissionHeading(heading) }
@@ -132,6 +125,8 @@ private fun ColumnScope.PermissionEditor(store: AdminUsers, authorized: Boolean)
                 UserPermission(store, "chat:view", R.string.permission_chat_view, authorized = authorized)
             }
             items(permissions, key = { it.key }) { (grant, label) ->
+                if (heading == R.string.nav_chats || grant != permissions.first().key)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 UserPermission(store, grant, label, authorized = authorized)
             }
         }
@@ -140,7 +135,8 @@ private fun ColumnScope.PermissionEditor(store: AdminUsers, authorized: Boolean)
     val canSave = authorized && !store.editing && store.valid && store.draft != user.permissions && detail.actor != user.uid
     var confirm by remember(detail, store.draft, canSave) { mutableStateOf(false) }
     val save = stringResource(R.string.users_save)
-    AppPrimaryButton(save, { confirm = true }, Modifier.padding(top = 8.dp).testTag("users-save"), enabled = canSave)
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    AppPrimaryButton(save, { confirm = true }, Modifier.padding(12.dp).testTag("users-save"), enabled = canSave)
     if (confirm && canSave) {
         val changes = mutableListOf(user.displayName(), user.contact())
         val added = store.draft - user.permissions
@@ -176,15 +172,13 @@ internal fun PermissionHeading(heading: Int) {
 internal fun PermissionRow(grant: String, label: Int, checked: Boolean, reason: Int?, modifier: Modifier,
     toggle: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(shape = MaterialTheme.shapes.medium, color = colors.surfaceContainer) {
-        Row(modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = reason == null,
-            role = Role.Checkbox, onValueChange = { toggle() }).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Checkbox(checked, onCheckedChange = null, enabled = reason == null, modifier = Modifier.testTag("grant-check-$grant"))
-            Column(Modifier.weight(1f).padding(vertical = 8.dp).testTag("grant-text-$grant")) {
-                Text(stringResource(label), color = if (reason == null) colors.onSurface else colors.onSurfaceVariant)
-                reason?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
-            }
+    Row(modifier.fillMaxWidth().heightIn(min = 53.dp).toggleable(checked, enabled = reason == null,
+        role = Role.Checkbox, onValueChange = { toggle() }).padding(horizontal = 3.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Checkbox(checked, onCheckedChange = null, enabled = reason == null, modifier = Modifier.testTag("grant-check-$grant"))
+        Column(Modifier.weight(1f).padding(vertical = 8.dp).testTag("grant-text-$grant")) {
+            Text(stringResource(label), color = if (reason == null) colors.onSurface else colors.onSurfaceVariant)
+            reason?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
         }
     }
 }
@@ -204,7 +198,7 @@ internal fun UserCategoryBadge(filter: UserFilter) {
 private fun AdminUser.displayName() = name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.users_unnamed)
 
 @Composable
-private fun AdminUser.contact() = email?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.users_email, displayEmail(it)) }
+private fun AdminUser.contact() = email?.takeIf { it.isNotBlank() }?.let { displayEmail(it) }
     ?: stringResource(R.string.users_no_email)
 
 // Isolate the address from Hebrew labels so numeric local parts stay before the @.
@@ -214,7 +208,13 @@ internal fun displayEmail(email: String) =
         "\u2066$email\u2069" else email
 
 @Composable
-private fun UserId(user: AdminUser) {
-    Text(user.uid, style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("user-id-${user.uid}"))
+internal fun AccessIdentity(name: String, contact: String?) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        AppAvatar(name)
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            contact?.let { Text(it, Modifier.testTag("access-contact"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
 }

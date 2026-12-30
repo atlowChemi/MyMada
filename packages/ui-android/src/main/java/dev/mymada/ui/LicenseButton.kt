@@ -1,6 +1,7 @@
 package dev.mymada.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -14,7 +15,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -93,26 +97,33 @@ private fun ExpandableLicenses(modifier: Modifier) {
     when {
         files == null -> CircularProgressIndicator()
         files.isEmpty() -> Text(stringResource(R.string.licenses_unavailable))
-        else -> LazyColumn(modifier.testTag("license-index")) {
+        else -> LazyColumn(modifier.testTag("license-index"), verticalArrangement = Arrangement.spacedBy(9.dp),
+            contentPadding = PaddingValues(vertical = 10.dp)) {
             files.forEach { file ->
                 val open = file in expanded
                 item(key = file) {
                     val state = stringResource(if (open) R.string.license_expanded else R.string.license_collapsed)
-                    HorizontalDivider(color = colors.outlineVariant)
-                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) {
-                        expanded = if (open) expanded - file else expanded + file
-                    }.semantics { stateDescription = state }.padding(12.dp),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text(file.removeSuffix(".txt"), Modifier.weight(1f), color = colors.primary, fontWeight = FontWeight.Bold)
-                        Text(if (open) "−" else "+", Modifier.clearAndSetSemantics {}, color = colors.primary)
-                    }
-                }
-                if (open) {
-                    val rows = paragraphs[file]
-                    when {
-                        rows == null -> item { CircularProgressIndicator() }
-                        rows.isEmpty() -> item { Text(stringResource(R.string.licenses_unavailable)) }
-                        else -> items(rows) { LicenseParagraph(it) }
+                    Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer,
+                        border = BorderStroke(1.dp, colors.outlineVariant)) {
+                        Column {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) {
+                                expanded = if (open) expanded - file else expanded + file
+                            }.semantics { stateDescription = state }.padding(14.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text(file.removeSuffix(".txt"), Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                                val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                                Icon(painterResource(R.drawable.home_next), null,
+                                    Modifier.size(20.dp).rotate(if (open == rtl) 90f else -90f), tint = colors.primary)
+                            }
+                            if (open) Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 8.dp)) {
+                                val rows = paragraphs[file]
+                                when {
+                                    rows == null -> CircularProgressIndicator()
+                                    rows.isEmpty() -> Text(stringResource(R.string.licenses_unavailable))
+                                    else -> rows.forEach { LicenseParagraph(it) }
+                                }
+                            }
+                        }
                     }
                 }
             }

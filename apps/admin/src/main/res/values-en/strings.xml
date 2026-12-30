@@ -78,7 +78,6 @@
     <string name="requests_rejected">Rejected</string>
     <string name="requests_expired">Expired</string>
     <string name="requests_activated">Activated</string>
-    <string name="requests_email">Email:</string>
     <string name="requests_request_reason">Request reason:</string>
     <string name="requests_unknown_reviewer">Administrator name unavailable</string>
     <string name="requests_refresh">Refresh</string>
@@ -216,13 +215,12 @@
     <string name="users_add_prerequisite">Enable the required viewing permission first.</string>
     <string name="users_saving">Please wait for the current operation.</string>
     <string name="users_volunteer_grant">Volunteer access is managed separately.</string>
-    <string name="users_email">Email: %1$s</string>
     <string name="users_no_email">No email provided</string>
     <string name="users_you">You</string>
     <string name="invites_title">Administrator invitations</string>
     <string name="invites_new">Invite administrator</string>
     <string name="invites_email">Google account email</string>
-    <string name="invites_instructions">Invite a new or existing Google account. Select permissions you may delegate. The invitation expires in 72 hours; access is granted only after verified acceptance.</string>
+    <string name="invites_instructions">The invitation expires in 72 hours. Permissions are granted only after verified acceptance.</string>
     <string name="invites_send">Send invitation</string>
     <string name="invites_permissions">Invited permissions</string>
     <string name="invites_replace_link">The current link for %1$s will stop working.</string>
@@ -245,7 +243,7 @@
     <string name="invites_conflict">The invitation changed or cannot be resent yet. Refresh. Resends require a 60-second wait and are limited to three.</string>
     <string name="invites_unconfigured">Invitations are not configured on the server. Contact the administrator.</string>
     <string name="invites_failed">Could not confirm the operation. Retry the same action safely or refresh its status.</string>
-    <string name="invites_accept_title">Accept administrator invitation</string>
+    <string name="invites_accept_title">Accept invitation</string>
     <string name="invites_accept_instructions">Sign in with the Google account whose email received this invitation, then accept. Sign-in creates an account if needed; signing in alone does not grant administrator access.</string>
     <string name="invites_accept">Accept invitation</string>
     <string name="invites_switch">Use another Google account</string>

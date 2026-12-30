@@ -284,30 +284,26 @@ class AdminUsersTest {
         compose.runOnIdle { assertEquals(listOf("Chosen name"), names); assertTrue(writes.isEmpty()) }
     }
 
-    @Test fun cardsAndDetailsShowContactAndReadableSecondaryIdWithMissingEmailFallback() {
+    @Test fun cardsAndDetailsShowContactWithoutUidAndHandleMissingEmail() {
         compose.onNodeWithTag("AdminUsers").performClick()
-        val emailLabel = compose.activity.getString(R.string.users_email, compose.activity.expectedEmail("admin@example.test"))
+        val emailLabel = compose.activity.expectedEmail("admin@example.test")
         compose.onNode(hasText(emailLabel) and hasAnyAncestor(hasTestTag("user-0")), useUnmergedTree = true)
             .assertTextEquals(emailLabel)
+        compose.onNodeWithText("0", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("user-0").performClick()
-        val contact = compose.onNodeWithTag("user-email-0").assertTextEquals(emailLabel).assertIsDisplayed()
-        val id = compose.onNodeWithTag("user-id-0").assertTextEquals("0").assertIsDisplayed()
+        val contact = compose.onNodeWithTag("access-contact").assertTextEquals(emailLabel).assertIsDisplayed()
+        compose.onNodeWithText("0", useUnmergedTree = true).assertDoesNotExist()
         val contactLayouts = mutableListOf<TextLayoutResult>()
-        val idLayouts = mutableListOf<TextLayoutResult>()
         contact.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(contactLayouts) }
-        id.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(idLayouts) }
-        val idStyle = idLayouts.single().layoutInput.style
         val contactStyle = contactLayouts.single().layoutInput.style
-        assertTrue("ID must be smaller than contact body text", idStyle.fontSize.value < contactStyle.fontSize.value)
-        assertNotEquals("ID must have a secondary text color", contactStyle.color, idStyle.color)
-        val background = id.captureToImage().toPixelMap()[0, 0]
-        assertTrue("Secondary ID must meet normal-text contrast",
-            androidx.core.graphics.ColorUtils.calculateContrast(idStyle.color.toArgb(), background.toArgb()) >= 4.5)
+        val background = contact.captureToImage().toPixelMap()[0, 0]
+        assertTrue("Contact text must meet normal-text contrast",
+            androidx.core.graphics.ColorUtils.calculateContrast(contactStyle.color.toArgb(), background.toArgb()) >= 4.5)
         for (missing in listOf(null, "")) {
             compose.onNodeWithTag("back").performClick()
             compose.runOnIdle { email = missing }
             compose.onNodeWithTag("user-0").performClick()
-            compose.onNodeWithTag("user-email-0")
+            compose.onNodeWithTag("access-contact")
                 .assertTextEquals(compose.activity.getString(R.string.users_no_email)).assertIsDisplayed()
         }
     }
@@ -325,16 +321,15 @@ class AdminUsersTest {
         compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag("user-self-a")), useUnmergedTree = true)
             .assertTextEquals(label).assertIsDisplayed()
         compose.onNodeWithTag("user-self-other", useUnmergedTree = true).assertDoesNotExist()
-        compose.onNodeWithTag("user-a").performClick()
-        compose.onNodeWithText(label).assertIsDisplayed()
-        val badge = compose.onNodeWithTag("user-badge-a").captureToImage().toPixelMap()
+        val badge = compose.onNodeWithTag("user-badge-a", useUnmergedTree = true).captureToImage().toPixelMap()
         val fill = badge[badge.width / 2, 1]
-        val page = compose.onNodeWithTag("profile-page").captureToImage().toPixelMap()[0, 0]
-        assertNotEquals("Signed-in badge has a filled container", page, fill)
         val badgeLayouts = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText(label).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(badgeLayouts) }
+        compose.onNodeWithText(label, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(badgeLayouts) }
         assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(
             badgeLayouts.single().layoutInput.style.color.toArgb(), fill.toArgb()) >= 4.5)
+        compose.onNodeWithTag("user-a").performClick()
+        compose.onNodeWithTag("profile-page").assertIsDisplayed()
+        compose.onNodeWithText(label).assertDoesNotExist()
         compose.onNodeWithTag("back").performClick()
         compose.onNodeWithTag("user-other").performClick()
         compose.onNodeWithText("Same name").assertIsDisplayed()

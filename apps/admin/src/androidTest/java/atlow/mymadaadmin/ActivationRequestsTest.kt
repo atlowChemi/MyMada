@@ -118,7 +118,7 @@ class ActivationRequestsTest {
             compose.onNodeWithTag("approve").assertIsDisplayed()
             compose.onNodeWithTag("reject").assertIsDisplayed()
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-            compose.onNodeWithTag("request-field-${R.string.requests_email}")
+            compose.onNodeWithTag("access-contact")
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             val layout = layouts.single()
             val start = layout.layoutInput.text.text.indexOf("0@example.test")
@@ -248,8 +248,7 @@ class ActivationRequestsTest {
         compose.onNodeWithTag("request-0").performClick()
         compose.onNodeWithTag("request-status").assertIsDisplayed()
         compose.onNodeWithText(compose.activity.getString(R.string.requests_approved)).assertIsDisplayed()
-        compose.onNodeWithTag("request-field-${R.string.requests_email}")
-            .assertTextEquals("${compose.activity.getString(R.string.requests_email)} ${compose.activity.expectedEmail("0@example.test")}")
+        compose.onNodeWithTag("access-contact").assertTextEquals(compose.activity.expectedEmail("0@example.test"))
         compose.onNodeWithTag("request-field-${R.string.requests_request_reason}")
             .assertTextEquals("${compose.activity.getString(R.string.requests_request_reason)} Full request reason 0")
         val date = compose.onNodeWithTag("request-field-${R.string.requests_created}")
@@ -340,8 +339,21 @@ class ActivationRequestsTest {
         val refreshed = TaskCompletionSource<RequestPage>()
         compose.runOnIdle { backend.fetch = { _, _ -> refreshed.task } }
         val before = backend.calls.size
-        pullDown()
+        val list = compose.onNodeWithTag("requests-list")
+        list.performTouchInput {
+            down(percentOffset(.5f, .1f))
+            for (step in 2..9) moveTo(percentOffset(.5f, step / 10f), delayMillis = 40)
+        }
+        compose.onNodeWithText(compose.activity.getString(dev.mymada.ui.R.string.update_release)).assertIsDisplayed()
+        compose.onRoot().captureAccess("requests-release")
+        list.performTouchInput { up() }
         compose.waitUntil { backend.calls.size == before + 1 }
+        compose.onNodeWithTag("request-0").assertIsDisplayed()
+        compose.onNodeWithTag("requests-loading").assertDoesNotExist()
+        val status = compose.onNodeWithText(compose.activity.getString(dev.mymada.ui.R.string.update_running))
+        assertTrue(status.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.bottom <=
+            compose.onNodeWithTag("filter-rejected").fetchSemanticsNode().boundsInRoot.top)
+        compose.onRoot().captureAccess("requests-updating")
         compose.runOnIdle {
             assertEquals(RequestFilter.Rejected to null, backend.calls.last())
             refreshed.setResult(RequestPage(listOf(backend.row("replacement", "rejected")), null, 2))
@@ -375,7 +387,7 @@ class ActivationRequestsTest {
         compose.onNodeWithTag("filter-pending").assertIsSelected()
     }
 
-    @Test fun refreshInvalidatesInFlightAppendAndOnlyFirstPageShowsRefreshSpinner() {
+    @Test fun refreshRetainsRowsAndInvalidatesInFlightAppendUntilReplacementArrives() {
         val fake = RequestsFixture()
         val store = ActivationRequests(fake)
         val append = TaskCompletionSource<RequestPage>()
@@ -393,14 +405,22 @@ class ActivationRequestsTest {
         main { append.setResult(RequestPage(listOf(fake.row("stale")), null, 1)) }
         main {
             assertTrue(store.refreshing)
-            assertTrue(store.rows.isEmpty())
+            assertEquals((0 until 50).map { it.toString() }, store.rows.map { it.id })
             first.setResult(RequestPage(listOf(fake.row("fresh")), null, 2))
         }
         main {
             assertFalse(store.refreshing)
             assertEquals(listOf("fresh"), store.rows.map { it.id })
             assertEquals(RequestFilter.Pending, store.filter)
+            fake.fetch = { _, _ -> Tasks.forException(java.io.IOException()) }
+            store.refresh()
         }
+        main {
+            assertEquals(listOf("fresh"), store.rows.map { it.id })
+            fake.fetch = { _, _ -> Tasks.forException(AdminApiException(403)) }
+            store.refresh()
+        }
+        main { assertTrue(store.rows.isEmpty()) }
     }
 
     private fun pullDown() {
