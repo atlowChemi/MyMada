@@ -34,6 +34,7 @@ internal fun ChatSearchField(store: AdminChats, authorized: Boolean) {
         }
     }
     SearchTopBar(query, stringResource(R.string.chat_query),
+        fieldColor = MaterialTheme.colorScheme.surfaceContainer,
         onQueryChange = { if (it.length <= 200) query = it },
         onClose = store::closeSearch, enabled = authorized, onSubmit = store::search)
 }

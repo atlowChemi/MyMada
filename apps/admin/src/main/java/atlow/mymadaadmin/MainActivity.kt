@@ -7,7 +7,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material3.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -24,8 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.firebase.analytics.FirebaseAnalytics
-import dev.mymada.ui.HomeLayout
-import dev.mymada.ui.HomeTile
+import dev.mymada.ui.AppBrand
+import dev.mymada.ui.MyMadaTheme
 import dev.mymada.ui.AppTypography
 import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.gms.auth.api.signin.GoogleSignIn
@@ -39,6 +38,7 @@ enum class AdminDestination(val title: Int, val image: Int) {
     ChatAdmin(R.string.chat_admin, R.drawable.chat_admin),
     dicAdmin(R.string.dictionary_admin, R.drawable.dictionary_admin),
     LogOut(R.string.logout, R.drawable.logout),
+    More(R.string.nav_more, R.drawable.nav_more),
 }
 
 /** Session-owned presentation only; never restored for another identity or after denial. */
@@ -46,6 +46,7 @@ internal class AdminNavigation {
     var route by mutableStateOf<AdminDestination?>(null)
     var requests by mutableStateOf<ActivationRequests?>(null)
     var users by mutableStateOf<AdminUsers?>(null)
+    var profile by mutableStateOf<AdminProfile?>(null)
     var invitations by mutableStateOf<AdminInvitations?>(null)
     var chats by mutableStateOf<AdminChats?>(null)
     var unread by mutableStateOf<AdminUnread?>(null)
@@ -55,6 +56,7 @@ internal class AdminNavigation {
         route = destination
         requests = null
         users = null
+        profile = null
         invitations = null
         chats = null
         vitals = null
@@ -122,6 +124,8 @@ class MainActivity : ComponentActivity() {
                     }, authorized = session.state == LoginState.Ready, users = usersOverride ?: {
                         AdminUsersApi(AdminApi(requireNotNull(session.account())))
                     }, navigation = session.navigation, currentUid = session.uid,
+                        accountEmail = session.account()?.email,
+                        grants = session.grants,
                         dictionary = if ("dictionary:view" in session.grants) ::dictionaryStore else null,
                         dictionaryApprove = "dictionary:approve" in session.grants,
                         vitals = if ("vitals:write" in session.grants) ({
@@ -142,7 +146,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                } else LoginScreen(session, login)
+                } else MyMadaTheme(AppBrand.Admin) { Surface { LoginScreen(session, login) } }
                 if (invalidInvitation) AlertDialog(onDismissRequest = { invalidInvitation = false },
                     text = { Text(stringResource(R.string.invites_invalid_link)) },
                     confirmButton = { TextButton(onClick = { invalidInvitation = false }) {
@@ -212,6 +216,7 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
     requests: (() -> ActivationRequestsBackend)? = null, authorized: Boolean = true,
     users: (() -> AdminUsersBackend)? = null,
     navigation: AdminNavigation = remember { AdminNavigation() }, currentUid: String? = null,
+    accountEmail: String? = null, grants: Set<String> = emptySet(),
     vitals: (() -> AdminVitals)? = null,
     dictionary: (() -> AdminDictionary)? = null,
     dictionaryApprove: Boolean = false,
@@ -256,12 +261,21 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         })
     }
     val chatList = navigation.chats?.takeIf { it.conversation == null }
+    fun select(destination: AdminDestination?) {
+        if (!authorized || destination == route) return
+        log(FirebaseAnalytics.Event.SELECT_CONTENT, Bundle().apply {
+            putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_home")
+            putString(FirebaseAnalytics.Param.ITEM_ID, destination?.name ?: "Home")
+        })
+        if (destination == AdminDestination.LogOut) logout() else navigation.navigate(destination)
+    }
     fun back() {
         log(FirebaseAnalytics.Event.SELECT_CONTENT, Bundle().apply {
             putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_navigation")
             putString(FirebaseAnalytics.Param.ITEM_ID, "Back")
         })
-        if (navigation.invitations?.let { it.composing || it.selected != null } == true) navigation.invitations?.close()
+        if (navigation.profile != null) navigation.profile = null
+        else if (navigation.invitations?.let { it.composing || it.selected != null } == true) navigation.invitations?.close()
         else if (navigation.chats?.conversation != null) navigation.chats?.closeConversation()
         else if (chatList?.searchOpen == true) chatList.closeSearch()
         else if (navigation.dictionary?.detail != null) navigation.dictionary?.back()
@@ -271,40 +285,45 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
         else navigation.navigate(null)
     }
     BackHandler(enabled = route != null) { back() }
-    val topBar: @Composable () -> Unit = {
-        TopAppBar(
-            title = {
-                if (chatList?.searchOpen == true) ChatSearchField(chatList, authorized)
-                else if (directory?.searchOpen == true) DictionarySearchField(directory, authorized)
-                else Text(stringResource(route?.title ?: R.string.app_name))
+    val topBar: @Composable () -> Unit = { MyMadaTheme(AppBrand.Admin) {
+        dev.mymada.ui.AppTopBar(
+            title = stringResource(route?.title ?: R.string.app_name),
+            search = when {
+                chatList?.searchOpen == true -> { { ChatSearchField(chatList, authorized) } }
+                directory?.searchOpen == true -> { { DictionarySearchField(directory, authorized) } }
+                else -> null
             },
             actions = {
                 if (directory != null && !directory.searchOpen && directory.error != R.string.requests_denied) {
                     IconButton(onClick = { directory.open(null) }, enabled = authorized,
                         modifier = Modifier.testTag("dictionary-add")) {
                         Icon(painterResource(dev.mymada.ui.R.drawable.ic_add),
-                            stringResource(R.string.dict_add), tint = Color.White)
+                            stringResource(R.string.dict_add), tint = MaterialTheme.colorScheme.primary)
                     }
                 }
                 if (chatList?.searchOpen == false || directory?.searchOpen == false) {
                     IconButton(onClick = { chatList?.searchOpen = true; directory?.searchOpen = true }, enabled = authorized,
                         modifier = Modifier.testTag(if (directory != null) "dictionary-search" else "chat-search")) {
                         Icon(painterResource(dev.mymada.ui.R.drawable.ic_search),
-                            stringResource(R.string.chat_search), tint = Color.White)
+                            stringResource(R.string.chat_search), tint = MaterialTheme.colorScheme.primary)
                     }
                 }
             },
             navigationIcon = {
-                if (route != null) IconButton(onClick = ::back, modifier = Modifier.testTag("back")) {
-                    Icon(painterResource(dev.mymada.ui.R.drawable.ic_back), contentDescription = stringResource(R.string.back),
-                        tint = Color.White)
+                if (route != null) {
+                    dev.mymada.ui.AppBackButton(stringResource(R.string.back), Modifier.testTag("back"), ::back)
                 }
             },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primary,
-                titleContentColor = Color.White),
         )
-    }
-    if (route == null) {
+    } }
+    val profile = navigation.profile ?: userStore?.selfProfile
+    if (profile != null) {
+        val self = userStore?.detail?.user
+        MyMadaTheme(AppBrand.Admin) {
+            ProfilePage(profile, self?.uid ?: currentUid, accountEmail ?: self?.email,
+                self?.permissions ?: grants, authorized, ::back)
+        }
+    } else if (route == null) {
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         val badge = navigation.unread
         val unread = badge?.snapshot?.count ?: 0
@@ -318,35 +337,22 @@ internal fun AdminHome(log: (String, Bundle) -> Unit, logout: () -> Unit = {},
                 }
             }
         }
-        HomeLayout(topBar = topBar, gridModifier = Modifier.testTag("home-grid"), gridBackground = {
-            dev.mymada.ui.HomeBackdrop(primaryColor = MaterialTheme.colorScheme.primary,
-                startColor = Color(0xffd59e9e), horizontalOverflow = 100.dp, topOverflow = 90.dp,
-                modifier = Modifier.testTag("home-backdrop"))
-        }) {
-            AdminDestination.entries.chunked(2).forEach { pair ->
-                item(key = pair.first().name, span = { GridItemSpan(maxLineSpan) }) {
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        pair.forEach { destination ->
-                            val title = if (destination == AdminDestination.ChatAdmin && unread > 0)
-                                stringResource(R.string.chat_unread_count, unread) else stringResource(destination.title)
-                            HomeTile(title, painterResource(destination.image),
-                                modifier = Modifier.weight(1f).fillMaxHeight().testTag(destination.name)) {
-                                log(FirebaseAnalytics.Event.SELECT_CONTENT, Bundle().apply {
-                                    putString(FirebaseAnalytics.Param.CONTENT_TYPE, "admin_home")
-                                    putString(FirebaseAnalytics.Param.ITEM_ID, destination.name)
-                                })
-                                if (destination == AdminDestination.LogOut) logout() else navigation.navigate(destination)
-                            }
-                        }
-                    }
-                }
-            }
-            item(key = "licenses", span = { GridItemSpan(maxLineSpan) }) {
-                dev.mymada.ui.LicenseButton()
+        MyMadaTheme(AppBrand.Admin) {
+            AdminLanding(unread, ::select)
+        }
+    } else if (route == AdminDestination.More) {
+        MyMadaTheme(AppBrand.Admin) {
+            AdminMore(accountEmail, ::select, ::back) {
+                if (authorized) navigation.profile = users?.invoke()?.let { AdminProfile(it).apply { load() } }
             }
         }
     } else {
-        Scaffold(topBar = topBar) { padding ->
+        Scaffold(topBar = topBar, bottomBar = {
+            if ((route == AdminDestination.ChatAdmin && chatList?.searchOpen == false) ||
+                (route == AdminDestination.AdminCodes && requestStore?.selected == null)) {
+                MyMadaTheme(AppBrand.Admin) { AdminTabs(route, ::select) }
+            }
+        }) { padding ->
             if (navigation.invitations?.let { it.composing || it.selected != null } == true) {
                 AdminInvitationsScreen(requireNotNull(navigation.invitations),
                     Modifier.padding(padding).consumeWindowInsets(padding), authorized)

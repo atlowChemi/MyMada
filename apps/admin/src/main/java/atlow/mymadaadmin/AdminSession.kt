@@ -7,7 +7,7 @@ import com.google.android.gms.tasks.Task
 import dev.mymada.common.DeviceRegistration
 import dev.mymada.common.DeviceSession
 
-internal class AdminAccount(val uid: String, val bearer: (Boolean) -> Task<String>)
+internal class AdminAccount(val uid: String, val email: String? = null, val bearer: (Boolean) -> Task<String>)
 internal enum class LoginState { SignedOut, Checking, Rechecking, Ready, Denied, Unavailable, SigningOut, CleanupFailed }
 
 /** Auth and UI belong to this app; registration only sees owner-bound operations. */
