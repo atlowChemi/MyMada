@@ -1,6 +1,6 @@
 WITH state AS (
   SELECT :done=1 AND :active=1 AND NOT EXISTS (
-    SELECT 1 FROM alert_deliveries WHERE kind='incident' AND event_id=:id
+    SELECT 1 FROM alert_deliveries WHERE kind IN ('incident','outage') AND event_id=:id
   ) AS empty
 )
 UPDATE alert_fanout SET after_uid=:next_uid,after_installation=:next_installation,
