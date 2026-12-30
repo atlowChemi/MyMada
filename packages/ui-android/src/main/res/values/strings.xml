@@ -1,8 +1,14 @@
 <resources>
+    <string name="update_pull">↓ משיכה לעדכון</string>
+    <string name="update_release">↓ שחרור לעדכון</string>
+    <string name="update_running">מעדכן…</string>
+    <string name="update_complete">העדכון הושלם</string>
     <string name="open_source_licenses">רישיונות קוד פתוח</string>
     <string name="licenses_close">סגירה</string>
     <string name="licenses_back">חזרה לרשימה</string>
     <string name="licenses_unavailable">לא ניתן לקרוא את הרישיון</string>
+    <string name="license_expanded">מורחב</string>
+    <string name="license_collapsed">מכווץ</string>
     <string name="close_search">סגירת החיפוש</string>
     <string name="clear_search">ניקוי החיפוש</string>
 </resources>

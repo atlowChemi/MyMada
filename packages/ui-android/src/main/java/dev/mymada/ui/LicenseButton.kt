@@ -14,6 +14,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -53,9 +57,9 @@ fun LicenseButton(
 }
 
 @Composable
-private fun LicenseContent(file: String?, index: LazyListState, select: (String) -> Unit) {
+private fun licenseRows(file: String?): List<String>? {
     val assets = LocalContext.current.assets
-    val rows by produceState<List<String>?>(null) {
+    val rows by produceState<List<String>?>(null, file) {
         value = withContext(Dispatchers.IO) {
             try {
                 if (file == null) assets.list("licenses").orEmpty().filter { it.endsWith(".txt") }
@@ -64,7 +68,67 @@ private fun LicenseContent(file: String?, index: LazyListState, select: (String)
             } catch (_: IOException) { emptyList() }
         }
     }
-    val content = rows
+    return rows
+}
+
+@Composable
+fun AppLicensesPage(backLabel: String, onBack: () -> Unit) {
+    Scaffold(topBar = {
+        AppTopBar(stringResource(R.string.open_source_licenses), navigationIcon = {
+            AppBackButton(backLabel, Modifier.testTag("back"), onBack)
+        })
+    }) { padding ->
+        Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
+            ExpandableLicenses(Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+private fun ExpandableLicenses(modifier: Modifier) {
+    val files = licenseRows(null)
+    var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val paragraphs = expanded.associateWith { file -> key(file) { licenseRows(file) } }
+    val colors = MaterialTheme.colorScheme
+    when {
+        files == null -> CircularProgressIndicator()
+        files.isEmpty() -> Text(stringResource(R.string.licenses_unavailable))
+        else -> LazyColumn(modifier.testTag("license-index")) {
+            files.forEach { file ->
+                val open = file in expanded
+                item(key = file) {
+                    val state = stringResource(if (open) R.string.license_expanded else R.string.license_collapsed)
+                    HorizontalDivider(color = colors.outlineVariant)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) {
+                        expanded = if (open) expanded - file else expanded + file
+                    }.semantics { stateDescription = state }.padding(12.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(file.removeSuffix(".txt"), Modifier.weight(1f), color = colors.primary, fontWeight = FontWeight.Bold)
+                        Text(if (open) "−" else "+", Modifier.clearAndSetSemantics {}, color = colors.primary)
+                    }
+                }
+                if (open) {
+                    val rows = paragraphs[file]
+                    when {
+                        rows == null -> item { CircularProgressIndicator() }
+                        rows.isEmpty() -> item { Text(stringResource(R.string.licenses_unavailable)) }
+                        else -> items(rows) { LicenseParagraph(it) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LicenseParagraph(paragraph: String) {
+    Text(paragraph, Modifier.padding(vertical = 6.dp),
+        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr))
+}
+
+@Composable
+private fun LicenseContent(file: String?, index: LazyListState, select: (String) -> Unit) {
+    val content = licenseRows(file)
     when {
         content == null -> CircularProgressIndicator()
         content.isEmpty() -> Text(stringResource(R.string.licenses_unavailable))
@@ -75,10 +139,7 @@ private fun LicenseContent(file: String?, index: LazyListState, select: (String)
             }
         }
         else -> LazyColumn(Modifier.testTag("license-text")) {
-            items(content) { paragraph ->
-                Text(paragraph, Modifier.padding(vertical = 6.dp),
-                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr))
-            }
+            items(content) { LicenseParagraph(it) }
         }
     }
 }

@@ -1,6 +1,9 @@
 package dev.mymada.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -8,15 +11,26 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextGeometricTransform
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 
 /** Keep detection in actions and playback above navigation, independent of scrolling content. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -25,20 +39,22 @@ fun AppTopBar(
     title: String,
     modifier: Modifier = Modifier,
     navigationIcon: @Composable () -> Unit = {},
+    search: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     TopAppBar(
-        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        title = search ?: { Text(title, style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = modifier,
-        navigationIcon = navigationIcon,
-        actions = actions,
+        navigationIcon = { if (search == null) navigationIcon() },
+        actions = { if (search == null) actions() },
     )
 }
 
 @Composable
-fun AppBackButton(label: String, onBack: () -> Unit) {
-    IconButton(onClick = onBack) {
-        Icon(painterResource(R.drawable.ic_back), contentDescription = label)
+fun AppBackButton(label: String, modifier: Modifier = Modifier, onBack: () -> Unit) {
+    IconButton(onClick = onBack, modifier = modifier) {
+        Icon(painterResource(R.drawable.ic_back), contentDescription = label, tint = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -54,16 +70,67 @@ fun AppNavigationBar(
     require(labels.size == 4 && selectedIndex in labels.indices)
     Column(modifier) {
         persistentControls()
-        NavigationBar {
+        val colors = MaterialTheme.colorScheme
+        val largeText = LocalDensity.current.fontScale > 1.3f
+        val labelStyle = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp,
+            fontSize = if (largeText) 11.sp else 12.sp,
+            textGeometricTransform = if (largeText) TextGeometricTransform(scaleX = .82f) else null)
+        NavigationBar(containerColor = colors.surfaceVariant) {
             labels.forEachIndexed { index, label ->
                 NavigationBarItem(
                     selected = index == selectedIndex,
                     onClick = { onSelect(index) },
                     icon = { icon(index) },
-                    label = { Text(label) },
+                    colors = NavigationBarItemDefaults.colors(
+                        indicatorColor = LocalAppAccents.current.selected,
+                        selectedIconColor = colors.onSurface, selectedTextColor = colors.onSurface,
+                        unselectedIconColor = colors.onSurfaceVariant, unselectedTextColor = colors.onSurfaceVariant),
+                    label = { Text(label, Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+                        style = labelStyle, fontWeight = if (index == selectedIndex) FontWeight.Bold else FontWeight.Medium) },
                 )
             }
         }
+    }
+}
+
+@Composable
+fun Modifier.appHeroBackground(): Modifier {
+    val accents = LocalAppAccents.current
+    return drawBehind {
+        drawRect(accents.action)
+        val radius = size.width * .33f
+        val x = radius - 25.dp.toPx()
+        val center = Offset(if (layoutDirection == LayoutDirection.Rtl) x else size.width - x, size.height / 2)
+        drawCircle(Color.White.copy(alpha = 8f / 255), radius + 34.dp.toPx(), center)
+        drawCircle(Color.White.copy(alpha = 9f / 255), radius + 16.dp.toPx(), center)
+        drawCircle(accents.highlight, radius, center)
+    }
+}
+
+enum class BadgeTone { Neutral, Warning, Attention, Success }
+
+@Composable
+fun AppBadge(label: String, modifier: Modifier = Modifier, tone: BadgeTone = BadgeTone.Neutral) {
+    val colors = MaterialTheme.colorScheme
+    val accents = LocalAppAccents.current
+    val (fill, ink) = when (tone) {
+        BadgeTone.Neutral -> colors.surfaceVariant to colors.onSurfaceVariant
+        BadgeTone.Warning -> colors.secondaryContainer to colors.onSecondaryContainer
+        BadgeTone.Attention -> colors.primaryContainer to colors.onPrimaryContainer
+        BadgeTone.Success -> accents.success to accents.onSuccess
+    }
+    Surface(modifier, shape = MaterialTheme.shapes.small, color = fill, contentColor = ink) {
+        Text(label, Modifier.padding(horizontal = 9.dp, vertical = 4.dp), color = ink,
+            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun AppPrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Button(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 54.dp),
+        shape = MaterialTheme.shapes.medium,
+        colors = ButtonDefaults.buttonColors(containerColor = LocalAppAccents.current.action, contentColor = Color.White)) {
+        Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
 }
 
@@ -96,13 +163,82 @@ fun AppTextField(
     modifier: Modifier = Modifier,
     error: String? = null,
     enabled: Boolean = true,
+    singleLine: Boolean = false,
 ) {
     OutlinedTextField(
         value = value, onValueChange = onValueChange, label = { Text(label) },
         modifier = modifier.fillMaxWidth().semantics { if (error != null) error(error) },
-        enabled = enabled, isError = error != null,
+        enabled = enabled, isError = error != null, singleLine = singleLine, shape = MaterialTheme.shapes.medium,
         supportingText = error?.let { { Text(it) } },
     )
+}
+
+@Composable
+fun AppMenuRow(title: String, icon: Int, onClick: () -> Unit, modifier: Modifier = Modifier, subtitle: String? = null) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+        color = colors.surfaceContainer, border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+            Surface(color = colors.tertiaryContainer, shape = MaterialTheme.shapes.medium) {
+                Icon(painterResource(icon), null, Modifier.padding(10.dp).size(22.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
+            }
+            Icon(painterResource(R.drawable.home_next), null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+fun AppFilters(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp, start = 12.dp, end = 12.dp, bottom = 4.dp)
+        .horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), content = content)
+}
+
+@Composable
+fun AppFilterChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier,
+    enabled: Boolean = true) {
+    val colors = MaterialTheme.colorScheme
+    FilterChip(selected = selected, enabled = enabled, onClick = onClick,
+        label = { Text(label, fontWeight = FontWeight.Bold) }, shape = MaterialTheme.shapes.medium, border = null,
+        colors = FilterChipDefaults.filterChipColors(containerColor = colors.surfaceVariant,
+            labelColor = colors.onSurfaceVariant, selectedContainerColor = LocalAppAccents.current.action,
+            selectedLabelColor = Color.White), modifier = modifier.heightIn(min = 48.dp))
+}
+
+@Composable
+fun AppDirectoryCard(title: String, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier,
+    enabled: Boolean = true, timestamp: String? = null, avatarColor: Color = MaterialTheme.colorScheme.tertiaryContainer,
+    badges: @Composable FlowRowScope.() -> Unit = {}) {
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    Surface(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth(),
+        color = colors.surfaceContainer, shape = MaterialTheme.shapes.large, border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            val large = LocalDensity.current.fontScale > 1.3f
+            if (!large && title.isNotEmpty()) {
+                Surface(Modifier.size(40.dp).clearAndSetSemantics {}, shape = MaterialTheme.shapes.medium, color = avatarColor) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(title.substring(0, title.offsetByCodePoints(0, 1)), fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(title, Modifier.padding(end = 6.dp), style = type.titleMedium, fontWeight = FontWeight.Bold)
+                    timestamp?.let { Text(it, style = type.labelSmall, color = colors.onSurfaceVariant) }
+                }
+                Text(subtitle, color = colors.onSurfaceVariant, style = type.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp), content = badges)
+            }
+            if (!large) Icon(painterResource(R.drawable.home_next), null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+        }
+    }
 }
 
 @Composable
@@ -113,14 +249,24 @@ fun AppConfirmation(
     dismissLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    confirmModifier: Modifier = Modifier,
+    dismissModifier: Modifier = Modifier,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(message, Modifier.verticalScroll(rememberScrollState())) },
-        confirmButton = { Button(onClick = onConfirm) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(dismissLabel) } },
-    )
+    Dialog(onDismissRequest = onDismiss) {
+        val colors = MaterialTheme.colorScheme
+        Surface(color = colors.surfaceContainer, shape = MaterialTheme.shapes.large) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() })
+                Text(message, color = colors.onSurfaceVariant)
+                AppPrimaryButton(confirmLabel, onConfirm, confirmModifier)
+                TextButton(onClick = onDismiss, modifier = dismissModifier.fillMaxWidth()) {
+                    Text(dismissLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -144,27 +290,80 @@ fun AppRefreshList(
     onRefresh: (() -> Unit)?,
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
+    listModifier: Modifier = Modifier,
+    errorMessage: String? = null,
+    reverseLayout: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(AppSpacing.large),
+    spacing: androidx.compose.ui.unit.Dp = AppSpacing.small,
     content: LazyListScope.() -> Unit,
 ) {
     val refresh = rememberUpdatedState(onRefresh?.takeUnless { refreshing })
     val pull = rememberPullToRefreshState()
-    Box(modifier.pullToRefresh(
-        isRefreshing = refreshing, state = pull, enabled = refresh.value != null,
-        onRefresh = { refresh.value?.invoke() },
+    var requested by remember(state) { mutableStateOf(false) }
+    var result by remember(state) { mutableStateOf<String?>(null) }
+    val complete = stringResource(R.string.update_complete)
+    fun request(): Boolean {
+        val action = refresh.value ?: return false
+        if (requested) return false
+        requested = true
+        result = null
+        action()
+        return true
+    }
+    LaunchedEffect(requested, refreshing) {
+        if (requested && !refreshing) {
+            result = errorMessage ?: complete
+            requested = false
+        }
+    }
+    LaunchedEffect(result) {
+        if (result != null) {
+            kotlinx.coroutines.delay(1800)
+            result = null
+        }
+    }
+    Column(modifier.pullToRefresh(
+        isRefreshing = requested && refreshing, state = pull, enabled = refresh.value != null,
+        onRefresh = { request() },
     )) {
+        val fraction = pull.distanceFraction
+        val status = when {
+            requested -> stringResource(R.string.update_running)
+            result != null -> result
+            fraction >= 1f -> stringResource(R.string.update_release)
+            fraction > 0f -> stringResource(R.string.update_pull)
+            else -> null
+        }
+        if (status != null) Box(Modifier.fillMaxWidth()
+            .then(if (requested || result != null) Modifier.heightIn(min = 64.dp)
+                else Modifier.height(64.dp * fraction.coerceAtMost(1f)))
+            .semantics { liveRegion = LiveRegionMode.Polite }, contentAlignment = Alignment.Center) {
+            Text(status, color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+        }
         LazyColumn(
             state = state,
-            modifier = Modifier.fillMaxSize().semantics {
-                if (refresh.value != null) customActions = listOf(CustomAccessibilityAction(refreshLabel) {
-                    refresh.value?.let { it(); true } ?: false
-                })
+            modifier = listModifier.fillMaxSize().semantics {
+                if (refresh.value != null) customActions = listOf(CustomAccessibilityAction(refreshLabel, ::request))
             },
-            contentPadding = PaddingValues(AppSpacing.large),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.small),
+            reverseLayout = reverseLayout,
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.spacedBy(spacing),
             content = content,
         )
-        if (onRefresh != null) PullToRefreshDefaults.Indicator(
-            state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter),
-        )
+    }
+}
+
+@Composable
+fun AppEmptyState(icon: Int, title: String, subtitle: String) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(color = colors.primaryContainer, shape = MaterialTheme.shapes.large) {
+            Icon(painterResource(icon), null, Modifier.padding(18.dp).size(32.dp))
+        }
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center)
+        Text(subtitle, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
