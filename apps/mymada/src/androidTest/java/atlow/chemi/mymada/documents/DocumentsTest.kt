@@ -6,6 +6,9 @@ import android.graphics.pdf.PdfDocument
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -399,7 +402,12 @@ class DocumentsTest {
             ActivityScenario.launch(UtillitiesAndTools::class.java).use { scenario ->
                 compose.waitForIdle()
                 scenario.onActivity { activity ->
-                    activity.setContent { DocumentsScreen(kind) { StoredDocument(file, count, true) } }
+                    activity.setContent {
+                        // Replacing ToolsWindow removes its status-bar inset. Keep the clock out of the header crop.
+                        Box(Modifier.statusBarsPadding()) {
+                            DocumentsScreen(kind) { StoredDocument(file, count, true) }
+                        }
+                    }
                 }
                 compose.onNodeWithTag("documentPages").performScrollToIndex(page)
                 val label = "Page ${page + 1} of $count"
