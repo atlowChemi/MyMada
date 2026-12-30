@@ -182,6 +182,8 @@
     <string name="back">Back</string>
     <string name="users_empty">No administrators</string>
     <string name="users_permissions">Permissions</string>
+    <string name="users_adding">Add: %1$s</string>
+    <string name="users_removing">Remove: %1$s</string>
     <string name="users_alerts">Alerts</string>
     <string name="users_invitation">Administrator invitation</string>
     <string name="users_no_matches">No entries in this filter</string>

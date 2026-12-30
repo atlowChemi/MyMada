@@ -203,6 +203,8 @@
     <string name="back">חזרה</string>
     <string name="users_empty">אין מנהלים</string>
     <string name="users_permissions">הרשאות</string>
+    <string name="users_adding">הרשאות להוספה: %1$s</string>
+    <string name="users_removing">הרשאות להסרה: %1$s</string>
     <string name="users_alerts">התראות</string>
     <string name="users_invitation">הזמנה לניהול</string>
     <string name="users_no_matches">אין תוצאות במסנן הזה</string>

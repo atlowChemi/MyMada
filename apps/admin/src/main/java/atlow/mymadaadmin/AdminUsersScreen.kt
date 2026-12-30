@@ -137,9 +137,27 @@ private fun ColumnScope.PermissionEditor(store: AdminUsers, authorized: Boolean)
         }
     }
     if (!store.valid) AppStatus(stringResource(R.string.users_prerequisites), isError = true)
-    AppPrimaryButton(stringResource(R.string.users_save), store::save, Modifier.padding(top = 8.dp).testTag("users-save"),
-        enabled = authorized && !store.editing && store.valid && store.draft != user.permissions && detail.actor != user.uid)
+    val canSave = authorized && !store.editing && store.valid && store.draft != user.permissions && detail.actor != user.uid
+    var confirm by remember(detail, store.draft, canSave) { mutableStateOf(false) }
+    val save = stringResource(R.string.users_save)
+    AppPrimaryButton(save, { confirm = true }, Modifier.padding(top = 8.dp).testTag("users-save"), enabled = canSave)
+    if (confirm && canSave) {
+        val changes = mutableListOf(user.displayName(), user.contact())
+        val added = store.draft - user.permissions
+        val removed = user.permissions - store.draft
+        if (added.isNotEmpty()) changes += stringResource(R.string.users_adding, permissionNames(added))
+        if (removed.isNotEmpty()) changes += stringResource(R.string.users_removing, permissionNames(removed))
+        AppConfirmation(save, changes.joinToString("\n"), save, stringResource(R.string.requests_cancel),
+            onConfirm = { confirm = false; store.save() }, onDismiss = { confirm = false },
+            confirmModifier = Modifier.testTag("users-confirm"))
+    }
 }
+
+@Composable
+internal fun permissionNames(grants: Set<String>) = grants.map { grant ->
+    val label = if (grant == "chat:view") R.string.permission_chat_view else adminPermissionLabels[grant]
+    label?.let { stringResource(it) } ?: grant
+}.joinToString(" · ")
 
 @Composable
 private fun UserPermission(store: AdminUsers, grant: String, label: Int, authorized: Boolean) {

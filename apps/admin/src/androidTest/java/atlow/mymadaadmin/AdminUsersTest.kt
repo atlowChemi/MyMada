@@ -93,6 +93,9 @@ class AdminUsersTest {
         detailNode("grant-dictionary:approve").performClick()
         detailNode("grant-dictionary:view").assertIsOn().assertIsNotEnabled()
         compose.onNodeWithTag("users-save").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(writes.isEmpty()) }
+        compose.onNode(isDialog()).captureAccess("permission-changes")
+        compose.onNodeWithTag("users-confirm").performScrollTo().performClick()
         compose.waitUntil { writes.isNotEmpty() }
         compose.runOnIdle { assertEquals(additions + "codes:view", writes.single().second) }
     }
@@ -104,6 +107,7 @@ class AdminUsersTest {
         detailNode("grant-chat:reply").assertIsNotEnabled()
         detailNode("grant-codes:view").performClick()
         compose.onNodeWithTag("users-save").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("users-confirm").performScrollTo().performClick()
         compose.waitUntil { writes.size == 1 }
         compose.onNodeWithText(compose.activity.getString(R.string.requests_conflict)).assertIsDisplayed()
         compose.onNodeWithTag("users-save").assertDoesNotExist()
@@ -258,6 +262,7 @@ class AdminUsersTest {
         compose.onAllNodesWithText(compose.activity.getString(R.string.users_need_possession)).onFirst().assertExists()
         detailNode("grant-codes:view").performClick()
         compose.onNodeWithTag("users-save").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("users-confirm").performScrollTo().performClick()
         compose.waitUntil { writes.isNotEmpty() }
         compose.runOnIdle { assertEquals(setOf("dispatch:read"), writes.single().second) }
     }
