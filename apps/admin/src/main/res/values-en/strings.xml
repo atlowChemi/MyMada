@@ -37,6 +37,7 @@
     <string name="chat_try_filter">Try a different filter.</string>
     <string name="chat_open">This conversation is open to new messages.</string>
     <string name="update_failed">Update failed · Previous data retained</string>
+    <string name="update_failed_empty">Update failed</string>
     <string name="chat_delete_warning">Delete all messages in this conversation for both sides? This cannot be undone. The conversation will remain open for new messages.</string>
     <string name="chat_delete_failed">Deletion not confirmed. Check the conversation before retrying.</string>
     <string name="chat_unread_count">Unread: %1$d</string>

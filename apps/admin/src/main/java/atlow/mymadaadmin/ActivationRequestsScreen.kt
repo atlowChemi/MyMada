@@ -46,7 +46,7 @@ internal fun ActivationRequestsScreen(store: ActivationRequests, modifier: Modif
             AppRefreshList(refreshing = store.refreshing, refreshLabel = stringResource(R.string.requests_refresh),
                 onRefresh = if (authorized) store::refresh else null, state = list,
                 modifier = Modifier.weight(1f), listModifier = Modifier.testTag("requests-list"),
-                errorMessage = updateError(store.error),
+                errorMessage = updateError(store.error, store.rows),
                 header = {
                     AppFilters(filters) {
                         RequestFilter.entries.forEach { filter ->

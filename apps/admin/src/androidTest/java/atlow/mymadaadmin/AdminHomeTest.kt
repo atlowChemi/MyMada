@@ -496,7 +496,7 @@ class AdminHomeTest {
     }
 
     @Test fun dictionaryReviewAndRetiredHistoryRemainReadOnlyAcrossThemes() {
-        for ((language, scale) in listOf("he" to 1f, "en" to 2f)) {
+        for (language in listOf("he", "en")) for (scale in listOf(1f, 2f)) {
             val current = JSONObject("""{"id":"term","name":"Demo","definition":"Published","current_revision_id":"r"}""")
             val proposal = JSONObject("""{"id":"edit","name":"Demo","definition":"Change","version":"v1"}""")
             val result = JSONObject().put("entry", current).put("items", org.json.JSONArray().put(proposal))
@@ -519,7 +519,7 @@ class AdminHomeTest {
             }
             advice()
             compose.onNodeWithText("Keep the broader wording").performScrollTo().assertIsDisplayed()
-            capturePage("dictionary-keep-$language")
+            capturePage("dictionary-keep-$language-$scale")
             compose.runOnIdle {
                 result.put("ai_review", JSONObject("""{"suspicious":true,"reason":"Hidden","recommendation":"draft"}"""))
                 store.detail!!.reload()
@@ -527,7 +527,7 @@ class AdminHomeTest {
             advice()
             compose.onNodeWithText("Hidden").assertDoesNotExist()
             compose.onNodeWithTag("dict-use-draft").assertDoesNotExist()
-            capturePage("dictionary-suspicious-$language")
+            capturePage("dictionary-suspicious-$language-$scale")
             compose.runOnIdle {
                 store.back()
                 store.back()
@@ -538,7 +538,7 @@ class AdminHomeTest {
             compose.onNodeWithTag("dict-edit").assertDoesNotExist()
             compose.onNodeWithTag("dict-history").performScrollTo().performClick()
             compose.onNodeWithText("Retired text").performScrollTo().assertIsDisplayed()
-            capturePage("dictionary-retired-$language")
+            capturePage("dictionary-retired-$language-$scale")
         }
     }
 

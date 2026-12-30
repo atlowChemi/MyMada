@@ -189,6 +189,7 @@ class AdminUsersTest {
         pullDown()
         compose.onNodeWithText(compose.activity.getString(R.string.requests_failed)).assertIsDisplayed()
         compose.onNodeWithText(compose.activity.getString(R.string.invites_need_permission)).assertDoesNotExist()
+        compose.onNodeWithText(compose.activity.getString(R.string.update_failed)).assertDoesNotExist()
         compose.onRoot().captureAccess("users-refresh-failed")
         val failedCalls = calls.size
         compose.runOnIdle {

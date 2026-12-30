@@ -51,7 +51,7 @@ internal fun AdminDictionaryScreen(store: AdminDictionary?, modifier: Modifier, 
         }
         AppRefreshList(store.loading, stringResource(R.string.requests_refresh),
             onRefresh = if (authorized) store::update else null, state = store.listState,
-            listModifier = Modifier.testTag("dictionary-list"), errorMessage = updateError(store.error),
+            listModifier = Modifier.testTag("dictionary-list"), errorMessage = updateError(store.error, store.entries),
             contentPadding = PaddingValues(12.dp), header = {
                 AppFilters(store.filterScroll) {
                     DictionaryFilter.entries.forEach { filter ->

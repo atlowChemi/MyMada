@@ -37,6 +37,7 @@
     <string name="chat_try_filter">אפשר לנסות מסנן אחר.</string>
     <string name="chat_open">השיחה פתוחה להודעות חדשות.</string>
     <string name="update_failed">העדכון נכשל · הנתונים הקודמים נשמרו</string>
+    <string name="update_failed_empty">העדכון נכשל</string>
     <string name="chat_delete_warning">למחוק את כל ההודעות בשיחה לשני הצדדים? לא ניתן לבטל את המחיקה. השיחה תישאר פתוחה להודעות חדשות.</string>
     <string name="chat_delete_failed">המחיקה לא אושרה. יש לבדוק את השיחה לפני ניסיון נוסף.</string>
     <string name="chat_unread_count">לא נקראו: %1$d</string>

@@ -52,7 +52,7 @@ internal fun AdminUsersScreen(store: AdminUsers, modifier: Modifier = Modifier, 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             AppRefreshList(refreshing = store.refreshing, refreshLabel = stringResource(R.string.requests_refresh),
                 onRefresh = if (authorized) store::refresh else null, state = store.listState,
-                errorMessage = updateError(store.error), listModifier = Modifier.testTag("users-list"),
+                errorMessage = updateError(store.error, store.entries), listModifier = Modifier.testTag("users-list"),
                 header = {
                     AppFilters(store.filterScroll) {
                         UserFilter.entries.forEach { filter ->
