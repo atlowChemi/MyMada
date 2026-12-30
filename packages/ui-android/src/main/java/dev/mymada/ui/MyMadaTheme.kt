@@ -117,8 +117,10 @@ enum class AppBrand(internal val light: ColorScheme, internal val dark: ColorSch
     ),
 }
 
-enum class AppAppearance(val label: Int) {
-    System(R.string.appearance_system), Light(R.string.appearance_light), Dark(R.string.appearance_dark);
+enum class AppAppearance(val label: Int, val icon: Int) {
+    Light(R.string.appearance_light, R.drawable.appearance_sun),
+    System(R.string.appearance_system, R.drawable.appearance_device),
+    Dark(R.string.appearance_dark, R.drawable.appearance_moon);
 
     @Composable
     fun isDark() = when (this) {

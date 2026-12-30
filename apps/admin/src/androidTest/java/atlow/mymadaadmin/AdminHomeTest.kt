@@ -733,6 +733,11 @@ class AdminHomeTest {
             androidx.test.espresso.Espresso.closeSoftKeyboard()
             compose.onNodeWithText(compose.activity.getString(dev.mymada.ui.R.string.appearance)).assertDoesNotExist()
             compose.onNodeWithTag("back").performClick()
+            fun center(option: dev.mymada.ui.AppAppearance) = compose.onNodeWithText(
+                compose.activity.getString(option.label)).fetchSemanticsNode().boundsInRoot.center.x
+            val light = center(dev.mymada.ui.AppAppearance.Light)
+            val dark = center(dev.mymada.ui.AppAppearance.Dark)
+            assertEquals((light + dark) / 2, center(dev.mymada.ui.AppAppearance.System), 1f)
             for (option in listOf(dev.mymada.ui.AppAppearance.Dark, dev.mymada.ui.AppAppearance.Light,
                     dev.mymada.ui.AppAppearance.System)) {
                 val choice = compose.onNodeWithText(compose.activity.getString(option.label))

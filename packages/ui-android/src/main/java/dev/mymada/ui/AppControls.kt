@@ -3,7 +3,6 @@ package dev.mymada.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
@@ -235,19 +234,22 @@ fun AppAppearanceSelector(value: AppAppearance, select: (AppAppearance) -> Unit)
         Text(stringResource(R.string.appearance), Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         val colors = MaterialTheme.colorScheme
-        Surface(color = colors.surfaceVariant, shape = MaterialTheme.shapes.medium) {
-            Row(Modifier.fillMaxWidth().selectableGroup().padding(4.dp).height(IntrinsicSize.Min)) {
-                AppAppearance.entries.forEach { option ->
-                    val active = option == value
-                    Surface(Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
-                        .selectable(active, role = Role.RadioButton, onClick = { select(option) }),
-                        shape = MaterialTheme.shapes.small,
-                        color = if (active) LocalAppAccents.current.action else Color.Transparent,
-                        contentColor = if (active) Color.White else colors.onSurfaceVariant) {
-                        Box(Modifier.padding(6.dp), contentAlignment = Alignment.Center) {
-                            Text(stringResource(option.label), style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                        }
+        Row(Modifier.fillMaxWidth().selectableGroup().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppAppearance.entries.forEach { option ->
+                val active = option == value
+                Surface(selected = active, onClick = { select(option) },
+                    modifier = Modifier.weight(1f).fillMaxHeight().semantics { role = Role.RadioButton },
+                    shape = MaterialTheme.shapes.medium,
+                    border = if (active) BorderStroke(2.dp, colors.primary) else BorderStroke(1.dp, colors.outlineVariant),
+                    color = if (active) colors.primaryContainer else colors.surfaceContainer,
+                    contentColor = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant) {
+                    Column(Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
+                        Icon(painterResource(option.icon), null, Modifier.size(24.dp))
+                        Text(stringResource(option.label), style = MaterialTheme.typography.labelLarge,
+                            fontFamily = controlBold, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     }
                 }
             }
