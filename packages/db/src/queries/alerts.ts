@@ -18,3 +18,4 @@ export { default as nextFanout } from './alerts/next-fanout.sql';
 export { default as queuePage } from './alerts/queue-page.sql';
 export { default as advanceFanout } from './alerts/advance-fanout.sql';
 export { default as pruneFanout } from './alerts/prune-fanout.sql';
+export { default as periodCounts } from './alerts/period-counts.sql';

@@ -9,6 +9,7 @@ import { migrationStatements } from '@mymada/db/migrations';
 import {
   dueIncidents,
   openIncidents,
+  periodCounts,
   pruneIncidents,
   pruneOccurrences,
   viewers,
@@ -83,6 +84,104 @@ async function database(t: TestContext, binding: { type: 'd1'; name: string }) {
   for (const sql of migrationStatements()) await DB.prepare(sql).run();
   return DB;
 }
+
+await test('48-hour counts survive resends and cleanup, with distinct quiet and incomplete windows', async (t) => {
+  const DB = await database(t, { type: 'd1', name: 'periods' });
+  const start = Date.UTC(2028, 0, 31);
+  const period = 172_800_000;
+  const end = start + period;
+  const counts = (from: number, now = from + period) => periodCounts.run(DB, { start: from, now });
+  assert.ok(await DB.prepare('SELECT started_at FROM alert_report_clock').first('started_at'));
+  await DB.prepare('UPDATE alert_report_clock SET started_at=?')
+    .bind(start - 1)
+    .run();
+  assert.equal(await counts(start - period), null);
+  assert.equal(await counts(start, end - 1), null);
+  assert.equal(await counts(start + 1), null);
+  const quiet = {
+    email: 0,
+    email_retries: 0,
+    fcm: 0,
+    fcm_retries: 0,
+    email_failures: 0,
+    fcm_failures: 0,
+    other_failures: 0,
+    dlq: 0,
+    resolved: 0,
+    dismissed: 0,
+  };
+  assert.deepEqual(await counts(end + period), quiet);
+  await DB.batch([
+    DB.prepare(`INSERT INTO access_requests(id,installation_uid,name,email,reason,status,created_at)
+      VALUES ('job','owner','Test','user@example.invalid','Test','pending',1)`),
+    DB.prepare(
+      "INSERT INTO activation_emails(request_id,encrypted_payload,created_at) VALUES('job','private',1)",
+    ),
+    DB.prepare("UPDATE activation_emails SET attempts=2,sent_at=?,provider_id='first'").bind(start),
+    DB.prepare('UPDATE activation_emails SET sent_at=sent_at'),
+    DB.prepare(
+      'UPDATE activation_emails SET sent_at=NULL,provider_id=NULL,resend_count=1,attempts=0',
+    ),
+    DB.prepare("UPDATE activation_emails SET attempts=1,sent_at=?,provider_id='second'").bind(end),
+    DB.prepare(
+      "INSERT INTO activation_notifications(request_id,installation_id) VALUES('job','phone')",
+    ),
+    DB.prepare(
+      "UPDATE activation_notifications SET completed_at=?,outcome='accepted',attempts=1",
+    ).bind(end - 1),
+    DB.prepare(`INSERT INTO chat_notifications(message_id,installation_id,owner_uid)
+      VALUES('a','phone','owner'),('b','phone','owner')`),
+    DB.prepare(`UPDATE chat_notifications SET completed_at=?,attempts=3,
+      outcome=CASE message_id WHEN 'a' THEN 'accepted' ELSE 'target_unavailable' END`).bind(
+      end - 1,
+    ),
+    DB.prepare('DELETE FROM chat_notifications'),
+  ]);
+  const failure = {
+    environment: 'development',
+    source: 'provider',
+    reason: 'exhausted',
+    deliveryId: crypto.randomUUID(),
+    body: { type: 'email', event: 'activation', requestId: crypto.randomUUID() },
+    attempts: 3,
+    occurredAt: end - 1,
+  } as const;
+  await persist(DB, failure);
+  await persist(DB, failure);
+  await persist(DB, { ...failure, source: 'dlq', occurredAt: end });
+  await DB.prepare("UPDATE alert_incidents SET state='resolved',resolved_at=?,notify_at=NULL")
+    .bind(end)
+    .run();
+  await persist(DB, {
+    ...failure,
+    deliveryId: crypto.randomUUID(),
+    body: {
+      type: 'fcm',
+      event: 'chat_message',
+      messageId: crypto.randomUUID(),
+      installationId: crypto.randomUUID(),
+    },
+  });
+  await DB.prepare(
+    "UPDATE alert_incidents SET state='dismissed',resolved_at=?,notify_at=NULL WHERE state='open'",
+  )
+    .bind(end)
+    .run();
+  await pruneOccurrences.run(DB, { cutoff: end });
+  await pruneIncidents.run(DB, { cutoff: end });
+  assert.deepEqual(await counts(start), {
+    ...quiet,
+    email: 1,
+    email_retries: 1,
+    fcm: 2,
+    fcm_retries: 1,
+    email_failures: 1,
+    fcm_failures: 1,
+  });
+  assert.deepEqual(await counts(end), { ...quiet, email: 1, dlq: 1, resolved: 1, dismissed: 1 });
+  await DB.prepare('DELETE FROM alert_report_clock').run();
+  assert.equal(await counts(end), null);
+});
 
 await test('alert recipients use live accounts, grants and owned Admin installations', async (t) => {
   const DB = await database(t, { type: 'd1', name: 'recipients' });

@@ -29,6 +29,14 @@ CREATE TABLE invitation_emails (
   last_error TEXT
 ) STRICT;
 
+CREATE TRIGGER alert_invitation_accepted AFTER UPDATE OF sent_at ON invitation_emails
+WHEN OLD.sent_at IS NULL AND NEW.sent_at IS NOT NULL AND NEW.provider_id IS NOT NULL
+BEGIN
+  INSERT INTO alert_periods(start_at,email,email_retries)
+  VALUES(NEW.sent_at/172800000*172800000,1,NEW.attempts>1)
+  ON CONFLICT(start_at) DO UPDATE SET email=email+1,email_retries=email_retries+excluded.email_retries;
+END;
+
 CREATE TABLE invitation_operations (
   id TEXT NOT NULL,
   invitation_id TEXT NOT NULL REFERENCES admin_invitations(id),

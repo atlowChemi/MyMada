@@ -16,6 +16,14 @@ CREATE TABLE chat_notifications (
   PRIMARY KEY(message_id,installation_id)
 ) STRICT;
 
+CREATE TRIGGER alert_chat_accepted AFTER UPDATE OF completed_at ON chat_notifications
+WHEN OLD.completed_at IS NULL AND NEW.completed_at IS NOT NULL AND NEW.outcome='accepted'
+BEGIN
+  INSERT INTO alert_periods(start_at,fcm,fcm_retries)
+  VALUES(NEW.completed_at/172800000*172800000,1,NEW.attempts>1)
+  ON CONFLICT(start_at) DO UPDATE SET fcm=fcm+1,fcm_retries=fcm_retries+excluded.fcm_retries;
+END;
+
 CREATE TABLE chat_operations (
   id TEXT PRIMARY KEY NOT NULL,
   actor_uid TEXT NOT NULL,
