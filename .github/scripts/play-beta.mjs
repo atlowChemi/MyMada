@@ -43,7 +43,7 @@ export async function release(
   if (!token) throw new Error('PLAY_ACCESS_TOKEN is required');
   const isAdmin = operation.endsWith('-admin');
   const packageName = isAdmin ? admin : myMada;
-  const track = isAdmin ? 'internal' : 'beta';
+  const track = 'internal';
   const request = playRequest.bind(null, packageName);
   const symbols = readFileSync(symbolsPath);
   if (!symbols.length) throw new Error('Empty native symbols');
@@ -53,7 +53,7 @@ export async function release(
   if (!bundle.length) throw new Error('Empty bundle');
   const sha256 = createHash('sha256').update(bundle).digest('hex');
   const version = { versionCode: code, versionName, releaseName: name };
-  const receipt = (stage) => record({ stage, packageName, ...version, sha256 });
+  const receipt = (stage) => record({ stage, packageName, track, ...version, sha256 });
   const edit = await request(token, '', 'POST', {});
   if (!/^\d+$/.test(edit.id)) throw new Error('Play returned an invalid edit ID');
   let committed = false;
@@ -70,7 +70,7 @@ export async function release(
       apkVersionCodes: apks.map((a) => a.versionCode),
     });
     const target = tracks.find((t) => t.track === track);
-    if (!target || (target.releases ?? []).some((r) => r.status !== 'completed'))
+    if ((!target && isAdmin) || (target?.releases ?? []).some((r) => r.status !== 'completed'))
       throw new Error(
         `Expected existing ${track} track with no pending/staged release; inspect Play first`,
       );
@@ -80,7 +80,7 @@ export async function release(
       if (
         operation === 'publish-beta' &&
         bundles.some((b) => String(b.versionCode) === code && b.sha256?.toLowerCase() === sha256) &&
-        target.releases?.some((r) => r.versionCodes?.includes(code))
+        target?.releases?.some((r) => r.versionCodes?.includes(code))
       ) {
         receipt('already-on-beta');
         return { operation, track, ...version, sha256, reviewSubmission: 'already-on-beta' };

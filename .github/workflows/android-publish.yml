@@ -1,18 +1,13 @@
-name: Android Play — MyMada beta or Admin internal testing
+name: Android Play — internal testing and MyMada promotion
 
 on:
   workflow_call:
     secrets:
-      ANDROID_UPLOAD_KEYSTORE_BASE64:
-        required: true
-      ANDROID_UPLOAD_KEYSTORE_PASSWORD:
-        required: true
-      ADMIN_UPLOAD_KEYSTORE_BASE64:
-        required: true
-      ADMIN_UPLOAD_KEYSTORE_PASSWORD:
-        required: true
-      BETA_RETRY_KEY:
-        required: true
+      ANDROID_UPLOAD_KEYSTORE_BASE64: {}
+      ANDROID_UPLOAD_KEYSTORE_PASSWORD: {}
+      ADMIN_UPLOAD_KEYSTORE_BASE64: {}
+      ADMIN_UPLOAD_KEYSTORE_PASSWORD: {}
+      BETA_RETRY_KEY: {}
     inputs:
       operation:
         required: true
@@ -20,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: MyMada (open beta) or Admin (internal testers only)
+        description: Internal testing (publish-beta creates a MyMada draft)
         type: choice
         options: [inspect, build-beta, publish-beta, inspect-admin, validate-admin, publish-admin, recover-prerelease]
         default: inspect
@@ -364,7 +359,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ inputs.operation == 'recover-prerelease' && '0' || '1' }}
+          fetch-depth: 0
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           cmdline-tools-version: '16111833'
@@ -377,7 +372,7 @@ jobs:
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         id: auth
         with: *play-auth
-      - name: Verify Play-signed universal APK and publish MyMada prerelease
+      - name: Verify Play-signed universal APK and update the MyMada draft
         id: publish
         env:
           RECOVER: ${{ inputs.operation == 'recover-prerelease' }}
@@ -394,3 +389,51 @@ jobs:
           path: ${{ runner.temp }}/release.json
           retention-days: 90
           if-no-files-found: error
+
+  open-testing:
+    if: >-
+      github.ref == 'refs/heads/master' && inputs.operation == 'promote-open' &&
+      github.event_name == 'workflow_run' && github.event.workflow_run.event == 'release' &&
+      github.event.workflow_run.path == '.github/workflows/android-release-request.yml' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.actor.type == 'User'
+    runs-on: ubuntu-24.04
+    environment: production
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    env:
+      PROMOTION_TRACK: beta
+      SOURCE: ${{ github.event.workflow_run.head_sha }}
+      ROLLOUT_PERCENT: '100'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check administrator and published prerelease
+        env:
+          REQUESTER: ${{ github.event.workflow_run.actor.login }}
+          REQUEST_ID: ${{ github.event.workflow_run.id }}
+          REQUEST_REF: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          for actor in "$REQUESTER" "$GITHUB_TRIGGERING_ACTOR"; do
+            test "$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission" --jq .permission)" = admin
+          done
+          gh run download "$REQUEST_ID" -n promotion-request -D "$RUNNER_TEMP/request"
+          cd "$RUNNER_TEMP/request"
+          jq -e '.prerelease == true' request.json
+          tag=$(jq -er .tag request.json)
+          id=$(jq -er .id request.json)
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ && $id =~ ^[1-9][0-9]*$ ]]
+          [[ $REQUEST_REF == "$tag" || $REQUEST_REF == "refs/tags/$tag" ]]
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "RELEASE_ID=$id" >> "$GITHUB_ENV"
+      - run: node .github/scripts/play-promote.mjs verify
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        id: auth
+        with: *play-auth
+      - run: node .github/scripts/play-promote.mjs promote
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}

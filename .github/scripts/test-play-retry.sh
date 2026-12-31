@@ -16,9 +16,11 @@ names = %w[ANDROID_UPLOAD_KEYSTORE_BASE64 ANDROID_UPLOAD_KEYSTORE_PASSWORD
            ADMIN_UPLOAD_KEYSTORE_BASE64 ADMIN_UPLOAD_KEYSTORE_PASSWORD BETA_RETRY_KEY]
 abort 'Unexpected publisher secrets' unless forwarded.keys.sort == names.sort
 names.each do |name|
-  abort "Missing publisher input: #{name}" unless declared.fetch(name)['required'] &&
+  abort "Missing publisher input: #{name}" unless declared.key?(name) &&
     forwarded.fetch(name) == "${{ secrets.#{name} }}"
 end
+abort 'Promotion must not receive signing keys' if caller.fetch('jobs').fetch('open-testing').key?('secrets')
+abort 'Open testing must use the testing identity' unless jobs.dig('open-testing', 'environment') == 'production'
 RUBY
 script="$PWD/.github/scripts/play-beta-candidate.sh"
 build="$PWD/.github/scripts/play-build.sh"

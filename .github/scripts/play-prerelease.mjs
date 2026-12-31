@@ -5,7 +5,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { myMada } from './play-preflight.mjs';
 import { validateBuild } from './play-beta.mjs';
-import { select } from './play-auto.mjs';
+import { productionChanges, select } from './play-auto.mjs';
+import { draftBody } from './play-draft.mjs';
 
 const signer = '5941a1b4666c2e9483b22e16e7253a56aa61550ee8dc83bf0c9214de5fa80602';
 const env = process.env;
@@ -119,6 +120,74 @@ export function originalSource(producer, repositoryId) {
   return producer.head_sha;
 }
 
+export async function updateDraft({ repo, tag, source, notes, apk, digest, dir }, execute = run) {
+  const api = (...args) => JSON.parse(execute('gh', 'api', ...args));
+  const releases = api(`${repo}/releases?per_page=100`, '--paginate', '--slurp')
+    .flat()
+    .filter((r) => /^v\d+\.\d+\.\d+-beta\.\d+$/.test(r.tag_name));
+  if (releases.some((r) => !r.draft && r.tag_name === tag))
+    throw new Error('Candidate already published; inspect before retrying');
+  const drafts = releases.filter((r) => r.draft);
+  if (drafts.length > 1) throw new Error('Resolve multiple MyMada drafts first');
+  const old = drafts[0];
+  if (old) {
+    if (!old.prerelease || !old.body?.includes('<!-- mymada:'))
+      throw new Error('Refusing to replace an unmanaged draft');
+    execute('git', 'merge-base', '--is-ancestor', `refs/tags/${old.tag_name}`, source);
+  }
+  const fields = [
+    '-f',
+    `tag_name=${tag}`,
+    '-f',
+    `target_commitish=${source}`,
+    '-f',
+    `name=${old && old.name !== `MyMada ${old.tag_name}` ? old.name : `MyMada ${tag}`}`,
+    '-f',
+    `body=${draftBody(notes, source, old?.body)}`,
+  ];
+  const draft =
+    old ??
+    api(`${repo}/releases`, '-X', 'POST', '-F', 'draft=true', '-F', 'prerelease=true', ...fields);
+  const path = `${repo}/releases/${draft.id}`;
+  const expected = [apk, `${apk}.sha256`];
+  const stale = draft.assets.filter((a) => !expected.includes(a.name));
+  if (stale.some((a) => !/^MyMada-\d+\.apk(?:\.sha256)?$/.test(a.name)))
+    throw new Error('Unexpected draft assets; inspect before retrying');
+  for (const name of expected) {
+    if (draft.assets.some((a) => a.name === name)) continue;
+    const response = await fetch(`https://uploads.github.com/${path}/assets?name=${name}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+        'Content-Type': 'application/octet-stream',
+      },
+      body: readFileSync(`${dir}/${name}`),
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!response.ok) throw new Error(`Draft asset upload failed: ${response.status}`);
+  }
+  const current = api(path);
+  if (
+    !current.draft ||
+    !current.prerelease ||
+    current.tag_name !== draft.tag_name ||
+    current.body !== draft.body ||
+    current.name !== draft.name
+  )
+    throw new Error('Draft changed during upload; inspect before retrying');
+  verifyAssets({ assets: current.assets.filter((a) => expected.includes(a.name)) }, apk, digest);
+  if (old) api(path, '-X', 'PATCH', ...fields);
+  for (const asset of stale) {
+    if (!api(path).draft) throw new Error('Draft published during update; inspect assets');
+    execute('gh', 'api', '-X', 'DELETE', `${repo}/releases/assets/${asset.id}`);
+  }
+  const result = api(path);
+  if (!result.draft || !result.prerelease || result.tag_name !== tag)
+    throw new Error('Unexpected GitHub draft state');
+  verifyAssets(result, apk, digest);
+  return result;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dir = env.RUNNER_TEMP;
   const repo = `repos/${env.GITHUB_REPOSITORY}`;
@@ -162,43 +231,62 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   verifyApk(`${dir}/${apk}`, release);
   const digest = createHash('sha256').update(bytes).digest('hex');
   writeFileSync(`${dir}/${apk}.sha256`, `${digest}  ${apk}\n`);
-  const notes = originalRun
-    ? select('mymada', run, source)
-    : env.NOTES
-      ? JSON.parse(env.NOTES)
-      : { he: env.BETA_HE, en: env.BETA_EN };
+  const internal = receipts.at(-1).track === 'internal';
+  const notes = internal
+    ? productionChanges(source)
+    : originalRun
+      ? select('mymada', run, source)
+      : env.NOTES
+        ? JSON.parse(env.NOTES)
+        : { he: env.BETA_HE, en: env.BETA_EN };
   if (!notes) throw new Error('Cannot recover the original MyMada changes');
-  const body = changelog(notes, source);
-  writeFileSync(`${dir}/notes.md`, body);
-  const tags = run(
-    'gh',
-    'api',
-    `${repo}/releases?per_page=100`,
-    '--paginate',
-    '--jq',
-    '.[].tag_name',
-  );
-  if (!tags.split('\n').includes(release.tag)) {
-    run(
-      'gh',
-      'release',
-      'create',
-      release.tag,
-      '--verify-tag',
-      '--prerelease',
-      '--latest=false',
-      '--title',
-      `MyMada ${release.tag}`,
-      '--notes-file',
-      `${dir}/notes.md`,
-      `${dir}/${apk}`,
-      `${dir}/${apk}.sha256`,
+  let published;
+  if (internal) {
+    const latest = run(
+      'git',
+      'describe',
+      '--first-parent',
+      '--tags',
+      '--match',
+      'v*-beta.*',
+      '--abbrev=0',
+      env.GITHUB_SHA,
     );
+    if (latest !== release.tag) throw new Error('Cannot roll the draft back to an older candidate');
+    published = await updateDraft({ repo, tag: release.tag, source, notes, apk, digest, dir });
+  } else {
+    const body = changelog(notes, source);
+    writeFileSync(`${dir}/notes.md`, body);
+    const tags = run(
+      'gh',
+      'api',
+      `${repo}/releases?per_page=100`,
+      '--paginate',
+      '--jq',
+      '.[].tag_name',
+    );
+    if (!tags.split('\n').includes(release.tag)) {
+      run(
+        'gh',
+        'release',
+        'create',
+        release.tag,
+        '--verify-tag',
+        '--prerelease',
+        '--latest=false',
+        '--title',
+        `MyMada ${release.tag}`,
+        '--notes-file',
+        `${dir}/notes.md`,
+        `${dir}/${apk}`,
+        `${dir}/${apk}.sha256`,
+      );
+    }
+    published = JSON.parse(run('gh', 'api', `${repo}/releases/tags/${release.tag}`));
+    if (!published.prerelease || published.draft || published.body.trim() !== body.trim())
+      throw new Error('Inspect existing GitHub release and assets before retrying');
+    verifyAssets(published, apk, digest);
   }
-  const published = JSON.parse(run('gh', 'api', `${repo}/releases/tags/${release.tag}`));
-  if (!published.prerelease || published.draft || published.body.trim() !== body.trim())
-    throw new Error('Inspect existing GitHub release and assets before retrying');
-  verifyAssets(published, apk, digest);
   writeFileSync(
     `${dir}/release.json`,
     JSON.stringify({

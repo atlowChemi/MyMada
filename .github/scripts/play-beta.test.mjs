@@ -175,7 +175,7 @@ for (const scenario of [
           tracks: [
             originalProduction,
             {
-              track: 'beta',
+              track: 'internal',
               releases: [
                 {
                   versionCodes: [scenario === 'already-committed' ? '12828' : '12827'],
@@ -209,10 +209,10 @@ for (const scenario of [
           sha256: scenario === 'wrong-digest' ? 'bad' : digest,
         });
       }
-      if (path.endsWith('/tracks/beta')) {
+      if (path.endsWith('/tracks/internal')) {
         assert.equal(options.method, 'PUT');
         betaWrite = JSON.parse(options.body);
-        assert.equal(betaWrite.track, 'beta');
+        assert.equal(betaWrite.track, 'internal');
         assert.equal(betaWrite.releases[0].name, '4.0.0-beta.5');
         assert.deepEqual(betaWrite.releases[0].versionCodes, ['12828']);
         assert.equal(betaWrite.releases[0].status, 'completed');
@@ -293,7 +293,7 @@ for (const scenario of [
         operation,
         packageName: 'atlow.chemi.mymada',
         nativeSymbols: 'uploaded',
-        track: 'beta',
+        track: 'internal',
         versionCode: '12828',
         versionName: '4.0.0',
         releaseName: '4.0.0-beta.5',

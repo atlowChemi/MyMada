@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { combineNotes, nextVersion, select } from './play-auto.mjs';
+import { combineNotes, nextVersion, productionChanges, select } from './play-auto.mjs';
 import { admin, myMada } from './play-preflight.mjs';
 
 function inventory() {
@@ -33,9 +33,13 @@ test('allocate per app above every Play code, retaining the configured stable ve
   assert.deepEqual(nextVersion(play, '4.1.0'), { code: '12841', name: '4.1.0-beta.1' });
   play.tracks.push({
     track: 'internal',
-    releases: [{ status: 'completed', versionCodes: ['12850'] }],
+    releases: [{ name: '4.0.0-beta.10', status: 'completed', versionCodes: ['12850'] }],
   });
-  assert.equal(nextVersion(play, '4.0.0').code, '12851');
+  assert.deepEqual(nextVersion(play, '4.0.0', 'v4.0.0-beta.10'), {
+    code: '12851',
+    name: '4.0.0-beta.11',
+  });
+  assert.throws(() => nextVersion(play, '4.0.0', 'v4.0.0-beta.8'), /reconcile/);
   assert.deepEqual(
     nextVersion(
       {
@@ -112,6 +116,7 @@ test('collect only relevant merged PRs since each app tag across skipped pushes'
   }
   commit('apps/admin/src/main/old.kt', 1);
   git('tag', 'admin-v2.0-13');
+  git('tag', 'v3.6.0');
   git('tag', 'v4.0.0-beta.8');
   commit('apps/mymada/src/androidTest/test.kt', 2);
   commit('services/backend/src/service.ts', 3);
@@ -166,6 +171,10 @@ test('collect only relevant merged PRs since each app tag across skipped pushes'
     lastTag: 'v4.0.0-beta.8',
   });
   assert.throws(() => select('admin', command), /footer/);
+  // Publishing a beta does not reset What's New. A stable promotion does.
+  assert.deepEqual(productionChanges('HEAD', command).prs, [4, 7, 8]);
+  git('tag', 'v4.0.0', tagged);
+  assert.deepEqual(productionChanges('HEAD', command).prs, [7, 8]);
 });
 
 test('Play keeps the most recent complete bilingual notes, including newlines at the limit', () => {

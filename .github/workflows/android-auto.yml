@@ -2,9 +2,8 @@ name: Android testing releases
 
 on:
   workflow_run:
-    workflows: [Android build]
+    workflows: [Android build, MyMada stable release request]
     types: [completed]
-    branches: [master]
 
 permissions: {}
 
@@ -14,9 +13,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  open-testing:
+    if: >-
+      github.event.workflow_run.event == 'release' &&
+      github.event.workflow_run.display_title == 'MyMada open testing' &&
+      github.event.workflow_run.path == '.github/workflows/android-release-request.yml' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.type == 'User'
+    uses: ./.github/workflows/android-publish.yml
+    with:
+      operation: promote-open
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+
   publish:
     if: >-
       vars.AUTO_TESTING_RELEASES == 'true' &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.path == '.github/workflows/android-build.yml' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
