@@ -2,7 +2,7 @@ WITH rooms AS (
   SELECT r.id,r.name,r.created_at,r.seen_by_admin,m.sent_at AS last_sent_at,
     m.sender_kind AS last_sender,substr(m.text,1,240) AS preview,
     coalesce(r.visible_sent_at,r.last_sent_at,r.created_at) AS activity_at
-  FROM chat_rooms r INDEXED BY chat_rooms_activity LEFT JOIN chat_messages m ON m.id=(
+  FROM chat_rooms r INDEXED BY chat_rooms_activity JOIN chat_messages m ON m.id=(
     SELECT id FROM chat_messages WHERE room_id=r.id AND deleted_at IS NULL
     ORDER BY sent_at DESC,id DESC LIMIT 1)
   WHERE r.claimed_at IS NULL

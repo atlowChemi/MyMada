@@ -31,16 +31,6 @@ export async function testAdminChats(
             .bind(`list-${String(i).padStart(3, '0')}`, `Name ${i}`, 100, i % 2, `list-hash-${i}`),
         ),
       );
-      for (const [id, sender, time] of [
-        ['list-001', 'installation', 300],
-        ['list-002', 'admin', 200],
-      ] as const) {
-        await db
-          .prepare(`INSERT INTO chat_messages(id,room_id,text,sender_kind,sender_uid,sent_at)
-        VALUES (?,?,?,?,'list-user',?)`)
-          .bind(`message-${id}`, id, 'x'.repeat(300), sender, time)
-          .run();
-      }
       await db.prepare("UPDATE chat_rooms SET claimed_at=1 WHERE id='list-111'").run();
       assert.equal((await call(null)).status, 401);
       assert.equal((await call('list-user')).status, 403);
@@ -68,7 +58,6 @@ export async function testAdminChats(
           revision: number;
         };
       };
-      const first = await page();
       const search = async (query: string, after = '', method = 'QUERY') =>
         mf.dispatchFetch(`https://backend/api/admin/chats?after=${encodeURIComponent(after)}`, {
           method,
@@ -83,7 +72,45 @@ export async function testAdminChats(
         assert.equal(response.status, 200);
         return ((await response.json()) as { rooms: { id: string }[] }).rooms.map((r) => r.id);
       };
+      const unread = async () =>
+        ((await (await call('list-admin', '/unread')).json()) as { unread: number }).unread;
+      const directory = async () => {
+        const response = await mf.dispatchFetch('https://backend/api/chat/rooms', {
+          headers: { authorization: `Bearer ${await token('list-admin')}` },
+        });
+        assert.equal(response.status, 200);
+        return (await response.json()) as { rooms: { id: string }[]; next: string | null };
+      };
+      for (const filter of ['all', 'waiting', 'read', 'unread']) {
+        const empty = await page(filter);
+        assert.deepEqual(empty.rooms, []);
+        assert.equal(empty.next, null);
+      }
+      assert.deepEqual(await directory(), { rooms: [], next: null });
+      assert.equal(await unread(), 0);
+      assert.deepEqual(await matching('Name'), []);
+
+      const send = (room: string, sender: string, time: number) =>
+        db
+          .prepare(`INSERT INTO chat_messages(id,room_id,text,sender_kind,sender_uid,sent_at)
+        VALUES (?,?,?,?,'list-user',?)`)
+          .bind(`message-${room}`, room, 'x'.repeat(300), sender, time)
+          .run();
+      await send('list-001', 'installation', 300);
+      assert.deepEqual(
+        (await page()).rooms.map((r) => r.id),
+        ['list-001'],
+      );
+      await send('list-002', 'admin', 200);
+      // Undated legacy messages with no preview still count. Leave two gaps in the first page.
+      await db
+        .prepare(`INSERT INTO chat_messages(id,room_id,text,sender_kind,legacy_key)
+        SELECT 'legacy-' || id,id,'','installation',id FROM chat_rooms
+        WHERE id LIKE 'list-%' AND id NOT IN ('list-001','list-002','list-108','list-109')`)
+        .run();
+      const first = await page();
       assert.deepEqual(await matching('nAmE 110'), ['list-110']);
+      assert.deepEqual(await matching('Name 108'), []);
       assert.deepEqual(await matching('xxx'), ['list-001', 'list-002']);
       assert.deepEqual(
         await (await search('xxx', '', 'POST')).json(),
@@ -91,10 +118,8 @@ export async function testAdminChats(
       );
       assert.deepEqual(await matching('%'), []);
       assert.equal((await search('xxx', first.next!)).status, 400);
-      const unread = async () =>
-        ((await (await call('list-admin', '/unread')).json()) as { unread: number }).unread;
       const count = await unread();
-      assert.ok(count >= 56);
+      assert.equal(count, 55);
       assert.equal((await call('list-user', '/unread')).status, 403);
       assert.equal(first.rooms.length, 50);
       assert.equal(first.rooms[0]!.id, 'list-001');
@@ -108,7 +133,10 @@ export async function testAdminChats(
         collected.push(...more.rooms);
         next = more.next;
       }
-      assert.equal(collected.filter((r) => String(r.id).startsWith('list-')).length, 111);
+      assert.equal(collected.length, 109);
+      assert.ok(
+        !collected.some((r) => ['list-108', 'list-109', 'list-111'].includes(String(r.id))),
+      );
       assert.equal(new Set(collected.map((r) => r.id)).size, collected.length);
       assert.ok((await page('waiting')).rooms.some((r) => r.id === 'list-001'));
       assert.ok(!(await page('waiting')).rooms.some((r) => r.id === 'list-002'));
@@ -183,6 +211,18 @@ export async function testAdminChats(
         .run();
       assert.ok(!(await page('waiting')).rooms.some((r) => r.id === 'list-001'));
       assert.deepEqual(await matching('xxx'), ['list-002']);
+      assert.ok(!(await matching('Name 1')).includes('list-001'));
+      assert.ok(!(await directory()).rooms.some((r) => r.id === 'list-001'));
+      await db
+        .prepare(
+          "UPDATE chat_messages SET deleted_at=1,deleted_by='list-admin' WHERE id='message-list-002'",
+        )
+        .run();
+      assert.deepEqual(await matching('xxx'), []);
+      assert.equal(await unread(), count - 1);
+      await send('list-108', 'installation', 400);
+      assert.equal((await page('unread')).rooms[0]!.id, 'list-108');
+      assert.equal(await unread(), count);
       await publish();
       assert.ok(Number((await signalRows())[0]!.values[2]) > revision);
       const messages = '/messages?room=list-000';
@@ -232,7 +272,7 @@ export async function testAdminChats(
       assert.ok(!('sender_uid' in latest.messages[0]!));
       assert.deepEqual(
         (await thread(`&before=${latest.next}`)).messages.map((m) => m.id),
-        ['thread-100'],
+        ['thread-100', 'legacy-list-000'],
       );
       const seen = async (snapshot: number) =>
         mf.dispatchFetch('https://backend/api/admin/chats/seen', {
