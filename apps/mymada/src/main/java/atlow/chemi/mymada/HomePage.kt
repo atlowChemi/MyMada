@@ -11,19 +11,37 @@ import atlow.chemi.mymada.settings.DetectionMenuActivity
 import atlow.chemi.mymada.permissions.NotificationChannels
 import atlow.chemi.mymada.permissions.PermissionGuide
 import com.google.firebase.analytics.FirebaseAnalytics
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.google.firebase.messaging.FirebaseMessaging
 
 /** Preserve the installed launcher, notification channels, and onboarding destinations. */
 class HomePage : DetectionMenuActivity() {
     private val preferences get() = getSharedPreferences("Settings", 0)
+    internal var assignment = Experience.Legacy
+        private set
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("home_assignment", assignment.name)
+        super.onSaveInstanceState(outState)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.MyMaterialTheme)
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null && MyFirebaseMessagingService.routeLauncher(this, intent)) {
             finish()
             return
         }
         setTitle(R.string.app_name)
+        assignment = if (savedInstanceState == null) ResponderRollout.next(this) else
+            Experience.entries.firstOrNull { it.name == savedInstanceState.getString("home_assignment") }
+                ?: Experience.Legacy
+        // The assignment can precede the corresponding UI in staged builds.
+        try {
+            FirebaseCrashlytics.getInstance().setCustomKey("home_assignment", assignment.name)
+        } catch (_: RuntimeException) {
+            // Telemetry must not prevent access to Home.
+        }
         createChannels()
         rateUs.app_launched(this)
         MyFirebaseMessagingService.getToken(applicationContext)

@@ -1,0 +1,7 @@
+<resources>
+    <color name="launch_surface">#F8F8FF</color>
+    <color name="launch_ink">#354BB0</color>
+    <style name="ResponderLaunch" parent="MyMaterialTheme">
+        <item name="android:windowBackground">@drawable/launch_window</item>
+    </style>
+</resources>
