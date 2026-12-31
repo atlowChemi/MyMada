@@ -7,6 +7,16 @@ caller = YAML.safe_load(File.read('.github/workflows/android-auto.yml'), aliases
 publisher = YAML.safe_load(File.read('.github/workflows/android-publish.yml'), aliases: true)
 forwarded = caller.fetch('jobs').fetch('publish').fetch('secrets')
 jobs = publisher.fetch('jobs')
+levels = %w[none read write]
+caller.fetch('jobs').each do |name, job|
+  next unless job['uses'] == './.github/workflows/android-publish.yml'
+  jobs.each do |nested, definition|
+    definition.fetch('permissions', publisher.fetch('permissions')).each do |scope, required|
+      allowed = job.fetch('permissions').fetch(scope, 'none')
+      abort "#{name}/#{nested} needs #{scope}: #{required}, allowed #{allowed}" if levels.index(required) > levels.index(allowed)
+    end
+  end
+end
 abort 'Unconfirmed Play submissions must not create tags' unless
   jobs.dig('release', 'outputs', 'tag').include?("steps.submit.outputs.published == 'true' && steps.tag.outputs.tag") &&
   jobs.dig('tag', 'if') == "needs.release.outputs.tag != ''" &&

@@ -24,9 +24,13 @@ jobs:
     uses: ./.github/workflows/android-publish.yml
     with:
       operation: promote-open
-    permissions:
+    # GitHub validates every nested job before evaluating its condition.
+    # The promotion job itself keeps contents: read and receives no signing keys.
+    permissions: &publisher-permissions
       actions: read
-      contents: read
+      contents: write
+      pull-requests: read
+      packages: read
       id-token: write
 
   publish:
@@ -51,11 +55,6 @@ jobs:
       ADMIN_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ADMIN_UPLOAD_KEYSTORE_BASE64 }}
       ADMIN_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ADMIN_UPLOAD_KEYSTORE_PASSWORD }}
       BETA_RETRY_KEY: ${{ secrets.BETA_RETRY_KEY }}
-    permissions:
-      actions: read
-      contents: write
-      pull-requests: read
-      packages: read
-      id-token: write
+    permissions: *publisher-permissions
     with:
       operation: ${{ matrix.operation }}
