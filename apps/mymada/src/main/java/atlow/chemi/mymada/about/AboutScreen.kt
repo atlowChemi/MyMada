@@ -60,7 +60,9 @@ internal fun AboutScreen(
             Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(stringResource(R.string.TversionNumber, BuildConfig.VERSION_NAME), color = Color.Black,
+            // Keep the version and its parenthesized build number together in RTL text.
+            val version = "\u2066${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\u2069"
+            Text(stringResource(R.string.TversionNumber, version), color = Color.Black,
                 style = TextStyle(fontFamily = font, fontSize = 18.sp, lineBreak = LineBreak.Paragraph, hyphens = Hyphens.None,
                     platformStyle = PlatformTextStyle(includeFontPadding = true)))
             // Original 8dp text margin plus CardView's radius/elevation compatibility inset.
