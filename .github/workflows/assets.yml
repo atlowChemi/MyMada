@@ -6,6 +6,7 @@ on:
       - 'public-assets/**'
       - 'protected-assets/**'
       - '.github/workflows/assets.yml'
+      - '.github/scripts/asset-revision.rb'
       - 'services/backend/src/dispatch-config.ts'
       - 'services/backend/scripts/protected-assets.ts'
       - '.nvmrc'
@@ -18,6 +19,7 @@ on:
       - 'public-assets/**'
       - 'protected-assets/**'
       - '.github/workflows/assets.yml'
+      - '.github/scripts/asset-revision.rb'
       - 'services/backend/src/dispatch-config.ts'
       - 'services/backend/scripts/protected-assets.ts'
       - '.nvmrc'
@@ -42,6 +44,8 @@ jobs:
           require-lockfile: true
       - name: Validate protected configuration
         run: node services/backend/scripts/protected-assets.ts
+      - name: Verify asset revision checks
+        run: ruby .github/scripts/asset-revision.rb --self-test
       - name: Compute asset hashes and check PDF parsing
         run: |
           set -euo pipefail
@@ -73,12 +77,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes rclone
-      - name: Reject superseded publication
+      - name: Compare validated inputs with master under the publication lock
+        id: revision
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ruby .github/scripts/component-ci.rb --require-current
+        run: |
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch --no-tags --depth=1 origin refs/heads/master
+          ruby .github/scripts/asset-revision.rb
       - name: Preview or publish changed assets
+        if: github.event_name == 'pull_request' || steps.revision.outputs.current == 'true'
         env:
           RCLONE_CONFIG_R2_TYPE: s3
           RCLONE_CONFIG_R2_PROVIDER: Cloudflare
