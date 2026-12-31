@@ -110,6 +110,9 @@ The workflow uses `pull_request`, not `pull_request_target`.
 
 On a matching push to `master`, the workflow uploads only changed files, then
 downloads them for integrity comparison using `rclone check --one-way --download`.
+Under the publication lock it compares the validated inputs with current `master`.
+Unrelated merges allow sync to continue. Changed inputs skip the stale upload
+and leave publication to the newer matching run.
 Manual dispatch on `master` can retry publishing. Remote files are never deleted.
 The preview checks credentials, bucket reads and planned changes, but cannot prove
 write permissions or validate post-upload public HTTPS delivery.
