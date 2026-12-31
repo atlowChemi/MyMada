@@ -186,7 +186,8 @@ class AboutScreenTest {
                 settings = it.getString(R.string.action_settings)
                 detection = it.getString(R.string.pref_title_enable)
                 privacy = it.getString(R.string.title_activity_privacy)
-                body = it.getString(R.string.TversionNumber, BuildConfig.VERSION_NAME)
+                val version = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                body = it.getString(R.string.TversionNumber, "\u2066$version\u2069")
             }
             compose.onNodeWithText(title).assertIsDisplayed()
             compose.onNodeWithText(body).assertIsDisplayed()
