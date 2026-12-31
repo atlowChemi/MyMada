@@ -47,8 +47,9 @@ stops publication.
 The publisher combines each app's Hebrew and English notes from the hidden PR
 footers in `AGENTS.md`. Changed files determine release eligibility. Internal
 changes and notes for the other app contribute no text. Older unscoped notes
-follow the original file selection. If the combined notes
-exceed 500 characters per language, submit shorter notes manually. Inspect
+follow the original file selection. When either language exceeds 500 characters,
+Play gets the most recent complete PR entries that fit in both languages.
+Actions lists the contributing PRs and MyMada’s GitHub prerelease keeps the full text. Inspect
 failed runs in Actions before retrying. If the Play release and Git tag
 disagree, reconcile the published source revision before another submission.
 
@@ -59,6 +60,12 @@ and `ADMIN_VERSION` (default `2.0`) control the installed versions. MyMada
 increments the beta number for the same base version. Successful submissions
 create `v4.0.0-beta.9` or `admin-v2.0-14` style tags. Tags record submission;
 check Play for approval and availability.
+
+If Play rejects an automatic commit with `CHANGES_ALREADY_IN_REVIEW`,
+Actions reports a warning and discards the uncommitted edit. It leaves the
+current review alone and creates no tag or prerelease. The next successful
+`master` push retries outstanding changes from the last testing tag, including
+any newer merges. Unknown commit outcomes still require inspection.
 
 After a MyMada beta submission, the prerelease job downloads the Play-signed
 universal APK, verifies its signing certificate, package and version, and

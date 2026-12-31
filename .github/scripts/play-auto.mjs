@@ -70,13 +70,17 @@ export function inputs(app) {
 }
 
 export function combineNotes(entries) {
-  const notes = {};
-  for (const lang of ['he', 'en']) {
-    notes[lang] = entries.map((entry) => entry[lang]).join('\n');
-    if ([...notes[lang]].length > 500)
-      throw new Error(
-        'Combined Play notes exceed 500 characters; publish manually with shorter notes',
-      );
+  const join = (items) => ({
+    he: items.map((entry) => entry.he).join('\n'),
+    en: items.map((entry) => entry.en).join('\n'),
+  });
+  // Each PR already fits. Keep the same whole changes in both Play locales.
+  let notes = { he: '', en: '' };
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const next = join(entries.slice(i));
+    if ([...next.he].length > 500 || [...next.en].length > 500)
+      return { ...notes, full: join(entries), omitted: i + 1 };
+    notes = next;
   }
   return notes;
 }
@@ -131,8 +135,13 @@ export function select(app, command = run, recoverySource) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === 'select') {
     const notes = select(env.RELEASE_OPERATION === 'publish-admin' ? 'admin' : 'mymada');
-    if (notes) appendFileSync(env.GITHUB_OUTPUT, `notes=${JSON.stringify(notes)}\n`);
-    else console.log('No release inputs changed for this app.');
+    if (notes) {
+      if (notes.omitted)
+        console.log(
+          `::notice::Play notes omit ${notes.omitted} older entries to fit both languages. All contributing PRs: ${notes.prs.join(', ')}`,
+        );
+      appendFileSync(env.GITHUB_OUTPUT, `notes=${JSON.stringify(notes)}\n`);
+    } else console.log('No release inputs changed for this app.');
   } else {
     const isAdmin = env.PLAY_APP === 'admin';
     const file = `${env.RUNNER_TEMP}/version.json`;

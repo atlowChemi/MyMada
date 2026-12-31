@@ -87,7 +87,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     outputs:
-      tag: ${{ steps.tag.outputs.tag }}
+      tag: ${{ steps.submit.outputs.published == 'true' && steps.tag.outputs.tag || '' }}
       receipts: ${{ steps.tag.outputs.receipts }}
     env:
       AUTO_VERSION: ${{ startsWith(inputs.operation, 'publish-') && !inputs.version_code && !inputs.version_name }}
@@ -303,6 +303,7 @@ jobs:
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with: *play-auth
       - name: Validate and submit the selected testing release
+        id: submit
         if: inputs.operation == 'publish-beta' || inputs.operation == 'validate-admin' || inputs.operation == 'publish-admin'
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
@@ -328,7 +329,7 @@ jobs:
         if: always() && !startsWith(inputs.operation, 'inspect')
         run: rm -rf "$RUNNER_TEMP"/{play-symbols,play-signed,play-symbols.zip,breakpad,candidate.tar.gz,mapping.txt}
       - name: Inspect current Play releases
-        if: inputs.operation != 'build-beta'
+        if: startsWith(inputs.operation, 'inspect') || inputs.operation == 'validate-admin' || steps.submit.outputs.published == 'true'
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
         run: node .github/scripts/play-preflight.mjs "$PLAY_APP"

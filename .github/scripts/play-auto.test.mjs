@@ -166,5 +166,23 @@ test('collect only relevant merged PRs since each app tag across skipped pushes'
     lastTag: 'v4.0.0-beta.8',
   });
   assert.throws(() => select('admin', command), /footer/);
-  assert.throws(() => combineNotes([{ he: 'א'.repeat(500) }, { he: 'ב' }]), /500/);
+});
+
+test('Play keeps the most recent complete bilingual notes, including newlines at the limit', () => {
+  const first = { he: 'ראשון', en: 'First' };
+  const second = { he: 'ב', en: 'Second' };
+  const last = { he: 'א'.repeat(497) + '🚑', en: 'Last' };
+  const expected = { he: `ב\n${last.he}`, en: 'Second\nLast' };
+  assert.deepEqual(combineNotes([second, last]), expected);
+  assert.deepEqual(combineNotes([first, second, last]), {
+    ...expected,
+    full: { he: `ראשון\n${expected.he}`, en: `First\n${expected.en}` },
+    omitted: 1,
+  });
+  const long = { he: 'חדש', en: 'A'.repeat(500) };
+  assert.deepEqual(combineNotes([first, long]), {
+    ...long,
+    full: { he: 'ראשון\nחדש', en: `First\n${long.en}` },
+    omitted: 1,
+  });
 });

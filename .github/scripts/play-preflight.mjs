@@ -24,8 +24,17 @@ export async function request(packageName, token, path, method = 'GET', body) {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(60_000),
   });
-  if (!response.ok)
-    throw new Error(`Play ${method} ${path}: ${response.status} ${await response.text()}`);
+  if (!response.ok) {
+    const text = await response.text();
+    const error = new Error(`Play ${method} ${path}: ${response.status} ${text}`);
+    error.status = response.status;
+    try {
+      error.details = JSON.parse(text)?.error?.details;
+    } catch {
+      // Preserve the original error for non-JSON responses.
+    }
+    throw error;
+  }
   return response.status === 204 ? undefined : response.json();
 }
 

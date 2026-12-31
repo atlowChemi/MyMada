@@ -34,6 +34,7 @@ export async function release(
     uploadCrashlytics,
     record = () => {},
     confirmed = [],
+    automatic = false,
   } = {},
 ) {
   if (!['validate-beta', 'publish-beta', 'validate-admin', 'publish-admin'].includes(operation))
@@ -57,6 +58,7 @@ export async function release(
   if (!/^\d+$/.test(edit.id)) throw new Error('Play returned an invalid edit ID');
   let committed = false;
   let committing = false;
+  let deferred = false;
   let failure;
   try {
     const { tracks = [] } = await request(token, `/${edit.id}/tracks`);
@@ -158,6 +160,33 @@ export async function release(
       reviewSubmission: committed ? 'submitted-automatically' : 'not-committed',
     };
   } catch (error) {
+    if (
+      automatic &&
+      committing &&
+      !committed &&
+      error.status === 400 &&
+      Array.isArray(error.details) &&
+      error.details.some(
+        (detail) =>
+          detail?.['@type'] === 'type.googleapis.com/google.rpc.ErrorInfo' &&
+          detail.domain === 'googleapis.com' &&
+          detail.reason === 'CHANGES_ALREADY_IN_REVIEW',
+      )
+    ) {
+      // A definitive rejection leaves the testing tag unchanged. The next successful
+      // master push selects all outstanding changes since that tag.
+      committing = false;
+      deferred = true;
+      receipt('review-deferred');
+      return {
+        operation,
+        track,
+        ...version,
+        sha256,
+        committed: false,
+        reviewSubmission: 'deferred',
+      };
+    }
     if (committing && !committed)
       throw new Error(`Inspect Play before retrying commit: ${error.message}`, { cause: error });
     failure = error;
@@ -172,7 +201,8 @@ export async function release(
             [failure, cleanupError],
             'Play release and edit cleanup both failed; inspect Play before retrying',
           );
-        throw cleanupError;
+        // Play can invalidate the rejected edit before cleanup.
+        if (!deferred || cleanupError.status !== 404) throw cleanupError;
       }
     }
   }
@@ -191,37 +221,42 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       : [];
     if (confirmed.some((r) => r.stage === 'commit-requested'))
       console.log('Checking Play inventory before retrying a previous commit attempt');
-    const report = JSON.stringify(
-      await release(
-        process.env.PLAY_ACCESS_TOKEN,
-        process.env.RELEASE_OPERATION,
-        process.env.RELEASE_VERSION_CODE,
-        process.env.PLAY_RELEASE_NAME,
-        process.env.RELEASE_BUNDLE,
-        {
-          symbolsPath: process.env.PLAY_SYMBOLS,
-          notes: beta ? process.env.RELEASE_NOTES : process.env.ADMIN_NOTES_EN,
-          hebrewNotes: beta ? process.env.BETA_NOTES_HE : process.env.ADMIN_NOTES,
-          confirmed,
-          record(entry) {
-            console.log(JSON.stringify(entry));
-            if (beta) appendFileSync(file, `${JSON.stringify(entry)}\n`);
-          },
-          uploadCrashlytics(stage) {
-            execFileSync('bash', ['.github/scripts/play-crashlytics.sh', stage], {
-              stdio: 'inherit',
-              env: {
-                PATH: process.env.PATH,
-                HOME: process.env.HOME,
-                RUNNER_TEMP: process.env.RUNNER_TEMP,
-              },
-            });
-          },
+    const result = await release(
+      process.env.PLAY_ACCESS_TOKEN,
+      process.env.RELEASE_OPERATION,
+      process.env.RELEASE_VERSION_CODE,
+      process.env.PLAY_RELEASE_NAME,
+      process.env.RELEASE_BUNDLE,
+      {
+        symbolsPath: process.env.PLAY_SYMBOLS,
+        notes: beta ? process.env.RELEASE_NOTES : process.env.ADMIN_NOTES_EN,
+        hebrewNotes: beta ? process.env.BETA_NOTES_HE : process.env.ADMIN_NOTES,
+        confirmed,
+        automatic: process.env.GITHUB_EVENT_NAME === 'workflow_run',
+        record(entry) {
+          console.log(JSON.stringify(entry));
+          if (beta) appendFileSync(file, `${JSON.stringify(entry)}\n`);
         },
-      ),
-      null,
-      2,
+        uploadCrashlytics(stage) {
+          execFileSync('bash', ['.github/scripts/play-crashlytics.sh', stage], {
+            stdio: 'inherit',
+            env: {
+              PATH: process.env.PATH,
+              HOME: process.env.HOME,
+              RUNNER_TEMP: process.env.RUNNER_TEMP,
+            },
+          });
+        },
+      },
     );
+    const published = result.committed || result.reviewSubmission === 'already-on-beta';
+    if (process.env.GITHUB_OUTPUT)
+      appendFileSync(process.env.GITHUB_OUTPUT, `published=${Boolean(published)}\n`);
+    if (result.reviewSubmission === 'deferred')
+      console.log(
+        '::warning::Play review in progress. Testing release deferred until the next successful master push. No tag created.',
+      );
+    const report = JSON.stringify(result, null, 2);
     console.log(report);
     if (process.env.GITHUB_STEP_SUMMARY)
       appendFileSync(

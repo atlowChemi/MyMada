@@ -82,4 +82,8 @@ test('reject wrong signing identity, version, or changed public checksum', () =>
     changelog({ he: 'בדיקה', en: 'Test', prs: [1, 2] }, 'abc'),
     'בדיקה\n\nTest\n\n#1, #2\n\nSource: abc',
   );
+  assert.equal(
+    changelog({ he: 'ב', en: 'B', full: { he: 'א\nב', en: 'A\nB' }, prs: [1, 2] }, 'abc'),
+    'א\nב\n\nA\nB\n\n#1, #2\n\nSource: abc',
+  );
 });

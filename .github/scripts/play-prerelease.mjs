@@ -89,7 +89,8 @@ export function verifyApk(path, { versionCode, versionName }, execute = run) {
     throw new Error('Unexpected APK package or version');
 }
 
-export function changelog({ he, en, prs = [] }, sha) {
+export function changelog({ he, en, full, prs = [] }, sha) {
+  if (full) ({ he, en } = full);
   return [he, en, prs.map((n) => `#${n}`).join(', '), `Source: ${sha}`]
     .filter(Boolean)
     .join('\n\n');

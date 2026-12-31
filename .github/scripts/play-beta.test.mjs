@@ -136,6 +136,9 @@ for (const scenario of [
   'wrong-code',
   'validation-denied',
   'in-review',
+  'auto-in-review',
+  'expired-in-review',
+  'manual-in-review',
   'commit-unknown',
   'already-committed',
   'missing-commit',
@@ -165,7 +168,8 @@ for (const scenario of [
       assert.equal(options.headers.Authorization, 'Bearer fixture');
       const path = new URL(url).pathname;
       if (path.endsWith('/edits')) return Response.json({ id: '123' });
-      if (options.method === 'DELETE') return new Response(null, { status: 204 });
+      if (options.method === 'DELETE')
+        return new Response(null, { status: scenario === 'expired-in-review' ? 404 : 204 });
       if (path.endsWith('/tracks'))
         return Response.json({
           tracks: [
@@ -233,6 +237,21 @@ for (const scenario of [
         assert.ok(betaWrite);
         if (scenario === 'in-review')
           return new Response('Changes already in review', { status: 400 });
+        if (scenario.endsWith('-in-review'))
+          return Response.json(
+            {
+              error: {
+                details: [
+                  {
+                    '@type': 'type.googleapis.com/google.rpc.ErrorInfo',
+                    domain: 'googleapis.com',
+                    reason: 'CHANGES_ALREADY_IN_REVIEW',
+                  },
+                ],
+              },
+            },
+            { status: 400 },
+          );
         if (scenario === 'commit-unknown') throw new Error('connection lost after commit request');
         return Response.json({ id: '123' });
       }
@@ -248,6 +267,7 @@ for (const scenario of [
     if (scenario === 'retry-commit')
       confirmed.push({ stage: 'crashlytics-mapping', sha256: digest });
     const result = release('fixture', operation, '12828', '4.0.0-beta.5', bundlePath, {
+      automatic: scenario !== 'manual-in-review',
       notes: 'Testing',
       hebrewNotes: 'בדיקה',
       symbolsPath,
@@ -262,7 +282,13 @@ for (const scenario of [
     const success = ['publish', 'retry-mapping', 'retry-commit'].includes(scenario);
     if (scenario === 'already-committed')
       assert.equal((await result).reviewSubmission, 'already-on-beta');
-    else if (scenario === 'validate' || success)
+    else if (['auto-in-review', 'expired-in-review'].includes(scenario)) {
+      const deferred = await result;
+      assert.equal(deferred.committed, false);
+      assert.equal(deferred.reviewSubmission, 'deferred');
+      assert.equal(stages.at(-1), 'review-deferred');
+      assert.ok(!stages.includes('play-committed'));
+    } else if (scenario === 'validate' || success)
       assert.deepEqual(await result, {
         operation,
         packageName: 'atlow.chemi.mymada',
@@ -276,7 +302,7 @@ for (const scenario of [
         reviewSubmission: success ? 'submitted-automatically' : 'not-committed',
       });
     else await assert.rejects(result);
-    const commit = success || ['in-review', 'commit-unknown'].includes(scenario);
+    const commit = success || scenario.endsWith('in-review') || scenario === 'commit-unknown';
     const both = ['crashlytics-native', 'crashlytics-mapping'];
     assert.deepEqual(
       uploads,
@@ -306,7 +332,10 @@ for (const scenario of [
     );
     if (scenario === 'validation-denied')
       assert.ok(calls.every((c) => !new URL(c.url).pathname.endsWith(':commit')));
-    assert.equal(calls.filter((c) => c.method === 'DELETE').length, commit ? 0 : 1);
+    assert.equal(
+      calls.filter((c) => c.method === 'DELETE').length,
+      commit && !stages.includes('review-deferred') ? 0 : 1,
+    );
     if (['used-code', 'pending-beta', 'already-committed', 'other-draft'].includes(scenario))
       assert.ok(calls.every((c) => !c.url.includes('/upload/')));
   });
