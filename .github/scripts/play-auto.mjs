@@ -10,7 +10,9 @@ const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8' }).trim
 
 export function nextVersion(inventory, base, lastTag) {
   const isAdmin = inventory.packageName === admin;
-  const target = isAdmin ? 'internal' : 'beta';
+  // Bootstrap from the last open beta until the first internal candidate lands.
+  const internal = inventory.tracks.find((t) => t.track === 'internal')?.releases ?? [];
+  const target = isAdmin || internal.length ? 'internal' : 'beta';
   const releases = inventory.tracks.find((t) => t.track === target)?.releases ?? [];
   if (
     releases.length !== 1 ||
@@ -31,7 +33,7 @@ export function nextVersion(inventory, base, lastTag) {
   let name = base;
   if (!isAdmin) {
     const previous = /^(\d+\.\d+\.\d+)-beta\.(\d+)$/.exec(releases[0].name);
-    if (!previous) throw new Error('Unexpected open beta label; inspect Play');
+    if (!previous) throw new Error('Unexpected candidate label; inspect Play');
     if (base.localeCompare(previous[1], 'en', { numeric: true }) < 0)
       throw new Error('Configured MyMada version is older than the current beta');
     name = `${base}-beta.${previous[1] === base ? Number(previous[2]) + 1 : 1}`;
@@ -70,13 +72,17 @@ export function inputs(app) {
 }
 
 export function combineNotes(entries) {
-  const notes = {};
-  for (const lang of ['he', 'en']) {
-    notes[lang] = entries.map((entry) => entry[lang]).join('\n');
-    if ([...notes[lang]].length > 500)
-      throw new Error(
-        'Combined Play notes exceed 500 characters; publish manually with shorter notes',
-      );
+  const join = (items) => ({
+    he: items.map((entry) => entry.he).join('\n'),
+    en: items.map((entry) => entry.en).join('\n'),
+  });
+  // Each PR already fits. Keep the same whole changes in both Play locales.
+  let notes = { he: '', en: '' };
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const next = join(entries.slice(i));
+    if ([...next.he].length > 500 || [...next.en].length > 500)
+      return { ...notes, full: join(entries), omitted: i + 1 };
+    notes = next;
   }
   return notes;
 }
@@ -96,13 +102,41 @@ export function select(app, command = run, recoverySource) {
     ...(recoverySource ? [`${recoverySource}^`] : []),
   );
   const since = last.startsWith(app === 'admin' ? 'admin-v' : 'v') ? last : baseline;
+  const notes = changesSince(app, command, since, recoverySource ?? 'HEAD');
+  if (!notes) return null;
+  return {
+    ...notes,
+    lastTag: since === baseline ? (app === 'admin' ? 'admin-v2.0-13' : 'v4.0.0-beta.8') : since,
+  };
+}
+
+export function productionChanges(source, command = run) {
+  const tag = command(
+    'git',
+    'describe',
+    '--first-parent',
+    '--tags',
+    '--match',
+    'v[0-9]*',
+    '--exclude',
+    '*-*',
+    '--always',
+    '--abbrev=0',
+    source,
+  );
+  // The first native release predates scoped PR notes.
+  const since = /^v\d+\.\d+\.\d+$/.test(tag) && tag !== 'v3.5.7' ? tag : baseline;
+  return { ...changesSince('mymada', command, since, source), since };
+}
+
+function changesSince(app, command, since, source) {
   const revisions = command(
     'git',
     'log',
     '--first-parent',
     '--format=%H',
     '--reverse',
-    `${since}..${recoverySource ?? 'HEAD'}`,
+    `${since}..${source}`,
     '--',
     ...inputs(app),
   );
@@ -124,15 +158,19 @@ export function select(app, command = run, recoverySource) {
   return {
     ...combineNotes([...notes.values()]),
     prs: [...notes.keys()],
-    lastTag: since === baseline ? (app === 'admin' ? 'admin-v2.0-13' : 'v4.0.0-beta.8') : since,
   };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === 'select') {
     const notes = select(env.RELEASE_OPERATION === 'publish-admin' ? 'admin' : 'mymada');
-    if (notes) appendFileSync(env.GITHUB_OUTPUT, `notes=${JSON.stringify(notes)}\n`);
-    else console.log('No release inputs changed for this app.');
+    if (notes) {
+      if (notes.omitted)
+        console.log(
+          `::notice::Play notes omit ${notes.omitted} older entries to fit both languages. All contributing PRs: ${notes.prs.join(', ')}`,
+        );
+      appendFileSync(env.GITHUB_OUTPUT, `notes=${JSON.stringify(notes)}\n`);
+    } else console.log('No release inputs changed for this app.');
   } else {
     const isAdmin = env.PLAY_APP === 'admin';
     const file = `${env.RUNNER_TEMP}/version.json`;

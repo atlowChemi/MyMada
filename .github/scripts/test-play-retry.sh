@@ -6,14 +6,21 @@ ruby -ryaml <<'RUBY'
 caller = YAML.safe_load(File.read('.github/workflows/android-auto.yml'), aliases: true)
 publisher = YAML.safe_load(File.read('.github/workflows/android-publish.yml'), aliases: true)
 forwarded = caller.fetch('jobs').fetch('publish').fetch('secrets')
+jobs = publisher.fetch('jobs')
+abort 'Unconfirmed Play submissions must not create tags' unless
+  jobs.dig('release', 'outputs', 'tag').include?("steps.submit.outputs.published == 'true' && steps.tag.outputs.tag") &&
+  jobs.dig('tag', 'if') == "needs.release.outputs.tag != ''" &&
+  jobs.dig('prerelease', 'if').include?("needs.tag.result == 'success'")
 declared = publisher.fetch(true).fetch('workflow_call').fetch('secrets') # YAML 1.1 parses on as true
 names = %w[ANDROID_UPLOAD_KEYSTORE_BASE64 ANDROID_UPLOAD_KEYSTORE_PASSWORD
            ADMIN_UPLOAD_KEYSTORE_BASE64 ADMIN_UPLOAD_KEYSTORE_PASSWORD BETA_RETRY_KEY]
 abort 'Unexpected publisher secrets' unless forwarded.keys.sort == names.sort
 names.each do |name|
-  abort "Missing publisher input: #{name}" unless declared.fetch(name)['required'] &&
+  abort "Missing publisher input: #{name}" unless declared.key?(name) &&
     forwarded.fetch(name) == "${{ secrets.#{name} }}"
 end
+abort 'Promotion must not receive signing keys' if caller.fetch('jobs').fetch('open-testing').key?('secrets')
+abort 'Open testing must use the testing identity' unless jobs.dig('open-testing', 'environment') == 'production'
 RUBY
 script="$PWD/.github/scripts/play-beta-candidate.sh"
 build="$PWD/.github/scripts/play-build.sh"

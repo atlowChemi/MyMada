@@ -34,7 +34,10 @@ release workflows. Leave it unset to keep manual dispatch only. Once enabled,
 after **Android build** succeeds for a push to `master`, [Android testing
 releases](.github/workflows/android-auto.yml) checks each app's release inputs
 since its last testing tag (initial baseline `6066313b`). Shared Android changes
-count for both apps. MyMada uses open testing. Enable Admin internal testing
+count for both apps. Both uploads go to **internal testing**. Configure the
+MyMada internal tester list and opt in through Play Console's tester link.
+Set `AUTO_TESTING_RELEASES=false` to pause both automatic uploads. This leaves
+manual promotions enabled. Enable Admin internal testing
 by setting repository variable `ADMIN_INTERNAL_UPGRADE_VERIFIED=true` after
 verifying an in-place update. Production requires separate approval.
 
@@ -47,8 +50,9 @@ stops publication.
 The publisher combines each app's Hebrew and English notes from the hidden PR
 footers in `AGENTS.md`. Changed files determine release eligibility. Internal
 changes and notes for the other app contribute no text. Older unscoped notes
-follow the original file selection. If the combined notes
-exceed 500 characters per language, submit shorter notes manually. Inspect
+follow the original file selection. When either language exceeds 500 characters,
+internal testers get the most recent complete PR entries that fit in both languages.
+Actions lists the contributing PRs and MyMada’s GitHub draft keeps the full text. Inspect
 failed runs in Actions before retrying. If the Play release and Git tag
 disagree, reconcile the published source revision before another submission.
 
@@ -60,22 +64,49 @@ increments the beta number for the same base version. Successful submissions
 create `v4.0.0-beta.9` or `admin-v2.0-14` style tags. Tags record submission;
 check Play for approval and availability.
 
-After a MyMada beta submission, the prerelease job downloads the Play-signed
-universal APK, verifies its signing certificate, package and version, and
-publishes it with a SHA-256 file on the beta tag. Admin receives no GitHub
-release. If Play is still generating the APK, retry only the failed prerelease
-job. Inspect any existing draft or conflicting assets first. The public APK
-can be available before Play finishes review.
+If Play rejects an automatic commit with `CHANGES_ALREADY_IN_REVIEW`,
+Actions reports a warning and discards the uncommitted edit. It leaves the
+current review alone and creates no tag or prerelease. The next successful
+`master` push retries outstanding changes from the last testing tag, including
+any newer merges. Unknown commit outcomes still require inspection.
+
+After MyMada internal submission the prerelease job verifies the Play-signed
+universal APK and updates one GitHub draft with the new candidate tag, APK
+and SHA-256 file. Admin receives no GitHub release. The `-beta.N` suffix
+identifies a candidate, including internal builds. Published prereleases stay
+separate. Wait for the job to finish before editing or publishing the draft.
+If APK generation is delayed, retry only the failed prerelease job.
 
 If an automatic submission created the beta tag but the prerelease needs a
 workflow fix, run **Android Play** on `master` with `recover-prerelease` and
 the original automatic release run ID in `original_run`. Do this within seven
 days while that attempt's beta receipts exist. Check the included PR descriptions
 first: recovery reads their current text for the original commit range. It verifies
-the original submission, tag and Play APK and creates only the GitHub prerelease
-and promotion record. It never rebuilds or submits a Play edit.
+the original submission, tag and Play APK and restores the GitHub draft and
+promotion record. Older open-testing submissions recover a published prerelease.
+Recovery never rebuilds or submits a Play edit.
 
-### Promote a tested MyMada beta
+### Promote a MyMada candidate
+
+The draft collects MyMada changes since the last stable tag (for the first
+native release, since PR release notes began). Edit the text under `## עברית`
+and `## English` for Play. Keep both headings and `## Changes` on their own
+lines. Keep the generated section and hidden marker intact. Once you edit
+the summary it stays fixed as the draft rolls forward; review newly accumulated
+changes below it before publishing. Provide 1–500 characters per language.
+For an older prerelease, add the same three headings before promotion.
+
+After checking the build, a repository admin can:
+
+- Publish the draft with **Set as a pre-release** checked for open testing.
+- Publish it unchecked for direct production, or uncheck it on an existing
+  published prerelease for production. Approve the `play-production` job
+  separately after checking the candidate, notes, current review and rollout.
+
+Keep the candidate tag and both assets intact. Only the two editable language
+sections go to Play. If validation fails, fix the description and rerun the
+failed promotion from Actions. Publishing on GitHub makes the APK public
+immediately, even when Play submission fails or approval is pending.
 
 Keep `PLAY_PRODUCTION_ENABLED` unset until release acceptance and production
 access are approved. Configure a separate `play-production` GitHub environment
@@ -87,14 +118,13 @@ Production defaults to 100% of eligible users. For a staged rollout, set
 `PRODUCTION_ROLLOUT_PERCENT` to an integer from 1 to 99. Enable promotion
 by setting repository variable `PLAY_PRODUCTION_ENABLED=true`.
 
-After confirming Play availability and testing the upgrade, a repository admin
-can edit the latest MyMada GitHub prerelease and uncheck **Set as a pre-release**.
-Keep its beta tag and assets intact. GitHub changes the public status immediately,
-even if promotion fails. Approve the protected job only after checking the
-version, rollout and current Play review. The job needs the original Actions
-record (retained for up to 90 days). It submits the same bundle by version code
-with the beta's Play notes, then moves the GitHub release to the stable tag.
-The beta tag remains. Verify review and rollout separately in Play Console.
+Both promotions require the original Actions record (retained for up to 90 days)
+and matching Play bundle digest. They reuse that bundle without rebuilding or
+uploading symbols. Production must advance the production version code; a newer
+testing build is allowed. Open testing must advance both open testing and
+production. Neither promotion cancels an existing review. Production submission
+retargets the GitHub release to the stable tag and preserves the candidate tag.
+Verify review and availability separately in Play Console.
 
 If submission is uncertain, inspect Play before retrying. Retry only finalization
 if submission succeeded and GitHub failed. Restore the prerelease flag if
@@ -117,9 +147,9 @@ symbols from the same build. Actions retains the signed AAB, checksum, source
 revision, native archive metadata, build IDs and R8 mapping for seven days.
 The private symbols are discarded, so this build cannot be promoted.
 
-### Submit a MyMada open beta
+### Submit a MyMada internal candidate
 
-After approval, select `publish-beta` on `master` with a fresh version code,
+For manual internal delivery, select `publish-beta` on `master` with a fresh version code,
 beta name and optional Hebrew and English notes. The `production` environment
 must have `BETA_RETRY_KEY` (32 independent random bytes as lowercase hex).
 Keep that key stable while runs are retryable. The workflow validates the Play
@@ -132,7 +162,7 @@ response. Once safe, **re-run the original Actions run** within seven days.
 It restores the signed AAB and encrypted private inputs, verifies them again,
 checks Play inventory and skips confirmed Crashlytics uploads for that digest.
 An interrupted upload without a receipt can repeat. A matching bundle already
-on beta needs no submission. If the candidate was never saved or has expired,
+on internal testing needs no submission. If the candidate was never saved or has expired,
 the rerun stops. Check inventory before authorizing a fresh dispatch.
 
 ## Admin internal testing

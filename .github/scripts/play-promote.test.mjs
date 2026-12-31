@@ -78,6 +78,24 @@ test('bind promotion to the original GitHub release, test tag and publisher evid
       { tag, source, id: String(id) },
     );
   verify({});
+  verifyRecord(
+    { ...record, receipts },
+    { ...release, prerelease: true },
+    {
+      tag,
+      source,
+      id: String(id),
+      track: 'beta',
+    },
+  );
+  assert.throws(() =>
+    verifyRecord({ ...record, receipts }, release, {
+      tag,
+      source,
+      id: String(id),
+      track: 'beta',
+    }),
+  );
   for (const change of [
     { id: 2 },
     { prerelease: true },
@@ -96,6 +114,10 @@ for (const scenario of [
   'halted',
   'draft',
   'newer',
+  'newer-beta',
+  'direct',
+  'open',
+  'older-open',
   'mismatch',
   'review',
   'unknown',
@@ -103,16 +125,23 @@ for (const scenario of [
 ]) {
   test(`production promotion: ${scenario}`, async (t) => {
     const actions = [];
+    const track = scenario.endsWith('open') ? 'beta' : 'production';
     const current = ['already', 'halted'].includes(scenario);
     const beta = {
       name: record.tag.slice(1),
-      versionCodes: ['12834'],
+      versionCodes: [
+        ['newer-beta', 'older-open'].includes(scenario)
+          ? '12835'
+          : scenario === 'open'
+            ? '12833'
+            : '12834',
+      ],
       status: 'completed',
       releaseNotes: [{ language: 'en-US', text: 'Update' }],
     };
     const production = {
       name: current ? '4.0.0' : '3.5.7',
-      versionCodes: current ? ['12834'] : ['12822'],
+      versionCodes: current ? ['12834'] : scenario === 'newer' ? ['12835'] : ['12822'],
       status:
         scenario === 'halted'
           ? 'halted'
@@ -132,7 +161,8 @@ for (const scenario of [
       if (path.endsWith('/tracks'))
         return Response.json({
           tracks: [
-            { track: 'beta', releases: [beta] },
+            { track: 'beta', releases: scenario === 'direct' ? [] : [beta] },
+            { track: 'internal', releases: [{ status: 'completed', versionCodes: ['12838'] }] },
             { track: 'production', releases: [production] },
           ],
         });
@@ -148,16 +178,19 @@ for (const scenario of [
         actions.push('delete');
         return new Response(null, { status: 204 });
       }
-      if (path.endsWith('/tracks/production')) {
-        actions.push('production');
+      if (path.endsWith(`/tracks/${track}`)) {
+        actions.push(track);
         assert.equal(options.method, 'PUT');
         const target = JSON.parse(options.body);
         assert.deepEqual(target.releases, [
           {
-            name: '4.0.0',
+            name: track === 'beta' ? '4.0.0-beta.9' : '4.0.0',
             versionCodes: ['12834'],
-            releaseNotes: beta.releaseNotes,
-            ...(scenario === 'full'
+            releaseNotes: [
+              { language: 'iw-IL', text: 'חדש' },
+              { language: 'en-US', text: 'Edited' },
+            ],
+            ...(['full', 'open'].includes(scenario)
               ? { status: 'completed' }
               : { status: 'inProgress', userFraction: 0.1 }),
           },
@@ -178,12 +211,16 @@ for (const scenario of [
       }
       assert.fail(`Unexpected request ${path}`);
     });
-    const result = promote('fixture', record, scenario === 'full' ? 100 : 10);
+    const result = promote('fixture', record, scenario === 'full' || track === 'beta' ? 100 : 10, {
+      track,
+      notes: { he: 'חדש', en: 'Edited' },
+    });
+    const success = ['staged', 'full', 'direct', 'newer-beta', 'open'].includes(scenario);
     if (scenario === 'already') assert.match(await result, /Already submitted/);
-    else if (['staged', 'full'].includes(scenario)) assert.match(await result, /Submitted/);
+    else if (success) assert.match(await result, /Submitted/);
     else await assert.rejects(result, /Inspect|Require|changed|confirm/);
-    if (['staged', 'full', 'review', 'unknown'].includes(scenario))
-      assert.deepEqual(actions, ['production', 'validate', 'commit']);
+    if (success || ['review', 'unknown'].includes(scenario))
+      assert.deepEqual(actions, [track, 'validate', 'commit']);
     else
       assert.deepEqual(
         actions,
