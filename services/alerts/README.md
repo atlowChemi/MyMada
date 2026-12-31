@@ -68,7 +68,7 @@ Backend hourly maintenance deletes at most 50 finished receipts after 30 days.
 
 ## Incident dispatch (nonproduction only)
 
-Apply migrations through `20261230131335_alert_periods.sql` before rollout.
+Apply migrations through `20261231180105_alert_reports.sql` before rollout.
 For an authorized isolated environment only, use `ENABLE_ALERT_DELIVERY=true`
 with the matching Firebase project, D1 and provider secrets below. Production
 rejects this flag. Unset it and redeploy to stop sending while retaining pending
@@ -124,6 +124,28 @@ or still-open window. A covered window with no recorded events returns zeroes.
   separately, even for the same incident. DLQ time is observation time; verify
   consumer coverage independently. Count resolutions separately from dismissals.
   These measurements alone cannot establish overall health.
+
+## Scheduled status reports
+
+Only the enabled hourly Alerts trigger checks for a new window. It freezes the
+latest completed interval ending after measurement began, including quiet and
+partially observed windows. After an interruption it skips older windows and
+reports the gap since the last snapshot. The first snapshot has no predecessor.
+The interval end is unique. Inserting the snapshot creates its fanout in the
+same transaction. Keep the anonymous report text and UUID alongside the counts
+for history and retry consistency. Later evidence cannot change a sent report.
+
+The report includes open incidents of any age and channel observations as of
+snapshot time. Open incidents or an active outage are critical. Missing counts
+or missing recent report acceptance on either channel make status unavailable.
+Recorded failures, DLQ observations or skipped windows need attention. Healthy
+applies only to the measured paths described above. A total outage cannot
+announce itself. Independently check for missed reports and queue retention.
+
+Email and Admin push use the normal Alerts recipient checks and independent
+retry limits. Stop expanding or submitting an older report at the next UTC
+boundary. Report status is an observation, never a reason to replay a job.
+Disable delivery before reverting to a Worker without report support.
 
 ## Direct delivery and Admin push contract
 

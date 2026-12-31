@@ -5,6 +5,7 @@ import { batch } from 'reylo';
 import type { AuthConfig } from '@mymada/common/firebase';
 import { fanout } from './fanout.ts';
 import { dispatch } from './delivery.ts';
+import { report, snapshot } from './reports.ts';
 
 export type Env = { DB: D1Database; ENVIRONMENT: NotificationFailure['environment'] } & (
   | { ENABLE_ALERT_DELIVERY?: undefined }
@@ -45,7 +46,7 @@ export async function recover(env: Env) {
     await fanout(env);
   } finally {
     // A failed audience lookup must not block already committed deliveries.
-    await dispatch(env, async () => null);
+    await dispatch(env, (id) => report(env.DB, id));
   }
 }
 
@@ -54,7 +55,12 @@ export default {
     await consume(batch.messages, env);
     await recover(env);
   },
-  scheduled(_event, env) {
-    return recover(env);
+  async scheduled(_event, env) {
+    if (env.ENABLE_ALERT_DELIVERY !== 'true' || env.ENVIRONMENT === 'production') return;
+    try {
+      await snapshot(env.DB);
+    } finally {
+      await recover(env);
+    }
   },
 } satisfies ExportedHandler<Env>;

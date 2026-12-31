@@ -21,6 +21,7 @@ import {
 } from '@mymada/db/alerts';
 import { dispatch } from '../src/delivery.ts';
 import { fanout } from '../src/fanout.ts';
+import { report, snapshot } from '../src/reports.ts';
 import { resolveTarget } from '../src/recipients.ts';
 import type { Notification } from '@mymada/notification-types';
 import { checkQueues } from '../provision.ts';
@@ -339,8 +340,7 @@ await test('grouped incidents survive empty audiences, failed commits and overla
   );
 });
 
-await test('delivery leases isolate channels, deduplicate and stop retries without a queue', async (t) => {
-  const DB = await database(t, { type: 'd1', name: 'delivery' });
+async function deliveryFixture(DB: D1Database) {
   const env = {
     DB,
     FIREBASE_PROJECT_ID: 'demo',
@@ -353,8 +353,6 @@ await test('delivery leases isolate channels, deduplicate and stop retries witho
       }),
     }),
   };
-  const now = Date.now();
-  t.mock.timers.enable({ apis: ['Date'], now });
   const uid = 'viewer';
   const installation = crypto.randomUUID();
   const lookup = async () => ({
@@ -369,6 +367,128 @@ await test('delivery leases isolate channels, deduplicate and stop retries witho
     DB.prepare(`INSERT INTO user_devices(user_uid,installation_id,fcm_token,updated_at,app)
       VALUES ('viewer',?,'private-token',1,'admin')`).bind(installation),
   ]);
+  return { env, uid, installation, lookup };
+}
+
+await test('scheduled reports freeze completed UTC windows and catch up once', async (t) => {
+  const DB = await database(t, { type: 'd1', name: 'reports' });
+  const period = 172_800_000;
+  const start = Date.UTC(2028, 0, 31);
+  const end = start + period;
+  t.mock.timers.enable({ apis: ['Date'], now: end - 1 });
+  await DB.prepare('UPDATE alert_report_clock SET started_at=?')
+    .bind(start + 1)
+    .run();
+  const latest = () =>
+    DB.prepare('SELECT id FROM alert_reports ORDER BY end_at DESC LIMIT 1').first<string>('id');
+  await snapshot(DB);
+  assert.equal(await latest(), null);
+  t.mock.timers.tick(1);
+  await Promise.all([snapshot(DB), snapshot(DB)]);
+  const first = (await latest())!;
+  assert.equal(await DB.prepare('SELECT count(*) n FROM alert_fanout').first('n'), 1);
+  const initial = (await report(DB, first))!;
+  assert.equal(initial.severity, 'unavailable');
+  assert.match(initial.text, /Period counts unavailable/);
+  assert.doesNotMatch(initial.text, /successful retries: 0/);
+  assert.ok(initial.text.includes('[2028-01-31T00:00:00.000Z, 2028-02-02T00:00:00.000Z)'));
+  assert.match(initial.text, /Next report expected: 2028-02-04T00:00:00.000Z/);
+
+  const { env, lookup } = await deliveryFixture(DB);
+  const emails: string[] = [];
+  const hints: unknown[] = [];
+  const send = async () => {
+    await fanout(env, lookup);
+    await dispatch(env, (id) => report(DB, id), {
+      lookup,
+      request: async (url, init) => {
+        const address = url instanceof Request ? url.url : url.toString();
+        if (address.includes('oauth2.googleapis.com'))
+          return Response.json({ access_token: 'mock', expires_in: 3600 });
+        if (address.includes('resend.com')) {
+          emails.push(init!.body as string);
+          return emails.length === 1
+            ? new Response(null, { status: 503 })
+            : Response.json({ id: 'accepted' });
+        }
+        hints.push(JSON.parse(init!.body as string).message.data);
+        return Response.json({ name: 'accepted' });
+      },
+    });
+  };
+  await send();
+  t.mock.timers.tick(60_000);
+  await snapshot(DB);
+  await send();
+  assert.equal(emails.length, 2);
+  assert.equal(emails[0], emails[1]);
+  assert.equal(JSON.parse(emails[0]!).text, initial.text);
+  assert.equal(hints.length, 1);
+  assert.partialDeepStrictEqual(hints[0], {
+    reference: first,
+    event: 'admin_alert_status',
+    severity: 'unavailable',
+  });
+  t.mock.timers.tick(period);
+  await snapshot(DB);
+  const second = (await latest())!;
+  assert.notEqual(second, first);
+  const quiet = (await report(DB, second))!;
+  assert.equal(quiet.severity, 'healthy');
+  assert.match(quiet.text, /FCM accepted .*: 0; successful retries: 0/);
+  assert.match(quiet.text, /prior report 2028-02-02T00:01:00.000Z/);
+  await send();
+  assert.equal(emails.length, 3);
+  assert.equal(hints.length, 2);
+  await DB.prepare(
+    'INSERT INTO alert_periods(start_at,email,email_retries,dlq,resolved) VALUES(?,4,2,1,1)',
+  )
+    .bind(end + period)
+    .run();
+  t.mock.timers.tick(period);
+  await snapshot(DB);
+  const attention = (await report(DB, (await latest())!))!;
+  assert.equal(attention.severity, 'attention');
+  assert.match(attention.text, /Resend accepted .*: 4; successful retries: 2/);
+  assert.match(attention.text, /DLQ observed: 1; resolved: 1/);
+  // A late audience page must not send a stale report after the next boundary.
+  t.mock.timers.tick(period - 120_000);
+  await fanout(env, lookup);
+  t.mock.timers.tick(60_000);
+  await send();
+  assert.equal(emails.length, 3);
+  assert.equal(hints.length, 2);
+  await persist(DB, {
+    environment: 'development',
+    source: 'dlq',
+    body: { secret: 'private' },
+    deliveryId: crypto.randomUUID(),
+    attempts: 1,
+    occurredAt: Date.now(),
+  });
+  await DB.prepare(
+    "UPDATE alert_channel_health SET outage_id=?,failure='configuration',failed_at=? WHERE channel='email'",
+  )
+    .bind(crypto.randomUUID(), Date.now())
+    .run();
+  t.mock.timers.tick(period * 2);
+  await snapshot(DB);
+  await snapshot(DB);
+  assert.equal(await DB.prepare('SELECT count(*) n FROM alert_reports').first('n'), 4);
+  const late = (await report(DB, (await latest())!))!;
+  assert.equal(late.severity, 'critical');
+  assert.match(late.text, /Earlier windows skipped: 2/);
+  assert.match(late.text, /Open incidents .*: 1/);
+  assert.match(late.text, /email: outage/);
+  assert.doesNotMatch(late.text, /private|@example|viewer/);
+  assert.deepEqual(await report(DB, first), initial);
+});
+
+await test('delivery leases isolate channels, deduplicate and stop retries without a queue', async (t) => {
+  const DB = await database(t, { type: 'd1', name: 'delivery' });
+  const { env, uid, installation, lookup } = await deliveryFixture(DB);
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
   const email = await resolveTarget(env, { uid, channel: 'email' }, lookup);
   const push = await resolveTarget(env, { uid, channel: 'fcm', installation }, lookup);
   const event = crypto.randomUUID();
