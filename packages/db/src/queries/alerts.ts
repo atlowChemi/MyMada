@@ -19,3 +19,8 @@ export { default as queuePage } from './alerts/queue-page.sql';
 export { default as advanceFanout } from './alerts/advance-fanout.sql';
 export { default as pruneFanout } from './alerts/prune-fanout.sql';
 export { default as periodCounts } from './alerts/period-counts.sql';
+export { default as reportDue } from './alerts/report-due.sql';
+export { default as reportHealth } from './alerts/report-health.sql';
+export { default as outstanding } from './alerts/outstanding.sql';
+export { default as saveReport } from './alerts/save-report.sql';
+export { default as readReport } from './alerts/read-report.sql';

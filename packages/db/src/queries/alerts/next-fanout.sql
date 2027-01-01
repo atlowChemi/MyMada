@@ -1,5 +1,6 @@
 SELECT id,after_uid,after_installation,due_at,failed_channel,
-  CASE WHEN failed_channel IS NULL THEN
+  CASE WHEN report_end IS NOT NULL THEN report_end>:now-172800000
+  WHEN failed_channel IS NULL THEN
     EXISTS (SELECT 1 FROM json_each(members) m CROSS JOIN alert_incidents i
       ON i.id=m.value WHERE i.state='open')
   ELSE EXISTS (SELECT 1 FROM alert_channel_health

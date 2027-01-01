@@ -68,6 +68,7 @@ CREATE TABLE alert_fanout (
   finished_at INTEGER,
   no_recipients INTEGER NOT NULL DEFAULT 0 CHECK(no_recipients IN (0,1)),
   failed_channel TEXT CHECK(failed_channel IN ('email','fcm')),
+  report_end INTEGER,
   CHECK((due_at IS NULL)=(finished_at IS NOT NULL))
 ) STRICT;
 CREATE INDEX alert_fanout_due ON alert_fanout(due_at,id) WHERE due_at IS NOT NULL;
@@ -116,6 +117,19 @@ CREATE TABLE alert_report_clock (
   id INTEGER PRIMARY KEY CHECK(id=1),
   started_at INTEGER NOT NULL
 ) STRICT;
+
+CREATE TABLE alert_reports (
+  end_at INTEGER PRIMARY KEY CHECK(end_at%172800000=0),
+  id TEXT NOT NULL UNIQUE CHECK(length(id)=36),
+  severity TEXT NOT NULL CHECK(severity IN ('critical','attention','unavailable','healthy')),
+  body TEXT NOT NULL
+) STRICT;
+
+CREATE TRIGGER alert_report_ready AFTER INSERT ON alert_reports
+BEGIN
+  INSERT INTO alert_fanout(id,members,due_at,report_end)
+  VALUES(NEW.id,json_array(NEW.id),NEW.end_at,NEW.end_at);
+END;
 
 CREATE TABLE alert_periods (
   start_at INTEGER PRIMARY KEY CHECK(start_at%172800000=0),
