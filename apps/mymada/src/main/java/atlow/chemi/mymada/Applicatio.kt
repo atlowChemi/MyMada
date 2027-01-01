@@ -60,7 +60,11 @@ class Applicatio : Application() {
         atlow.chemi.mymada.sync.AppSync.register(atlow.chemi.mymada.integrations.ChatSync.spec)
         atlow.chemi.mymada.sync.AppSync.register(atlow.chemi.mymada.dictionary.DictionarySync.spec)
         atlow.chemi.mymada.sync.AppSync.install(this)
-        atlow.chemi.mymada.documents.PublicAssets.refresh()
+        try {
+            ResponderRollout.refresh(this)
+        } catch (_: RuntimeException) {
+            // Remote Config initialization must not block emergency entry points.
+        }
         registerActivityLifecycleCallbacks(LocaleRefresh)
         registerActivityLifecycleCallbacks(DetectionStatus)
         getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(

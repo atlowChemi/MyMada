@@ -1,6 +1,8 @@
 package atlow.chemi.mymada.home
 
 import android.app.Activity
+import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.view.KeyEvent
 import android.view.View
 import androidx.compose.ui.test.assertIsDisplayed
@@ -33,6 +35,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleCallback
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import atlow.chemi.mymada.Experience
 import atlow.chemi.mymada.HomePage
 import atlow.chemi.mymada.InfoActivityKt
 import atlow.chemi.mymada.PrivacyActivity
@@ -56,6 +59,34 @@ class HomeScreenTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val preferences = context.getSharedPreferences("Settings", 0)
+
+    @Test fun splashKeepsLauncherAndShowsFinishedStencilWithoutAnimation() {
+        assertEquals(R.mipmap.ic_launcher, context.applicationInfo.icon)
+        for (night in listOf(Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES)) {
+            val config = Configuration(context.resources.configuration)
+            config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+            val themed = context.createConfigurationContext(config)
+            val ink = themed.getColor(R.color.launch_ink)
+            val surface = themed.getColor(R.color.launch_surface)
+            assertNotEquals(ink, surface)
+            for (id in listOf(R.drawable.launch_mark, R.drawable.launch_pulse)) {
+                val mark = requireNotNull(themed.getDrawable(id))
+                val bitmap = Bitmap.createBitmap(348, 348, Bitmap.Config.ARGB_8888)
+                mark.setBounds(0, 0, bitmap.width, bitmap.height)
+                mark.draw(android.graphics.Canvas(bitmap))
+                java.io.File(context.filesDir, "responder-launch-$night-$id.png").outputStream().use {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+                fun pixel(x: Int, y: Int) = bitmap.getPixel(2 * (37 + x), 2 * (37 + y))
+                assertEquals(ink, pixel(50, 12))
+                assertEquals(ink, pixel(50, 36))
+                assertEquals(surface, pixel(30, 51))
+                assertEquals(surface, pixel(50, 22))
+                assertEquals(surface, pixel(50, 78))
+                for (x in listOf(25, 75)) for (y in listOf(36, 64)) assertEquals(surface, pixel(x, y))
+            }
+        }
+    }
 
     @Test fun ratingActionsRestoreAndPreserveOptOutPolicy() {
         val prefs = context.getSharedPreferences("rate_app", 0)
@@ -177,6 +208,62 @@ class HomeScreenTest {
     }
 
     @Test fun englishNavigationBackAndRecreation() = verifyHome("en", 1f)
+
+    @Test fun debugTitlePickerSwitchesAndClearsLocalOverride() {
+        prepare("en")
+        val prefs = context.getSharedPreferences("responder_rollout", 0)
+        val original = prefs.all
+        try {
+            prefs.edit().clear().apply()
+            withHomeScenario { scenario ->
+                fun select(label: Int, expected: Experience) {
+                    waitForHomeFocus(scenario)
+                    lateinit var title: String
+                    lateinit var choice: String
+                    scenario.onActivity {
+                        title = it.getString(R.string.app_name)
+                        choice = it.getString(label)
+                    }
+                    compose.onNodeWithText(title).performClick()
+                    onView(withText(choice)).inRoot(isDialog()).perform(click())
+                    scenario.onActivity { assertEquals(expected, it.assignment) }
+                }
+                select(R.string.debug_redesign, Experience.Redesign)
+                scenario.recreate()
+                scenario.onActivity { assertEquals(Experience.Redesign, it.assignment) }
+                select(R.string.debug_existing, Experience.Legacy)
+                select(R.string.debug_emergency, Experience.RedesignWithEmergency)
+                select(R.string.debug_auto, Experience.Legacy)
+                assertFalse(prefs.contains("debug_override"))
+            }
+        } finally {
+            val editor = prefs.edit().clear()
+            original.forEach { (key, value) -> editor.putString(key, value as String) }
+            editor.apply()
+        }
+    }
+
+    @Test fun killSwitchAppliesOnFreshHomeWithoutReplacingRestoredFlow() {
+        prepare("en")
+        val prefs = context.getSharedPreferences("responder_rollout", 0)
+        val original = prefs.all
+        try {
+            prefs.edit().clear().putString("responder_redesign_enabled", "true").apply()
+            withHomeScenario { scenario ->
+                scenario.onActivity { assertEquals(Experience.Redesign, it.assignment) }
+                prefs.edit().putString("responder_redesign_kill_switch", "true").apply()
+                scenario.recreate()
+                scenario.onActivity { assertEquals(Experience.Redesign, it.assignment) }
+            }
+            withHomeScenario { scenario ->
+                scenario.onActivity { assertEquals(Experience.Legacy, it.assignment) }
+            }
+        } finally {
+            val editor = prefs.edit().clear()
+            original.forEach { (key, value) -> editor.putString(key, value as String) }
+            editor.apply()
+        }
+    }
 
     @Test fun detectionIconTracksAsynchronousPreferenceChangesWithoutNavigation() {
         prepare("en")

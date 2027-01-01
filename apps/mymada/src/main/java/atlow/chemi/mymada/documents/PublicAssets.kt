@@ -4,11 +4,6 @@ import com.google.firebase.remoteconfig.FirebaseRemoteConfig
 import java.net.URI
 
 internal object PublicAssets {
-    fun refresh() {
-        // Cached activated values remain usable offline; the SDK throttles fetches (12h by default).
-        FirebaseRemoteConfig.getInstance().fetchAndActivate()
-    }
-
     fun url(file: String): String = publicAssetUrl(
         file, FirebaseRemoteConfig.getInstance().getString("public_assets_base_url"))
 }

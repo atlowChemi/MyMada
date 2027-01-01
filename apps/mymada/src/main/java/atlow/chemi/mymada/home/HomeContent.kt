@@ -8,6 +8,7 @@ import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -44,6 +45,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.withResumed
+import atlow.chemi.mymada.BuildConfig
 import atlow.chemi.mymada.HomePage
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.settings.DetectionStateEffect
@@ -78,7 +80,8 @@ object HomeContent {
                 HomeScreen(detecting, {
                     activity.onOptionsItemSelected(detection)
                     detecting = detection.isChecked
-                }, { activity.onOptionsItemSelected(menu.findItem(R.id.action_settings)) }, actions::open) {
+                }, { activity.onOptionsItemSelected(menu.findItem(R.id.action_settings)) }, actions::open,
+                    onDebugMode = if (BuildConfig.DEBUG) activity::chooseDebugMode else null) {
                     if (homeAdsReady(activity, actions)) HomeBanner(activity)
                 }
             }
@@ -128,6 +131,7 @@ internal fun HomeScreen(
     onDetection: () -> Unit,
     onSettings: () -> Unit,
     onDestination: (String) -> Unit,
+    onDebugMode: (() -> Unit)? = null,
     banner: @Composable () -> Unit = {},
 ) {
     val appTitle = stringResource(R.string.app_name)
@@ -150,7 +154,10 @@ internal fun HomeScreen(
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     }
                 }, update = { it.text = appTitle },
-                    modifier = Modifier.weight(1f).heightIn(min = 56.dp).padding(start = 16.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp)
+                        .then(if (onDebugMode == null) Modifier else Modifier.clickable(
+                            onClickLabel = stringResource(R.string.debug_choose), onClick = onDebugMode))
+                        .padding(start = 16.dp)
                         .semantics { text = AnnotatedString(appTitle) })
                 DetectionActions(detecting, onDetection, onSettings)
             }
