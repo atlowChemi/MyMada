@@ -30,6 +30,7 @@ import { testDictionary } from './dictionary.ts';
 import { testVitals } from './vitals.ts';
 import { testAdminRequests } from './admin-requests.ts';
 import { testAdminChats } from './admin-chats.ts';
+import { testAdminAlerts } from './admin-alerts.ts';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { migrationStatements } from '@mymada/db/migrations';
@@ -567,6 +568,9 @@ await test('built Worker identity isolation', { concurrency: true }, async (t) =
     await testUsers(t, mf, token);
     await testAdminRequests(t, mf, token);
     await testAdminChats(t, mf, token);
+    await t.test('Admin alert investigation is private, bounded and revocable', () =>
+      testAdminAlerts(mf, token),
+    );
     await testDispatch(t, mf, token);
     await testChat(t, mf, token);
     await t.test(

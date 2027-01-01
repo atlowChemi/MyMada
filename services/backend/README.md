@@ -363,6 +363,22 @@ requires the reviewed `revision` and `revoke_alert_resolve: true`; supply both
 flags when removing both grants. An omission without confirmation returns 409;
 reload with a current editor.
 
+`GET /api/admin/alerts/*` requires a live `alert:view` grant. Responses are
+`no-store`. Refresh on entry, notification or explicit request; do not poll.
+
+- `incidents?filter=open` (default) sorts by last occurrence, newest first.
+  `filter=closed` includes resolved and dismissed incidents by closure time.
+  `incidents/:id` returns the incident and latest recorded occurrence category
+  and attempt count. A push group reference is not an incident ID.
+- `reports` returns newest first, with severity and the exclusive UTC end of
+  each 48-hour window. Both lists return up to 25 entries. Pass `next` as
+  `after` with the same filter until null. Pages are live: refresh from the
+  top for new incidents, recurrences that move up or changes of state.
+- `status` returns the outstanding count, latest report, whether the most
+  recently completed window lacks a snapshot, next UTC boundary and observed
+  channel health. An absent channel has no recorded outcome. Snapshot creation
+  and channel acceptance are separate; neither proves device or inbox delivery.
+
 ### Admin invitations
 
 `GET /api/admin/users` is the unified, view-gated Users feed. It accepts `filter`
