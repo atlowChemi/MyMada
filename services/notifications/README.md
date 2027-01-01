@@ -43,6 +43,13 @@ expired jobs per email type, including abandoned leases. The Resend key identifi
 the generation across both paths. Accepted, activated or revoked work is excluded.
 Exhaustion after a timeout means acceptance is unknown. No alert is sent here.
 
+Missing email credentials or link settings use the normal queue retry budget.
+On the final attempt, atomically record a configuration failure only for a due,
+unclaimed, still-eligible job, then acknowledge. A storage failure preserves the
+queue retry/DLQ path. This check never starts the Resend window or changes the
+frozen payload. Hourly recovery can publish the job after configuration returns.
+For this outcome attempts count queue deliveries, not Resend submissions.
+
 Chat and activation pushes record failure with the last outcome at attempt ten,
 or when the next activation retry would reach expiry. A redelivery with an
 uncommitted tenth outcome retries toward the DLQ without submitting to FCM

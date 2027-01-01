@@ -17,7 +17,7 @@ export async function consume(
       const job = message.body;
       if (!env.DB) throw new Error('Delivery unavailable');
       let next: number | undefined;
-      if (job.type === 'email') next = await email(delivery, job, request);
+      if (job.type === 'email') next = await email(delivery, job, request, message);
       else if (job.type === 'fcm') next = await push(delivery, job, request, message);
       else throw new Error('Unknown channel');
       // Provider attempts have their own D1 budget, independent of queue transport retries.

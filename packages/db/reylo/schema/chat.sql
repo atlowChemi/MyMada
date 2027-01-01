@@ -24,6 +24,13 @@ BEGIN
   ON CONFLICT(start_at) DO UPDATE SET fcm=fcm+1,fcm_retries=fcm_retries+excluded.fcm_retries;
 END;
 
+CREATE TRIGGER alert_chat_cleanup AFTER UPDATE OF completed_at ON chat_notifications
+WHEN OLD.completed_at IS NULL AND NEW.completed_at IS NOT NULL AND NEW.outcome='unregistered_removed'
+BEGIN
+  INSERT INTO alert_periods(start_at,stale_removed) VALUES(NEW.completed_at/172800000*172800000,1)
+  ON CONFLICT(start_at) DO UPDATE SET stale_removed=stale_removed+1;
+END;
+
 CREATE TABLE chat_operations (
   id TEXT PRIMARY KEY NOT NULL,
   actor_uid TEXT NOT NULL,

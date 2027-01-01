@@ -115,7 +115,8 @@ END;
 -- UTC windows anchored at the Unix epoch. Mutable receipts can be reset or purged.
 CREATE TABLE alert_report_clock (
   id INTEGER PRIMARY KEY CHECK(id=1),
-  started_at INTEGER NOT NULL
+  started_at INTEGER NOT NULL,
+  cleanup_at INTEGER
 ) STRICT;
 
 CREATE TABLE alert_reports (
@@ -142,7 +143,8 @@ CREATE TABLE alert_periods (
   other_failures INTEGER NOT NULL DEFAULT 0,
   dlq INTEGER NOT NULL DEFAULT 0,
   resolved INTEGER NOT NULL DEFAULT 0,
-  dismissed INTEGER NOT NULL DEFAULT 0
+  dismissed INTEGER NOT NULL DEFAULT 0,
+  stale_removed INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 
 CREATE TRIGGER alert_activation_accepted AFTER UPDATE OF sent_at ON activation_emails
@@ -159,6 +161,13 @@ BEGIN
   INSERT INTO alert_periods(start_at,fcm,fcm_retries)
   VALUES(NEW.completed_at/172800000*172800000,1,NEW.attempts>1)
   ON CONFLICT(start_at) DO UPDATE SET fcm=fcm+1,fcm_retries=fcm_retries+excluded.fcm_retries;
+END;
+
+CREATE TRIGGER alert_activation_cleanup AFTER UPDATE OF completed_at ON activation_notifications
+WHEN OLD.completed_at IS NULL AND NEW.completed_at IS NOT NULL AND NEW.outcome='unregistered_removed'
+BEGIN
+  INSERT INTO alert_periods(start_at,stale_removed) VALUES(NEW.completed_at/172800000*172800000,1)
+  ON CONFLICT(start_at) DO UPDATE SET stale_removed=stale_removed+1;
 END;
 
 CREATE TRIGGER alert_observed AFTER INSERT ON alert_occurrences

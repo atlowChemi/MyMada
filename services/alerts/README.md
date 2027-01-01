@@ -68,7 +68,7 @@ Backend hourly maintenance deletes at most 50 finished receipts after 30 days.
 
 ## Incident dispatch (nonproduction only)
 
-Apply migrations through `20261231180105_alert_reports.sql` before rollout.
+Apply migrations through `20270101103905_alert_cleanup_counts.sql` before rollout.
 For an authorized isolated environment only, use `ENABLE_ALERT_DELIVERY=true`
 with the matching Firebase project, D1 and provider secrets below. Production
 rejects this flag. Unset it and redeploy to stop sending while retaining pending
@@ -117,9 +117,11 @@ or still-open window. A covered window with no recorded events returns zeroes.
   acceptances for activation and chat. A successful retry is an acceptance
   after multiple claims in the same send generation. An explicit resend starts
   another generation. Provider acceptance does not prove delivery or reading.
-- Admin review hints have no durable acceptance receipt. Their success counts
-  are unavailable. Exclude Alerts' own submissions, invalid tokens and stale
-  targets. Uncommitted or ambiguous provider outcomes can be missing.
+- Count recorded stale-token removals for activation and chat separately.
+  Preserved rotated tokens and unavailable targets do not count as removals.
+  A window starting before cleanup measurement began has unavailable cleanup
+  data. Admin review hints have no durable success or cleanup receipt. Exclude
+  Alerts' own submissions. Uncommitted or ambiguous outcomes can be missing.
 - Count distinct recorded terminal provider occurrences and DLQ observations
   separately, even for the same incident. DLQ time is observation time; verify
   consumer coverage independently. Count resolutions separately from dismissals.
@@ -146,6 +148,27 @@ Email and Admin push use the normal Alerts recipient checks and independent
 retry limits. Stop expanding or submitting an older report at the next UTC
 boundary. Report status is an observation, never a reason to replay a job.
 Disable delivery before reverting to a Worker without report support.
+
+## Capacity checks before enabling delivery
+
+Check current account usage and limits before rollout or clearing a backlog:
+
+- [D1 Free](https://developers.cloudflare.com/d1/platform/pricing/) shares
+  5 million rows read and 100,000 rows written daily across the account.
+  Index maintenance and triggers count. Each recorded acceptance, removal,
+  occurrence or closure adds one aggregate write. Counting outstanding incidents
+  scales with the open set. Disabled delivery adds no report polling.
+- [Queues](https://developers.cloudflare.com/queues/platform/pricing/) charges
+  operations for writes, reads and deletes, including retries and DLQ traffic.
+  Check remaining daily operations and the 24-hour Free retention window.
+  Alerts does not enqueue outbound messages.
+- Budget one [Resend](https://resend.com/pricing) email per eligible address
+  per event and one [FCM](https://firebase.google.com/docs/cloud-messaging/throttling-and-quotas)
+  request per eligible Admin installation, plus retries. Check the actual Resend
+  daily/monthly allowance and team rate limit, Firebase project minute quota
+  and Firebase Auth lookup quota. Ordinary notifications share provider capacity.
+  An incident burst can exhaust these limits even with bounded fanout. Check
+  provider throttling and queue age before increasing throughput.
 
 ## Direct delivery and Admin push contract
 
