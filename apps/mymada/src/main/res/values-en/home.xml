@@ -1,4 +1,10 @@
 <resources>
+    <string name="debug_choose">Choose debug interface</string>
+    <string name="debug_active">Debug · Active: %1$s</string>
+    <string name="debug_auto">Follow Firebase</string>
+    <string name="debug_existing">Existing</string>
+    <string name="debug_redesign">Redesigned</string>
+    <string name="debug_emergency">Redesigned including emergency screens</string>
     <string name="home_tools">Utilities &amp; Tools</string>
     <string name="home_reports">Reports</string>
     <string name="home_test_call">Test Call</string>

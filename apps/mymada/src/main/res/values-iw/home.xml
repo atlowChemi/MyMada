@@ -1,4 +1,10 @@
 <resources>
+    <string name="debug_choose">בחירת ממשק לבדיקה</string>
+    <string name="debug_active">בדיקה · ממשק פעיל: %1$s</string>
+    <string name="debug_auto">לפי הגדרות Firebase</string>
+    <string name="debug_existing">קיים</string>
+    <string name="debug_redesign">חדש</string>
+    <string name="debug_emergency">חדש כולל מסכי חירום</string>
     <string name="home_tools">כלי עזר למתנדב</string>
     <string name="home_reports">דיווחים למוקד</string>
     <string name="home_test_call">דמה מקרה</string>
