@@ -93,7 +93,7 @@ await test('48-hour counts survive resends and cleanup, with distinct quiet and 
   const end = start + period;
   const counts = (from: number, now = from + period) => periodCounts.run(DB, { start: from, now });
   assert.ok(await DB.prepare('SELECT started_at FROM alert_report_clock').first('started_at'));
-  await DB.prepare('UPDATE alert_report_clock SET started_at=?')
+  await DB.prepare('UPDATE alert_report_clock SET started_at=?1,cleanup_at=?1')
     .bind(start - 1)
     .run();
   assert.equal(await counts(start - period), null);
@@ -104,6 +104,7 @@ await test('48-hour counts survive resends and cleanup, with distinct quiet and 
     email_retries: 0,
     fcm: 0,
     fcm_retries: 0,
+    stale_removed: 0,
     email_failures: 0,
     fcm_failures: 0,
     other_failures: 0,
@@ -112,6 +113,11 @@ await test('48-hour counts survive resends and cleanup, with distinct quiet and 
     dismissed: 0,
   };
   assert.deepEqual(await counts(end + period), quiet);
+  await DB.prepare('UPDATE alert_report_clock SET cleanup_at=?')
+    .bind(start + 1)
+    .run();
+  assert.deepEqual(await counts(start), { ...quiet, stale_removed: null });
+  await DB.prepare('UPDATE alert_report_clock SET cleanup_at=?').bind(start).run();
   await DB.batch([
     DB.prepare(`INSERT INTO access_requests(id,installation_uid,name,email,reason,status,created_at)
       VALUES ('job','owner','Test','user@example.invalid','Test','pending',1)`),
@@ -131,9 +137,9 @@ await test('48-hour counts survive resends and cleanup, with distinct quiet and 
       "UPDATE activation_notifications SET completed_at=?,outcome='accepted',attempts=1",
     ).bind(end - 1),
     DB.prepare(`INSERT INTO chat_notifications(message_id,installation_id,owner_uid)
-      VALUES('a','phone','owner'),('b','phone','owner')`),
+      VALUES('a','phone','owner'),('b','phone','owner'),('c','phone','owner')`),
     DB.prepare(`UPDATE chat_notifications SET completed_at=?,attempts=3,
-      outcome=CASE message_id WHEN 'a' THEN 'accepted' ELSE 'target_unavailable' END`).bind(
+      outcome=CASE message_id WHEN 'a' THEN 'accepted' WHEN 'c' THEN 'unregistered_removed' ELSE 'target_unavailable' END`).bind(
       end - 1,
     ),
     DB.prepare('DELETE FROM chat_notifications'),
@@ -176,6 +182,7 @@ await test('48-hour counts survive resends and cleanup, with distinct quiet and 
     email_retries: 1,
     fcm: 2,
     fcm_retries: 1,
+    stale_removed: 1,
     email_failures: 1,
     fcm_failures: 1,
   });
@@ -376,7 +383,7 @@ await test('scheduled reports freeze completed UTC windows and catch up once', a
   const start = Date.UTC(2028, 0, 31);
   const end = start + period;
   t.mock.timers.enable({ apis: ['Date'], now: end - 1 });
-  await DB.prepare('UPDATE alert_report_clock SET started_at=?')
+  await DB.prepare('UPDATE alert_report_clock SET started_at=?1,cleanup_at=?1')
     .bind(start + 1)
     .run();
   const latest = () =>
@@ -435,6 +442,7 @@ await test('scheduled reports freeze completed UTC windows and catch up once', a
   assert.notEqual(second, first);
   const quiet = (await report(DB, second))!;
   assert.equal(quiet.severity, 'healthy');
+  assert.match(quiet.text, /Stale FCM tokens removed .*: 0/);
   assert.match(quiet.text, /FCM accepted .*: 0; successful retries: 0/);
   assert.match(quiet.text, /prior report 2028-02-02T00:01:00.000Z/);
   await send();

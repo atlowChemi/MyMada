@@ -66,6 +66,54 @@ async function checkRetryClaims(
   }
 }
 
+await test('missing email settings wake only for due jobs after transport exhaustion', async (t) => {
+  const { env, id } = await seedInvitation(t);
+  const { DB } = env;
+  const results: string[] = [];
+  const message = {
+    id: crypto.randomUUID(),
+    attempts: 4,
+    body: { type: 'email', event: 'invitation', invitationId: id } as const,
+    ack: () => results.push('ack'),
+    retry: () => results.push('retry'),
+  };
+  const missing = {
+    ...env,
+    RESEND_API_KEY: undefined,
+    ALERTS: {
+      async wake() {
+        results.push('wake');
+      },
+    },
+  };
+  const noSend: typeof fetch = async () => assert.fail('missing credentials');
+  await consume([{ ...message, attempts: 3 }], missing, noSend);
+  await DB.prepare('UPDATE invitation_emails SET lease_until=?')
+    .bind(Date.now() + 60_000)
+    .run();
+  await consume([message], missing, noSend);
+  assert.deepEqual(results, ['retry', 'ack']);
+  await DB.prepare('UPDATE invitation_emails SET lease_until=0').run();
+  await consume([message, message], missing, noSend);
+  assert.deepEqual(results, ['retry', 'ack', 'ack', 'ack', 'wake']);
+  assert.deepEqual(
+    await DB.prepare('SELECT attempts,first_attempt_at,sent_at FROM invitation_emails').first(),
+    { attempts: 0, first_attempt_at: null, sent_at: null },
+  );
+  await consume([message], env, async () => Response.json({ id: 'accepted' }));
+  await consume([{ ...message, id: crypto.randomUUID() }], missing, noSend);
+  assert.deepEqual(
+    await DB.prepare(
+      'SELECT reason,occurrences FROM alert_incidents JOIN alert_occurrences ON incident_id=id',
+    ).first(),
+    { reason: 'configuration', occurrences: 1 },
+  );
+  assert.equal(
+    await DB.prepare('SELECT provider_id FROM invitation_emails').first('provider_id'),
+    'accepted',
+  );
+});
+
 await test('invitation claims stop at exactly 23 hours', async (t) => {
   const { env, id } = await seedInvitation(t);
   await checkRetryClaims(t, env, { type: 'email', event: 'invitation', invitationId: id });
@@ -250,6 +298,7 @@ await test('chat rechecks app and grants, retries transient failures and preserv
   ).run();
   await send('reply', phone);
   assert.equal(sent.length, 3);
+  assert.equal(await DB.prepare('SELECT sum(stale_removed) n FROM alert_periods').first('n'), 0);
   assert.deepEqual(sent[1], {
     token: 'phone-token',
     data: {
@@ -334,6 +383,30 @@ await test('activation delivery', async (t) => {
   await t.test('activation claims stop at exactly 23 hours', async (t) => {
     const { id } = await seed();
     await checkRetryClaims(t, env, { type: 'email', event: 'activation', requestId: id });
+  });
+
+  await t.test('missing activation key cannot page for an expired job', async () => {
+    const active = await seed();
+    const expired = await seed(259200001);
+    for (const { id } of [active, expired]) {
+      await handleEmail(
+        { ...env, ACTIVATION_KEY: undefined },
+        { type: 'email', event: 'activation', requestId: id },
+        async () => assert.fail('missing activation key'),
+        { id: crypto.randomUUID(), attempts: 4 },
+      );
+    }
+    assert.deepEqual(
+      (
+        await db
+          .prepare(
+            "SELECT job_id FROM alert_incidents WHERE event='activation' AND job_id IN (?,?)",
+          )
+          .bind(active.id, expired.id)
+          .all()
+      ).results,
+      [{ job_id: active.id }],
+    );
   });
 
   await t.test('expired requests cannot send', async () => {
@@ -640,6 +713,10 @@ await test('activation delivery', async (t) => {
       await notifyActivation(row.id, installation, fcm);
       assert.equal(sends, 2);
       assert.equal(await outcome(row.id), 'unregistered_removed');
+      assert.equal(
+        await db.prepare('SELECT sum(stale_removed) n FROM alert_periods').first('n'),
+        1,
+      );
       assert.equal(
         await db
           .prepare('SELECT count(*) n FROM user_devices WHERE installation_id=?')

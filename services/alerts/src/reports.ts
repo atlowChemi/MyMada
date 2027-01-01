@@ -43,7 +43,7 @@ export async function snapshot(DB: D1Database) {
   const has = (status: string) => channels.some((c) => c.status === status);
   let severity: Report['severity'] = 'healthy';
   if (open.total || has('outage')) severity = 'critical';
-  else if (!counts || has('unavailable')) severity = 'unavailable';
+  else if (counts?.stale_removed == null || has('unavailable')) severity = 'unavailable';
   else if (
     skipped ||
     has('attention') ||
@@ -62,6 +62,7 @@ export async function snapshot(DB: D1Database) {
       ? [
           `Resend accepted (activation and invitation): ${counts.email}; successful retries: ${counts.email_retries}`,
           `FCM accepted (activation and chat): ${counts.fcm}; successful retries: ${counts.fcm_retries}`,
+          `Stale FCM tokens removed (activation and chat): ${counts.stale_removed ?? 'unavailable'}`,
           `Final failures: email ${counts.email_failures}, FCM ${counts.fcm_failures}, unknown ${counts.other_failures}`,
           `DLQ observed: ${counts.dlq}; resolved: ${counts.resolved}; dismissed: ${counts.dismissed}`,
         ]

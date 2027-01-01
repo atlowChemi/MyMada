@@ -93,7 +93,10 @@ export function emailFailure(
   );
 }
 
-export async function failureRecord(failure: NotificationFailure, { requireChange = false } = {}) {
+export async function failureRecord(
+  failure: NotificationFailure,
+  { requireChange = false, requireDueEmail = false } = {},
+) {
   const { environment, source, occurredAt: now, attempts } = failure;
   const ref = reference(failure.body);
   const delivery_key = await digest([environment, source, failure.deliveryId]);
@@ -105,6 +108,7 @@ export async function failureRecord(failure: NotificationFailure, { requireChang
     incident: {
       ...key,
       require_change: Number(requireChange),
+      require_due_email: Number(requireDueEmail),
       id: crypto.randomUUID(),
       channel: ref?.channel ?? 'unknown',
       event: ref?.event ?? 'unknown',
