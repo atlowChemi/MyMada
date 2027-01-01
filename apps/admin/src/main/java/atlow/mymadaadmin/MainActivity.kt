@@ -36,11 +36,11 @@ enum class AdminDestination(val title: Int, val image: Int) {
     FakeCall(R.string.fake_call, R.drawable.fake_call),
     AdminUsers(R.string.admin_users, R.drawable.admin_users),
     AdminCodes(R.string.admin_codes, R.drawable.admin_codes),
-    VitalsAdmin(R.string.admin_vitals, R.drawable.admin_vitals),
-    ChatAdmin(R.string.chat_admin, R.drawable.chat_admin),
-    dicAdmin(R.string.dictionary_admin, R.drawable.dictionary_admin),
+    VitalsAdmin(R.string.admin_vitals, dev.mymada.ui.R.drawable.ic_vitals),
+    ChatAdmin(R.string.chat_admin, dev.mymada.ui.R.drawable.ic_chats),
+    dicAdmin(R.string.dictionary_admin, dev.mymada.ui.R.drawable.ic_dictionary_book),
     LogOut(R.string.logout, R.drawable.logout),
-    More(R.string.nav_more, R.drawable.nav_more),
+    More(R.string.nav_more, dev.mymada.ui.R.drawable.nav_more),
 }
 
 /** Session-owned presentation only; never restored for another identity or after denial. */

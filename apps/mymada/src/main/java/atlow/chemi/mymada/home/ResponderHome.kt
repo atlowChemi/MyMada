@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import atlow.chemi.mymada.HomePage
@@ -34,20 +35,21 @@ import atlow.chemi.mymada.documents.pageCount
 import atlow.chemi.mymada.permissions.NotificationPermission
 import atlow.chemi.mymada.recieversAndServices.MetroService
 import dev.mymada.ui.*
+import dev.mymada.ui.R as UiR
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private enum class Shortcut(val route: Int, val label: Int, val image: Int) {
-    Oxygen(R.id.oxygenCalc, R.string.button_g, R.drawable.ic_oxygen),
-    Pulse(R.id.pulseCalc, R.string.button_c, R.drawable.ic_pulse),
-    Contractions(R.id.contractionCalc, R.string.button_f, R.drawable.ic_contractions),
-    Vitals(R.id.vitalCalc, R.string.button_e, R.drawable.ic_vital),
-    Apgar(R.id.apgarCalc, R.string.button_ag, R.drawable.ic_apgar),
-    Glasgow(R.id.glazgowCalc, R.string.button_gl, R.drawable.ic_glazgo),
-    Dictionary(R.id.dictionary, R.string.button_dict, R.drawable.ic_dictionary),
-    Death(R.id.death, R.string.home_death, R.drawable.ic_dead),
+    Oxygen(R.id.oxygenCalc, R.string.button_g, R.drawable.home_cylinder),
+    Pulse(R.id.pulseCalc, R.string.button_c, R.drawable.home_timer),
+    Contractions(R.id.contractionCalc, R.string.button_f, R.drawable.home_clock),
+    Vitals(R.id.vitalCalc, R.string.button_e, UiR.drawable.ic_vitals),
+    Apgar(R.id.apgarCalc, R.string.button_ag, R.drawable.home_baby),
+    Glasgow(R.id.glazgowCalc, R.string.button_gl, R.drawable.home_brain),
+    Dictionary(R.id.dictionary, R.string.button_dict, UiR.drawable.ic_dictionary_book),
+    Death(R.id.death, R.string.home_death, R.drawable.home_guide),
 }
 
 @Composable
@@ -64,7 +66,7 @@ internal fun ResponderHome(activity: HomePage, detecting: Boolean, toggle: () ->
     BackHandler(tab != 0) { tab = 0 }
     val labels = listOf(R.string.home_tab, R.string.tools_tab, R.string.reports_tab, R.string.more_tab)
         .map { stringResource(it) }
-    val icons = listOf(R.drawable.nav_home, R.drawable.nav_tools, R.drawable.ic_home_reports, R.drawable.nav_more)
+    val icons = listOf(UiR.drawable.nav_home, R.drawable.nav_tools, R.drawable.home_headset, UiR.drawable.nav_more)
     val colors = MaterialTheme.colorScheme
     val running = MetroService.running
     fun tool(id: Int) {
@@ -73,10 +75,12 @@ internal fun ResponderHome(activity: HomePage, detecting: Boolean, toggle: () ->
     var outputs by remember { mutableStateOf(false) }
     var cached by remember { mutableStateOf(emptySet<DocumentKind>()) }
     var resumed by remember { mutableStateOf(false) }
-    var access by remember { mutableStateOf(false) }
-    LifecycleResumeEffect(detecting) {
+    // Resolve preference and grants in the same frame so enabling never inserts a provisional warning.
+    val access = remember(detecting, resumed) {
+        detecting && NotificationPermission.granted(activity) && ListenerAccess.selected(activity) != null
+    }
+    LifecycleResumeEffect(Unit) {
         outputs = prefs.getBoolean("not", true) || prefs.getBoolean("win", true)
-        access = detecting && NotificationPermission.granted(activity) && ListenerAccess.selected(activity) != null
         resumed = true
         onPauseOrDispose { resumed = false }
     }
@@ -93,7 +97,7 @@ internal fun ResponderHome(activity: HomePage, detecting: Boolean, toggle: () ->
         Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (tab == 0 && LocalDensity.current.fontScale <= 1.3f) {
-                Icon(painterResource(R.drawable.ic_home_tools), null, Modifier.size(26.dp), tint = colors.secondary)
+                Icon(painterResource(R.drawable.home_heart), null, Modifier.size(26.dp), tint = colors.secondary)
             }
             val fullTitle = if (tab == 0) stringResource(R.string.app_name) else labels[tab]
             Box(Modifier.weight(1f).heightIn(min = 48.dp).testTag("homeTitle")
@@ -114,14 +118,14 @@ internal fun ResponderHome(activity: HomePage, detecting: Boolean, toggle: () ->
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     val compact = LocalDensity.current.fontScale > 1.3f
-                    Icon(painterResource(if (access) R.drawable.ic_detect_on else R.drawable.ic_detect_off),
+                    Icon(painterResource(if (access) R.drawable.home_bell else R.drawable.home_bell_off),
                         if (compact) status else null, Modifier.size(20.dp))
                     if (!compact) Text(status, Modifier.padding(start = 5.dp),
                         style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 }
             }
             IconButton(onClick = settings) {
-                Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.action_settings))
+                Icon(painterResource(R.drawable.home_settings), stringResource(R.string.action_settings))
             }
         }
     }, bottomBar = {
@@ -146,7 +150,7 @@ internal fun ResponderHome(activity: HomePage, detecting: Boolean, toggle: () ->
                     0 -> {
                         CprHero(activity, running, resumed)
                         if (detecting && !access) AppMenuRow(stringResource(R.string.permission_guide_title),
-                            R.drawable.ic_detect_off, toggle, subtitle = stringResource(R.string.permission_guide_continue))
+                            R.drawable.home_bell_off, toggle, subtitle = stringResource(R.string.permission_guide_continue))
                         var slots by remember {
                             val saved = prefs.getString("home_shortcuts", null)?.split(",")
                                 ?.mapNotNull { name -> Shortcut.entries.find { it.name == name } }?.distinct()
@@ -156,7 +160,11 @@ internal fun ResponderHome(activity: HomePage, detecting: Boolean, toggle: () ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.home_mine), Modifier.weight(1f).semantics { heading() },
                                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            TextButton(onClick = { editing = true }) { Text(stringResource(R.string.edit)) }
+                            TextButton(onClick = { editing = true }) {
+                                Icon(painterResource(UiR.drawable.ic_pencil), null, Modifier.size(17.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.edit), fontWeight = FontWeight.Bold)
+                            }
                         }
                         ShortcutRow(slots, ::tool)
                         if (editing) ShortcutEditor(slots, { editing = false }) { selected ->
@@ -166,13 +174,13 @@ internal fun ResponderHome(activity: HomePage, detecting: Boolean, toggle: () ->
                         }
                         Protocols(cached, includeDeath = false, open = ::tool)
                         AppSimulationButton(stringResource(R.string.home_simulate),
-                            stringResource(if (access && outputs) R.string.home_setup else R.string.APP_reco_off),
-                            R.drawable.ic_home_test_call, { open("tes") }, Modifier.fillMaxWidth(),
+                            stringResource(if (!access) R.string.home_off else if (!outputs) R.string.APP_reco_off else R.string.home_setup),
+                            UiR.drawable.simulator, { open("tes") }, Modifier.fillMaxWidth().testTag("homeSimulator"),
                             enabled = access && outputs)
                     }
                     1 -> {
                         AppHomeSection(stringResource(R.string.home_timers)) {
-                            AppHomeTile(stringResource(R.string.home_cpr), R.drawable.ic_home_tools,
+                            AppHomeTile(stringResource(R.string.home_cpr), R.drawable.home_heart,
                                 colors.secondaryContainer, { tool(R.id.metronome) })
                         }
                         ShortcutRow(listOf(Shortcut.Pulse, Shortcut.Contractions), ::tool)
@@ -184,9 +192,9 @@ internal fun ResponderHome(activity: HomePage, detecting: Boolean, toggle: () ->
                         ShortcutRow(listOf(Shortcut.Dictionary), ::tool)
                     }
                     3 -> {
-                        AppMenuRow(stringResource(R.string.action_settings), R.drawable.ic_settings, settings)
-                        AppMenuRow(stringResource(R.string.home_contact), R.drawable.ic_home_contact, { open("con") })
-                        AppMenuRow(stringResource(R.string.home_about), R.drawable.ic_info, {
+                        AppMenuRow(stringResource(R.string.action_settings), R.drawable.home_settings, settings)
+                        AppMenuRow(stringResource(R.string.home_contact), UiR.drawable.ic_chats, { open("con") })
+                        AppMenuRow(stringResource(R.string.home_about), R.drawable.home_info, {
                             activity.startActivity(Intent(activity, InfoActivityKt::class.java)
                                 .putExtra("fromRedesignedHome", true))
                         })
@@ -218,12 +226,12 @@ private fun Protocols(cached: Set<DocumentKind>, includeDeath: Boolean, open: (I
     val offline = stringResource(R.string.home_offline)
     val third = includeDeath && LocalDensity.current.fontScale <= 1.3f
     AppHomeSection(stringResource(if (includeDeath) R.string.home_medical else R.string.home_protocols), gap = 2.dp) {
-        AppHomeTile("ALS", R.drawable.ic_als, fill, { open(R.id.als) },
+        AppHomeTile("ALS", R.drawable.home_book, fill, { open(R.id.als) },
             subtitle = offline.takeIf { DocumentKind.ALS in cached }, position = TilePosition.Start)
-        AppHomeTile("BLS", R.drawable.ic_bls, fill, { open(R.id.bls) },
+        AppHomeTile("BLS", R.drawable.home_book, fill, { open(R.id.bls) },
             subtitle = offline.takeIf { DocumentKind.BLS in cached },
             position = if (third) TilePosition.Middle else TilePosition.End)
-        if (third) AppHomeTile(stringResource(R.string.home_death), R.drawable.ic_dead, fill, { open(R.id.death) },
+        if (third) AppHomeTile(stringResource(R.string.home_death), R.drawable.home_guide, fill, { open(R.id.death) },
             subtitle = offline.takeIf { DocumentKind.KUNTRES in cached }, position = TilePosition.End)
     }
     if (includeDeath && !third) ShortcutRow(listOf(Shortcut.Death), open)
@@ -232,7 +240,11 @@ private fun Protocols(cached: Set<DocumentKind>, includeDeath: Boolean, open: (I
 @Composable
 private fun ShortcutEditor(slots: List<Shortcut>, dismiss: () -> Unit, save: (List<Shortcut>) -> Unit) {
     var chosen by remember { mutableStateOf(slots) }
-    AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(R.string.home_pick)) },
+    AlertDialog(onDismissRequest = dismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        title = {
+            Text(stringResource(R.string.home_pick), Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMedium, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 for (item in Shortcut.entries) {
@@ -247,8 +259,15 @@ private fun ShortcutEditor(slots: List<Shortcut>, dismiss: () -> Unit, save: (Li
                 }
             }
         },
-        confirmButton = { TextButton({ save(chosen) }, enabled = chosen.size == 2) { Text(stringResource(R.string.save)) } },
-        dismissButton = { TextButton(dismiss) { Text(stringResource(R.string.ret)) } })
+        confirmButton = {
+            Column {
+                AppPrimaryButton(stringResource(R.string.save), { save(chosen) }, enabled = chosen.size == 2)
+                TextButton(dismiss, Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.ret), style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold)
+                }
+            }
+        })
 }
 
 @Composable

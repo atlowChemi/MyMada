@@ -98,7 +98,7 @@ internal fun AdminConversationScreen(thread: AdminConversation, modifier: Modifi
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
             if (page != null) {
                 if (messages.isEmpty()) item {
-                    AppEmptyState(R.drawable.chat_admin, stringResource(R.string.chats_no_messages), stringResource(R.string.chat_open))
+                    AppEmptyState(dev.mymada.ui.R.drawable.ic_chats, stringResource(R.string.chats_no_messages), stringResource(R.string.chat_open))
                 }
                 items(messages, key = { it.id }) { message ->
                     val admin = message.sender == "admin"

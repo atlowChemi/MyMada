@@ -28,7 +28,7 @@ internal fun AdminTabs(route: AdminDestination?, select: (AdminDestination?) -> 
         onSelect = { select(tabs[it]) },
         modifier = Modifier.testTag("admin-tabs"),
     ) { index ->
-        Icon(painterResource(tabs[index]?.image ?: R.drawable.nav_home), null, Modifier.size(24.dp))
+        Icon(painterResource(tabs[index]?.image ?: dev.mymada.ui.R.drawable.nav_home), null, Modifier.size(24.dp))
     }
 }
 
@@ -65,7 +65,7 @@ internal fun AdminLanding(unread: Int, select: (AdminDestination?) -> Unit) {
             }
             item(key = FakeCall.name) {
                 AppSimulationButton(stringResource(R.string.home_simulation), stringResource(R.string.home_check),
-                    R.drawable.simulator, { select(FakeCall) }, Modifier.testTag(FakeCall.name))
+                    dev.mymada.ui.R.drawable.simulator, { select(FakeCall) }, Modifier.testTag(FakeCall.name))
             }
         }
     }

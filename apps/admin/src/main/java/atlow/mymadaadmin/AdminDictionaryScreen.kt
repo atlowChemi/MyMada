@@ -68,7 +68,7 @@ internal fun AdminDictionaryScreen(store: AdminDictionary?, modifier: Modifier, 
             }) {
                 items(store.entries, key = { it.key }) { row ->
                     AppDirectoryCard(row.name, row.preview, { store.open(row) }, enabled = authorized,
-                        icon = R.drawable.dictionary_admin, modifier = Modifier.testTag("dict-${row.key}")) {
+                        icon = dev.mymada.ui.R.drawable.ic_dictionary_book, modifier = Modifier.testTag("dict-${row.key}")) {
                         DictionaryBadge(row.badge)
                     }
                 }

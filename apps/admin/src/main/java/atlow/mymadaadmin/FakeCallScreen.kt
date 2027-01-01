@@ -97,7 +97,7 @@ internal fun FakeCallScreen(modifier: Modifier, authorized: Boolean,
                 for ((label, value) in listOf(R.string.sim_dispatch to dispatch, R.string.sim_medical to medical)) {
                     val title = stringResource(label)
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    AppMenuRow(value.ifEmpty { stringResource(R.string.sim_choose) }, R.drawable.ic_pencil,
+                    AppMenuRow(value.ifEmpty { stringResource(R.string.sim_choose) }, dev.mymada.ui.R.drawable.ic_pencil,
                         { picker = label }, Modifier.semantics { contentDescription = title }
                         .testTag(if (label == R.string.sim_dispatch) "sim-dispatch" else "sim-medical"),
                         enabled = authorized)

@@ -271,6 +271,11 @@ class HomeScreenTest {
                 capture("home")
                 val ad = compose.onNodeWithTag("fixedAd").fetchSemanticsNode().boundsInRoot
                 text(R.string.home_simulate).performScrollTo().assertIsNotEnabled()
+                val simulator = compose.onNodeWithTag("homeSimulator").fetchSemanticsNode().boundsInRoot
+                for (tag in listOf("simulator-icon", "simulator-label")) {
+                    val child = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                    assertEquals(tag, simulator.center.y, child.center.y, 1f)
+                }
                 assertEquals(ad, compose.onNodeWithTag("fixedAd").fetchSemanticsNode().boundsInRoot)
                 visit(UtillitiesAndTools::class.java, { text(R.string.button_g).performScrollTo().performClick() }) {
                     assertEquals(R.id.oxygenCalc, it.intent.getIntExtra("homeTool", 0))
@@ -286,8 +291,13 @@ class HomeScreenTest {
                 waitForHomeFocus(scenario)
                 text(R.string.edit).performScrollTo().performClick()
                 capture("shortcuts")
+                val save = text(R.string.save).assertHeightIsAtLeast(54.dp).fetchSemanticsNode().boundsInRoot
+                val cancel = text(R.string.ret).fetchSemanticsNode().boundsInRoot
+                assertEquals(save.width, cancel.width, 1f)
+                assertTrue(save.bottom <= cancel.top)
                 compose.onNode(hasText(strings.getString(R.string.button_c)) and hasAnyAncestor(composeDialog()))
                     .performScrollTo().performClick()
+                text(R.string.save).assertIsNotEnabled()
                 text(R.string.button_e).performScrollTo().performClick()
                 text(R.string.save).performClick()
                 scenario.recreate()
