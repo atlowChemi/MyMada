@@ -2,6 +2,7 @@ package atlow.mymadaadmin
 
 import android.net.Uri
 import androidx.compose.runtime.*
+import androidx.core.net.toUri
 import com.google.android.gms.tasks.Task
 import org.json.JSONArray
 import org.json.JSONObject
@@ -11,12 +12,12 @@ internal class AdminInvitationLink(val id: String, val token: String) {
     companion object {
         fun parse(uri: Uri?): AdminInvitationLink? = runCatching {
             requireNotNull(uri)
-            val origin = Uri.parse(BuildConfig.BACKEND_URL)
+            val origin = BuildConfig.BACKEND_URL.toUri()
             require(uri.scheme == "https" && uri.host == origin.host && uri.port == origin.port &&
                 uri.userInfo == null && uri.path == "/admin-invite" && uri.query == null)
             val fragment = requireNotNull(uri.encodedFragment)
             require(fragment.length <= 150)
-            val fields = Uri.parse("https://invite.invalid/?$fragment")
+            val fields = "https://invite.invalid/?$fragment".toUri()
             require(fields.queryParameterNames == setOf("id", "token"))
             require(fields.getQueryParameters("id").size == 1 && fields.getQueryParameters("token").size == 1)
             val id = requireNotNull(fields.getQueryParameter("id"))

@@ -1,5 +1,5 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="288dp" android:height="288dp" android:viewportWidth="174" android:viewportHeight="174">
+    android:width="192dp" android:height="192dp" android:viewportWidth="174" android:viewportHeight="174">
     <group android:translateX="37" android:translateY="37">
         <path android:fillColor="@color/launch_ink" android:fillType="evenOdd" android:pathData="@string/gear_stencil" />
         <!-- The static frame is complete. During startup uncover the pulse from left to right. -->

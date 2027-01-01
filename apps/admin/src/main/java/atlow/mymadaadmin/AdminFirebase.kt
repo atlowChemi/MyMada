@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.edit
 import com.google.firebase.messaging.RemoteMessage
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
@@ -62,7 +63,11 @@ internal object AdminFirebase {
             },
             registration = registration,
             pendingLogout = { prefs.getString("pendingLogout", null) },
-            saveLogout = { owner -> check(prefs.edit().putString("pendingLogout", owner).commit()) },
+            saveLogout = { owner ->
+                // KTX edit discards the commit result. Logout must detect storage failures.
+                @Suppress("UseKtx")
+                check(prefs.edit().putString("pendingLogout", owner).commit())
+            },
         )
         instance = session
         auth.addAuthStateListener { session.refresh() }
@@ -119,7 +124,7 @@ class AdminMessagingService : FirebaseMessagingService() {
     }
 
     override fun onNewToken(token: String) {
-        getSharedPreferences("admin-session", 0).edit().putString("fcm", token).apply()
+        getSharedPreferences("admin-session", 0).edit { putString("fcm", token) }
         AdminFirebase.session(application).tokenChanged()
     }
 }

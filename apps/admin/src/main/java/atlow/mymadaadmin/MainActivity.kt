@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -151,7 +152,7 @@ class MainActivity : ComponentActivity() {
                     }, navigation = session.navigation, currentUid = session.uid,
                         accountEmail = session.account()?.email,
                         appearance = appearance, setAppearance = {
-                            display.edit().putString("appearance", it.name).apply()
+                            display.edit { putString("appearance", it.name) }
                             appearance = it
                         },
                         grants = session.grants,
