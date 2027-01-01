@@ -11,6 +11,9 @@ android {
     namespace 'atlow.mymadaadmin'
     compileSdk 37
     buildToolsVersion '37.0.0'
+    lint {
+        warningsAsErrors = true
+    }
     buildFeatures {
         compose true
         buildConfig true
@@ -45,6 +48,7 @@ dependencies {
     implementation project(':syncular-android')
     implementation project(':ui-android')
     implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.11.0'
     implementation platform('com.google.firebase:firebase-bom:35.1.0')
     implementation 'com.google.firebase:firebase-analytics'
     implementation 'com.google.firebase:firebase-auth'
