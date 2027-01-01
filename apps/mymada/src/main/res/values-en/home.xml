@@ -1,4 +1,27 @@
 <resources>
+    <string name="home_tab">Home</string>
+    <string name="tools_tab">Tools</string>
+    <string name="reports_tab">Reports</string>
+    <string name="more_tab">More</string>
+    <string name="home_compact">MADA reports</string>
+    <string name="home_on">Detection on</string>
+    <string name="home_off">Detection off</string>
+    <string name="home_ad">Advertisement</string>
+    <string name="home_mine">My tools</string>
+    <string name="home_pick">Choose two shortcuts</string>
+    <string name="home_protocols">Protocols</string>
+    <string name="home_medical">Medical information</string>
+    <string name="home_offline">Available offline</string>
+    <string name="home_simulate">Simulate an alert</string>
+    <string name="home_setup">Check settings</string>
+    <string name="home_timers">Timers and metronome</string>
+    <string name="home_calculators">Calculators</string>
+    <string name="home_death">Handling the deceased</string>
+    <string name="home_cpr">CPR metronome</string>
+    <string name="home_metro">Metronome</string>
+    <string name="home_for_cpr">for CPR</string>
+    <string name="home_running">Metronome running</string>
+    <string name="home_start">Start metronome</string>
     <string name="debug_choose">Choose debug interface</string>
     <string name="debug_active">Debug · Active: %1$s</string>
     <string name="debug_auto">Follow Firebase</string>

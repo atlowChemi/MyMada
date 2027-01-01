@@ -29,7 +29,10 @@ class UtillitiesAndTools : AppCompatActivity() {
         val routes = toolOptions.associate { it.key to it.menuId }
         val visible = getSharedPreferences("Settings", 0).getStringSet("Tools", routes.keys) ?: routes.keys
         routes.filterKeys { it !in visible }.values.forEach(shell.menu::removeItem)
-        val initial = if ("metro" in visible || intent.getBooleanExtra("running", false) || intent.getBooleanExtra("start", false)) R.id.metronome
+        val direct = intent.getIntExtra("homeTool", 0).takeIf {
+            it in routes.values && it != R.id.protocoles || it in listOf(R.id.als, R.id.bls, R.id.death)
+        }
+        val initial = direct ?: if ("metro" in visible || intent.getBooleanExtra("running", false) || intent.getBooleanExtra("start", false)) R.id.metronome
             else routes.entries.firstOrNull { it.key in visible }?.value?.let { if (it == R.id.protocoles) R.id.bls else it } ?: R.id.metronome
         val restored = supportFragmentManager.findFragmentById(R.id.frame)
         // The Java shell did not save a destination key. Never cache its restored

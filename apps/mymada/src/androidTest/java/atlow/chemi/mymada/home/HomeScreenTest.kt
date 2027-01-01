@@ -6,6 +6,11 @@ import android.graphics.Bitmap
 import android.view.KeyEvent
 import android.view.View
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog as composeDialog
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -218,15 +223,15 @@ class HomeScreenTest {
             withHomeScenario { scenario ->
                 fun select(label: Int, expected: Experience) {
                     waitForHomeFocus(scenario)
-                    lateinit var title: String
                     lateinit var choice: String
                     scenario.onActivity {
-                        title = it.getString(R.string.app_name)
                         choice = it.getString(label)
                     }
-                    compose.onNodeWithText(title).performClick()
+                    compose.onNodeWithTag("homeTitle").performClick()
                     onView(withText(choice)).inRoot(isDialog()).perform(click())
                     scenario.onActivity { assertEquals(expected, it.assignment) }
+                    if (expected == Experience.Legacy) compose.onNodeWithTag("homeCards").assertIsDisplayed()
+                    else compose.onNodeWithTag("fixedAd").assertIsDisplayed()
                 }
                 select(R.string.debug_redesign, Experience.Redesign)
                 scenario.recreate()
@@ -238,6 +243,78 @@ class HomeScreenTest {
             }
         } finally {
             val editor = prefs.edit().clear()
+            original.forEach { (key, value) -> editor.putString(key, value as String) }
+            editor.apply()
+        }
+    }
+
+    @Test fun redesignedHomeKeepsShortcutsSeparateFromLegacyToolsAndOpensOxygenDirectly() {
+        prepare("he", 1.3f)
+        val rollout = context.getSharedPreferences("responder_rollout", 0)
+        val original = rollout.all
+        val saved = preferences.getString("home_shortcuts", null)
+        try {
+            rollout.edit().clear().putString("debug_override", "Redesign").apply()
+            preferences.edit().remove("home_shortcuts").apply()
+            withHomeScenario { scenario ->
+                val strings = atlow.chemi.mymada.helpers.LocalHelper.onAttach(context)
+                fun text(id: Int) = compose.onNodeWithText(strings.getString(id))
+                fun capture(name: String) {
+                    compose.waitForIdle()
+                    val image = instrumentation.uiAutomation.takeScreenshot()
+                    java.io.File(context.filesDir, "responder-$name.png").outputStream().use {
+                        image.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                    image.recycle()
+                }
+                waitForHomeFocus(scenario)
+                capture("home")
+                val ad = compose.onNodeWithTag("fixedAd").fetchSemanticsNode().boundsInRoot
+                text(R.string.home_simulate).performScrollTo().assertIsNotEnabled()
+                val simulator = compose.onNodeWithTag("homeSimulator").fetchSemanticsNode().boundsInRoot
+                for (tag in listOf("simulator-icon", "simulator-label")) {
+                    val child = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                    assertEquals(tag, simulator.center.y, child.center.y, 1f)
+                }
+                assertEquals(ad, compose.onNodeWithTag("fixedAd").fetchSemanticsNode().boundsInRoot)
+                visit(UtillitiesAndTools::class.java, { text(R.string.button_g).performScrollTo().performClick() }) {
+                    assertEquals(R.id.oxygenCalc, it.intent.getIntExtra("homeTool", 0))
+                    compose.waitUntil(5_000) {
+                        var opened = false
+                        instrumentation.runOnMainSync {
+                            val host = it as UtillitiesAndTools
+                            opened = host.supportFragmentManager.findFragmentById(R.id.frame) is atlow.chemi.mymada.fragments.OxyCalc
+                        }
+                        opened
+                    }
+                }
+                waitForHomeFocus(scenario)
+                text(R.string.edit).performScrollTo().performClick()
+                capture("shortcuts")
+                val save = text(R.string.save).assertHeightIsAtLeast(54.dp).fetchSemanticsNode().boundsInRoot
+                val cancel = text(R.string.ret).fetchSemanticsNode().boundsInRoot
+                assertEquals(save.width, cancel.width, 1f)
+                assertTrue(save.bottom <= cancel.top)
+                compose.onNode(hasText(strings.getString(R.string.button_c)) and hasAnyAncestor(composeDialog()))
+                    .performScrollTo().performClick()
+                text(R.string.save).assertIsNotEnabled()
+                text(R.string.button_e).performScrollTo().performClick()
+                text(R.string.save).performClick()
+                scenario.recreate()
+                waitForHomeFocus(scenario)
+                text(R.string.button_e).performScrollTo().assertIsDisplayed()
+                assertEquals(setOf("metro", "oxy"), preferences.getStringSet("Tools", null))
+                text(R.string.tools_tab).performClick()
+                capture("tools")
+                text(R.string.button_dict).performScrollTo().assertHasClickAction()
+                text(R.string.more_tab).performClick()
+                text(R.string.home_contact).assertHasClickAction()
+                text(R.string.home_tab).performClick()
+                compose.onNodeWithTag("fixedAd").assertIsDisplayed()
+            }
+        } finally {
+            preferences.edit().putString("home_shortcuts", saved).apply()
+            val editor = rollout.edit().clear()
             original.forEach { (key, value) -> editor.putString(key, value as String) }
             editor.apply()
         }

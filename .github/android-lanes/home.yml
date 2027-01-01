@@ -7,5 +7,6 @@ sources:
   home/HomeActions.kt: [HomePage, alert]
   HomePage.kt: [HomePage]
   home/HomeContent.kt: [HomePage]
+  home/ResponderHome.kt: [HomePage, UtillitiesAndTools]
   InfoActivityKt.kt: [InfoActivityKt]
   about/AboutScreen.kt: [InfoActivityKt]
