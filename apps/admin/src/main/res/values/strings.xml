@@ -229,7 +229,6 @@
     <string name="permission_chat_all">צפייה בכל הצ׳אטים</string>
     <string name="permission_chat_reply">מענה בצ׳אט</string>
     <string name="permission_chat_delete">מחיקת הודעות צ׳אט</string>
-    <string name="permission_dispatch">קריאת הזנקות</string>
     <string name="permission_codes_view">צפייה בבקשות הפעלה</string>
     <string name="permission_codes_approve">טיפול בבקשות הפעלה</string>
     <string name="permission_dictionary_view">צפייה בהצעות למילון הרפואי</string>
@@ -251,7 +250,6 @@
     <string name="users_volunteer_grant">גישת מתנדבים מנוהלת בנפרד.</string>
     <string name="users_no_email">לא הוזנה כתובת דוא״ל</string>
     <string name="users_you">החשבון שלך</string>
-    <string name="invites_title">הזמנות למנהלים</string>
     <string name="invites_new">הזמנת מנהל</string>
     <string name="invites_email">דוא״ל של חשבון Google</string>
     <string name="invites_instructions">ההזמנה תקפה ל־72 שעות. ההרשאות יינתנו רק לאחר קבלה מאומתת.</string>
@@ -263,12 +261,8 @@
     <string name="invites_queued">ההודעה ממתינה לשליחה. המסירה טרם אושרה.</string>
     <string name="invites_sent">ההודעה התקבלה אצל ספק הדוא״ל לשליחה.</string>
     <string name="invites_delivery_error">נדרש ניסיון שליחה נוסף. יש לרענן לקבלת מצב עדכני או לשלוח מחדש.</string>
-    <string name="invites_pending">ממתינה לקבלה</string>
-    <string name="invites_accepted">התקבלה</string>
     <string name="invites_revoked">בוטלה</string>
-    <string name="invites_expired">פג התוקף</string>
     <string name="invites_expires">בתוקף עד: %1$s</string>
-    <string name="invites_empty">אין הזמנות.</string>
     <string name="invites_resend">שליחה מחדש עם קישור חדש</string>
     <string name="invites_resend_owner">רק מי ששלח את ההזמנה יכול לשלוח אותה מחדש.</string>
     <string name="invites_revoke">ביטול ההזמנה</string>
