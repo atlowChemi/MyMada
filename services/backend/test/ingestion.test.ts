@@ -72,6 +72,7 @@ await test('ingestion preserves rejected history, verifies admin identities and 
   };
   const plan = prepareIngestion(users, codes, auth, auth.project, now);
   assert.throws(() => prepareSelected(users, codes, auth, auth.project, ['alert:view'], now));
+  assert.throws(() => prepareSelected(users, codes, auth, auth.project, ['alert:resolve'], now));
   assert.deepEqual(
     plan.legacy.map((r) => r.createdAt),
     [null, 1600000000000, 1600000000001],

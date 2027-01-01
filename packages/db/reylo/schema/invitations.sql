@@ -60,6 +60,15 @@ CREATE INDEX invitations_inviter ON admin_invitations(inviter_uid);
 CREATE INDEX invitations_accepted ON admin_invitations(accepted_uid) WHERE accepted_uid IS NOT NULL;
 CREATE INDEX invitation_operations_actor ON invitation_operations(actor_uid);
 
+CREATE TRIGGER invitation_alert_prerequisite BEFORE INSERT ON admin_invitations
+WHEN EXISTS (SELECT 1 FROM json_each(NEW.permissions) WHERE value='alert:resolve')
+  AND NOT EXISTS (SELECT 1 FROM json_each(NEW.permissions) WHERE value='alert:view')
+BEGIN SELECT RAISE(ABORT,'missing_permission_prerequisite'); END;
+
+CREATE TRIGGER invitation_permissions_immutable BEFORE UPDATE OF permissions ON admin_invitations
+WHEN NEW.permissions<>OLD.permissions
+BEGIN SELECT RAISE(ABORT,'invitation_permissions_immutable'); END;
+
 CREATE TRIGGER invitation_pending_user AFTER INSERT ON admin_invitations
 WHEN NEW.user_id IS NULL
 BEGIN

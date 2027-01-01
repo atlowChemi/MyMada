@@ -54,7 +54,7 @@ CREATE TABLE "user_permissions" (
   permission TEXT NOT NULL CHECK (permission IN (
     'codes:view','codes:approve','admin_permissions:view','admin_permissions:add',
     'admin_permissions:delete','admin_permissions:invite','dispatch:read',
-    'chat:view','chat:view_all','chat:reply','chat:delete','dictionary:view','dictionary:approve','vitals:write','alert:view'
+    'chat:view','chat:view_all','chat:reply','chat:delete','dictionary:view','dictionary:approve','vitals:write','alert:view','alert:resolve'
   )),
   PRIMARY KEY(user_uid,permission)
 ) STRICT;
@@ -86,7 +86,9 @@ WHEN NEW.id<>OLD.id OR (OLD.state='active' AND
 BEGIN SELECT RAISE(ABORT,'user_identity_immutable'); END;
 
 CREATE TRIGGER user_permissions_keep_prerequisite BEFORE DELETE ON user_permissions
-WHEN (OLD.permission IN ('codes:view','dictionary:view') AND EXISTS (
+WHEN (OLD.permission='alert:view' AND EXISTS (
+  SELECT 1 FROM user_permissions WHERE user_uid=OLD.user_uid AND permission='alert:resolve'
+)) OR (OLD.permission IN ('codes:view','dictionary:view') AND EXISTS (
   SELECT 1 FROM user_permissions WHERE user_uid=OLD.user_uid
     AND permission=replace(OLD.permission,':view',':approve')
 )) OR (OLD.permission='admin_permissions:view' AND EXISTS (
@@ -118,7 +120,9 @@ BEGIN
 END;
 
 CREATE TRIGGER user_permissions_prerequisite BEFORE INSERT ON user_permissions
-WHEN (NEW.permission IN ('codes:approve','dictionary:approve') AND NOT EXISTS (
+WHEN (NEW.permission='alert:resolve' AND NOT EXISTS (
+  SELECT 1 FROM user_permissions WHERE user_uid=NEW.user_uid AND permission='alert:view'
+)) OR (NEW.permission IN ('codes:approve','dictionary:approve') AND NOT EXISTS (
   SELECT 1 FROM user_permissions WHERE user_uid=NEW.user_uid
     AND permission=replace(NEW.permission,':approve',':view')
 )) OR (NEW.permission IN ('admin_permissions:add','admin_permissions:delete','admin_permissions:invite') AND NOT EXISTS (

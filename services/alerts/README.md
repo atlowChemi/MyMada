@@ -43,7 +43,10 @@ grant to be absent and a unique migration receipt unused, and atomically insert
 `alert:view`, advance the revision and record the before/after permission arrays
 in `permission_audit` with the migration actor. Verify the receipt, directory
 projection and session. Never reseed a revoked grant or use bulk legacy import.
-Subsequent grants use the Admin editor or invitations.
+The first `alert:resolve` grant requires separate approval and the same audited
+procedure with `alert:view` already present. Subsequent delegation requires
+possession. Before rolling back to a backend unaware of `alert:resolve`, freeze
+permission edits and invitations to prevent silent removal by older editors.
 
 Page `viewers` by UID and `installations` by installation ID per viewer (25 per
 page). These are candidates only. Before every send, `resolveTarget` checks a

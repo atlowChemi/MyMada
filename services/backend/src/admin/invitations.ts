@@ -168,7 +168,7 @@ invitations.post('/:id/resend', async (c) => {
     actor,
     'admin_permissions:view',
     'admin_permissions:invite',
-    ...JSON.parse(row.permissions),
+    ...validatePermissions(JSON.parse(row.permissions)),
   );
   const receipt = () => getResend.run(c.env.DB, { id, op, actor });
   if (await receipt()) return c.json({ id }, 202);
@@ -248,7 +248,7 @@ invitations.post('/:id/accept', async (c) => {
     fail(403, 'invitation_authority_unavailable');
   }
   const revision = crypto.randomUUID();
-  const grants: Permission[] = JSON.parse(row.permissions);
+  const grants = validatePermissions(JSON.parse(row.permissions));
   const identity = { id, uid, revision };
   const [, , , , , accepted] = await batch(c.env.DB, [
     claim.bindParams({ ...identity, previous: row.revision, verifier, email: row.email }),

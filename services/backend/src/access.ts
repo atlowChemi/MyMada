@@ -3,6 +3,7 @@ import { fail } from './http.ts';
 
 export const permissions = [
   'alert:view',
+  'alert:resolve',
   'chat:view',
   'chat:view_all',
   'chat:reply',
@@ -30,6 +31,7 @@ export function validatePermissions(value: unknown): Permission[] {
     fail(400, 'invalid_permissions');
   const grants = value as Permission[];
   if (
+    (grants.includes('alert:resolve') && !grants.includes('alert:view')) ||
     (grants.includes('codes:approve') && !grants.includes('codes:view')) ||
     (grants.includes('dictionary:approve') && !grants.includes('dictionary:view')) ||
     (grants.some(

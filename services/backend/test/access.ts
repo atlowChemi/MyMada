@@ -635,7 +635,38 @@ export async function testAccessApi(
         permissions: string[];
       };
       assert.deepEqual(detail.permissions, ['alert:view', 'chat:view']);
-      const edit = { revision: detail.revision, permissions: ['chat:view', 'codes:view'] };
+      const resolve = { permissions: ['alert:resolve', ...grant.permissions] };
+      assert.equal(
+        (await call('alerts-manager', path, 'PUT', { permissions: ['alert:resolve'] })).status,
+        400,
+      );
+      assert.equal((await call('alerts-manager', path, 'PUT', resolve)).status, 403);
+      await db
+        .prepare("INSERT INTO user_permissions VALUES('alerts-manager','alert:resolve')")
+        .run();
+      const added = await call('alerts-manager', path, 'PUT', resolve);
+      assert.equal(added.status, 200);
+      const { revision } = (await added.json()) as { revision: string };
+      assert.equal((await call('alerts-manager', path, 'PUT', { ...grant, revision })).status, 409);
+      assert.equal(
+        (
+          await call('alerts-manager', path, 'PUT', {
+            ...grant,
+            revision: detail.revision,
+            revoke_alert_resolve: true,
+          })
+        ).status,
+        409,
+      );
+      assert.deepEqual(await (await call('alerts-target', '/admin/session')).json(), {
+        uid: 'alerts-target',
+        grants: ['alert:resolve', 'alert:view'],
+      });
+      const edit = {
+        revision,
+        permissions: ['chat:view', 'codes:view'],
+        revoke_alert_resolve: true,
+      };
       assert.equal((await call('alerts-manager', path, 'PUT', edit)).status, 409);
       assert.equal((await call('alerts-target', '/admin/session')).status, 200);
       assert.equal(
@@ -647,11 +678,12 @@ export async function testAccessApi(
           "SELECT previous_permissions,permissions FROM permission_audit WHERE target_uid='alerts-target'",
         )
         .all();
-      assert.equal(results.length, 2);
+      assert.equal(results.length, 3);
       assert.ok(
         results.some(
           (r) =>
             String(r.previous_permissions).includes('alert:view') &&
+            String(r.previous_permissions).includes('alert:resolve') &&
             !String(r.permissions).includes('alert:view'),
         ),
       );

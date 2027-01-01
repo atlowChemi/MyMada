@@ -67,7 +67,7 @@ export function prepareIngestion(
   assert.ok(
     Array.isArray(selectedScopes) &&
       selectedScopes.length > 0 &&
-      selectedScopes.every((scope) => permissions.includes(scope) && scope !== 'alert:view') &&
+      selectedScopes.every((scope) => permissions.includes(scope) && !scope.startsWith('alert:')) &&
       new Set(selectedScopes).size === selectedScopes.length,
     'Select explicit valid administrator scopes',
   );

@@ -14,6 +14,7 @@ export async function testInvitations(
   const manager = 'invite-manager';
   const grants = [
     'alert:view',
+    'alert:resolve',
     'codes:view',
     'codes:approve',
     'admin_permissions:view',
@@ -85,6 +86,7 @@ export async function testInvitations(
         { permissions: [] },
         { permissions: ['dispatch:read'] },
         { permissions: ['codes:approve'] },
+        { permissions: ['alert:resolve'] },
         { permissions: ['codes:view', 'codes:view'] },
         { uid: 'forged' },
       ])
@@ -512,7 +514,12 @@ export async function testInvitations(
         'admin_permissions:view',
         'admin_permissions:invite',
         'alert:view',
+        'alert:resolve',
       ]);
+      await assert.rejects(
+        db.prepare("UPDATE admin_invitations SET permissions='[]' WHERE id=?").bind(row.id).run(),
+        /invitation_permissions_immutable/,
+      );
       assert.equal(
         (await call(row.recipient, `/${row.id}/accept`, { token: row.token })).status,
         200,
@@ -523,6 +530,7 @@ export async function testInvitations(
       const result = (await session.json()) as { grants: string[] };
       assert.ok(result.grants.includes('admin_permissions:invite'));
       assert.ok(result.grants.includes('alert:view'));
+      assert.ok(result.grants.includes('alert:resolve'));
       accounts.disabled.add(row.recipient);
       assert.equal(
         (
