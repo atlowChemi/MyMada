@@ -1,6 +1,7 @@
 package atlow.chemi.mymada.settings
 
 import android.view.MenuItem
+import androidx.core.content.edit
 import androidx.fragment.app.FragmentActivity
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.calls.DetectionStatus
@@ -40,7 +41,7 @@ object DetectionControls {
             else -> null
         }
         if (blocker != null) return SdkAnalytics.detectionSetup(activity, SetupResult.BLOCKED, blocker)
-        activity.getSharedPreferences("Settings", 0).edit().putBoolean("Mapp", true).apply()
+        activity.getSharedPreferences("Settings", 0).edit { putBoolean("Mapp", true) }
         atlow.chemi.mymada.calls.CallRecovery.enable(activity)
         ListenerAccess.rebind(activity)
         DetectionStatus.refresh(activity)

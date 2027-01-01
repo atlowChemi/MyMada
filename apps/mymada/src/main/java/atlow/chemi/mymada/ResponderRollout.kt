@@ -1,6 +1,7 @@
 package atlow.chemi.mymada
 
 import android.content.Context
+import androidx.core.content.edit
 import com.google.firebase.remoteconfig.ConfigUpdate
 import com.google.firebase.remoteconfig.ConfigUpdateListener
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
@@ -37,9 +38,9 @@ internal object ResponderRollout {
         val config = FirebaseRemoteConfig.getInstance()
         fun cache() {
             val values = config.all
-            val editor = context.getSharedPreferences("responder_rollout", 0).edit()
-            for (key in keys) editor.putString(key, values[key]?.asString())
-            editor.apply()
+            context.getSharedPreferences("responder_rollout", 0).edit {
+                for (key in keys) putString(key, values[key]?.asString())
+            }
         }
         config.fetchAndActivate().addOnSuccessListener { cache() }
         config.addOnConfigUpdateListener(object : ConfigUpdateListener {

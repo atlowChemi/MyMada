@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.settings.DetectionStateEffect
@@ -89,7 +90,7 @@ open class PrivacyActivity : DetectionMenuActivity() {
                 loading = false
                 view.visibility = View.VISIBLE
                 // Preserve the native acknowledgment contract, including the offline error page.
-                getSharedPreferences("Settings", MODE_PRIVATE).edit().putBoolean("privacy", true).apply()
+                getSharedPreferences("Settings", MODE_PRIVATE).edit { putBoolean("privacy", true) }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {

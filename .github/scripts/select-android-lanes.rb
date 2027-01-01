@@ -61,6 +61,7 @@ def domain(path)
   return 'app-startup' if %w[
     apps/mymada/src/main/java/atlow/chemi/mymada/Applicatio.kt
     apps/mymada/src/main/java/atlow/chemi/mymada/helpers/MyFirebaseMessagingService.kt
+    apps/mymada/src/main/java/atlow/chemi/mymada/helpers/PreferenceCommit.kt
     apps/mymada/src/main/java/atlow/chemi/mymada/integrations/ChatSync.kt
     apps/mymada/src/main/java/atlow/chemi/mymada/integrations/ChatContract.kt
     apps/mymada/src/main/java/atlow/chemi/mymada/integrations/InputValidation.kt

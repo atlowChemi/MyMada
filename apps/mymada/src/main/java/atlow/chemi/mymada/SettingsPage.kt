@@ -2,10 +2,11 @@ package atlow.chemi.mymada
 
 import android.content.Context
 import android.os.Bundle
-import android.text.TextUtils
 import android.view.MenuItem
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.edit
+import androidx.core.text.layoutDirection
 import androidx.fragment.app.Fragment
 import atlow.chemi.mymada.fragments.*
 import atlow.chemi.mymada.helpers.LocalHelper
@@ -46,7 +47,7 @@ class SettingsPage : AppCompatActivity() {
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
         super.onPostCreate(savedInstanceState)
-        preferences.edit().putBoolean("oldU", true).apply()
+        preferences.edit { putBoolean("oldU", true) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -97,6 +98,6 @@ class SettingsPage : AppCompatActivity() {
 
     companion object {
         @JvmStatic fun isRTL(): Boolean = isRTL(Locale.getDefault())
-        @JvmStatic fun isRTL(locale: Locale): Boolean = TextUtils.getLayoutDirectionFromLocale(locale) == View.LAYOUT_DIRECTION_RTL
+        @JvmStatic fun isRTL(locale: Locale): Boolean = locale.layoutDirection == View.LAYOUT_DIRECTION_RTL
     }
 }

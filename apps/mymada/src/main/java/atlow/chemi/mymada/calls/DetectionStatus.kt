@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.PendingIntentCompat
+import androidx.core.content.edit
 import atlow.chemi.mymada.HomePage
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.integrations.SdkAnalytics
@@ -72,7 +73,7 @@ object DetectionStatus : Application.ActivityLifecycleCallbacks {
         val settings = context.getSharedPreferences("Settings", 0)
         val enabled = settings.getBoolean("Mapp", false)
         CallRecovery.stop(context)
-        settings.edit().putBoolean("Mapp", false).apply()
+        settings.edit { putBoolean("Mapp", false) }
         health.stopped(reason)
         if (enabled && reason != null) {
             SdkAnalytics.event(context, "detection_stopped", Bundle().apply { putString("reason", reason.name.lowercase()) })

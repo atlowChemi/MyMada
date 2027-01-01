@@ -36,6 +36,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.edit
 import androidx.fragment.app.DialogFragment
 import androidx.core.content.res.ResourcesCompat
 import atlow.chemi.mymada.R
@@ -109,7 +110,7 @@ internal fun android.widget.TextView.matchSettingsSpacing(widthMeasureSpec: Int)
     key: String, title: Int, default: Boolean, on: Int, off: Int, top: Int = 3) {
     val checked = values[key] as? Boolean ?: default
     SettingsRow(key, title, stringResource(if (checked) on else off), checked, top = top, minLines = 2) {
-        preferences.edit().putBoolean(key, !checked).apply()
+        preferences.edit { putBoolean(key, !checked) }
     }
 }
 

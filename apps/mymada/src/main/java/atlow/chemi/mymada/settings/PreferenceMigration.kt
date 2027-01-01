@@ -3,6 +3,8 @@ package atlow.chemi.mymada.settings
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.app.LocaleManagerCompat
+import androidx.core.content.edit
+import atlow.chemi.mymada.helpers.commitChanges
 import atlow.chemi.mymada.integrations.DispatchContract
 
 /** In-place bridge for native typed preferences and RN's string-only writer. */
@@ -25,20 +27,26 @@ object PreferenceMigration {
         val settings = context.getSharedPreferences("Settings", 0)
         if (!settings.contains("nativeLocaleImported")) {
             val language = LocaleManagerCompat.getApplicationLocales(context)[0]?.language
-            val editor = settings.edit()
-            if (language in setOf("he", "iw", "en")) {
-                if (!settings.contains("migration.original.lng")) {
-                    settings.getString("lng", null)?.let { editor.putString("migration.original.lng", it) }
+            settings.edit(commit = true) {
+                if (language in setOf("he", "iw", "en")) {
+                    if (!settings.contains("migration.original.lng")) {
+                        settings.getString("lng", null)?.let { putString("migration.original.lng", it) }
+                    }
+                    putString("lng", if (language == "en") "en" else "iw")
                 }
-                editor.putString("lng", if (language == "en") "en" else "iw")
+                putBoolean("nativeLocaleImported", true)
             }
-            editor.putBoolean("nativeLocaleImported", true).commit()
         }
     }
 
     internal fun migrateFile(preferences: SharedPreferences, file: String): Boolean {
         val values = preferences.all
-        val editor = preferences.edit()
+        return preferences.commitChanges {
+            if (!stageConversions(values, file, this)) return true
+        }
+    }
+
+    private fun stageConversions(values: Map<String, *>, file: String, editor: SharedPreferences.Editor): Boolean {
         var changed = false
         for ((key, original) in values) {
             if (original == null || key.startsWith("migration.original.")) continue
@@ -64,7 +72,7 @@ object PreferenceMigration {
             if (converted == null) editor.remove(key) else put(editor, key, converted)
             changed = true
         }
-        return !changed || editor.commit()
+        return changed
     }
 
     private fun integer(value: Any): Int? = when (value) {

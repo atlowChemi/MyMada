@@ -9,8 +9,10 @@ import android.content.ComponentName
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.edit
 import atlow.chemi.mymada.BuildConfig
 import atlow.chemi.mymada.dictionary.DictionarySync
+import atlow.chemi.mymada.helpers.commitChanges
 import atlow.chemi.mymada.integrations.InstallationIdentity
 import atlow.chemi.mymada.integrations.ChatSync
 import atlow.chemi.mymada.integrations.DispatchConfiguration
@@ -97,7 +99,7 @@ internal fun pendingCommands(app: Application, name: String, uid: String, replic
         pending[id] = row
     }
     val updated = if (pending.isEmpty()) null else JSONArray(pending.values).toString()
-    if (updated != saved) SyncMetrics.local { check(prefs.edit().putString(key, updated).commit()) }
+    if (updated != saved) SyncMetrics.local { check(prefs.commitChanges { putString(key, updated) }) }
     metrics.backlog(name, wasPending = wasPending, pending = pending.isNotEmpty(), rejected = rejected)
     return replay
 }
@@ -133,7 +135,7 @@ internal object AppSync {
     private fun remember(app: Application, name: String) {
         val prefs = app.getSharedPreferences("Sync", 0)
         synchronized(this) {
-            prefs.edit().putStringSet("replicas", prefs.getStringSet("replicas", emptySet())!!.toSet() + name).apply()
+            prefs.edit { putStringSet("replicas", prefs.getStringSet("replicas", emptySet())!!.toSet() + name) }
         }
         schedule(app)
     }
@@ -234,9 +236,9 @@ internal object AppSync {
         val completion = TaskCompletionSource<Boolean>()
         refresh.request().whenComplete { success, error ->
             val ok = error == null && success == true
-            val last = app.getSharedPreferences("SyncSuccess", 0).edit()
-            if (ok) last.putLong(name, System.currentTimeMillis()) else last.remove(name)
-            last.apply()
+            app.getSharedPreferences("SyncSuccess", 0).edit {
+                if (ok) putLong(name, System.currentTimeMillis()) else remove(name)
+            }
             if (foreground) wake(app, name).request(if (ok) 300_000 else 30_000)
             completion.setResult(ok)
         }

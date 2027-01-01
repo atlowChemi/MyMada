@@ -1,7 +1,9 @@
 package atlow.chemi.mymada.settings
 
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import atlow.chemi.mymada.classes.Contraction
+import atlow.chemi.mymada.helpers.commitChanges
 import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
@@ -24,16 +26,16 @@ class ContractionHistory(private val preferences: SharedPreferences) {
     fun read(): Saved? {
         val raw = preferences.getString("contractList", "").orEmpty()
         if (raw.isEmpty()) return null
-        val editor = preferences.edit()
-        for (key in listOf("contractList", "contractLong", "contarctNum")) {
-            if (preferences.contains("migration.original.$key")) continue
-            when (val value = preferences.all[key]) {
-                is String -> editor.putString("migration.original.$key", value)
-                is Long -> editor.putLong("migration.original.$key", value)
-                is Int -> editor.putInt("migration.original.$key", value)
+        writable = preferences.commitChanges {
+            for (key in listOf("contractList", "contractLong", "contarctNum")) {
+                if (preferences.contains("migration.original.$key")) continue
+                when (val value = preferences.all[key]) {
+                    is String -> putString("migration.original.$key", value)
+                    is Long -> putLong("migration.original.$key", value)
+                    is Int -> putInt("migration.original.$key", value)
+                }
             }
         }
-        writable = editor.commit()
         if (!writable) return null
         return try {
             val array = JsonParser.parseString(raw).asJsonArray
@@ -90,8 +92,11 @@ class ContractionHistory(private val preferences: SharedPreferences) {
     fun eligible(now: Long): Boolean = now - preferences.getLong("contractLong", 0) <= 20 * 60 * 1000
 
     fun clear() {
-        if (writable) preferences.edit().putString("contractList", "").putInt("contarctNum", 0)
-            .putLong("contractLong", 0).apply()
+        if (writable) preferences.edit {
+            putString("contractList", "")
+            putInt("contarctNum", 0)
+            putLong("contractLong", 0)
+        }
     }
 
     fun save(completed: List<Contraction>, activeStart: Date?, number: Int, now: Long) {
@@ -109,7 +114,10 @@ class ContractionHistory(private val preferences: SharedPreferences) {
             activeStart?.let { append(number + 1, it, null) }
             array.toString()
         } else gson.toJson(completed)
-        preferences.edit().putString("contractList", json).putInt("contarctNum", number)
-            .putLong("contractLong", if (reactNative) now else completed.last().end!!.time).apply()
+        preferences.edit {
+            putString("contractList", json)
+            putInt("contarctNum", number)
+            putLong("contractLong", if (reactNative) now else completed.last().end!!.time)
+        }
     }
 }

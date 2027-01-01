@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.content.edit
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import atlow.chemi.mymada.R
@@ -43,7 +44,7 @@ class SettingsTools : Fragment() {
                             .setTextColor(android.graphics.Color.WHITE).show()
                     } else {
                         selected = updated
-                        preferences.edit().putStringSet("Tools", updated).apply()
+                        preferences.edit { putStringSet("Tools", updated) }
                     }
                 }
             }

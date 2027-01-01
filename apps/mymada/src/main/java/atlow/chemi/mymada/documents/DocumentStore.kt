@@ -8,6 +8,7 @@ import android.graphics.pdf.PdfRenderer
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.Bundle
+import androidx.core.graphics.createBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -121,7 +122,7 @@ internal fun renderPage(file: File, index: Int, width: Int, zoom: Float = 1f,
         val smallHeap = Runtime.getRuntime().maxMemory() <= 64L * 1024 * 1024
         val scale = minOf(width.coerceIn(1, if (smallHeap) 720 else 1440).toFloat() / page.width,
             (if (smallHeap) 1024f else 2048f) / page.height)
-        Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1),
+        createBitmap((page.width * scale).toInt().coerceAtLeast(1),
             (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888).also {
             it.eraseColor(Color.WHITE)
             val transform = Matrix().apply {

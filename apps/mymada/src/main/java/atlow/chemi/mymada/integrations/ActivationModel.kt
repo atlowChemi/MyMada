@@ -1,9 +1,11 @@
 package atlow.chemi.mymada.integrations
 
 import android.app.Application
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.MutableLiveData
 import atlow.chemi.mymada.R
+import atlow.chemi.mymada.helpers.commitChanges
 import com.google.android.gms.tasks.Task
 import java.util.UUID
 
@@ -114,7 +116,7 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
             else when (task.result) {
                 ActivationContract.Result.READY -> {
                     // Only an authenticated server acknowledgement grants permanent local access.
-                    preferences.edit().putBoolean("realM", true).apply()
+                    preferences.edit { putBoolean("realM", true) }
                     state.value = State(message = R.string.codeGood, activated = true)
                 }
                 ActivationContract.Result.USED -> state.value = State(message = R.string.codeUsed, code = code)
@@ -136,7 +138,10 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
         else UUID.randomUUID().toString()
         val payload = try { ActivationContract.request(id, email, name, reason) }
         catch (_: IllegalArgumentException) { return blocked(R.string.accessInvalidRequest, SubmissionReason.FORM) }
-        if (!preferences.edit().putString("accessSubmission", fingerprint).putString("accessSubmissionId", id).commit()) {
+        if (!preferences.commitChanges {
+            putString("accessSubmission", fingerprint)
+            putString("accessSubmissionId", id)
+        }) {
             Submission.ACTIVATION_VALIDATION.record(getApplication(), SubmissionResult.BLOCKED, SubmissionFailure.STORAGE)
             state.value = State(message = R.string.emailBad); return
         }
@@ -149,8 +154,11 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
                 if (backend.queuesOffline) queuedRequests += task.result
                 Submission.ACTIVATION_REQUEST.record(getApplication(),
                     if (backend.queuesOffline) SubmissionResult.QUEUED else SubmissionResult.ACKNOWLEDGED)
-                preferences.edit().putString(ActivationContract.REQUEST_KEY, task.result)
-                    .remove("accessSubmission").remove("accessSubmissionId").apply()
+                preferences.edit {
+                    putString(ActivationContract.REQUEST_KEY, task.result)
+                    remove("accessSubmission")
+                    remove("accessSubmissionId")
+                }
                 state.value = State(message = if (backend.queuesOffline) R.string.accessQueued else R.string.requestGood)
                 loadHistory()
             } else {
@@ -159,7 +167,10 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
                     if (error?.error == "active_request_exists") SubmissionResult.REJECTED else SubmissionResult.FAILED,
                     submissionFailure(task.exception))
                 if (error?.error == "active_request_exists" && error.request != null) {
-                    preferences.edit().remove("accessSubmission").remove("accessSubmissionId").apply()
+                    preferences.edit {
+                        remove("accessSubmission")
+                        remove("accessSubmissionId")
+                    }
                     acceptHistory(listOf(error.request))
                     state.value = State(message = R.string.accessDuplicate)
                 } else state.value = State(message = R.string.emailBad)
@@ -206,7 +217,7 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
         }
         requests.value = rows
         val active = rows.firstOrNull { it.active }
-        preferences.edit().apply {
+        preferences.edit {
             if (rows.any { it.id == preferences.getString("accessSubmissionId", null) }) {
                 remove("accessSubmission")
                 remove("accessSubmissionId")
@@ -214,6 +225,6 @@ class ActivationModel(application: Application) : AndroidViewModel(application) 
             if (active != null) putString(ActivationContract.REQUEST_KEY, active.id)
             else remove(ActivationContract.REQUEST_KEY)
             if (rows.any { it.state == "activated" }) putBoolean("realM", true)
-        }.apply()
+        }
     }
 }

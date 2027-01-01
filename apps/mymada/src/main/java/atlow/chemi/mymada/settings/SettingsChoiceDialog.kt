@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentActivity
 import atlow.chemi.mymada.R
@@ -45,8 +46,10 @@ class SettingsChoiceDialog : DialogFragment() {
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("choice-$index")
                             .selectable(selected == index, role = Role.RadioButton) {
                                 dismiss()
-                                if (region) preferences.edit().putBoolean("pickedMoked", true).putInt("merhav", index).apply()
-                                else if (selected != index) {
+                                if (region) preferences.edit {
+                                    putBoolean("pickedMoked", true)
+                                    putInt("merhav", index)
+                                } else if (selected != index) {
                                     LocalHelper.setLocale(activity, if (index == 0) "he" else "en")
                                     if (Build.VERSION.SDK_INT < 33) activity.recreate()
                                 }

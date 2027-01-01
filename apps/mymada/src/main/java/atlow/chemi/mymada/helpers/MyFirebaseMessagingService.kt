@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.codeC
 import atlow.chemi.mymada.contactChatActivity
@@ -45,8 +46,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         internal fun preserveLegacyIdentity(context: Context) {
             val preferences = context.getSharedPreferences("Settings", 0)
             if (!preferences.contains("chatIdentity")) {
-                check(preferences.edit().putString("chatIdentity",
-                    preferences.getString("fcm", "").orEmpty()).commit())
+                check(preferences.commitChanges { putString("chatIdentity", preferences.getString("fcm", "").orEmpty()) })
             }
         }
 
@@ -60,7 +60,10 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             // Preserve the existing chats/{token} identity before updating the delivery token.
             val identity = preferences.getString("chatIdentity", null)
                 ?: preferences.getString("fcm", null)?.takeUnless { it.isBlank() || it == "empty" }
-            preferences.edit().putString("chatIdentity", identity).putString("fcm", token).apply()
+            preferences.edit {
+                putString("chatIdentity", identity)
+                putString("fcm", token)
+            }
         }
 
         @JvmStatic fun chatIdentity(context: Context): String {
@@ -92,7 +95,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 val ids = prefs.getStringSet("messages", emptySet())!!.toSet()
                 if (route.messageId in ids) return
                 // Bounded hint deduplication; the replica independently deduplicates message UUIDs.
-                prefs.edit().putStringSet("messages", (ids.toList().takeLast(99) + route.messageId).toSet()).apply()
+                prefs.edit { putStringSet("messages", (ids.toList().takeLast(99) + route.messageId).toSet()) }
             }
             val manager = context.getSystemService(NotificationManager::class.java)
                 ?: return publication(context, "blocked", "manager")

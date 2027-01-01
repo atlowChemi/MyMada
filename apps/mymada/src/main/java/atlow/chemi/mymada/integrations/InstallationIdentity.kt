@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Base64
+import androidx.core.content.edit
+import atlow.chemi.mymada.helpers.commitChanges
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
@@ -53,7 +55,7 @@ internal object InstallationIdentity {
                 auth.signInWithCustomToken(response.getString("token")).onSuccessTask { result ->
                     if (result.user?.uid != uid) throw org.json.JSONException("Unexpected sign-in owner")
                     if (response.getBoolean("activated"))
-                        app.getSharedPreferences("Settings", 0).edit().putBoolean("realM", true).apply()
+                        app.getSharedPreferences("Settings", 0).edit { putBoolean("realM", true) }
                     Tasks.forResult(result)
                 }
             }
@@ -70,7 +72,7 @@ internal object InstallationIdentity {
         return exchange.onSuccessTask { response ->
             if (response != null) restore(response)
             else {
-                if (!backup.edit().clear().commit()) throw IdentityStorageException()
+                if (!backup.commitChanges { clear() }) throw IdentityStorageException()
                 reset = true
                 Submission.IDENTITY_RESET.record(app, SubmissionResult.RESET, reason = SubmissionReason.DENIED)
                 anonymous()
@@ -104,8 +106,12 @@ internal object InstallationIdentity {
                 Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         FirebaseActivationBackend(app).registerRecovery(marker, secret).addOnSuccessListener {
             if (it.optString("uid") == user.uid) {
-                backup.edit().putString("uid", user.uid).putString("installation", marker)
-                    .putString("secret", secret).putLong("renew", now + TimeUnit.DAYS.toMillis(90)).apply()
+                backup.edit {
+                    putString("uid", user.uid)
+                    putString("installation", marker)
+                    putString("secret", secret)
+                    putLong("renew", now + TimeUnit.DAYS.toMillis(90))
+                }
             }
         }
     }

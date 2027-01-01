@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import atlow.chemi.mymada.helpers.commitChanges
 import atlow.chemi.mymada.integrations.DiagnosticOperation
 import atlow.chemi.mymada.integrations.FailureCategory
 import atlow.chemi.mymada.integrations.SafeDiagnostics
@@ -45,9 +46,15 @@ object CallRecovery {
     private fun baseline(context: Context) {
         pending.clear()
         val wall = System.currentTimeMillis()
-        if (!preferences(context).edit().clear().putString("epoch", UUID.randomUUID().toString())
-                .putInt("boot", boot(context)).putString("grants", grants(context)).putLong("floor", wall)
-                .putLong("wall", wall).putLong("elapsed", SystemClock.elapsedRealtime()).commit()) {
+        if (!preferences(context).commitChanges {
+            clear()
+            putString("epoch", UUID.randomUUID().toString())
+            putInt("boot", boot(context))
+            putString("grants", grants(context))
+            putLong("floor", wall)
+            putLong("wall", wall)
+            putLong("elapsed", SystemClock.elapsedRealtime())
+        }) {
             unsaved("Cannot persist recovery baseline")
         }
     }
@@ -130,8 +137,10 @@ object CallRecovery {
         if (event.getStringExtra(EPOCH) == null || event.getStringExtra(EPOCH) != prefs.getString("epoch", null)) return
         val window = window(context) ?: return
         window.remember(revision, event.getLongExtra(POSTED, 0), now(context))
-        if (!prefs.edit().putLong("floor", window.excludedThrough)
-                .putStringSet("handled", window.handled.map { "${it.value}:${it.key}" }.toSet()).commit()) {
+        if (!prefs.commitChanges {
+            putLong("floor", window.excludedThrough)
+            putStringSet("handled", window.handled.map { "${it.value}:${it.key}" }.toSet())
+        }) {
             unsaved("Cannot persist handled revision")
         } else if (dispatched && event.getBooleanExtra(RECOVERED, false)) {
             Log.i("CallRecovery", "Dispatched recovered call")
@@ -140,6 +149,6 @@ object CallRecovery {
 
     fun stop(context: Context) {
         pending.clear()
-        if (!preferences(context).edit().clear().commit()) unsaved("Cannot clear recovery epoch")
+        if (!preferences(context).commitChanges { clear() }) unsaved("Cannot clear recovery epoch")
     }
 }

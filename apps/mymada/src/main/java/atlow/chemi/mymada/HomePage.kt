@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import atlow.chemi.mymada.helpers.MyFirebaseMessagingService
 import atlow.chemi.mymada.helpers.rateUs
 import atlow.chemi.mymada.home.HomeContent
@@ -36,7 +37,7 @@ class HomePage : DetectionMenuActivity() {
         android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
             .setTitle(active())
             .setSingleChoiceItems(labels, current) { dialog, index ->
-                prefs.edit().putString("debug_override", modes[index]?.name).apply()
+                prefs.edit { putString("debug_override", modes[index]?.name) }
                 setHomeAssignment(ResponderRollout.next(this))
                 dialog.dismiss()
                 Toast.makeText(this, active(), Toast.LENGTH_SHORT).show()

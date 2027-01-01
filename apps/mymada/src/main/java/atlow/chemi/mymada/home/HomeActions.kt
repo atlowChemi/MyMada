@@ -9,6 +9,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.PendingIntentCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentActivity
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
@@ -44,7 +45,7 @@ class HomeActions(private val activity: FragmentActivity,
             "tes" -> ActionPrompt.show(activity, "test")
             "mok" -> if (BuildConfig.DEBUG) ActionPrompt.show(activity, "dispatch") else {
                 val volunteer = isVolunteer(activity)
-                if (volunteer) activity.getSharedPreferences("Settings", 0).edit().putBoolean("realM", true).apply()
+                if (volunteer) activity.getSharedPreferences("Settings", 0).edit { putBoolean("realM", true) }
                 launch(activity, if (volunteer) MokedPage::class.java else lockPage::class.java)
             }
             "con", "inf" -> {
@@ -91,7 +92,7 @@ class HomeActions(private val activity: FragmentActivity,
                     "test" -> testCall(activity, if (positiveAction) 3 else 1)
                     "contact" -> launch(activity, if (positiveAction) contactChatActivity::class.java else codeRequest::class.java)
                     "dispatch" -> {
-                        activity.getSharedPreferences("Settings", 0).edit().putBoolean("realM", !positiveAction).apply()
+                        activity.getSharedPreferences("Settings", 0).edit { putBoolean("realM", !positiveAction) }
                         launch(activity, if (positiveAction) lockPage::class.java else MokedPage::class.java)
                     }
                 }

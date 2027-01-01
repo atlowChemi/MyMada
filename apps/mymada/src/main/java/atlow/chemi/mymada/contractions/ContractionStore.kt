@@ -1,6 +1,7 @@
 package atlow.chemi.mymada.contractions
 
 import android.content.SharedPreferences
+import atlow.chemi.mymada.helpers.commitChanges
 import atlow.chemi.mymada.settings.ContractionHistory
 import com.google.gson.Gson
 
@@ -41,22 +42,24 @@ class ContractionStore(private val preferences: SharedPreferences) {
     }
 
     fun write(saved: Saved) {
-        check(preferences.edit().putString(KEY, gson.toJson(saved)).commit()) {
+        check(preferences.commitChanges { putString(KEY, gson.toJson(saved)) }) {
             "Could not persist contractions"
         }
     }
 
     fun retire(reason: String): Saved {
         val raw = preferences.getString(KEY, null)
-        val editor = preferences.edit()
-        if (raw != null) {
-            var index = preferences.getLong("$KEY.archive.count", 0)
-            do { index++ } while (preferences.contains("$KEY.archive.$index"))
-            editor.putString("$KEY.archive.$index", raw)
-                .putString("$KEY.archive.$index.reason", reason).putLong("$KEY.archive.count", index)
-        }
         val empty = Saved(emptyList(), false)
-        check(editor.putString(KEY, gson.toJson(empty)).commit()) { "Could not archive contractions" }
+        check(preferences.commitChanges {
+            if (raw != null) {
+                var index = preferences.getLong("$KEY.archive.count", 0)
+                do { index++ } while (preferences.contains("$KEY.archive.$index"))
+                putString("$KEY.archive.$index", raw)
+                putString("$KEY.archive.$index.reason", reason)
+                putLong("$KEY.archive.count", index)
+            }
+            putString(KEY, gson.toJson(empty))
+        }) { "Could not archive contractions" }
         return empty
     }
 

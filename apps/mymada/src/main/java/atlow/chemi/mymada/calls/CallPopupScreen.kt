@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.drawable.toDrawable
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.ui.matchPublishedSpacing
 import kotlin.math.abs
@@ -129,7 +130,7 @@ private fun CallTextView(value: CharSequence, size: Float, viewId: Int, color: I
                 isVerticalScrollBarEnabled = true
                 scrollBarSize = (4 * resources.displayMetrics.density + .5f).toInt()
                 if (android.os.Build.VERSION.SDK_INT >= 29) verticalScrollbarTrackDrawable =
-                    android.graphics.drawable.ColorDrawable(context.getColor(R.color.ColorPrimary))
+                    context.getColor(R.color.ColorPrimary).toDrawable()
             }
             if (flash) {
                 startAnimation(AlphaAnimation(0f, 1f).apply {

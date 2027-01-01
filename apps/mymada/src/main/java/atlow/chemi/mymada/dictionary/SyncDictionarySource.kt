@@ -1,6 +1,7 @@
 package atlow.chemi.mymada.dictionary
 
 import android.app.Application
+import androidx.core.content.edit
 import atlow.chemi.mymada.BuildConfig
 import atlow.chemi.mymada.integrations.InstallationIdentity
 import atlow.chemi.mymada.sync.AppSync
@@ -98,9 +99,10 @@ internal class SyncDictionarySource(private val app: Application) : DictionarySo
     }
 
     private fun store(entries: List<DictionaryEntry>) {
-        cache.edit().putString("terms", JSONArray(entries.map {
+        val terms = JSONArray(entries.map {
             JSONObject().put("id", it.key).put("name", it.name).put("definition", it.definition)
-        }).toString()).apply()
+        }).toString()
+        cache.edit { putString("terms", terms) }
     }
 
     private fun published(): List<DictionaryEntry> = publishedDictionary { after ->

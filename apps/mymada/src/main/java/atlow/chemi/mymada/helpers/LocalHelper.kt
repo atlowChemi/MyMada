@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
+import androidx.core.content.edit
 import java.util.Locale
 
 /** Keep the installed native locale API while importing RN application locales at startup. */
@@ -19,7 +20,7 @@ object LocalHelper {
             if (manager.applicationLocales.isEmpty && saved != null) {
                 manager.applicationLocales = LocaleList.forLanguageTags(saved)
             }
-            preferences.edit().putBoolean("frameworkLocaleImported", true).commit()
+            preferences.edit(commit = true) { putBoolean("frameworkLocaleImported", true) }
         }
         // Never pin Application to a createConfigurationContext override on API33+.
         return context
@@ -35,7 +36,7 @@ object LocalHelper {
 
     @JvmStatic fun setLocale(context: Context, language: String): Context {
         val tag = Locale.forLanguageTag(language).toLanguageTag()
-        context.getSharedPreferences("Settings", 0).edit().putString("lng", tag).apply()
+        context.getSharedPreferences("Settings", 0).edit { putString("lng", tag) }
         if (Build.VERSION.SDK_INT >= 33) {
             context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(tag)
         } else {

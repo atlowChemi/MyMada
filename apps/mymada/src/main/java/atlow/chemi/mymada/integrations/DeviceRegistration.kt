@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Bundle
+import androidx.core.content.edit
 import com.google.android.gms.tasks.Task
 import atlow.chemi.mymada.helpers.MyFirebaseMessagingService
 
@@ -44,7 +45,7 @@ internal class DeviceRegistration(
     private val registration = dev.mymada.common.DeviceRegistration({ observe("token", token) },
         { preferences.getString("fcm", null) },
         { owner, sent ->
-            preferences.edit().putString("accessRegisteredToken", "${owner.installationId}:$sent").apply()
+            preferences.edit { putString("accessRegisteredToken", "${owner.installationId}:$sent") }
             outcome("registered")
         })
 

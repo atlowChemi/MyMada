@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.annotation.MainThread
+import androidx.core.net.toUri
 import atlow.chemi.mymada.BuildConfig
 import atlow.chemi.mymada.R
 
@@ -38,7 +39,7 @@ internal class CallAlertPlayback(context: Context,
     private val audio = application.getSystemService(AudioManager::class.java)
     private var player: MediaPlayer? = null
     private var originalVolume: Int? = null
-    private val bundled = Uri.parse(bundledAlertUri(application.packageName))
+    private val bundled = bundledAlertUri(application.packageName).toUri()
     private var fallbackLoop: Boolean? = null
     private var fallingBack = false
 
