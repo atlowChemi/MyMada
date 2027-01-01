@@ -1,4 +1,27 @@
 <resources>
+    <string name="home_tab">בית</string>
+    <string name="tools_tab">כלים</string>
+    <string name="reports_tab">דיווחים</string>
+    <string name="more_tab">עוד</string>
+    <string name="home_compact">דיווחי מד״א</string>
+    <string name="home_on">זיהוי פעיל</string>
+    <string name="home_off">זיהוי כבוי</string>
+    <string name="home_ad">מודעה</string>
+    <string name="home_mine">הכלים שלי</string>
+    <string name="home_pick">בחירת שני קיצורי דרך</string>
+    <string name="home_protocols">פרוטוקולים</string>
+    <string name="home_medical">מידע רפואי</string>
+    <string name="home_offline">זמין ללא חיבור</string>
+    <string name="home_simulate">הדמיית אירוע</string>
+    <string name="home_setup">בדיקת הגדרות</string>
+    <string name="home_timers">שעונים ומטרונום</string>
+    <string name="home_calculators">מחשבונים</string>
+    <string name="home_death">גישה לנפטר</string>
+    <string name="home_cpr">מטרונום להחייאה</string>
+    <string name="home_metro">מטרונום</string>
+    <string name="home_for_cpr">להחייאה</string>
+    <string name="home_running">מטרונום פעיל</string>
+    <string name="home_start">הפעלת מטרונום</string>
     <string name="debug_choose">בחירת ממשק לבדיקה</string>
     <string name="debug_active">בדיקה · ממשק פעיל: %1$s</string>
     <string name="debug_auto">לפי הגדרות Firebase</string>

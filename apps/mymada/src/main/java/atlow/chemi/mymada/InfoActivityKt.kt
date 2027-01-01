@@ -25,8 +25,10 @@ class InfoActivityKt : DetectionMenuActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         resetTitle()
-        MobileAds.initialize(applicationContext) {}
-        loadPrivacyAd()
+        if (!intent.getBooleanExtra("fromRedesignedHome", false)) {
+            MobileAds.initialize(applicationContext) {}
+            loadPrivacyAd()
+        }
         val menu = PopupMenu(this, View(this)).menu
         onCreateOptionsMenu(menu)
         val detect = menu.findItem(R.id.one)

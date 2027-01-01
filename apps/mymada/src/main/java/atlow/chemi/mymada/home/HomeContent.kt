@@ -46,6 +46,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.withResumed
 import atlow.chemi.mymada.BuildConfig
+import atlow.chemi.mymada.Experience
 import atlow.chemi.mymada.HomePage
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.settings.DetectionStateEffect
@@ -68,7 +69,6 @@ object HomeContent {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
-        val actions = HomeActions(activity)
         val preferences = activity.getSharedPreferences("Settings", 0)
         val menu = PopupMenu(activity, View(activity)).menu
         activity.onCreateOptionsMenu(menu)
@@ -76,13 +76,26 @@ object HomeContent {
         activity.setContent {
             var detecting by remember { mutableStateOf(detection.isChecked) }
             DetectionStateEffect(preferences, detection) { detecting = it }
-            atlow.chemi.mymada.ui.AppTheme {
-                HomeScreen(detecting, {
-                    activity.onOptionsItemSelected(detection)
-                    detecting = detection.isChecked
-                }, { activity.onOptionsItemSelected(menu.findItem(R.id.action_settings)) }, actions::open,
-                    onDebugMode = if (BuildConfig.DEBUG) activity::chooseDebugMode else null) {
-                    if (homeAdsReady(activity, actions)) HomeBanner(activity)
+            val redesigned = activity.assignment != Experience.Legacy
+            val actions = remember(redesigned) { HomeActions(activity) }
+            val toggle = {
+                activity.onOptionsItemSelected(detection)
+                detecting = detection.isChecked
+            }
+            val settings: () -> Unit = { activity.onOptionsItemSelected(menu.findItem(R.id.action_settings)) }
+            val debug = if (BuildConfig.DEBUG && !atlow.chemi.mymada.recieversAndServices.MetroService.running)
+                activity::chooseDebugMode else null
+            if (redesigned) {
+                dev.mymada.ui.MyMadaTheme(dev.mymada.ui.AppBrand.Responder) {
+                    val banner = if (homeAdsReady(activity, actions, interstitial = false))
+                        rememberBanner(activity, AdSize.BANNER) else null
+                    ResponderHome(activity, detecting, toggle, settings, debug, actions::open) {
+                        if (banner != null) HomeBanner(banner)
+                    }
+                }
+            } else atlow.chemi.mymada.ui.AppTheme {
+                HomeScreen(detecting, toggle, settings, actions::open, onDebugMode = debug) {
+                    if (homeAdsReady(activity, actions)) HomeBanner(rememberBanner(activity, AdSize.SMART_BANNER))
                 }
             }
         }
@@ -91,7 +104,7 @@ object HomeContent {
 
 @OptIn(FlowPreview::class)
 @Composable
-internal fun homeAdsReady(activity: FragmentActivity, actions: HomeActions): Boolean {
+internal fun homeAdsReady(activity: FragmentActivity, actions: HomeActions, interstitial: Boolean = true): Boolean {
     var ready by remember { mutableStateOf(false) }
     LaunchedEffect(actions) {
         // Chromium still uses the UI thread. Give immediate navigation priority over ad startup.
@@ -99,7 +112,7 @@ internal fun homeAdsReady(activity: FragmentActivity, actions: HomeActions): Boo
         withContext(Dispatchers.IO) { actions.initializeSdk() }
         activity.withResumed {
             if (!activity.isFinishing) {
-                actions.loadInterstitial()
+                if (interstitial) actions.loadInterstitial()
                 ready = true
             }
         }
@@ -108,17 +121,22 @@ internal fun homeAdsReady(activity: FragmentActivity, actions: HomeActions): Boo
 }
 
 @Composable
-private fun HomeBanner(activity: HomePage) {
+private fun rememberBanner(activity: HomePage, size: AdSize): AdView {
     val banner = remember {
         // Pending banner requests can outlive destroy(), just like interstitial loads.
         AdView(activity.applicationContext).apply {
-            setAdSize(AdSize.SMART_BANNER)
+            setAdSize(size)
             adUnitId = activity.getString(R.string.banner_ad_unit_id)
             loadAd(AdRequest.Builder().build())
         }
     }
     DisposableEffect(banner) { onDispose { banner.destroy() } }
-    LifecycleResumeEffect(Unit) {
+    return banner
+}
+
+@Composable
+private fun HomeBanner(banner: AdView) {
+    LifecycleResumeEffect(banner) {
         banner.resume()
         onPauseOrDispose { banner.pause() }
     }
@@ -154,7 +172,7 @@ internal fun HomeScreen(
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     }
                 }, update = { it.text = appTitle },
-                    modifier = Modifier.weight(1f).heightIn(min = 56.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp).testTag("homeTitle")
                         .then(if (onDebugMode == null) Modifier else Modifier.clickable(
                             onClickLabel = stringResource(R.string.debug_choose), onClick = onDebugMode))
                         .padding(start = 16.dp)

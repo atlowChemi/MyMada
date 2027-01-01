@@ -71,7 +71,7 @@ class HomePage : DetectionMenuActivity() {
             Experience.entries.firstOrNull { it.name == savedInstanceState.getString("home_assignment") }
                 ?: Experience.Legacy)
         createChannels()
-        rateUs.app_launched(this)
+        if (assignment == Experience.Legacy) rateUs.app_launched(this)
         MyFirebaseMessagingService.getToken(applicationContext)
         FirebaseMessaging.getInstance().subscribeToTopic("news")
         FirebaseAnalytics.getInstance(applicationContext)
