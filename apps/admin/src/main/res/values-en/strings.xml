@@ -208,7 +208,6 @@
     <string name="permission_chat_all">View all chats</string>
     <string name="permission_chat_reply">Reply to chats</string>
     <string name="permission_chat_delete">Delete chat messages</string>
-    <string name="permission_dispatch">Read dispatches</string>
     <string name="permission_codes_view">View activation requests</string>
     <string name="permission_codes_approve">Review activation requests</string>
     <string name="permission_dictionary_view">View medical dictionary submissions</string>
@@ -230,7 +229,6 @@
     <string name="users_volunteer_grant">Volunteer access is managed separately.</string>
     <string name="users_no_email">No email provided</string>
     <string name="users_you">You</string>
-    <string name="invites_title">Administrator invitations</string>
     <string name="invites_new">Invite administrator</string>
     <string name="invites_email">Google account email</string>
     <string name="invites_instructions">The invitation expires in 72 hours. Permissions are granted only after verified acceptance.</string>
@@ -242,12 +240,8 @@
     <string name="invites_queued">Email queued. Delivery is not yet confirmed.</string>
     <string name="invites_sent">Email accepted by the delivery provider.</string>
     <string name="invites_delivery_error">Email delivery needs retry. Refresh for the latest status, or resend.</string>
-    <string name="invites_pending">Pending acceptance</string>
-    <string name="invites_accepted">Accepted</string>
     <string name="invites_revoked">Revoked</string>
-    <string name="invites_expired">Expired</string>
     <string name="invites_expires">Expires: %1$s</string>
-    <string name="invites_empty">No invitations.</string>
     <string name="invites_resend">Resend with a new link</string>
     <string name="invites_resend_owner">Only the original inviter may resend.</string>
     <string name="invites_revoke">Revoke invitation</string>
