@@ -60,8 +60,12 @@ For automatic releases, or manual `publish-beta` / `publish-admin` with both
 version fields blank, the publisher selects the next code above all Play
 tracks, bundles and APKs for that app. `MYMADA_VERSION` (default `4.0.0`)
 and `ADMIN_VERSION` (default `2.0`) control the installed versions. MyMada
-increments the beta number for the same base version. Successful submissions
-create `v4.0.0-beta.9` or `admin-v2.0-14` style tags. Tags record submission;
+keeps the same proposed beta number until a prerelease is published. For
+example, internal builds 12837 and 12838 can both be `4.0.0-beta.12`. Once
+beta.12 is published on GitHub, the next draft proposes beta.13 even while
+Play reviews beta.12. Each base version starts at beta.1.
+Successful submissions create immutable `v4.0.0-beta.12-build.12838` or
+`admin-v2.0-14` style tags. Tags record submission;
 check Play for approval and availability.
 
 If Play rejects an automatic commit with `CHANGES_ALREADY_IN_REVIEW`,
@@ -72,8 +76,8 @@ any newer merges. Unknown commit outcomes still require inspection.
 
 After MyMada internal submission the prerelease job verifies the Play-signed
 universal APK and updates one GitHub draft with the new candidate tag, APK
-and SHA-256 file. Admin receives no GitHub release. The `-beta.N` suffix
-identifies a candidate, including internal builds. Published prereleases stay
+and SHA-256 file. Admin receives no GitHub release. The draft title and Play
+label omit the build suffix. Published prereleases stay
 separate. Wait for the job to finish before editing or publishing the draft.
 If APK generation is delayed, retry only the failed prerelease job.
 

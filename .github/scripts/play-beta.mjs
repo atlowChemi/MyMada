@@ -53,7 +53,15 @@ export async function release(
   if (!bundle.length) throw new Error('Empty bundle');
   const sha256 = createHash('sha256').update(bundle).digest('hex');
   const version = { versionCode: code, versionName, releaseName: name };
-  const receipt = (stage) => record({ stage, packageName, track, ...version, sha256 });
+  const receipt = (stage) =>
+    record({
+      stage,
+      packageName,
+      track,
+      ...version,
+      sha256,
+      ...(isAdmin ? {} : { tag: `v${name}-build.${code}` }),
+    });
   const edit = await request(token, '', 'POST', {});
   if (!/^\d+$/.test(edit.id)) throw new Error('Play returned an invalid edit ID');
   let committed = false;

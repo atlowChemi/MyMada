@@ -21,6 +21,17 @@ test('prerelease requires MyMada receipts for the same signed bundle and stable 
     sha256: 'a'.repeat(64),
   }));
   assert.equal(candidate(tag, receipts).versionCode, '12834');
+  const buildTag = `${tag}-build.12834`;
+  const internal = receipts.map((r) => ({ ...r, tag: buildTag }));
+  assert.equal(candidate(buildTag, internal).tag, buildTag);
+  assert.throws(() => candidate(tag, internal));
+  const wrong = `${tag}-build.12835`;
+  assert.throws(() =>
+    candidate(
+      wrong,
+      receipts.map((r) => ({ ...r, tag: wrong })),
+    ),
+  );
   assert.throws(() => candidate(tag, receipts.slice(0, -1)));
   assert.throws(() => candidate('admin-v2.0-14', receipts));
   assert.throws(() =>
