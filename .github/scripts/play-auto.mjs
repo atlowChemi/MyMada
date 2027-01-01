@@ -8,7 +8,11 @@ import { releaseNotes } from './release-notes.mjs';
 const env = process.env;
 const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8' }).trim();
 
-export function nextVersion(inventory, base, lastTag) {
+export function betaTag(tag) {
+  return tag.replace(/-build\.[1-9]\d*$/, '');
+}
+
+export function nextVersion(inventory, base, lastTag, publishedTags = []) {
   const isAdmin = inventory.packageName === admin;
   // Bootstrap from the last open beta until the first internal candidate lands.
   const internal = inventory.tracks.find((t) => t.track === 'internal')?.releases ?? [];
@@ -25,7 +29,11 @@ export function nextVersion(inventory, base, lastTag) {
   const expectedTag = isAdmin
     ? `admin-v${releases[0].name}-${previousCode}`
     : `v${releases[0].name}`;
-  if (lastTag && lastTag !== expectedTag)
+  if (
+    lastTag &&
+    lastTag !== expectedTag &&
+    (isAdmin || target !== 'internal' || lastTag !== `${expectedTag}-build.${previousCode}`)
+  )
     throw new Error(
       'Play and the last testing tag disagree; reconcile the prior publication first',
     );
@@ -36,7 +44,16 @@ export function nextVersion(inventory, base, lastTag) {
     if (!previous) throw new Error('Unexpected candidate label; inspect Play');
     if (base.localeCompare(previous[1], 'en', { numeric: true }) < 0)
       throw new Error('Configured MyMada version is older than the current beta');
-    name = `${base}-beta.${previous[1] === base ? Number(previous[2]) + 1 : 1}`;
+    // A published prerelease reserves its number even while Play reviews it.
+    // Internal builds and Git tags alone never advance the public counter.
+    const open = inventory.tracks.find((t) => t.track === 'beta')?.releases ?? [];
+    const tags = [...publishedTags, ...open.map((r) => `v${r.name}`)];
+    let latest = 0;
+    for (const tag of tags) {
+      const match = /^v(\d+\.\d+\.\d+)-beta\.(\d+)$/.exec(betaTag(tag));
+      if (match?.[1] === base) latest = Math.max(latest, Number(match[2]));
+    }
+    name = `${base}-beta.${latest + 1}`;
   }
   validateBuild(isAdmin ? 'publish-admin' : 'publish-beta', code, name);
   return { code, name };
@@ -177,10 +194,21 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     let version;
     if (env.GITHUB_RUN_ATTEMPT === '1') {
       const inventory = await inspectPlay(env.PLAY_ACCESS_TOKEN, isAdmin ? admin : myMada);
+      const publishedTags = isAdmin
+        ? []
+        : run(
+            'gh',
+            'api',
+            `repos/${env.GITHUB_REPOSITORY}/releases?per_page=100`,
+            '--paginate',
+            '--jq',
+            '.[] | select(.prerelease and (.draft | not)) | .tag_name',
+          ).split('\n');
       version = nextVersion(
         inventory,
         isAdmin ? env.ADMIN_VERSION : env.MYMADA_VERSION,
         env.LAST_TAG,
+        publishedTags,
       );
       writeFileSync(file, JSON.stringify(version));
     } else {

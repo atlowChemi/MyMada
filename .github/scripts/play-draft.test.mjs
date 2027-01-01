@@ -62,13 +62,21 @@ test('create and roll a draft in place, leaving published candidates and manual 
     });
     return new Response();
   });
-  const publish = (n) => {
+  const publish = (n, beta = 12) => {
     const apk = `MyMada-${n}.apk`;
     const digest = sha(apk);
     writeFileSync(join(dir, apk), apk);
     writeFileSync(join(dir, `${apk}.sha256`), `${digest}  ${apk}\n`);
     return updateDraft(
-      { repo: 'repos/a/b', tag: `v4.0.0-beta.${n}`, source: `sha${n}`, notes, apk, digest, dir },
+      {
+        repo: 'repos/a/b',
+        tag: `v4.0.0-beta.${beta}-build.${n}`,
+        source: `sha${n}`,
+        notes,
+        apk,
+        digest,
+        dir,
+      },
       execute,
     );
   };
@@ -76,6 +84,8 @@ test('create and roll a draft in place, leaving published candidates and manual 
   releases[0].body = first.body.replace('Update', 'Edited');
   const rolled = await publish(13);
   assert.equal(rolled.id, first.id);
+  assert.equal(rolled.name, 'MyMada v4.0.0-beta.12');
+  assert.equal(rolled.tag_name, 'v4.0.0-beta.12-build.13');
   assert.equal(readNotes(rolled.body).en, 'Edited');
   assert.deepEqual(
     rolled.assets.map((a) => a.name),
@@ -84,6 +94,7 @@ test('create and roll a draft in place, leaving published candidates and manual 
   assert.deepEqual(await publish(13), rolled);
   releases[0].draft = false;
   await assert.rejects(publish(13), /already published/);
-  assert.notEqual((await publish(14)).id, first.id);
+  await assert.rejects(publish(14), /already published/);
+  assert.notEqual((await publish(14, 13)).id, first.id);
   assert.deepEqual(releases[0], { ...rolled, draft: false });
 });

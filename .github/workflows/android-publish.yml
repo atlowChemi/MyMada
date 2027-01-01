@@ -163,8 +163,8 @@ jobs:
           if [[ $GITHUB_RUN_ATTEMPT == 1 ]]; then
             test "$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)" = "$GITHUB_SHA"
           fi
-          tag="v$PLAY_RELEASE_NAME"
-          if [[ $PLAY_APP == admin ]]; then tag="admin-$tag-$RELEASE_VERSION_CODE"; fi
+          tag="v$PLAY_RELEASE_NAME-build.$RELEASE_VERSION_CODE"
+          if [[ $PLAY_APP == admin ]]; then tag="admin-v$PLAY_RELEASE_NAME-$RELEASE_VERSION_CODE"; fi
           refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag")
           jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)' <<< "$refs"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -426,7 +426,7 @@ jobs:
           jq -e '.prerelease == true' request.json
           tag=$(jq -er .tag request.json)
           id=$(jq -er .id request.json)
-          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ && $id =~ ^[1-9][0-9]*$ ]]
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+(-build\.[1-9][0-9]*)?$ && $id =~ ^[1-9][0-9]*$ ]]
           [[ $REQUEST_REF == "$tag" || $REQUEST_REF == "refs/tags/$tag" ]]
           echo "TAG=$tag" >> "$GITHUB_ENV"
           echo "RELEASE_ID=$id" >> "$GITHUB_ENV"

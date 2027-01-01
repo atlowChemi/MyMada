@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { candidate, originalSource, verifyAssets } from './play-prerelease.mjs';
 import { highestCode, myMada, request } from './play-preflight.mjs';
 import { readNotes } from './play-draft.mjs';
+import { betaTag } from './play-auto.mjs';
 
 const env = process.env;
 const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' });
@@ -111,7 +112,7 @@ export async function promote(token, record, percent, { track, notes }) {
     if (!bundles.some((b) => String(b.versionCode) === code && b.sha256?.toLowerCase() === sha256))
       throw new Error('Original signed AAB missing or changed');
     const existing = target?.releases?.find((r) => r.versionCodes?.includes(code));
-    const name = track === 'beta' ? tag.slice(1) : versionName;
+    const name = track === 'beta' ? betaTag(tag).slice(1) : versionName;
     // A newer internal build or open beta must not invalidate a production candidate.
     const highest = highestCode({
       tracks: tracks.filter((t) => t.track === 'production' || t.track === track),

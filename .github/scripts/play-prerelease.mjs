@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { myMada } from './play-preflight.mjs';
 import { validateBuild } from './play-beta.mjs';
-import { productionChanges, select } from './play-auto.mjs';
+import { betaTag, productionChanges, select } from './play-auto.mjs';
 import { draftBody } from './play-draft.mjs';
 
 const signer = '5941a1b4666c2e9483b22e16e7253a56aa61550ee8dc83bf0c9214de5fa80602';
@@ -15,7 +15,8 @@ const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8' }).trim
 export function candidate(tag, receipts) {
   const { versionCode, versionName, releaseName, sha256, stage } = receipts.at(-1);
   if (
-    tag !== `v${releaseName}` ||
+    tag !== (receipts.at(-1).tag ?? `v${releaseName}`) ||
+    (tag !== `v${releaseName}` && tag !== `v${releaseName}-build.${versionCode}`) ||
     validateBuild('publish-beta', versionCode, releaseName) !== versionName ||
     !/^[a-f0-9]{64}$/.test(sha256) ||
     !['play-committed', 'already-on-beta'].includes(stage)
@@ -124,8 +125,8 @@ export async function updateDraft({ repo, tag, source, notes, apk, digest, dir }
   const api = (...args) => JSON.parse(execute('gh', 'api', ...args));
   const releases = api(`${repo}/releases?per_page=100`, '--paginate', '--slurp')
     .flat()
-    .filter((r) => /^v\d+\.\d+\.\d+-beta\.\d+$/.test(r.tag_name));
-  if (releases.some((r) => !r.draft && r.tag_name === tag))
+    .filter((r) => /^v\d+\.\d+\.\d+-beta\.\d+$/.test(betaTag(r.tag_name)));
+  if (releases.some((r) => !r.draft && betaTag(r.tag_name) === betaTag(tag)))
     throw new Error('Candidate already published; inspect before retrying');
   const drafts = releases.filter((r) => r.draft);
   if (drafts.length > 1) throw new Error('Resolve multiple MyMada drafts first');
@@ -141,7 +142,7 @@ export async function updateDraft({ repo, tag, source, notes, apk, digest, dir }
     '-f',
     `target_commitish=${source}`,
     '-f',
-    `name=${old && old.name !== `MyMada ${old.tag_name}` ? old.name : `MyMada ${tag}`}`,
+    `name=${old && old.name !== `MyMada ${betaTag(old.tag_name)}` ? old.name : `MyMada ${betaTag(tag)}`}`,
     '-f',
     `body=${draftBody(notes, source, old?.body)}`,
   ];
@@ -215,7 +216,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line));
-  const release = candidate(originalRun ? `v${receipts.at(-1).releaseName}` : env.TAG, receipts);
+  const last = receipts.at(-1);
+  const release = candidate(originalRun ? (last.tag ?? `v${last.releaseName}`) : env.TAG, receipts);
   const ref = JSON.parse(run('gh', 'api', `${repo}/git/ref/tags/${release.tag}`));
   if (ref.object.sha !== source) throw new Error('Testing tag moved');
   if (originalRun) {

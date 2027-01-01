@@ -37,7 +37,7 @@ test('allocate per app above every Play code, retaining the configured stable ve
   });
   assert.deepEqual(nextVersion(play, '4.0.0', 'v4.0.0-beta.10'), {
     code: '12851',
-    name: '4.0.0-beta.11',
+    name: '4.0.0-beta.9',
   });
   assert.throws(() => nextVersion(play, '4.0.0', 'v4.0.0-beta.8'), /reconcile/);
   assert.deepEqual(
@@ -52,6 +52,29 @@ test('allocate per app above every Play code, retaining the configured stable ve
     ),
     { code: '14', name: '2.0' },
   );
+});
+
+test('internal builds advance only the code until a beta is published', () => {
+  const play = inventory();
+  play.tracks[0].releases[0].name = '4.0.0-beta.11';
+  const internal = { name: '4.0.0-beta.12', status: 'completed', versionCodes: ['12837'] };
+  play.tracks.push({ track: 'internal', releases: [internal] });
+  assert.deepEqual(nextVersion(play, '4.0.0', 'v4.0.0-beta.12'), {
+    code: '12838',
+    name: '4.0.0-beta.12',
+  });
+  const tag = 'v4.0.0-beta.12-build.12838';
+  assert.throws(() => nextVersion(play, '4.0.0', tag), /reconcile/);
+  internal.versionCodes = ['12838'];
+  assert.deepEqual(nextVersion(play, '4.0.0', tag), {
+    code: '12839',
+    name: '4.0.0-beta.12',
+  });
+  assert.deepEqual(nextVersion(play, '4.0.0', tag, [tag, 'v4.0.0-beta.11']), {
+    code: '12839',
+    name: '4.0.0-beta.13',
+  });
+  assert.equal(nextVersion(play, '4.1.0', tag, [tag]).name, '4.1.0-beta.1');
 });
 
 test('stop on ambiguous labels, invalid inventory, exhausted codes and drafts', () => {

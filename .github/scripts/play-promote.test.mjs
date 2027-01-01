@@ -211,10 +211,16 @@ for (const scenario of [
       }
       assert.fail(`Unexpected request ${path}`);
     });
-    const result = promote('fixture', record, scenario === 'full' || track === 'beta' ? 100 : 10, {
-      track,
-      notes: { he: 'חדש', en: 'Edited' },
-    });
+    const selected = track === 'beta' ? { ...record, tag: `${record.tag}-build.12834` } : record;
+    const result = promote(
+      'fixture',
+      selected,
+      scenario === 'full' || track === 'beta' ? 100 : 10,
+      {
+        track,
+        notes: { he: 'חדש', en: 'Edited' },
+      },
+    );
     const success = ['staged', 'full', 'direct', 'newer-beta', 'open'].includes(scenario);
     if (scenario === 'already') assert.match(await result, /Already submitted/);
     else if (success) assert.match(await result, /Submitted/);
