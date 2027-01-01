@@ -3,6 +3,52 @@ import { test } from 'node:test';
 import { migrationStatements } from '@mymada/db/migrations';
 import { emptyD1, migrationUnderTest } from './database.ts';
 
+await test('recovery upgrade preserves viewers and enforces paired grants', async (t) => {
+  const { migrationFile, preceding } = migrationUnderTest('20270101112315_alert_resolve.sql');
+  const db = await emptyD1(t);
+  const prior = [...migrationStatements(preceding)];
+  for (const sql of prior) await db.prepare(sql).run();
+  await db.prepare("INSERT INTO users(firebase_uid) VALUES('viewer'),('other')").run();
+  await db.prepare("INSERT INTO user_permissions VALUES('viewer','alert:view')").run();
+  const snapshot = async () =>
+    (
+      await db.batch([
+        db.prepare('SELECT * FROM user_permissions ORDER BY user_uid,permission'),
+        db.prepare('SELECT * FROM users ORDER BY id'),
+      ])
+    ).map((r) => r.results);
+  const before = await snapshot();
+  await db.batch(
+    [...migrationStatements([...preceding, migrationFile])]
+      .slice(prior.length)
+      .map((sql) => db.prepare(sql)),
+  );
+  assert.deepEqual(await snapshot(), before);
+  await assert.rejects(
+    db.prepare("INSERT INTO user_permissions VALUES('other','alert:resolve')").run(),
+    /missing_permission/,
+  );
+  await assert.rejects(
+    db.batch([
+      db.prepare("INSERT INTO user_permissions VALUES('viewer','alert:resolve')"),
+      db.prepare(
+        "DELETE FROM user_permissions WHERE user_uid='viewer' AND permission='alert:view'",
+      ),
+    ]),
+    /missing_permission/,
+  );
+  await assert.rejects(
+    db
+      .prepare(`INSERT INTO admin_invitations(id,email,inviter_uid,inviter_auth_time,permissions,token_verifier,created_at,expires_at,revision)
+    VALUES(?,'other@example.test','viewer',1,'["alert:resolve"]',?,1,2,'rev')`)
+      .bind(crypto.randomUUID(), 'a'.repeat(64))
+      .run(),
+    /missing_permission/,
+  );
+  assert.deepEqual(await snapshot(), before);
+  assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results, []);
+});
+
 await test('alert upgrade preserves populated permission constraints, audit and cache without granting access', async (t) => {
   const { migrationFile, preceding } = migrationUnderTest('20261227132622_alert_incidents.sql');
   const db = await emptyD1(t);

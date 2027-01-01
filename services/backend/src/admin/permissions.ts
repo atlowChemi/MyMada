@@ -50,9 +50,14 @@ permissionRoutes.put('/:uid', async (c) => {
   const target = text(c.req.param('uid'), 128);
   if (target === actor) fail(403, 'self_modification_forbidden');
   await requireGrant(c.env.DB, actor, 'admin_permissions:view');
-  const body = object(await c.req.json(), ['permissions', 'revision', 'revoke_alert_view']);
-  if (body.revoke_alert_view !== undefined && typeof body.revoke_alert_view !== 'boolean')
-    fail(400, 'invalid_permissions');
+  const body = object(await c.req.json(), [
+    'permissions',
+    'revision',
+    'revoke_alert_view',
+    'revoke_alert_resolve',
+  ]);
+  for (const flag of [body.revoke_alert_view, body.revoke_alert_resolve])
+    if (flag !== undefined && typeof flag !== 'boolean') fail(400, 'invalid_permissions');
   if (
     body.revision !== undefined &&
     (typeof body.revision !== 'string' || body.revision.length > 36)
@@ -68,8 +73,10 @@ permissionRoutes.put('/:uid', async (c) => {
   const removed = previous.filter((p) => !grants.includes(p));
   // A full-set replacement from an older editor may omit grants it cannot display.
   if (
-    removed.includes('alert:view') &&
-    (body.revoke_alert_view !== true || body.revision === undefined)
+    (removed.includes('alert:view') &&
+      (body.revoke_alert_view !== true || body.revision === undefined)) ||
+    (removed.includes('alert:resolve') &&
+      (body.revoke_alert_resolve !== true || body.revision === undefined))
   )
     fail(409, 'permissions_changed_retry');
   const required: [Permission, ...Permission[]] = ['admin_permissions:view', ...added];

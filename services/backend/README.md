@@ -358,7 +358,10 @@ recovery authority. The [Alerts runbook](../alerts/README.md) covers first acces
 and rollout. Delegation and invitation use the usual possession checks. Removing
 this grant through `PUT /api/admin/permissions/:uid` requires the reviewed
 `revision` and `revoke_alert_view: true` together with the replacement permission
-list. An omission without confirmation returns 409; reload with a current editor.
+list. `alert:resolve` additionally requires `alert:view`. Removing recovery access
+requires the reviewed `revision` and `revoke_alert_resolve: true`; supply both
+flags when removing both grants. An omission without confirmation returns 409;
+reload with a current editor.
 
 ### Admin invitations
 
