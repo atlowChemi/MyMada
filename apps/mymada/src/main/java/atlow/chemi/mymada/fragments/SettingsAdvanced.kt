@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.edit
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
@@ -76,7 +77,7 @@ class SettingsAdvanced : Fragment() {
                 // Alarm consumers multiply seconds by 1000 as Int; preserve native zero.
                 if (seconds == null || seconds !in 0..Int.MAX_VALUE / 1000) invalid = true
                 else {
-                    requireContext().getSharedPreferences("Settings", 0).edit().putString("timeK", seconds.toString()).apply()
+                    requireContext().getSharedPreferences("Settings", 0).edit { putString("timeK", seconds.toString()) }
                     dismiss()
                 }
             }) {
@@ -126,7 +127,10 @@ class SettingsAdvanced : Fragment() {
         }
         override fun onCreateDialog(state: Bundle?): Dialog = composeDialog(R.id.compose_volume_dialog) {
             SettingsDialogContent(cancel = { dismiss() }, confirmLabel = R.string.ok, confirm = {
-                requireContext().getSharedPreferences("Settings", 0).edit().putBoolean("volumeApp", override).putInt("volumeAppNum", volume).apply()
+                requireContext().getSharedPreferences("Settings", 0).edit {
+                    putBoolean("volumeApp", override)
+                    putInt("volumeAppNum", volume)
+                }
                 dismiss()
             }) {
                 Column(Modifier.padding(top = 10.dp, bottom = 15.dp)) {

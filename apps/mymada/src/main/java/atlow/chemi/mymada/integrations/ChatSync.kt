@@ -1,6 +1,8 @@
 package atlow.chemi.mymada.integrations
 
 import android.app.Application
+import androidx.core.content.edit
+import atlow.chemi.mymada.helpers.commitChanges
 import atlow.chemi.mymada.sync.AppSync
 import atlow.chemi.mymada.sync.failedOperationValues
 import atlow.chemi.mymada.sync.rowValues
@@ -41,7 +43,7 @@ internal object ChatSync {
     private fun initialize(app: Application, uid: String, replica: SyncReplica): Boolean {
         val preferences = app.getSharedPreferences("ChatInitialization", 0)
         fun id(key: String) = preferences.getString(key, null) ?: UUID.randomUUID().toString().also {
-            check(preferences.edit().putString(key, it).commit())
+            check(preferences.commitChanges { putString(key, it) })
         }
         val legacy = ChatContract.identity(atlow.chemi.mymada.helpers.MyFirebaseMessagingService.chatIdentity(app))
         val receipts = replica.rowValues("chat_commands").associate {
@@ -145,9 +147,9 @@ internal class SyncChatBackend(private val app: Application) : ChatBackend {
                 changed(it.key, mapOf("sender" to it.sender, "msg" to it.text, "time" to it.time,
                     "pending" to it.pending, "localOrder" to order.getLong(it.key, 0)))
             }
-            order.edit().apply {
+            order.edit {
                 (snapshot.errors + snapshot.messages.filterNot { it.pending }.map { it.key }).forEach { remove(it) }
-            }.apply()
+            }
             previous = keys
             snapshot.name?.let { changed("Name", it) }
             changed("SeenByAdmin", snapshot.seen)
@@ -209,7 +211,10 @@ internal class SyncChatBackend(private val app: Application) : ChatBackend {
             val send = ChatSync.command(uid, "send", text, id)
             // Ordering metadata is local only; never display it as an authoritative send time.
             val sequence = order.getLong("sequence", 0) + 1
-            check(order.edit().putLong("sequence", sequence).putLong(send.getString("id"), sequence).commit())
+            check(order.commitChanges {
+                putLong("sequence", sequence)
+                putLong(send.getString("id"), sequence)
+            })
             ChatSync.enqueue(replica, buildList {
                 if (roomName != name && pendingName == null) add(ChatSync.command(uid, "name", name))
                 add(send)

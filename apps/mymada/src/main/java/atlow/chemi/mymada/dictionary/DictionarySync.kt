@@ -2,6 +2,7 @@ package atlow.chemi.mymada.dictionary
 
 import android.app.Application
 import android.content.Context
+import atlow.chemi.mymada.helpers.commitChanges
 import atlow.chemi.mymada.integrations.InstallationIdentity
 import atlow.chemi.mymada.integrations.Submission
 import atlow.chemi.mymada.integrations.SubmissionReason
@@ -36,13 +37,20 @@ internal object DictionarySync {
         val marker = InstallationIdentity.id(app)
         val previous = "$marker:$uid"
         if (!preferences.contains(uid) && preferences.contains(previous)) {
-            check(preferences.edit().putString(uid, preferences.getString(previous, null))
-                .putString("source:$uid", marker).remove(previous).commit())
+            check(preferences.commitChanges {
+                putString(uid, preferences.getString(previous, null))
+                putString("source:$uid", marker)
+                remove(previous)
+            })
         }
         return DictionaryQueue(
             { preferences.getString(uid, "[]")!! },
-            { check(preferences.edit().putString(uid, it).putString("source:$uid", marker).commit()) {
-                "Cannot persist dictionary draft" } }, AppSync.metrics, app)
+            { draft ->
+                check(preferences.commitChanges {
+                    putString(uid, draft)
+                    putString("source:$uid", marker)
+                }) { "Cannot persist dictionary draft" }
+            }, AppSync.metrics, app)
     }
 
     fun failures(replica: SyncReplica): Set<String> =

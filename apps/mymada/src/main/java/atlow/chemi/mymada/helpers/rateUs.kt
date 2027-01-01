@@ -3,8 +3,9 @@ package atlow.chemi.mymada.helpers
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.material3.Text
@@ -27,19 +28,19 @@ open class rateUs {
         @JvmStatic fun app_launched(context: Context) {
             val prefs = context.getSharedPreferences("rate_app", 0)
             if (prefs.getBoolean("dontshowagain", false)) return
-            val editor = prefs.edit()
-            val launchCount = prefs.getLong("launch_count", 0) + 1
-            editor.putLong("launch_count", launchCount)
-            var firstLaunch = prefs.getLong("date_first_launch", 0)
-            if (firstLaunch == 0L) {
-                firstLaunch = System.currentTimeMillis()
-                editor.putLong("date_first_launch", firstLaunch)
+            prefs.edit {
+                val launchCount = prefs.getLong("launch_count", 0) + 1
+                putLong("launch_count", launchCount)
+                var firstLaunch = prefs.getLong("date_first_launch", 0)
+                if (firstLaunch == 0L) {
+                    firstLaunch = System.currentTimeMillis()
+                    putLong("date_first_launch", firstLaunch)
+                }
+                if (eligible(launchCount, firstLaunch, System.currentTimeMillis())) {
+                    val manager = (context as FragmentActivity).supportFragmentManager
+                    if (manager.findFragmentByTag("rate-app") == null) RatingDialog().show(manager, "rate-app")
+                }
             }
-            if (eligible(launchCount, firstLaunch, System.currentTimeMillis())) {
-                val manager = (context as FragmentActivity).supportFragmentManager
-                if (manager.findFragmentByTag("rate-app") == null) RatingDialog().show(manager, "rate-app")
-            }
-            editor.apply()
         }
 
     }
@@ -70,7 +71,7 @@ open class rateUs {
         override fun onCreateDialog(state: Bundle?): android.app.Dialog {
             val context = requireContext()
             val title = getString(R.string.app_name)
-            fun optOut() { context.getSharedPreferences("rate_app", 0).edit().putBoolean("dontshowagain", true).commit() }
+            fun optOut() { context.getSharedPreferences("rate_app", 0).edit(commit = true) { putBoolean("dontshowagain", true) } }
             fun finish(action: String) {
                 SdkAnalytics.ratingPrompt(context, action)
                 dismiss()
@@ -82,7 +83,7 @@ open class rateUs {
                     AppDialogButton(R.string.dialog_rate_yes, "dialog-positive") {
                         optOut()
                         val outcome = try {
-                            openStore(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$APP_PACKAGE_NAME")))
+                            openStore(Intent(Intent.ACTION_VIEW, "market://details?id=$APP_PACKAGE_NAME".toUri()))
                             "store_opened"
                         } catch (_: ActivityNotFoundException) {
                             "store_unavailable"

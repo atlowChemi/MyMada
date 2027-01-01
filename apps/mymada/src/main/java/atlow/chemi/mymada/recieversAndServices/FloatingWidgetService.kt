@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Point
-import android.net.Uri
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -19,6 +18,7 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import androidx.core.net.toUri
 import atlow.chemi.mymada.MokedPage
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.calls.AlertAction
@@ -115,7 +115,7 @@ class FloatingWidgetService : Service() {
         if (intent.getBooleanExtra("vib", true)) vibrator?.vibrate(callAlertVibrationPattern(), if (loop) 0 else -1, callAlertAudioAttributes())
         val uri = intent.getStringExtra("uri").takeIf { intent.getBooleanExtra("sou", true) }
         if (uri == null) report.playback(PlaybackResult.OFF)
-        else playback = CallAlertPlayback(this, report::playback).also { it.play(Uri.parse(uri), loop) }
+        else playback = CallAlertPlayback(this, report::playback).also { it.play(uri.toUri(), loop) }
         if (intent.getBooleanExtra("ShabbatM", false)) {
             val timeout = callAlertTimeoutMillis(intent.getStringExtra("timeK"))
             handler.postDelayed({ report.action(AlertAction.TIMEOUT); cleanup(); stopSelf() }, timeout)

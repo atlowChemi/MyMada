@@ -11,6 +11,8 @@ package atlow.chemi.mymada.settings
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.ViewGroup
+import androidx.core.content.edit
+import androidx.core.graphics.drawable.toDrawable
 import androidx.fragment.app.DialogFragment
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -75,8 +77,7 @@ class HourPickerDialog : DialogFragment() {
             HourPicker(
                 title = getString(if (requireArguments().getString("key") == "nightStart") R.string.nightStart else R.string.nightEnd),
                 hour = hour, select = { hour = it }, cancel = { dismiss() }, confirm = {
-                    requireContext().getSharedPreferences("Settings", 0).edit()
-                        .putInt(requireArguments().getString("key"), hour).apply()
+                    requireContext().getSharedPreferences("Settings", 0).edit { putInt(requireArguments().getString("key"), hour) }
                     dismiss()
                 })
         }
@@ -92,7 +93,7 @@ class HourPickerDialog : DialogFragment() {
         val width = minOf(if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 420 else 270,
             configuration.screenWidthDp - 48)
         requireDialog().window?.apply {
-            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            setBackgroundDrawable(android.graphics.Color.TRANSPARENT.toDrawable())
             setLayout((width * resources.displayMetrics.density).roundToInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
     }

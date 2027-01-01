@@ -17,6 +17,26 @@ import org.junit.Test
 import java.lang.reflect.Modifier
 
 class SharedHelpersTest {
+    @Test fun checkedPreferenceWritesPropagateCommitFailureAndSkipUnchangedMigrations() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val real = target.getSharedPreferences("shared-helpers-commit-test", 0)
+        var commits = 0
+        val prefs = object : SharedPreferences by real {
+            override fun edit() = object : SharedPreferences.Editor by real.edit() {
+                override fun apply() = error("Expected synchronous commit")
+                override fun commit(): Boolean { commits++; return false }
+            }
+        }
+        real.edit().clear().putString("sleep", "2").commit()
+        try {
+            assertFalse(atlow.chemi.mymada.settings.PreferenceMigration.migrateFile(prefs, "Settings"))
+            assertEquals(1, commits)
+            real.edit().putInt("sleep", 2).commit()
+            assertTrue(atlow.chemi.mymada.settings.PreferenceMigration.migrateFile(prefs, "Settings"))
+            assertEquals(1, commits)
+        } finally { real.edit().clear().commit() }
+    }
+
     @Test fun spacingPoliciesRetainWrappingRtlAndUnboundedWidthDifferences() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync {

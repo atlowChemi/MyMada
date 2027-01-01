@@ -11,6 +11,7 @@ import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.edit
 import androidx.fragment.app.Fragment
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.settings.*
@@ -44,7 +45,7 @@ class SettingsNotificationsSounds : Fragment() {
                 val on = intArrayOf(R.string.findT1_on, R.string.findT2_on, R.string.findT3_on)
                 val off = intArrayOf(R.string.findT1_off, R.string.findT2_off, R.string.findT3_off)
                 SettingsRow("callT$type", titles[type - 1], stringResource(if (active) on[type - 1] else off[type - 1]), active) {
-                    preferences.edit().putBoolean("callT$type", !active).apply()
+                    preferences.edit { putBoolean("callT$type", !active) }
                 }
             }
             if (active) {
@@ -58,7 +59,7 @@ class SettingsNotificationsSounds : Fragment() {
                     val enabled = checked(key, index != 2)
                     SettingsRow(key, titles[index], stringResource(if (enabled) on[index] else off[index]), enabled,
                         enabled = index != 2 || sound, top = if (index == 0) 2 else 3, minLines = if (index == 2) 2 else 1) {
-                        preferences.edit().putBoolean(key, !enabled).apply()
+                        preferences.edit { putBoolean(key, !enabled) }
                         if (index == 2 && !enabled) requestAccess(type)
                     }
                 }
@@ -79,7 +80,7 @@ class SettingsNotificationsSounds : Fragment() {
     }
 
     private fun disableCustom(type: Int) {
-        preferences.edit().putBoolean("Napp" + suffix(type), false).apply()
+        preferences.edit { putBoolean("Napp" + suffix(type), false) }
     }
 
     private fun pickRingtone(type: Int) {
@@ -100,7 +101,7 @@ class SettingsNotificationsSounds : Fragment() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode in 0..4 && resultCode == Activity.RESULT_OK) {
             val uri = data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-            if (uri != null) preferences.edit().putString("NuRi" + suffix(requestCode), uri.toString()).apply()
+            if (uri != null) preferences.edit { putString("NuRi" + suffix(requestCode), uri.toString()) }
         }
     }
 

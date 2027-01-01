@@ -7,7 +7,6 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -18,6 +17,7 @@ import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.core.view.doOnPreDraw
 import atlow.chemi.mymada.calls.AlertAction
 import atlow.chemi.mymada.calls.AlertSurface
@@ -86,7 +86,7 @@ class smsRes : AppCompatActivity() {
         if (decision.popupVibrate) vibrator?.vibrate(callAlertVibrationPattern(), if (loop) 0 else -1, callAlertAudioAttributes())
         if (decision.sound) {
             playback = CallAlertPlayback(this, report::playback).also {
-                it.play(Uri.parse(decision.alertSoundUri(packageName)), loop)
+                it.play(decision.alertSoundUri(packageName).toUri(), loop)
             }
         } else report.playback(PlaybackResult.OFF)
         if (preferences.getBoolean("killS", false)) {

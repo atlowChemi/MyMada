@@ -1,6 +1,7 @@
 package atlow.chemi.mymada.integrations
 
 import android.app.Application
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.MutableLiveData
 import com.google.android.gms.tasks.Task
@@ -78,7 +79,7 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
                     }
                     else if (child == "CommandError") state.value = state.value!!.copy(error = true)
                     else if (child == "Name") {
-                        if (value is String) preferences.edit().putString("UserName", value).apply()
+                        if (value is String) preferences.edit { putString("UserName", value) }
                         state.value = state.value!!.copy()
                     }
                     else if (child != "LastSent") {
@@ -145,7 +146,7 @@ class ChatModel(application: Application) : AndroidViewModel(application) {
         val trimmed = ChatContract.displayName(name) ?: return
         state.value = state.value!!.copy(busy = true, error = false)
         backend.name(key, trimmed).addOnCompleteListener { task ->
-            if (task.isSuccessful) preferences.edit().putString("UserName", trimmed).apply()
+            if (task.isSuccessful) preferences.edit { putString("UserName", trimmed) }
             if (!closed) state.value = state.value!!.copy(busy = false, error = !task.isSuccessful)
         }
     }

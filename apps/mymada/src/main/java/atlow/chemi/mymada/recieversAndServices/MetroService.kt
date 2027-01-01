@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import androidx.core.app.PendingIntentCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.edit
 import atlow.chemi.mymada.R
 import atlow.chemi.mymada.UtillitiesAndTools
 import atlow.chemi.mymada.classes.Metronome
@@ -85,8 +86,11 @@ class MetroService : Service() {
             val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
             originalVolume = if (sameBoot && session.contains("volume") && current == max)
                 session.getInt("volume", current) else current
-            session.edit().putInt("boot", boot).putLong("start", timestamp)
-                .putInt("volume", originalVolume!!).commit()
+            session.edit(commit = true) {
+                putInt("boot", boot)
+                putLong("start", timestamp)
+                putInt("volume", originalVolume!!)
+            }
             if (current != max) audioManager.setStreamVolume(AudioManager.STREAM_ALARM, max, 0)
             raisedVolume = if (originalVolume != max) max else null
             val player = Metronome()
@@ -140,7 +144,7 @@ class MetroService : Service() {
         } catch (error: Exception) { Log.w("MetroService", "Volume restore failed", error) }
         originalVolume = null
         raisedVolume = null
-        session.edit().clear().commit()
+        session.edit(commit = true) { clear() }
         stopForeground(STOP_FOREGROUND_REMOVE)
         publishState()
         if (wasRunning) MetronomeStopEvent.listeners().forEach { it.metronomeEventHandler(0) }

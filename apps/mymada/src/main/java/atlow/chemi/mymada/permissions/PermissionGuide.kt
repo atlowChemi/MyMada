@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -21,6 +20,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
@@ -72,7 +73,7 @@ class PermissionGuide : DialogFragment() {
         pending = null
         refresh()
         if (step != null && granted(requireContext(), step)) {
-            if (step == PermissionStep.AUDIO) preferences.edit().putBoolean("allowed", true).apply()
+            if (step == PermissionStep.AUDIO) preferences.edit { putBoolean("allowed", true) }
             requestNext()
         } else interrupted = true // Denial/Back never immediately reopens the same system screen.
     }
@@ -92,7 +93,7 @@ class PermissionGuide : DialogFragment() {
             if (permission != null && ContextCompat.checkSelfPermission(requireContext(), permission) != PackageManager.PERMISSION_GRANTED) {
                 val history = requireContext().getSharedPreferences("permissionStatus", 0)
                 if (!history.getBoolean(permission, false) || shouldShowRequestPermissionRationale(permission)) {
-                    history.edit().putBoolean(permission, true).apply()
+                    history.edit { putBoolean(permission, true) }
                     runtime.launch(permission)
                     return
                 }
@@ -190,9 +191,9 @@ class PermissionGuide : DialogFragment() {
                 if (detail.resolveActivity(context.packageManager) != null) detail else general
             }
             PermissionStep.OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
-                if (Build.VERSION.SDK_INT < 30) data = Uri.parse("package:${context.packageName}")
+                if (Build.VERSION.SDK_INT < 30) data = "package:${context.packageName}".toUri()
             }
-            PermissionStep.AUDIO -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+            PermissionStep.AUDIO -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
         }
 
         fun show(activity: FragmentActivity, enable: Boolean = false, onlyIfMissing: Boolean = false) {
