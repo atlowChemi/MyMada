@@ -5,6 +5,8 @@ export { default as pruneIncidents } from './alerts/prune-incidents.sql';
 export { default as openIncidents } from './alerts/open-incidents.sql';
 export { default as closedIncidents } from './alerts/closed-incidents.sql';
 export { default as incidentDetail } from './alerts/incident-detail.sql';
+export { default as closeIncident } from './alerts/close-incident.sql';
+export { default as closure } from './alerts/closure.sql';
 export { default as latestOccurrence } from './alerts/latest-occurrence.sql';
 export { default as reportPage } from './alerts/report-page.sql';
 export { default as dueIncidents } from './alerts/due-incidents.sql';

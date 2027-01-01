@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Miniflare } from 'miniflare';
+import { closeIncident, pruneIncidents } from '@mymada/db/alerts';
 
 export async function testAdminAlerts(mf: Miniflare, token: (uid: string) => Promise<string>) {
   const db = await mf.getD1Database('DB');
@@ -17,7 +18,7 @@ export async function testAdminAlerts(mf: Miniflare, token: (uid: string) => Pro
     const text = await response.text();
     assert.doesNotMatch(
       text,
-      /private|target_key|job_id|installation_id|delivery_key|outage_id|body/,
+      /private|target_key|job_id|installation_id|delivery_key|outage_id|body|actor_uid|command_id|investigator/,
     );
     return JSON.parse(text);
   };
@@ -97,6 +98,119 @@ export async function testAdminAlerts(mf: Miniflare, token: (uid: string) => Pro
     next: null,
   });
   assert.equal((await get('reports?after=1')).status, 400);
+  const dismiss = {
+    command_id: crypto.randomUUID(),
+    action: 'dismiss',
+    reason: 'duplicate',
+    version: 1,
+    confirmed: true,
+  };
+  const close = async (id: string, body: unknown, auth = bearer) => {
+    const response = await mf.dispatchFetch(
+      `https://backend/api/admin/alerts/incidents/${id}/close`,
+      {
+        method: 'POST',
+        headers: { authorization: `Bearer ${auth}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    );
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    return response;
+  };
+  const id = ids[1]!;
+  assert.equal((await close(id, dismiss)).status, 403);
+  await db.batch([
+    db.prepare("INSERT INTO users(firebase_uid) VALUES('second-investigator')"),
+    db.prepare(
+      "INSERT INTO user_permissions VALUES('investigator','alert:resolve'),('second-investigator','alert:view'),('second-investigator','alert:resolve')",
+    ),
+    db.prepare('UPDATE alert_incidents SET notify_at=2 WHERE id=?').bind(id),
+    db
+      .prepare(`INSERT INTO alert_deliveries(id,kind,event_id,channel,destination_key,user_uid,created_at,due_at)
+       VALUES(?,'incident',?,'email',?,'investigator',1,2)`)
+      .bind(crypto.randomUUID(), id, 'a'.repeat(64)),
+  ]);
+  for (const invalid of [
+    { confirmed: false },
+    { actor_uid: 'forged' },
+    { reason: 'private@example.test' },
+    { action: 'resolve' },
+    { version: 0 },
+  ]) {
+    assert.equal((await close(id, { ...dismiss, ...invalid })).status, 400);
+  }
+  assert.equal((await close(id, { ...dismiss, version: 2 })).status, 409);
+  const delivery = () =>
+    db.prepare('SELECT * FROM alert_deliveries WHERE event_id=?').bind(id).first();
+  const before = await delivery();
+  const responses = await Promise.all([close(id, dismiss), close(id, dismiss)]);
+  assert.deepEqual(
+    responses.map((r) => r.status),
+    [200, 200],
+  );
+  const receipt = (await responses[0].json()) as { closed_at: number; state: string };
+  assert.deepEqual(await responses[1].json(), receipt);
+  assert.equal(receipt.state, 'dismissed');
+  assert.deepEqual(await delivery(), before);
+  assert.deepEqual(
+    await db.prepare('SELECT state,notify_at FROM alert_incidents WHERE id=?').bind(id).first(),
+    { state: 'dismissed', notify_at: null },
+  );
+  assert.deepEqual((await read(`incidents/${id}`)).closure, {
+    action: 'dismiss',
+    reason: 'duplicate',
+    version: 1,
+    closed_at: receipt.closed_at,
+    by_me: true,
+  });
+  const other = await token('second-investigator');
+  assert.equal((await close(id, dismiss, other)).status, 409);
+  assert.equal((await close(id, { ...dismiss, reason: 'no_action_needed' })).status, 409);
+  assert.equal((await close(ids[2]!, dismiss)).status, 409);
+  const resolve = {
+    ...dismiss,
+    command_id: crypto.randomUUID(),
+    action: 'resolve',
+    reason: 'recovered',
+  };
+  const race = await Promise.all([
+    close(ids[2]!, resolve),
+    close(ids[2]!, { ...resolve, command_id: crypto.randomUUID() }, other),
+  ]);
+  assert.deepEqual(
+    race.map((r) => r.status).sort((a, b) => a - b),
+    [200, 409],
+  );
+  assert.deepEqual(
+    await db.prepare('SELECT sum(resolved) r,sum(dismissed) d FROM alert_periods').first(),
+    { r: 1, d: 1 },
+  );
+  assert.equal((await read('status')).outstanding, 24);
+  await db
+    .prepare(
+      "DELETE FROM user_permissions WHERE user_uid='investigator' AND permission='alert:resolve'",
+    )
+    .run();
+  assert.equal((await close(id, dismiss)).status, 403);
+  await closeIncident.run(db, {
+    id: ids[3]!,
+    actor: 'investigator',
+    command: crypto.randomUUID(),
+    version: 1,
+    action: 'resolve',
+    reason: 'recovered',
+    now: Date.now(),
+  });
+  assert.equal((await read(`incidents/${ids[3]}`)).incident.state, 'open');
+  // Drain the two older pages, then exercise the inclusive 30-day cutoff.
+  for (let i = 0; i < 2; i++) await pruneIncidents.run(db, { cutoff: receipt.closed_at - 1 });
+  assert.equal((await read(`incidents/${id}`)).closure.by_me, true);
+  await pruneIncidents.run(db, { cutoff: receipt.closed_at });
+  assert.equal((await get(`incidents/${id}`)).status, 404);
+  assert.equal(
+    await db.prepare('SELECT incident_id FROM alert_closures WHERE incident_id=?').bind(id).first(),
+    null,
+  );
   await db
     .prepare(
       "DELETE FROM user_permissions WHERE user_uid='investigator' AND permission='alert:view'",

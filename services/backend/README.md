@@ -379,6 +379,20 @@ reload with a current editor.
   channel health. An absent channel has no recorded outcome. Snapshot creation
   and channel acceptance are separate; neither proves device or inbox delivery.
 
+`POST /api/admin/alerts/incidents/:id/close` requires `alert:view` and
+`alert:resolve`. After human confirmation send `confirmed: true`, a new UUIDv4
+`command_id`, the reviewed `occurrences` count as `version`, and one pair:
+
+- `action: resolve` with `reason: recovered` or `handled_manually`
+- `action: dismiss` with `reason: duplicate` or `no_action_needed`
+
+On a lost response repeat the exact command as the same actor. On 409 reload
+the incident and review it again. A successful closure records the actor UID
+internally and the transition from open to resolved or dismissed. Detail exposes
+the reason, action, time, version and `by_me` without returning the UID. The
+receipt expires with the incident during 30-day cleanup. Closure neither retries
+nor cancels the original job. A subsequent failure can open a new incident.
+
 ### Admin invitations
 
 `GET /api/admin/users` is the unified, view-gated Users feed. It accepts `filter`
